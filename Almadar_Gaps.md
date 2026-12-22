@@ -373,10 +373,16 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-801`
+- **G-STD-801** [mechanical] — Mock data can leave out a required field: Tukaj Lej opened as a mock guest shows `store row FamilyMember "FamilyMember Id 1" does not fit its declaration: FamilyMember.channel is absent and declares no default` and its member list is empty (seen live 2026-12-22; `channel : string!` in `tukaj-lej.lolo`). Why the mock seed skips the field is not known. Owner: almadar-std (mock seed). Prevention rung: (3) a mock seed whose rows are checked against their declaration before the app opens.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
-- **G-STD-800** [architectural] — A Rasm page with a std-rasm-cards grid fed by static `records` fails its first cold visit at 1280x800: the canvas shows "Error: `width`: must be a number above zero" (orbital-canvas text.rs:281, a text sent with width 0 or less) over smeared glyphs, and the page never recovers. A second visit in the same browser profile paints correctly, and the 390x844 visit after it is correct. Owner: std `ui/rasm` (std-rasm-cards paint before its rect and measures are known, or std-rasm-text; not yet narrowed). Reproduce (2026-12-22, erlang): serve a page on std-rasm-app with a Cards trait (cols 3, scatter, records) and shoot it with an empty Chrome profile. The e2e `check errors` step passed on that frame, so the browser e2e does not see a canvas render error. Prevention: a cards golden that paints before RASM_PLACE and asserts no text with width at or under 0; std-browser-e2e `check errors` reading the canvas error.
-  Severity: high.
+Next code: `G-STD-802`
+
+- **G-STD-800** [mechanical] — std-browser-e2e's `check errors` step does not see a canvas render error. Found 2026-12-22 (erlang): a Rasm page's first cold visit showed "Error: `width`: must be a number above zero" on the canvas over smeared glyphs, and the scenario still passed. The render error itself is fixed at the surface, the one place every atom's texts pass through: std-rasm-surface keeps no text painted with a width of 0 or less (golden `spec/ui/rasm/surface` case "a-text-painted-with-no-room-is-not-kept-for-the-canvas", red then green; a cold-profile visit then painted correctly). What is left is the check: `check errors` must fail a scenario when the canvas reports a render error. Owner: std `dev/atoms/std-browser-e2e`.
+  Severity: medium.
   Evidence: observed.
   Validate-preventable: no.
   Root cause: periphery.

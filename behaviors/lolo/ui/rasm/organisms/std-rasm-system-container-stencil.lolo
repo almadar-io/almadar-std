@@ -5,22 +5,32 @@ app std-rasm-system-container-stencil [
 ]
 
 uses Shell from "std/behaviors/std-rasm-page"
+uses LayersAtom from "std/behaviors/std-rasm-system-layers"
 uses NotFound from "std/behaviors/std-not-found"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Layers }
   config {
     system: "container-stencil"
+    sounds: { down: { path: "press.wav", volume: 0.5 } }
+    soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/shipment-tracking/"
+  }
+
+  trait Layers = LayersAtom.traits.RasmSystemLayers -> RasmPageView {
+    config {
+    system: "container-stencil"
+    wearOnBoot: true
     palette: { background: "#1F3A4D", foreground: "#F0F0EB", card: "#29495E", "card-foreground": "#F0F0EB", surface: "#234156", muted: "#34546A", "muted-foreground": "#C3CCCF", border: "#8FA1AD", input: "#97A8B3", primary: "#F28C28", "primary-hover": "#F8A650", "primary-foreground": "#10202B", secondary: "#29495E", "secondary-foreground": "#F0F0EB", "secondary-hover": "#37586F", accent: "#F28C28", "accent-foreground": "#10202B", ring: "#F28C28", "series-1": "#F28C28", "series-2": "#C8553A", "series-3": "#D3C6A0", "series-4": "#4FA39B", "series-5": "#8FA6B5" }
     fonts: { display: { family: "Saira Stencil One", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/sairastencilone/SairaStencilOne-Regular.ttf", generic: "sans-serif" }, body: { family: "Chivo", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/chivo/Chivo%5Bwght%5D.ttf", generic: "sans-serif" }, mono: { family: "Chivo", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/chivo/Chivo%5Bwght%5D.ttf", generic: "sans-serif" } }
     looks: {
         "surface/ground/idle": { fill: "background", material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let p = px.local;\n  let rib = 0.5 + 0.5 * cos(p.x * 0.5236);\n  let wear = fract(sin(dot(floor(p / vec2<f32>(3.0, 40.0)), vec2<f32>(12.9, 78.2))) * 43758.5);\n  let k = 0.9 + 0.12 * rib - 0.025 * wear;\n  let seam = 1.0 - smoothstep(0.5, 2.0, abs(fract(p.y / 480.0) * 480.0 - 2.0));\n  return vec4<f32>(px.color.rgb * k * (1.0 - seam * 0.3), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false } },
-        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
+        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 0, offsetX: 7, offsetY: 7 }, spring: { stiffness: 120, damping: 26 } },
         "stack/panel/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
         "stack/plan/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
         "stack/closing/idle": { fill: "card", stroke: "primary", strokeWidth: 3, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
         "stack/hero/idle": { fill: "surface", stroke: "border", strokeWidth: 3, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 8 } },
         "stack/bar/idle": { fill: "surface", stroke: "border", strokeWidth: 2, corners: { radius: [0, 0, 0, 0], kind: "round" }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false } },
-        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
+        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 0, offsetX: 7, offsetY: 7 }, spring: { stiffness: 120, damping: 26 } },
         "card/surface/hovered": { fill: "card", stroke: "primary", strokeWidth: 3, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "primary", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
         "card/surface/focused": { fill: "card", stroke: "ring", strokeWidth: 4, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.55)", blur: 14, offsetX: 0, offsetY: 8 }, spring: { stiffness: 120, damping: 26 } },
         "card/surface/pressed": { fill: "surface", stroke: "primary", strokeWidth: 3, corners: { radius: [3, 3, 3, 3], kind: "round" }, inset: { stroke: "border", strokeWidth: 1.5, gap: 6 }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let rib = 0.5 + 0.5 * cos(px.local.x * 0.5236);\n  return vec4<f32>(px.color.rgb * (0.95 + 0.07 * rib), px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, shadow: { color: "rgba(5,14,20,0.4)", blur: 4, offsetX: 0, offsetY: 2 }, spring: { stiffness: 120, damping: 26 } },
@@ -35,6 +45,13 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "section/rule/idle": { stroke: "border", strokeWidth: 3, strokeDash: [18, 6] },
         "grid/rule/idle": { stroke: "border", strokeWidth: 1.5, strokeDash: [18, 6] },
         "grid/border/idle": { stroke: "border", strokeWidth: 2.5, fill: "" },
+        "nav/bar/idle": { fill: "card", stroke: "border", strokeWidth: 2.5, corners: { radius: [3, 3, 3, 3], kind: "round" }, shadow: { color: "rgba(5,14,20,0.55)", blur: 0, offsetX: 5, offsetY: 5 } },
+        "nav/item/idle": { textColor: "muted-foreground", font: "600 12px body" },
+        "nav/item/active": { textColor: "primary", stroke: "primary", font: "700 12px body" },
+        "text/poster/idle": { textColor: "foreground", font: "400 136px display" },
+        "stats/card/idle": { fill: "transparent" },
+        "stats/label/idle": { textColor: "muted-foreground", font: "700 13px body" },
+        "stats/value/idle": { textColor: "primary", font: "400 96px display" },
         "focus/ring/outer": { stroke: "background", strokeWidth: 8 },
         "focus/ring/inner": { stroke: "ring", strokeWidth: 3 },
         "pressable/primary/idle": { fill: "primary", textColor: "primary-foreground", stroke: "primary-foreground", strokeWidth: 2, corners: { radius: [9, 9, 9, 9], kind: "notch" }, inset: { stroke: "primary-foreground", strokeWidth: 1.5, gap: 4 }, font: "400 22px display", spring: { stiffness: 120, damping: 26 } },
@@ -74,7 +91,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     motion: { signature: "freight", stiffness: 120, damping: 26, stagger: 160, enterMs: 760, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: -56, scale: 1, rotate: 0 }, { at: 0.1, opacity: 0.019, offsetX: 0, offsetY: -54.935, scale: 1, rotate: 0 }, { at: 0.2, opacity: 0.07, offsetX: 0, offsetY: -52.073, scale: 1, rotate: 0 }, { at: 0.3, opacity: 0.147, offsetX: 0, offsetY: -47.792, scale: 1, rotate: 0 }, { at: 0.4, opacity: 0.243, offsetX: 0, offsetY: -42.368, scale: 1, rotate: 0 }, { at: 0.5, opacity: 0.357, offsetX: 0, offsetY: -36.019, scale: 1, rotate: 0 }, { at: 0.6, opacity: 0.483, offsetX: 0, offsetY: -28.929, scale: 1, rotate: 0 }, { at: 0.7, opacity: 0.62, offsetX: 0, offsetY: -21.287, scale: 1, rotate: 0 }, { at: 0.8, opacity: 0.762, offsetX: 0, offsetY: -13.334, scale: 1, rotate: 0 }, { at: 0.9, opacity: 0.901, offsetX: 0, offsetY: -5.526, scale: 1, rotate: 0 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
     sounds: { down: { path: "press.wav", volume: 0.5 } }
     soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/shipment-tracking/"
+    }
+    listens {
+      Cycle.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
   }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

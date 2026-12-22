@@ -1,0 +1,2243 @@
+{
+ "atom": "../ui/game/rules/atoms/std-chase-ai.lolo",
+ "trait": "ChaseAi",
+ "orbital": "ChaseAiOrbital",
+ "cases": [
+  {
+   "id": "init-seeds-the-level-from-config",
+   "config": {
+    "walls": [
+     {
+      "x": 1,
+      "y": 1,
+      "w": 2,
+      "h": 1
+     }
+    ],
+    "gridWidth": 5,
+    "gridHeight": 4,
+    "damage": 2,
+    "sight": 3
+   },
+   "entity": {
+    "id": "c",
+    "winding": [
+     {
+      "id": "a",
+      "targetId": "h"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT",
+     "expect": {
+      "state": "active",
+      "entity": {
+       "walls": [
+        {
+         "x": 1,
+         "y": 1,
+         "w": 2,
+         "h": 1
+        }
+       ],
+       "width": 5,
+       "height": 4,
+       "damage": 2,
+       "sight": 3,
+       "winding": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "load-replaces-the-level-and-forgets-wind-ups",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "winding": [
+     {
+      "id": "a",
+      "targetId": "h"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [
+       {
+        "x": 2,
+        "y": 2,
+        "w": 1,
+        "h": 1
+       }
+      ],
+      "width": 6,
+      "height": 7,
+      "damage": 3,
+      "sight": 4
+     },
+     "expect": {
+      "state": "active",
+      "entity": {
+       "walls": [
+        {
+         "x": 2,
+         "y": 2,
+         "w": 1,
+         "h": 1
+        }
+       ],
+       "width": 6,
+       "height": 7,
+       "damage": 3,
+       "sight": 4,
+       "winding": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-chaser-that-arrives-does-not-hit-until-the-next-step",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "damage": 1,
+           "x": 2,
+           "y": 0
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-longer-axis-is-walked-first",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 3,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 0,
+            "y": 1
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 3,
+         "y": 3
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 0,
+        "y": 2,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 2,
+            "y": 3
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-chasers-wanting-one-cell-the-first-listed-takes-it",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 3
+       },
+       {
+        "id": "b",
+        "position": {
+         "x": 0,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 3,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 1
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-declared-order-decides-who-takes-the-cell",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "b",
+        "position": {
+         "x": 0,
+         "y": 1
+        },
+        "health": 3
+       },
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 3,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "b",
+           "position": {
+            "x": 1,
+            "y": 1
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-later-chaser-takes-the-cell-an-earlier-one-left",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "b",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 3
+       },
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 4,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "b",
+           "position": {
+            "x": 2,
+            "y": 0
+           }
+          },
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-later-chaser-has-not-left-yet",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       },
+       {
+        "id": "b",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 4,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "b",
+           "position": {
+            "x": 2,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-wall-blocks-the-step",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [
+       {
+        "x": 1,
+        "y": 0,
+        "w": 1,
+        "h": 1
+       }
+      ],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-wall-elsewhere-does-not",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [
+       {
+        "x": 1,
+        "y": 1,
+        "w": 1,
+        "h": 1
+       }
+      ],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-grid-edge-blocks-the-step",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 1,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-dead-chaser-neither-blocks-nor-moves-nor-hits",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "dead",
+        "position": {
+         "x": 1,
+         "y": 0
+        },
+        "health": 0
+       },
+       {
+        "id": "b",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       },
+       {
+        "id": "corpse",
+        "position": {
+         "x": 5,
+         "y": 0
+        },
+        "health": 0
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 4,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "b",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-dead-target-is-not-hit-and-does-not-block",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "gone",
+        "x": 1,
+        "y": 0,
+        "health": 0
+       },
+       {
+        "id": "h",
+        "x": 3,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-living-target-no-action",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "gone",
+        "x": 1,
+        "y": 0,
+        "health": 0
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "out-of-sight-stands-still",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": 2
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 3,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "at-the-edge-of-sight-moves",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": 2
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-adjacent-target-is-hit-even-with-no-sight",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": 0
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "damage": 1,
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "moves-toward-the-nearest-target",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 3,
+         "y": 3
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "far",
+        "x": 7,
+        "y": 3,
+        "health": 5
+       },
+       {
+        "id": "near",
+        "x": 3,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 3,
+            "y": 2
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "equally-near-targets-the-first-listed-wins",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 3,
+         "y": 3
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "east",
+        "x": 5,
+        "y": 3,
+        "health": 5
+       },
+       {
+        "id": "west",
+        "x": 1,
+        "y": 3,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 4,
+            "y": 3
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "every-adjacent-chaser-hits-in-list-order",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 2,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 1
+        },
+        "health": 3
+       },
+       {
+        "id": "b",
+        "position": {
+         "x": 2,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "damage": 2,
+           "x": 1,
+           "y": 1
+          },
+          {
+           "attackerId": "b",
+           "targetId": "h",
+           "damage": 2,
+           "x": 1,
+           "y": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wind-up-warns-one-step-then-hits-then-warns-again",
+   "config": {
+    "windUp": true
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ],
+      "entity": {
+       "winding": [
+        {
+         "id": "a",
+         "targetId": "h"
+        }
+       ]
+      }
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "damage": 1,
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ],
+      "entity": {
+       "winding": []
+      }
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-dodged-wind-up-lands-no-hit",
+   "config": {
+    "windUp": true
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [
+          {
+           "id": "a",
+           "position": {
+            "x": 1,
+            "y": 0
+           }
+          }
+         ],
+         "hits": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ],
+      "entity": {
+       "winding": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-new-adjacent-target-gets-its-own-warning",
+   "config": {
+    "windUp": true
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 2,
+           "y": 1
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 4,
+        "y": 1,
+        "health": 5
+       },
+       {
+        "id": "k",
+        "x": 0,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "k",
+           "x": 0,
+           "y": 1
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-wind-up-stays-on-the-warned-target",
+   "config": {
+    "windUp": true
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "k",
+        "x": 0,
+        "y": 3,
+        "health": 5
+       },
+       {
+        "id": "h",
+        "x": 2,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 2,
+           "y": 1
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 1,
+         "y": 1
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "k",
+        "x": 0,
+        "y": 1,
+        "health": 5
+       },
+       {
+        "id": "h",
+        "x": 2,
+        "y": 1,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "damage": 1,
+           "x": 2,
+           "y": 1
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-chaser-that-dies-winding-up-never-hits",
+   "config": {
+    "windUp": true
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_LOAD",
+     "payload": {
+      "walls": [],
+      "width": 8,
+      "height": 8,
+      "damage": 1,
+      "sight": -1
+     },
+     "expect": {
+      "state": "active"
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_WIND_UP",
+        "payload": {
+         "windUps": [
+          {
+           "attackerId": "a",
+           "targetId": "h",
+           "x": 1,
+           "y": 0
+          }
+         ]
+        }
+       },
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 0
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "CHASE_RESOLVED",
+        "payload": {
+         "moves": [],
+         "hits": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "CHASE_WIND_UP"
+      ],
+      "entity": {
+       "winding": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "restart-forgets-wind-ups",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "winding": [
+     {
+      "id": "a",
+      "targetId": "h"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "RESTART",
+     "payload": {},
+     "expect": {
+      "state": "active",
+      "entity": {
+       "winding": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "not-running-ignores-the-step",
+   "config": {
+    "running": false
+   },
+   "entity": {
+    "id": "c",
+    "winding": [
+     {
+      "id": "a",
+      "targetId": "h"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CHASE_STEP",
+     "payload": {
+      "chasers": [
+       {
+        "id": "a",
+        "position": {
+         "x": 0,
+         "y": 0
+        },
+        "health": 3
+       }
+      ],
+      "targets": [
+       {
+        "id": "h",
+        "x": 1,
+        "y": 0,
+        "health": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "CHASE_RESOLVED",
+       "CHASE_WIND_UP"
+      ],
+      "entity": {
+       "winding": [
+        {
+         "id": "a",
+         "targetId": "h"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

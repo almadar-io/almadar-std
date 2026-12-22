@@ -5,16 +5,32 @@ app std-rasm-system-notion-reader [
 ]
 
 uses Shell from "std/behaviors/std-rasm-page"
+uses LayersAtom from "std/behaviors/std-rasm-system-layers"
 uses NotFound from "std/behaviors/std-not-found"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Layers }
   config {
     system: "notion-reader"
+    sounds: { down: { path: "press.wav", volume: 0.5 } }
+    soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/help-center-reader/"
+  }
+
+  trait Layers = LayersAtom.traits.RasmSystemLayers -> RasmPageView {
+    config {
+    system: "notion-reader"
+    wearOnBoot: true
     palette: {background: "#FFFFFF", foreground: "#37352F", card: "#FFFFFF", "card-foreground": "#37352F", surface: "#F7F6F3", muted: "#EFEEEB", "muted-foreground": "#6B6A66", border: "#918F8C", input: "#8A8885", primary: "#2383E2", "primary-hover": "#5AA0EA", "primary-foreground": "#04101C", secondary: "#FFFFFF", "secondary-foreground": "#37352F", "secondary-hover": "#EFEEEB", accent: "#2383E2", "accent-foreground": "#04101C", ring: "#1260AE", "series-1": "#2383E2", "series-2": "#37352F", "series-3": "#86BBEF", "series-4": "#9B9A97", "series-5": "#0B6E99"}
     fonts: { display: { family: "Newsreader", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/newsreader/Newsreader%5Bopsz%2Cwght%5D.ttf", generic: "serif" }, body: { family: "Source Sans 3", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/sourcesans3/SourceSans3%5Bwght%5D.ttf", generic: "sans-serif" } }
     looks: {
         "surface/ground/idle": { fill: "background" },
-        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, spring: { stiffness: 240, damping: 34 } },
+        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, shadow: { color: "rgba(55,53,47,0.18)", blur: 40, offsetX: 0, offsetY: 16 }, spring: { stiffness: 240, damping: 34 } },
+        "nav/bar/idle": { fill: "card", corners: { radius: [4, 4, 4, 4], kind: "round" }, shadow: { color: "rgba(55,53,47,0.16)", blur: 24, offsetX: 0, offsetY: 8 } },
+        "nav/item/idle": { textColor: "muted-foreground", font: "400 12px body" },
+        "nav/item/active": { textColor: "foreground", stroke: "primary", font: "600 12px body" },
+        "stats/card/idle": { fill: "transparent" },
+        "stats/label/idle": { textColor: "muted-foreground", font: "600 13px body" },
+        "stats/value/idle": { textColor: "primary", font: "600 96px display" },
         "stack/panel/idle": { fill: "surface", corners: { radius: [4, 4, 4, 4], kind: "round" } },
         "stack/hero/idle": { corners: { radius: [4, 4, 4, 4], kind: "round" } },
         "stack/bar/idle": { fill: "background", corners: { radius: [0, 0, 0, 0], kind: "round" } },
@@ -35,7 +51,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "range/default/thumb-dragging": { textColor: "primary-foreground" },
         "range/default/thumb-hovered": { stroke: "input" },
         "range/default/thumb-idle": { stroke: "input" },
-        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, spring: { stiffness: 240, damping: 34 } },
+        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, shadow: { color: "rgba(55,53,47,0.18)", blur: 40, offsetX: 0, offsetY: 16 }, spring: { stiffness: 240, damping: 34 } },
         "card/surface/hovered": { fill: "surface", stroke: "foreground", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, spring: { stiffness: 240, damping: 34 } },
         "card/surface/focused": { fill: "card", stroke: "ring", strokeWidth: 2, corners: { radius: [4, 4, 4, 4], kind: "round" }, spring: { stiffness: 240, damping: 34 } },
         "card/surface/pressed": { fill: "muted", stroke: "foreground", strokeWidth: 1, corners: { radius: [4, 4, 4, 4], kind: "round" }, spring: { stiffness: 300, damping: 36 } },
@@ -75,7 +91,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     motion: { signature: "read-ease", stiffness: 240, damping: 34, stagger: 170, enterMs: 520, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: 10, scale: 1, rotate: 0 }, { at: 0.1, opacity: 0.156, offsetX: 0, offsetY: 8.438, scale: 1, rotate: 0 }, { at: 0.2, opacity: 0.5, offsetX: 0, offsetY: 5, scale: 1, rotate: 0 }, { at: 0.3, opacity: 0.688, offsetX: 0, offsetY: 3.119, scale: 1, rotate: 0 }, { at: 0.4, opacity: 0.802, offsetX: 0, offsetY: 1.977, scale: 1, rotate: 0 }, { at: 0.5, opacity: 0.878, offsetX: 0, offsetY: 1.222, scale: 1, rotate: 0 }, { at: 0.6, opacity: 0.929, offsetX: 0, offsetY: 0.709, scale: 1, rotate: 0 }, { at: 0.7, opacity: 0.963, offsetX: 0, offsetY: 0.367, scale: 1, rotate: 0 }, { at: 0.8, opacity: 0.985, offsetX: 0, offsetY: 0.151, scale: 1, rotate: 0 }, { at: 0.9, opacity: 0.996, offsetX: 0, offsetY: 0.035, scale: 1, rotate: 0 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
     sounds: { down: { path: "press.wav", volume: 0.5 } }
     soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/help-center-reader/"
+    }
+    listens {
+      Cycle.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
   }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

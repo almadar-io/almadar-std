@@ -1,13 +1,19 @@
 app std-rasm-game-input [
   version: "0.1.0",
-  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. STAGE_TERRAIN_NEXT and STAGE_TERRAIN_PREV step to the next or previous name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
+  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. With `swipes` on, a RASM_SWIPE from std-rasm-gesture emits the intent of the way the finger moved (up on the screen is STAGE_UP). With `presses` on, a STAGE_PRESS on a cell emits the intent from the cell STAGE_HERO last reported towards it along the larger axis; an exact diagonal tie goes left or right, a press on the hero's own cell or before any STAGE_HERO emits nothing. With `queue` on, one direction is in flight until STAGE_STEPPED; one more is held, the latest wins. With `noReverse` on, the direct reverse of the last direction sent or reported is refused. STAGE_TERRAIN_NEXT and STAGE_TERRAIN_PREV step to the next or previous name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
 ]
-;; @capabilities "game keyboard, arrow keys, wasd, switch terrain, cycle terrain"
+;; @capabilities "game keyboard, arrow keys, wasd, swipe steps, press to step, turn queue, switch terrain, cycle terrain"
 
 orbital RasmGameInputOrbital {
   entity RasmGameInputRun [runtime] {
     id : string!
     at : number @description "The index in `terrains` of the terrain in play." = 0
+    heroX : number @description "The hero's cell, as STAGE_HERO last reported it." = 0
+    heroY : number = 0
+    heroKnown : boolean = false
+    heading : string @description "The last direction sent or reported; empty before the first." = ""
+    busy : boolean @description "A direction was sent and STAGE_STEPPED has not answered it." = false
+    queued : string @description "The direction held for the next STAGE_STEPPED; empty when none." = ""
   }
 
   trait RasmGameInput -> RasmGameInputRun [client] {
@@ -16,41 +22,82 @@ orbital RasmGameInputOrbital {
     state ready {
       INIT -> ready
       RASM_HOTKEY -> ready when (array/includes @config.left ?code)
-        (emit STAGE_LEFT { })
+        (emit STAGE_TURN { direction: "left" })
       RASM_HOTKEY -> ready when (array/includes @config.right ?code)
-        (emit STAGE_RIGHT { })
+        (emit STAGE_TURN { direction: "right" })
       RASM_HOTKEY -> ready when (array/includes @config.up ?code)
-        (emit STAGE_UP { })
+        (emit STAGE_TURN { direction: "up" })
       RASM_HOTKEY -> ready when (array/includes @config.down ?code)
-        (emit STAGE_DOWN { })
+        (emit STAGE_TURN { direction: "down" })
       RASM_HOTKEY -> ready when (array/includes @config.go ?code)
         (emit STAGE_GO { })
-      RASM_HOTKEY -> ready when (not (or (array/includes @config.left ?code) (array/includes @config.right ?code) (array/includes @config.up ?code) (array/includes @config.down ?code) (array/includes @config.go ?code)))
+      RASM_HOTKEY -> ready
+      RASM_SWIPE -> ready when @config.swipes
+        (emit STAGE_TURN { direction: ?direction })
+      RASM_SWIPE -> ready
+      STAGE_HERO -> ready
+        (set @entity.heroX ?x)
+        (set @entity.heroY ?y)
+        (set @entity.heroKnown true)
+      STAGE_PRESS -> ready when (and @config.presses @entity.heroKnown (or (!= (math/floor ?x) (math/floor @entity.heroX)) (!= (math/floor ?y) (math/floor @entity.heroY))))
+        (let ((dx (- (math/floor ?x) (math/floor @entity.heroX))) (dy (- (math/floor ?y) (math/floor @entity.heroY))))
+          (emit STAGE_TURN { direction: (if (>= (math/abs @dx) (math/abs @dy)) (if (> @dx 0) "right" "left") (if (> @dy 0) "up" "down")) }))
+      STAGE_PRESS -> ready
+      STAGE_TURN -> ready when (and @config.noReverse (or (and (= ?direction "left") (= @entity.heading "right")) (and (= ?direction "right") (= @entity.heading "left")) (and (= ?direction "up") (= @entity.heading "down")) (and (= ?direction "down") (= @entity.heading "up"))))
+      STAGE_TURN -> ready when (and @config.queue @entity.busy)
+        (set @entity.queued ?direction)
+      STAGE_TURN -> ready when (= ?direction "left")
+        (set @entity.heading "left")
+        (set @entity.busy true)
+        (emit STAGE_LEFT { })
+      STAGE_TURN -> ready when (= ?direction "right")
+        (set @entity.heading "right")
+        (set @entity.busy true)
+        (emit STAGE_RIGHT { })
+      STAGE_TURN -> ready when (= ?direction "up")
+        (set @entity.heading "up")
+        (set @entity.busy true)
+        (emit STAGE_UP { })
+      STAGE_TURN -> ready
+        (set @entity.heading "down")
+        (set @entity.busy true)
+        (emit STAGE_DOWN { })
+      STAGE_STEPPED -> ready when (!= @entity.queued "")
+        (set @entity.heading (default ?heading @entity.heading))
+        (set @entity.busy false)
+        (emit STAGE_TURN { direction: @entity.queued })
+        (set @entity.queued "")
+      STAGE_STEPPED -> ready
+        (set @entity.heading (default ?heading @entity.heading))
+        (set @entity.busy false)
       STAGE_TERRAIN_NEXT -> ready when (> (array/len @config.terrains) 0)
         (set @entity.at (% (+ @entity.at 1) (array/len @config.terrains)))
         (emit RASM_BOARD_TERRAIN { id: @config.id, terrain: (default (array/nth @config.terrains @entity.at) "") })
-      STAGE_TERRAIN_NEXT -> ready when (= (array/len @config.terrains) 0)
+      STAGE_TERRAIN_NEXT -> ready
       STAGE_TERRAIN_PREV -> ready when (> (array/len @config.terrains) 0)
         (set @entity.at (default (% (+ @entity.at (- (array/len @config.terrains) 1)) (array/len @config.terrains)) 0))
         (emit RASM_BOARD_TERRAIN { id: @config.id, terrain: (default (array/nth @config.terrains @entity.at) "") })
-      STAGE_TERRAIN_PREV -> ready when (= (array/len @config.terrains) 0)
+      STAGE_TERRAIN_PREV -> ready
     }
 
     emits {
       STAGE_LEFT -> external { }
-        @description "A key bound to `left` was pressed; the same intent the stage's left button emits."
+        @description "A key bound to `left`, or with their knobs on a swipe or a press left; the same intent the stage's left button emits."
         @tier "domain"
       STAGE_RIGHT -> external { }
-        @description "A key bound to `right` was pressed; the same intent the stage's right button emits."
+        @description "A key bound to `right`, or with their knobs on a swipe or a press right; the same intent the stage's right button emits."
         @tier "domain"
       STAGE_UP -> external { }
-        @description "A key bound to `up` was pressed; the same intent the stage's up button emits."
+        @description "A key bound to `up`, or with their knobs on a swipe or a press up; the same intent the stage's up button emits."
         @tier "domain"
       STAGE_DOWN -> external { }
-        @description "A key bound to `down` was pressed; the same intent the stage's down button emits."
+        @description "A key bound to `down`, or with their knobs on a swipe or a press down; the same intent the stage's down button emits."
         @tier "domain"
       STAGE_GO -> external { }
         @description "A key bound to `go` was pressed; the same intent the stage's go button emits."
+        @tier "domain"
+      STAGE_TURN -> internal { direction : string! }
+        @description "A direction from a key, swipe or press, before the queue and reversal rules."
         @tier "domain"
       RASM_BOARD_TERRAIN -> external { id : string!  terrain : string! }
         @description "The terrain now in play: route it to every std-rasm-board-art kit of the board."
@@ -60,6 +107,14 @@ orbital RasmGameInputOrbital {
     listens {
       RASM_HOTKEY { code : string! }
         @description "A hot key from the surface."
+      RASM_SWIPE { id : string  direction : "left" | "right" | "up" | "down"! }
+        @description "A swipe from std-rasm-gesture; read with `swipes` on."
+      STAGE_HERO { x : number!  y : number! }
+        @description "The hero's current cell in the board's units, y up from the floor, as the board reports presses; send it after every move."
+      STAGE_PRESS { x : number!  y : number! }
+        @description "A press on the board (std-rasm-board's pressed event); read with `presses` on."
+      STAGE_STEPPED { heading : string }
+        @description "The game consumed the last direction, moved or not; `heading` (left, right, up or down) sets the direction the hero now faces, for a start or a restart."
       STAGE_TERRAIN_NEXT { }
         @description "Step to the next terrain."
         @synonyms "switch terrain, next skin, change biome"
@@ -76,6 +131,22 @@ orbital RasmGameInputOrbital {
         @label "Terrains"
         @description "The terrain names in switch order; the first is the one the game starts in (its kit is the `active` one)."
         @tier "presentation"
+      swipes : boolean = false
+        @label "Swipes step"
+        @description "A RASM_SWIPE emits the STAGE intent of the finger's direction."
+        @tier "policy"
+      presses : boolean = false
+        @label "Presses step"
+        @description "A STAGE_PRESS emits the STAGE intent from the hero's cell towards the pressed cell."
+        @tier "policy"
+      queue : boolean = false
+        @label "Turn queue"
+        @description "One direction waits for STAGE_STEPPED before the next is sent; the latest held one wins."
+        @tier "policy"
+      noReverse : boolean = false
+        @label "No reversing"
+        @description "Refuse the direct reverse of the current direction."
+        @tier "policy"
       left : [string] = ["ArrowLeft", "KeyA"]
         @label "Left keys"
         @description "The key codes that mean left; each must be in the surface's hotkeys."

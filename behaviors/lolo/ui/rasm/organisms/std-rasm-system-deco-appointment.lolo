@@ -5,16 +5,33 @@ app std-rasm-system-deco-appointment [
 ]
 
 uses Shell from "std/behaviors/std-rasm-page"
+uses LayersAtom from "std/behaviors/std-rasm-system-layers"
 uses NotFound from "std/behaviors/std-not-found"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Layers }
   config {
     system: "deco-appointment"
+    sounds: { down: { path: "press.wav", volume: 0.5 } }
+    soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/booking/"
+  }
+
+  trait Layers = LayersAtom.traits.RasmSystemLayers -> RasmPageView {
+    config {
+    system: "deco-appointment"
+    wearOnBoot: true
     palette: {background: "#0F1B33", foreground: "#F3E9D2", card: "#1D273D", "card-foreground": "#F3E9D2", surface: "#162138", muted: "#212B40", "muted-foreground": "#AAA79F", border: "#76787B", input: "#818283", primary: "#C9A227", "primary-hover": "#D1B047", "primary-foreground": "#0F1B33", secondary: "#1D273D", "secondary-foreground": "#F3E9D2", "secondary-hover": "#2A3446", accent: "#C9A227", "accent-foreground": "#0F1B33", ring: "#C9A227", "series-1": "#C9A227", "series-2": "#DCC274", "series-3": "#75652C", "series-4": "#AFABA2", "series-5": "#A49153"}
     fonts: { display: { family: "Poiret One", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/poiretone/PoiretOne-Regular.ttf", generic: "serif" }, body: { family: "Josefin Sans", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/josefinsans/JosefinSans%5Bwght%5D.ttf", generic: "sans-serif" } }
     looks: {
         "surface/ground/idle": { fill: "background", material: { wgsl: "fn ad_lum(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }\nfn shade(px: Pixel) -> vec4<f32> {\n  let gold = vec3<f32>(0.80, 0.64, 0.30);\n  let asp = px.size.x / px.size.y;\n  let cx = 0.5 + (px.pointer.x / px.size.x - 0.5) * 0.04;\n  let p = (px.uv - vec2<f32>(cx, 1.08)) * vec2<f32>(asp, 1.0);\n  let ang = atan2(p.x, -p.y);\n  let r = length(p);\n  let k = ang * 14.0 / 3.14159 + px.time * 0.02;\n  let rays = smoothstep(0.40, 0.5, abs(fract(k) - 0.5));\n  let sweep = 0.6 + 0.4 * sin(ang * 3.0 - px.time * 0.25);\n  let fan = smoothstep(0.42, 0.5, abs(fract(r * 7.0) - 0.5));\n  let reach = smoothstep(1.25, 0.15, r);\n  var a = (rays * 0.07 * sweep + fan * 0.05) * reach;\n  let e = min(min(px.local.x, px.size.x - px.local.x), min(px.local.y, px.size.y - px.local.y));\n  let f1 = 1.0 - smoothstep(0.0, 1.2, abs(e - 18.0));\n  let f2 = 1.0 - smoothstep(0.0, 1.2, abs(e - 24.0));\n  a = a + (f1 * 0.22 + f2 * 0.10);\n  let g = select(gold, gold * 0.8, ad_lum(px.color.rgb) > 0.6);\n  return vec4<f32>(mix(px.color.rgb, g, clamp(a, 0.0, 0.4)), 1.0);\n}\n", params: [0, 0, 0, 0], live: true } },
-        "stack/card/idle": { fill: "card", stroke: "accent", strokeWidth: 1.5, inset: { stroke: "accent", strokeWidth: 0.75, gap: 5 }, corners: { radius: [18, 18, 18, 18], kind: "notch" } },
+        "stack/card/idle": { fill: "card", stroke: "accent", strokeWidth: 1.5, inset: { stroke: "accent", strokeWidth: 0.75, gap: 5 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, shadow: { color: "rgba(4,8,20,0.30)", blur: 52, offsetX: 0, offsetY: 22 } },
+        "nav/bar/idle": { fill: "card", stroke: "accent", strokeWidth: 1, corners: { radius: [14, 14, 14, 14], kind: "notch" }, shadow: { color: "rgba(4,8,20,0.30)", blur: 36, offsetX: 0, offsetY: 12 } },
+        "nav/item/idle": { textColor: "muted-foreground", font: "400 12px body" },
+        "nav/item/active": { textColor: "primary", stroke: "accent", font: "600 12px body" },
+        "text/poster/idle": { textColor: "foreground", font: "400 128px display" },
+        "stats/card/idle": { fill: "transparent" },
+        "stats/label/idle": { textColor: "primary", font: "600 13px body" },
+        "stats/value/idle": { textColor: "primary", font: "400 96px display" },
         "stack/panel/idle": { fill: "surface", stroke: "accent", strokeWidth: 1, inset: { stroke: "accent", strokeWidth: 0.75, gap: 4 }, corners: { radius: [16, 16, 16, 16], kind: "notch" } },
         "stack/hero/idle": { fill: "background", corners: { radius: [0, 0, 0, 0], kind: "round" } },
         "stack/bar/idle": { fill: "background", stroke: "accent", strokeWidth: 1.5, corners: { radius: [0, 0, 0, 0], kind: "round" } },
@@ -29,7 +46,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "pressable/secondary/focused": { fill: "background", stroke: "foreground", strokeWidth: 3, inset: { stroke: "accent", strokeWidth: 1, gap: 3 }, corners: { radius: [12, 12, 12, 12], kind: "notch" }, textColor: "foreground", font: "500 15px body", spring: { stiffness: 150, damping: 22 } },
         "range/default/fill": { textColor: "primary-foreground" },
         "range/default/thumb-dragging": { stroke: "primary-foreground", textColor: "primary-foreground" },
-        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, inset: { stroke: "border", strokeWidth: 1, gap: 6 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, spring: { stiffness: 150, damping: 22 } },
+        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, inset: { stroke: "border", strokeWidth: 1, gap: 6 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, spring: { stiffness: 150, damping: 22 }, shadow: { color: "rgba(4,8,20,0.30)", blur: 52, offsetX: 0, offsetY: 22 } },
         "card/surface/hovered": { fill: "card", stroke: "accent", strokeWidth: 2, inset: { stroke: "accent", strokeWidth: 1, gap: 4 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, spring: { stiffness: 150, damping: 22 } },
         "card/surface/focused": { fill: "card", stroke: "ring", strokeWidth: 3, inset: { stroke: "ring", strokeWidth: 1, gap: 5 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, spring: { stiffness: 150, damping: 22 } },
         "card/surface/pressed": { fill: "surface", stroke: "accent", strokeWidth: 2, inset: { stroke: "accent", strokeWidth: 1, gap: 3 }, corners: { radius: [18, 18, 18, 18], kind: "notch" }, spring: { stiffness: 220, damping: 24 } },
@@ -72,7 +89,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     motion: { signature: "deco-glide", stiffness: 150, damping: 22, stagger: 120, enterMs: 640, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: 34, scale: 0.9, rotate: 0 }, { at: 0.1, opacity: 0.009, offsetX: 0, offsetY: 33.696, scale: 0.901, rotate: 0 }, { at: 0.2, opacity: 0.042, offsetX: 0, offsetY: 32.588, scale: 0.904, rotate: 0 }, { at: 0.3, opacity: 0.112, offsetX: 0, offsetY: 30.179, scale: 0.911, rotate: 0 }, { at: 0.4, opacity: 0.252, offsetX: 0, offsetY: 25.428, scale: 0.925, rotate: 0 }, { at: 0.5, opacity: 0.5, offsetX: 0, offsetY: 17, scale: 0.95, rotate: 0 }, { at: 0.6, opacity: 0.748, offsetX: 0, offsetY: 8.572, scale: 0.975, rotate: 0 }, { at: 0.7, opacity: 0.888, offsetX: 0, offsetY: 3.821, scale: 0.989, rotate: 0 }, { at: 0.8, opacity: 0.958, offsetX: 0, offsetY: 1.412, scale: 0.996, rotate: 0 }, { at: 0.9, opacity: 0.991, offsetX: 0, offsetY: 0.304, scale: 0.999, rotate: 0 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
     sounds: { down: { path: "press.wav", volume: 0.5 } }
     soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/booking/"
+    }
+    listens {
+      Cycle.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
   }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

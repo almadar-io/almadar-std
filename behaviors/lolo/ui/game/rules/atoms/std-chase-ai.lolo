@@ -1,38 +1,26 @@
 app std-chase-ai [
   version: "1.0.0",
-  description: "Headless chase-AI mechanic: enemies damage adjacent targets, else step toward the nearest target respecting tile passability and occupancy."
+  description: "Headless grid chase resolver: one CHASE_STEP is one tick for every chaser in it. Chasers act one after another in the order the list declares, each seeing the cells the earlier ones now hold, so two never end on the same cell. A chaser either hits an orthogonally adjacent target or moves one cell toward the nearest one, never both. Walls and living chasers block (a living target is hit, never entered); the dead neither block nor act. Targets' health stays with the caller, which applies the reported hits."
 ]
-orbital ChaseAiOrbital {
-  type Unit = {
-    id : string!
-    position : { x : number!  y : number! }!
-    x : number
-    y : number
-    z : number
-    team : string
-    health : number!
-    maxHealth : number
-    unitType : string
-  }
-  type Tile = {
-    id : string
-    x : number!
-    y : number!
-    passable : boolean
-  }
-  type Fx = {
-    id : string!
-    type : string!
-    x : number!
-    z : number
-    y : number
-    message : string
-    ttl : number!
-  }
+type ChaseUnit = { id : string!, position : { x : number!, y : number! }!, health : number! }
+type ChaseTarget = { id : string!, x : number!, y : number!, health : number! }
+type ChaseRect = { x : number!, y : number!, w : number!, h : number! }
+type ChaseMove = { id : string!, position : { x : number!, y : number! }! }
+type ChaseHit = { attackerId : string!, targetId : string!, damage : number!, x : number!, y : number! }
+type ChaseWindUp = { attackerId : string!, targetId : string!, x : number!, y : number! }
+type ChaseAim = { id : string!, targetId : string! }
+type ChaseWalker = { id : string!, x : number!, y : number!, health : number!, act : string!, aim : string!, aimX : number!, aimY : number! }
+type ChaseWalkers = [ChaseWalker]
 
+orbital ChaseAiOrbital {
   entity ChaseState [runtime, shared] {
     id : string!
-    units : [Unit] = []
+    walls : [ChaseRect] = []
+    width : number = 0
+    height : number = 0
+    damage : number = 1
+    sight : number = -1
+    winding : [ChaseAim] = []
   }
 
   trait ChaseAi -> @rebindable ChaseState [client] {
@@ -40,53 +28,113 @@ orbital ChaseAiOrbital {
 
     state active {
       INIT -> active
-        (set @entity.units @config.units)
-    }
+        (set @entity.walls @config.walls)
+        (set @entity.width @config.gridWidth)
+        (set @entity.height @config.gridHeight)
+        (set @entity.damage @config.damage)
+        (set @entity.sight @config.sight)
+        (set @entity.winding [])
 
-    ticks {
-      chaseTick every 1s
-        when @config.running
-        (emit BURST { particles: (array/map (array/filter @entity.units (fn u (and (and (== @u.team "player") (> @u.health 0)) (> (array/len (array/filter @entity.units (fn e (and (and (== @e.team "enemy") (> @e.health 0)) (== (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1))))) 0)))) (fn u { id: (str/concat "fx-ai-" @u.id), type: "hit", x: (object/get (object/get @u position) x), z: (object/get (object/get @u position) y), message: "-1", ttl: 3 })) })
-        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team "player") (> @u.health 0)) (if (> (array/len (array/filter @entity.units (fn e (and (and (== @e.team "enemy") (> @e.health 0)) (== (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1))))) 0) (object/merge @u { health: (math/max 0 (- @u.health 1)) }) @u) @u))))
-        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team "enemy") (> @u.health 0)) (if (== (array/len (array/filter @entity.units (fn p (and (and (== @p.team "player") (> @p.health 0)) (== (grid/manhattan-distance (object/get @u position) (object/get @p position)) 1))))) 0) (let ((target (let ((players (array/filter @entity.units (fn p (and (== @p.team "player") (> @p.health 0)))))) (let ((nearestDist (array/min (array/map @players (fn p (grid/manhattan-distance (object/get @p position) (object/get @u position))))))) (array/find @players (fn p (== (grid/manhattan-distance (object/get @p position) (object/get @u position)) @nearestDist))))))) (if (== @target null) @u (let ((nextX (math/clamp (+ (object/get (object/get @u position) x) (math/sign (- (object/get (object/get @target position) x) (object/get (object/get @u position) x)))) 0 (- @config.gridWidth 1))) (nextY (math/clamp (+ (object/get (object/get @u position) y) (math/sign (- (object/get (object/get @target position) y) (object/get (object/get @u position) y)))) 0 (- @config.gridHeight 1)))) (if (and (grid/in-bounds { x: @nextX, y: @nextY } @config.gridWidth @config.gridHeight) (and (== (object/get (array/find @config.tiles (fn t (and (== (object/get @t x) @nextX) (== (object/get @t y) @nextY)))) passable) true) (== (array/len (array/filter @entity.units (fn o (and (!= @o.id @u.id) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @nextX) (== (object/get (object/get @o position) y) @nextY))))))) 0))) (object/merge @u { position: { x: @nextX, y: @nextY } }) @u)))) @u) @u))))
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
+      CHASE_LOAD -> active
+        (set @entity.walls ?walls)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.damage ?damage)
+        (set @entity.sight ?sight)
+        (set @entity.winding [])
+
+      CHASE_STEP -> active when @config.running
+        (let ((none : [ChaseWalker] [])
+              (aims (array/filter @payload.targets (fn t (> @t.health 0))))
+              (start : [ChaseWalker] (array/map @payload.chasers (fn c { id: @c.id, x: @c.position.x, y: @c.position.y, health: @c.health, act: "idle", aim: "", aimX: 0, aimY: 0 }))))
+          (let ((done : [ChaseWalker]
+                  (array/reduce (array/range 0 (array/len @start)) @start
+                    (fn acc i
+                      (let ((cur : [ChaseWalker] (default (as @acc "ChaseWalkers") @none)))
+                        (let ((c : ChaseWalker (default (array/nth @cur @i) { id: "", x: 0, y: 0, health: 0, act: "idle", aim: "", aimX: 0, aimY: 0 })))
+                          (if (<= @c.health 0) @cur
+                            (let ((wound (array/find @entity.winding (fn w (= @w.id @c.id))))
+                                  (adjacent (array/filter @aims (fn t (= (grid/manhattan-distance { x: @c.x, y: @c.y } { x: @t.x, y: @t.y }) 1)))))
+                              (let ((woundAt (if (= @wound null) "" (object/get @wound targetId ""))))
+                                (let ((foe : ChaseTarget (default (array/find @adjacent (fn t (= @t.id @woundAt))) (default (array/first @adjacent) { id: "", x: 0, y: 0, health: 0 }))))
+                                  (if (!= @foe.id "")
+                                    (let ((struck : ChaseWalker (object/merge @c { act: (if (and @config.windUp (!= @woundAt @foe.id)) "windup" "hit"), aim: @foe.id, aimX: @foe.x, aimY: @foe.y })))
+                                      (array/map @cur (fn w (if (= @w.id @c.id) @struck @w))))
+                                    (let ((near : ChaseTarget (array/reduce @aims { id: "", x: 0, y: 0, health: 0 } (fn best t (if (or (= @best.id "") (< (grid/manhattan-distance { x: @c.x, y: @c.y } { x: @t.x, y: @t.y }) (grid/manhattan-distance { x: @c.x, y: @c.y } { x: @best.x, y: @best.y }))) @t @best)))))
+                                      (if (or (= @near.id "") (and (>= @entity.sight 0) (> (grid/manhattan-distance { x: @c.x, y: @c.y } { x: @near.x, y: @near.y }) @entity.sight))) @cur
+                                        (let ((across (>= (math/abs (- @near.x @c.x)) (math/abs (- @near.y @c.y)))))
+                                          (let ((nx (if @across (+ @c.x (math/sign (- @near.x @c.x))) @c.x))
+                                                (ny (if @across @c.y (+ @c.y (math/sign (- @near.y @c.y))))))
+                                            (if (and (grid/in-bounds { x: @nx, y: @ny } @entity.width @entity.height)
+                                                     (not (array/some @entity.walls (fn b (and (>= @nx @b.x) (< @nx (+ @b.x @b.w)) (>= @ny @b.y) (< @ny (+ @b.y @b.h))))))
+                                                     (not (array/some @cur (fn w (and (> @w.health 0) (= @w.x @nx) (= @w.y @ny))))))
+                                              (let ((stepped : ChaseWalker (object/merge @c { x: @nx, y: @ny, act: "move" })))
+                                                (array/map @cur (fn w (if (= @w.id @c.id) @stepped @w))))
+                                              @cur))))))))))))))))
+            (let ((windUps (array/map (array/filter @done (fn w (= @w.act "windup"))) (fn w { attackerId: @w.id, targetId: @w.aim, x: @w.aimX, y: @w.aimY }))))
+              (do
+                (set @entity.winding (array/map @windUps (fn w { id: @w.attackerId, targetId: @w.targetId })))
+                (if (> (array/len @windUps) 0) (emit CHASE_WIND_UP { windUps: @windUps }) null)
+                (emit CHASE_RESOLVED {
+                  moves: (array/map (array/filter @done (fn w (= @w.act "move"))) (fn w { id: @w.id, position: { x: @w.x, y: @w.y } })),
+                  hits: (array/map (array/filter @done (fn w (= @w.act "hit"))) (fn w { attackerId: @w.id, targetId: @w.aim, damage: @entity.damage, x: @w.aimX, y: @w.aimY })) })))))
+
+      RESTART -> active
+        (set @entity.winding [])
     }
 
     emits {
-      BURST -> external {
-        particles : [Fx]
+      CHASE_WIND_UP -> external {
+        windUps : [ChaseWindUp]!
       }
-        @description "Fired each tick a target takes adjacency damage, carrying summarized hit particles"
+        @description "These chasers will hit on the next step unless the named target is no longer adjacent; x and y are the target's cell, for the warning."
         @tier "domain"
-      UNITS_CHANGED -> external {
-        playersAlive : number
-        enemiesAlive : number
+      CHASE_RESOLVED -> external {
+        moves : [ChaseMove]!
+        hits : [ChaseHit]!
       }
-        @description "Live team survivor counts after this tick's combat; a round-flow listener decides win/lose"
+        @description "One step's outcome: the chasers that moved, with their new cells, and the hits landed, in chaser order. Both lists may be empty."
         @tier "domain"
+    }
+
+    listens {
+      CHASE_LOAD { walls : [ChaseRect]!  width : number!  height : number!  damage : number!  sight : number! }
+        @description "Load a level: its walls, size, damage per hit and sight range."
+      CHASE_STEP { chasers : [ChaseUnit]!  targets : [ChaseTarget]! }
+        @description "Resolve one tick. Chasers act in list order."
+      RESTART { id : string }
+        @description "Forget pending wind-ups."
     }
 
     config {
       running : boolean = true
         @label "Running"
-        @description "When true the chase tick runs; toggle to freeze the mechanic"
+        @description "When false CHASE_STEP is ignored."
         @tier "domain"
-      units : [Unit] = []
-        @label "Initial Units"
-        @description "Seed units (players and enemies) present before the first tick"
+      windUp : boolean = false
+        @label "Wind-up"
+        @description "When true a chaser spends one step warning (CHASE_WIND_UP) before it hits."
         @tier "domain"
-      tiles : [Tile] = []
-        @label "Initial Tiles"
-        @description "Seed grid tiles used for passability checks during movement"
-        @tier "presentation"
+      damage : number = 1
+        @label "Damage"
+        @description "Damage each hit reports."
+        @tier "domain"
+      sight : number = -1
+        @label "Sight Range"
+        @description "Manhattan distance within which a chaser moves toward a target; negative is unlimited. An adjacent target is always hit."
+        @tier "domain"
+      walls : [ChaseRect] = []
+        @label "Walls"
+        @description "Rectangles of cells no chaser may enter."
+        @tier "domain"
       gridWidth : number = 12
         @label "Grid Width"
-        @description "Grid column count clamping enemy movement bounds"
-        @tier "presentation"
+        @description "Grid column count bounding chaser movement."
+        @tier "domain"
       gridHeight : number = 12
         @label "Grid Height"
-        @description "Grid row count clamping enemy movement bounds"
-        @tier "presentation"
+        @description "Grid row count bounding chaser movement."
+        @tier "domain"
     }
   }
 

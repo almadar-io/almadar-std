@@ -1,0 +1,1876 @@
+{
+  "atom": "../ui/game/rules/atoms/std-lives.lolo",
+  "trait": "Lives",
+  "cases": [
+    {
+      "id": "init-seeds-lives-and-spawn-with-no-grace",
+      "now": 1794916800000,
+      "config": {
+        "maxLives": 3,
+        "spawnX": 1,
+        "spawnY": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 0,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": true,
+        "graceLeft": 5
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 3,
+              "respawnX": 1,
+              "respawnY": 2,
+              "cpX": -1000000,
+              "graced": false,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-costs-a-life-and-sends-the-hero-back-with-no-grace-signal-by-default",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-inside-the-millisecond-window-costs-nothing",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-after-the-millisecond-window-costs-again",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 1
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-on-the-last-life-ends-the-game-with-no-respawn-or-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GAME_OVER",
+                "payload": {
+                  "id": "lives"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 0,
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-with-signals-on-opens-a-millisecond-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": true,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-with-a-zero-window-signals-no-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true,
+        "invulnMs": 0
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-counts-the-window-in-ticks-and-ignores-the-clock",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2,
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 1
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 1,
+              "graced": true,
+              "graceLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-with-ticks-left-costs-nothing-however-old-the-hit",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 1,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graceLeft": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-with-a-tick-window-and-signals-off-only-counts",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false,
+              "graceLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-is-refused-when-not-running",
+      "now": 1794916800000,
+      "config": {
+        "running": false
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "damage-is-refused-with-no-lives-left",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 0,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-costs-a-life-and-sends-the-hero-back-with-no-grace-signal-by-default",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-inside-the-millisecond-window-costs-nothing",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-after-the-millisecond-window-costs-again",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 1
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-on-the-last-life-ends-the-game-with-no-respawn-or-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GAME_OVER",
+                "payload": {
+                  "id": "lives"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 0,
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-with-signals-on-opens-a-millisecond-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": true,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-with-a-zero-window-signals-no-grace",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true,
+        "invulnMs": 0
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-counts-the-window-in-ticks-and-ignores-the-clock",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2,
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 1
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 1,
+              "graced": true,
+              "graceLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-with-ticks-left-costs-nothing-however-old-the-hit",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 2,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 1,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graceLeft": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-with-a-tick-window-and-signals-off-only-counts",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 2,
+              "graced": false,
+              "graceLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-is-refused-when-not-running",
+      "now": 1794916800000,
+      "config": {
+        "running": false
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "fell-is-refused-with-no-lives-left",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 0,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "FELL",
+          "payload": {
+            "source": "pit"
+          },
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-last-game-tick-ends-the-grace",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 2,
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 2
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graceLeft": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GRACE_TICK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graced": true,
+              "graceLeft": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GRACE_TICK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GRACE_ENDED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED"
+            ],
+            "entity": {
+              "graced": false,
+              "graceLeft": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GRACE_TICK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graceLeft": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "DAMAGE",
+          "payload": {
+            "source": "hazard"
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "LIFE_LOST",
+                "payload": {
+                  "lives": 1
+                }
+              },
+              {
+                "event": "RESPAWN",
+                "payload": {
+                  "x": 4,
+                  "y": 2
+                }
+              },
+              {
+                "event": "GRACE_STARTED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "lives": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tick-window-without-signals-runs-out-silently",
+      "now": 1794916800000,
+      "config": {
+        "invulnTicks": 1
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GRACE_TICK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graced": false,
+              "graceLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-clock-ends-a-millisecond-grace-that-has-run-out",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": true,
+        "graceLeft": 0,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GRACE_CHECK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GRACE_ENDED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED"
+            ],
+            "entity": {
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-clock-keeps-a-millisecond-grace-still-running",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": true,
+        "graceLeft": 0,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GRACE_CHECK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graced": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-clock-does-not-end-a-tick-window",
+      "now": 1794916800000,
+      "config": {
+        "graceSignals": true,
+        "invulnTicks": 3
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": true,
+        "graceLeft": 3,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GRACE_CHECK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graced": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-clock-does-nothing-without-a-grace",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0,
+        "lastHitAt": "2026-01-01T00:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GRACE_CHECK",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "graced": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "crossing-a-checkpoint-moves-the-respawn-once",
+      "now": 1794916800000,
+      "config": {
+        "checkpoints": [
+          {
+            "id": "a",
+            "atX": 10,
+            "x": 11,
+            "y": 3
+          }
+        ]
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BODY_MOVED",
+          "payload": {
+            "x": 12,
+            "y": 0,
+            "vx": 0,
+            "vy": 0,
+            "grounded": true,
+            "skating": false,
+            "speed": 0
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "CHECKPOINT_REACHED",
+                "payload": {
+                  "id": "a"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "respawnX": 11,
+              "respawnY": 3,
+              "cpX": 10
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "BODY_MOVED",
+          "payload": {
+            "x": 13,
+            "y": 0,
+            "vx": 0,
+            "vy": 0,
+            "grounded": true,
+            "skating": false,
+            "speed": 0
+          },
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "respawnX": 11,
+              "cpX": 10
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "short-of-a-checkpoint-nothing-moves",
+      "now": 1794916800000,
+      "config": {
+        "checkpoints": [
+          {
+            "id": "a",
+            "atX": 10,
+            "x": 11,
+            "y": 3
+          }
+        ]
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BODY_MOVED",
+          "payload": {
+            "x": 9,
+            "y": 0,
+            "vx": 0,
+            "vy": 0,
+            "grounded": true,
+            "skating": false,
+            "speed": 0
+          },
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "respawnX": 4,
+              "cpX": -1000000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-checkpoint-is-ignored-when-not-running",
+      "now": 1794916800000,
+      "config": {
+        "running": false,
+        "checkpoints": [
+          {
+            "id": "a",
+            "atX": 10,
+            "x": 11,
+            "y": 3
+          }
+        ]
+      },
+      "entity": {
+        "id": "l",
+        "lives": 3,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": -1000000,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BODY_MOVED",
+          "payload": {
+            "x": 12,
+            "y": 0,
+            "vx": 0,
+            "vy": 0,
+            "grounded": true,
+            "skating": false,
+            "speed": 0
+          },
+          "expect": {
+            "state": "active",
+            "fired": false,
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "respawnX": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "arm-during-a-grace-ends-it",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": 10,
+        "graced": true,
+        "graceLeft": 2,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "ARM",
+          "payload": {
+            "lives": 5,
+            "x": 7,
+            "y": 8
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GRACE_ENDED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED"
+            ],
+            "entity": {
+              "cpX": -1000000,
+              "graced": false,
+              "graceLeft": 0,
+              "lives": 5,
+              "respawnX": 7,
+              "respawnY": 8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "arm-without-a-grace-says-nothing-about-it",
+      "now": 1794916800000,
+      "config": {},
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": 10,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "ARM",
+          "payload": {
+            "lives": 5,
+            "x": 7,
+            "y": 8
+          },
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "cpX": -1000000,
+              "graced": false,
+              "graceLeft": 0,
+              "lives": 5,
+              "respawnX": 7,
+              "respawnY": 8
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-during-a-grace-ends-it",
+      "now": 1794916800000,
+      "config": {
+        "maxLives": 4,
+        "spawnX": 1,
+        "spawnY": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": 10,
+        "graced": true,
+        "graceLeft": 2,
+        "lastHitAt": "2026-11-17T12:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "RESTART",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "GRACE_ENDED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED"
+            ],
+            "entity": {
+              "cpX": -1000000,
+              "graced": false,
+              "graceLeft": 0,
+              "lives": 4,
+              "respawnX": 1,
+              "respawnY": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-without-a-grace-says-nothing-about-it",
+      "now": 1794916800000,
+      "config": {
+        "maxLives": 4,
+        "spawnX": 1,
+        "spawnY": 2
+      },
+      "entity": {
+        "id": "l",
+        "lives": 1,
+        "respawnX": 4,
+        "respawnY": 2,
+        "cpX": 10,
+        "graced": false,
+        "graceLeft": 0
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "RESTART",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [],
+            "neverEmits": [
+              "LIFE_LOST",
+              "RESPAWN",
+              "GAME_OVER",
+              "CHECKPOINT_REACHED",
+              "GRACE_STARTED",
+              "GRACE_ENDED"
+            ],
+            "entity": {
+              "cpX": -1000000,
+              "graced": false,
+              "graceLeft": 0,
+              "lives": 4,
+              "respawnX": 1,
+              "respawnY": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

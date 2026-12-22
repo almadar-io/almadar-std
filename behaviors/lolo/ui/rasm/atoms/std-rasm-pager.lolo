@@ -88,7 +88,9 @@ orbital RasmPagerOrbital {
               (let ((hit (array/find @slots (fn s (= @s.sid ?id)))))
                 (when (and (!= @hit null) (>= @hit.target 1) (<= @hit.target @np) (!= @hit.target @pg))
                   (emit @config.change { id: @config.id, page: @hit.target }))))))
-      PAGER_PAINT -> ready when (!= @entity.rect null)
+      PAGER_PAINT -> ready when (and (!= @entity.rect null) (= @config.single "hidden") (<= (if @entity.live @entity.pages @config.pageCount) 1))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      PAGER_PAINT -> ready when (and (!= @entity.rect null) (not (and (= @config.single "hidden") (<= (if @entity.live @entity.pages @config.pageCount) 1))))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (rtl (= @entity.dir "rtl")))
           (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
             (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
@@ -190,6 +192,10 @@ orbital RasmPagerOrbital {
         @label "Order"
         @description "Reading order of Previous's semantic node; the k-th button after it takes order + k."
         @tier "domain"
+      single : "shown" | "hidden" = "shown"
+        @label "On a single page"
+        @description "What the pager paints when there is one page or none: shown paints its buttons (Previous and Next disabled), hidden paints nothing."
+        @tier "presentation"
       change : event = RASM_PAGER_PAGE
         @label "Change"
         @description "The event a button leading to another page emits, with { id, page }."

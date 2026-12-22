@@ -1,0 +1,918 @@
+{
+  "atom": "../ui/game/rules/atoms/std-game-beat.lolo",
+  "trait": "GameBeat",
+  "cases": [
+    {
+      "id": "init-leaves-the-clock-stopped",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 0,
+        "stride": 1,
+        "live": false,
+        "over": true
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 0,
+              "stride": 1,
+              "live": false,
+              "over": true
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-level-steps-every-stride-beats",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 0,
+        "stride": 1,
+        "live": false,
+        "over": true
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 0,
+              "stride": 3,
+              "over": false
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GAME_LIVE",
+          "payload": {
+            "live": true
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "live": true
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-same-stride-leaves-the-running-beat-alone",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 2,
+              "stride": 3,
+              "over": false
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-re-sent-stride-every-beat-still-steps",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 0,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-longer-stride-is-measured-from-the-last-step",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 5
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 2,
+              "stride": 5
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 4
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-shorter-stride-already-passed-steps-once-on-the-next-beat",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 3,
+        "stride": 5,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 2
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 3,
+              "stride": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-shorter-stride-not-yet-reached-waits-for-it",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 1,
+        "stride": 5,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 1,
+              "stride": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-after-a-result-the-same-stride-starts-over",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": true
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BEAT_SET",
+          "payload": {
+            "stride": 3
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "beat": 0,
+              "over": false
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pause-neither-swallows-nor-doubles-a-step",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 0,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GAME_LIVE",
+          "payload": {
+            "live": false
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "live": false,
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GAME_LIVE",
+          "payload": {
+            "live": true
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "live": true,
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pause-right-after-a-step-resumes-a-full-stride",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GAME_LIVE",
+          "payload": {
+            "live": false
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "live": false
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 0
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "GAME_LIVE",
+          "payload": {
+            "live": true
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "live": true
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "BEAT_STEP"
+              }
+            ],
+            "emitCounts": {
+              "BEAT_STEP": 1
+            },
+            "entity": {
+              "beat": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-result-stops-the-clock",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "GAME_RESULT",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "entity": {
+              "over": true
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "running-off-freezes-the-clock",
+      "config": {
+        "running": false
+      },
+      "entity": {
+        "id": "c",
+        "beat": 2,
+        "stride": 3,
+        "live": true,
+        "over": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "tick": "step",
+          "expect": {
+            "fired": false,
+            "state": "active",
+            "neverEmits": [
+              "BEAT_STEP"
+            ],
+            "entity": {
+              "beat": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

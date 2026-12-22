@@ -5,16 +5,26 @@ app std-rasm-system-ghost-hud [
 ]
 
 uses Shell from "std/behaviors/std-rasm-page"
+uses LayersAtom from "std/behaviors/std-rasm-system-layers"
 uses NotFound from "std/behaviors/std-not-found"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Layers }
   config {
     system: "ghost-hud"
+    sounds: { down: { path: "press.wav", volume: 0.5 } }
+    soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/iot/"
+  }
+
+  trait Layers = LayersAtom.traits.RasmSystemLayers -> RasmPageView {
+    config {
+    system: "ghost-hud"
+    wearOnBoot: true
     palette: {background: "#05080F", foreground: "#A8F3FF", card: "#0F161D", "card-foreground": "#A8F3FF", surface: "#0A0F16", muted: "#121B22", "muted-foreground": "#74A8B2", border: "#4E727B", input: "#577E87", primary: "#FF3D71", "primary-hover": "#FF5A86", "primary-foreground": "#05080F", secondary: "#0F161D", "secondary-foreground": "#A8F3FF", "secondary-hover": "#19242C", accent: "#FF3D71", "accent-foreground": "#05080F", ring: "#FF3D71", "series-1": "#FF3D71", "series-2": "#D88FB1", "series-3": "#C23A64", "series-4": "#77ADB7", "series-5": "#BF5E78"}
     fonts: { display: { family: "Orbitron", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/orbitron/Orbitron%5Bwght%5D.ttf", generic: "sans-serif" }, body: { family: "Share Tech Mono", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/sharetechmono/ShareTechMono-Regular.ttf", generic: "monospace" }, mono: { family: "Share Tech Mono", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/sharetechmono/ShareTechMono-Regular.ttf", generic: "monospace" } }
     looks: {
         "surface/ground/idle": { fill: "background", material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let c = vec2<f32>(px.size.x * 0.5, px.size.y * 0.5 - px.scroll * 40.0);\n  let p = px.local - c;\n  let r = length(p);\n  let a = atan2(p.y, p.x);\n  let m = min(px.size.x, px.size.y);\n  let f = fract(r / 120.0);\n  let ring = 1.0 - smoothstep(0.4, 1.4, min(f, 1.0 - f) * 120.0);\n  let t = fract(a * 72.0 / 6.2831853);\n  let tick = (1.0 - smoothstep(0.3, 1.1, min(t, 1.0 - t) * r * 6.2831853 / 72.0)) * step(m * 0.4, r) * step(r, m * 0.44);\n  let axes = (1.0 - smoothstep(0.4, 1.2, abs(p.x))) + (1.0 - smoothstep(0.4, 1.2, abs(p.y)));\n  let fade = exp(-r / (m * 1.1));\n  let sweep = exp(-fract(a / 6.2831853 - px.time * 0.05) * 12.0) * step(r, m * 0.5);\n  let ink = vec3<f32>(0.66, 0.95, 1.0);\n  let k = (ring * 0.05 + tick * 0.22 + axes * 0.05) * fade + sweep * 0.05;\n  return vec4<f32>(px.color.rgb + ink * k, px.color.a);\n}\n", params: [0, 0, 0, 0], live: true } },
-        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, inset: { stroke: "foreground", strokeWidth: 1, gap: 10 }, shadow: { color: "rgba(168,243,255,0.14)", blur: 26, offsetX: 0, offsetY: 0 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 } },
+        "stack/card/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, inset: { stroke: "foreground", strokeWidth: 1, gap: 10 }, shadow: { color: "rgba(168,243,255,0.18)", blur: 46, offsetX: 0, offsetY: 18 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 } },
         "stack/panel/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [0, 16, 0, 16], kind: "bevel" }, inset: { stroke: "foreground", strokeWidth: 1, gap: 10 }, shadow: { color: "rgba(168,243,255,0.16)", blur: 26, offsetX: 0, offsetY: 0 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 } },
         "stack/hero/idle": { fill: "background", stroke: "foreground", strokeWidth: 1, corners: { radius: [18, 18, 18, 18], kind: "notch" }, inset: { stroke: "border", strokeWidth: 1, gap: 16 }, spring: { stiffness: 320, damping: 22 } },
         "stack/bar/idle": { fill: "background", stroke: "border", strokeWidth: 1, corners: { radius: [0, 0, 0, 0], kind: "bevel" } },
@@ -29,8 +39,16 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "text/title/idle": { textColor: "foreground", font: "600 34px display" },
         "text/eyebrow/idle": { textColor: "accent", font: "400 13px mono" },
         "text/body/idle": { textColor: "muted-foreground", font: "400 17px body" },
+        "nav/bar/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, shadow: { color: "rgba(168,243,255,0.18)", blur: 34, offsetX: 0, offsetY: 10 } },
+        "nav/item/idle": { textColor: "muted-foreground", font: "400 12px body" },
+        "nav/item/active": { textColor: "accent", stroke: "accent", font: "700 12px body" },
+        "text/poster/idle": { textColor: "foreground", font: "700 112px display" },
+        "text/caption/idle": { textColor: "muted-foreground", font: "400 14px body" },
+        "stats/card/idle": { fill: "transparent" },
+        "stats/label/idle": { textColor: "muted-foreground", font: "400 13px body" },
+        "stats/value/idle": { textColor: "accent", font: "700 96px display" },
         "text/card/idle": { textColor: "foreground", font: "600 19px display" },
-        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, inset: { stroke: "foreground", strokeWidth: 1, gap: 10 }, shadow: { color: "rgba(168,243,255,0.14)", blur: 26, offsetX: 0, offsetY: 0 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 }, decor: "glass-rim" },
+        "card/surface/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, inset: { stroke: "foreground", strokeWidth: 1, gap: 10 }, shadow: { color: "rgba(168,243,255,0.18)", blur: 42, offsetX: 0, offsetY: 16 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 }, decor: "glass-rim" },
         "card/surface/hovered": { fill: "card", stroke: "accent", strokeWidth: 1.5, corners: { radius: [16, 0, 16, 0], kind: "bevel" }, inset: { stroke: "accent", strokeWidth: 1.5, gap: 2 }, shadow: { color: "rgba(255,61,113,0.32)", blur: 30, offsetX: 0, offsetY: 0 }, backdrop: { blur: 16, tint: "rgba(15,22,29,0.62)", saturate: 1.4 }, spring: { stiffness: 320, damping: 22 }, decor: "glass-rim" },
         "text/numeral/idle": { textColor: "accent", font: "700 88px display" },
         "pulse/call/idle": { on: "surface/ground/idle", fill: "accent", stroke: "accent", textColor: "foreground", font: "700 13px mono" },
@@ -67,7 +85,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     motion: { signature: "scan-lock", stiffness: 320, damping: 22, stagger: 45, enterMs: 900, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: 0, scale: 1.18, rotate: 0 }, { at: 0.1, opacity: 0.008, offsetX: 0, offsetY: 0, scale: 1.179, rotate: 0 }, { at: 0.2, opacity: 0.036, offsetX: 0, offsetY: 0, scale: 1.173, rotate: 0 }, { at: 0.3, opacity: 0.099, offsetX: 0, offsetY: 0, scale: 1.162, rotate: 0 }, { at: 0.4, opacity: 0.23, offsetX: 0, offsetY: 0, scale: 1.139, rotate: 0 }, { at: 0.5, opacity: 0.5, offsetX: 0, offsetY: 0, scale: 1.09, rotate: 0 }, { at: 0.6, opacity: 0.77, offsetX: 0, offsetY: 0, scale: 1.041, rotate: 0 }, { at: 0.7, opacity: 0.901, offsetX: 0, offsetY: 0, scale: 1.018, rotate: 0 }, { at: 0.8, opacity: 0.964, offsetX: 0, offsetY: 0, scale: 1.007, rotate: 0 }, { at: 0.9, opacity: 0.992, offsetX: 0, offsetY: 0, scale: 1.001, rotate: 0 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
     sounds: { down: { path: "press.wav", volume: 0.5 } }
     soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/iot/"
+    }
+    listens {
+      Cycle.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
   }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

@@ -1,0 +1,891 @@
+{
+  "atom": "dev/atoms/std-mock-seed.lolo",
+  "trait": "MockSeed",
+  "note": "An entity only its owner may read or create (a note and its author) is planned with rows spread over the identity roster, so a persona who signs in owns some.",
+  "cases": [
+    {
+      "id": "an-owner-only-entity-is-planned-with-rows-owned-across-the-roster",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "name": "NoteOrbital",
+                  "id": "orb_QMCPSX4T49D24MSMGXYWDQTY2D",
+                  "entity": {
+                    "name": "Note",
+                    "id": "ent_8Z6XP6YHJC8S66NBBA7SYCH9MA",
+                    "collection": "notes",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "nullable": false,
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "nullable": false,
+                        "name": "authorId",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Author",
+                          "entityId": "ent_CED253764NK2AGN2WM0P4HDTVX",
+                          "cardinality": "one"
+                        },
+                        "description": "The author who created this note.",
+                        "synonyms": "creator, owner, userId",
+                        "projectedFrom": {
+                          "type": "Author"
+                        }
+                      },
+                      {
+                        "nullable": false,
+                        "name": "title",
+                        "type": "string",
+                        "required": true,
+                        "description": "The descriptive name of the note.",
+                        "synonyms": "name, heading, label"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "content",
+                        "type": "string",
+                        "default": "",
+                        "description": "The note body as rich-text HTML, written in the in-place WYSIWYG editor.",
+                        "synonyms": "body, text, data, document"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "parentId",
+                        "type": "relation",
+                        "default": "",
+                        "relation": {
+                          "entity": "Note",
+                          "entityId": "ent_8Z6XP6YHJC8S66NBBA7SYCH9MA",
+                          "cardinality": "one"
+                        },
+                        "description": "The parent note — the ONE hierarchy column: the tree nests by it, Subpages lists children by it, New subpage stamps it.",
+                        "synonyms": "parent, ancestor, parent note",
+                        "projectedFrom": {
+                          "type": "Note"
+                        }
+                      },
+                      {
+                        "nullable": false,
+                        "name": "path",
+                        "type": "string",
+                        "default": "",
+                        "description": "Folder path that groups the note, such as design or reading.",
+                        "synonyms": "folder, notebook, section, bed",
+                        "mock": "design, tools, reading, work, design, reading"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "icon",
+                        "type": "string",
+                        "default": "file-text",
+                        "description": "A visual representation for the note.",
+                        "synonyms": "image, symbol, graphic"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "isFavorite",
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Indicates whether the note is marked as a favorite.",
+                        "synonyms": "starred, marked, favorite status"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "lastEditedAt",
+                        "type": "datetime",
+                        "description": "Timestamp of the last modification.",
+                        "synonyms": "modified, updated, lastUpdate"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "tagIds",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "NoteTagRef",
+                          "entityId": "ent_BTDBFYS04GG2849VN7P9V9P94Z",
+                          "cardinality": "many"
+                        },
+                        "description": "Identifiers of associated tags.",
+                        "synonyms": "tags, labels, identifiers"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "createdAt",
+                        "type": "string",
+                        "default": ""
+                      },
+                      {
+                        "nullable": false,
+                        "name": "updatedAt",
+                        "type": "string",
+                        "default": ""
+                      },
+                      {
+                        "nullable": false,
+                        "name": "pendingId",
+                        "type": "string",
+                        "default": "",
+                        "intrinsic": true,
+                        "description": "Identifier of a related or pending resource.",
+                        "synonyms": "reference, link, relatedId"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "openDraft",
+                        "type": "string",
+                        "default": "",
+                        "intrinsic": true,
+                        "description": "Set from the navigate payload when the detail page was opened on a note that was JUST created; read once the row loads to decide whether the body opens authoring (draft) or read-only. Absent on a refresh or a normal open, so the draft entry never repeats.",
+                        "synonyms": "new note, just created, draft open"
+                      },
+                      {
+                        "nullable": false,
+                        "name": "page",
+                        "type": "number",
+                        "default": 1,
+                        "intrinsic": true,
+                        "description": "The page the list shows."
+                      },
+                      {
+                        "nullable": false,
+                        "name": "captureId",
+                        "type": "string",
+                        "default": "",
+                        "intrinsic": true
+                      },
+                      {
+                        "nullable": false,
+                        "name": "captureVersion",
+                        "type": "number",
+                        "default": 1,
+                        "intrinsic": true
+                      }
+                    ],
+                    "read_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "authorId"
+                      ],
+                      "@user.id"
+                    ],
+                    "create_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "authorId"
+                      ],
+                      "@user.id"
+                    ],
+                    "update_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "authorId"
+                      ],
+                      "@user.id"
+                    ],
+                    "delete_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "authorId"
+                      ],
+                      "@user.id"
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "NoteRevision",
+                      "id": "ent_HFP2804MECA7605XXC33F2VR6V",
+                      "collection": "noterevisions",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "nullable": false,
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "nullable": false,
+                          "name": "documentId",
+                          "type": "relation",
+                          "required": true,
+                          "relation": {
+                            "entity": "Note",
+                            "cardinality": "one"
+                          },
+                          "description": "The note this revision snapshots.",
+                          "synonyms": "note, source document, parent",
+                          "projectedFrom": {
+                            "type": "Note"
+                          }
+                        },
+                        {
+                          "nullable": false,
+                          "name": "documentType",
+                          "type": "string",
+                          "default": "Note",
+                          "description": "The captured record's type tag.",
+                          "synonyms": "type, kind"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "versionNumber",
+                          "type": "number",
+                          "required": true,
+                          "default": 1,
+                          "description": "The revision's sequence number, counting up from 1.",
+                          "synonyms": "version, sequence"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "authorId",
+                          "type": "relation",
+                          "relation": {
+                            "entity": "Author",
+                            "cardinality": "one"
+                          },
+                          "description": "User id of the editor whose save was captured.",
+                          "synonyms": "editor, contributor",
+                          "projectedFrom": {
+                            "type": "Author"
+                          }
+                        },
+                        {
+                          "nullable": true,
+                          "name": "authorName",
+                          "type": "string",
+                          "default": "",
+                          "description": "Display name of the editor whose save was captured.",
+                          "synonyms": "editor name, who changed it"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "content",
+                          "type": "string",
+                          "default": "",
+                          "description": "The snapshotted body.",
+                          "synonyms": "body, snapshot"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "summary",
+                          "type": "string",
+                          "default": "",
+                          "description": "The note title at capture time.",
+                          "synonyms": "title, label"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "createdAt",
+                          "type": "instant",
+                          "required": true
+                        },
+                        {
+                          "nullable": false,
+                          "name": "pendingId",
+                          "type": "string",
+                          "default": ""
+                        }
+                      ],
+                      "read_policy": [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "authorId"
+                        ],
+                        "@user.id"
+                      ],
+                      "create_policy": [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "authorId"
+                        ],
+                        "@user.id"
+                      ],
+                      "update_policy": [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "authorId"
+                        ],
+                        "@user.id"
+                      ],
+                      "delete_policy": [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "authorId"
+                        ],
+                        "@user.id"
+                      ]
+                    },
+                    {
+                      "name": "NoteTagRef",
+                      "id": "ent_BTDBFYS04GG2849VN7P9V9P94Z",
+                      "collection": "tags",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "nullable": false,
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "nullable": false,
+                          "name": "name",
+                          "type": "string",
+                          "required": true,
+                          "description": "The descriptive label for this tag.",
+                          "synonyms": "label, title, description"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "docId",
+                          "type": "string",
+                          "default": "",
+                          "intrinsic": true,
+                          "description": "The open note's id, stashed by the tag strip so commits know which row to update.",
+                          "synonyms": "record id, scope id"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "docTagIds",
+                          "type": "array",
+                          "default": [],
+                          "items": {
+                            "nullable": false,
+                            "type": "string"
+                          },
+                          "intrinsic": true,
+                          "description": "The open note's current tag ids, stashed for the strip's membership tests.",
+                          "synonyms": "attached tags, current tags"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "pendingTagName",
+                          "type": "string",
+                          "default": "",
+                          "intrinsic": true,
+                          "description": "The tag name typed or clicked on add, held across the strip's resolve fetch.",
+                          "synonyms": "typed tag, adding tag"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "pendingNames",
+                          "type": "array",
+                          "default": [],
+                          "items": {
+                            "nullable": false,
+                            "type": "string"
+                          },
+                          "intrinsic": true,
+                          "description": "The chip names remaining after a remove, held across the strip's resolve fetch.",
+                          "synonyms": "remaining tags, kept names"
+                        }
+                      ],
+                      "read_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "create_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "update_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "delete_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ]
+                    },
+                    {
+                      "name": "Tag",
+                      "id": "ent_PHXJ8W4FQP7VV6FTNBMY6TRE0M",
+                      "collection": "tags",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "nullable": false,
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "nullable": false,
+                          "name": "name",
+                          "type": "string",
+                          "required": true,
+                          "description": "The descriptive label for this item.",
+                          "synonyms": "label, title, description"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "parentId",
+                          "type": "relation",
+                          "relation": {
+                            "entity": "Tag",
+                            "cardinality": "one"
+                          },
+                          "description": "Reference to the parent tag in the hierarchy; empty marks a root.",
+                          "synonyms": "parent, superior, ancestor",
+                          "projectedFrom": {
+                            "type": "Tag"
+                          }
+                        },
+                        {
+                          "nullable": false,
+                          "name": "slug",
+                          "type": "string",
+                          "description": "A unique, URL-friendly identifier.",
+                          "synonyms": "identifier, key, code"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "color",
+                          "type": "string",
+                          "description": "A visual identifier, often used for categorization.",
+                          "synonyms": "hue, shade, tint, category color"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "count",
+                          "type": "number",
+                          "default": 0,
+                          "description": "The number of items associated with this entry.",
+                          "synonyms": "quantity, total, size, amount"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "createdAt",
+                          "type": "string"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "page",
+                          "type": "number",
+                          "default": 1,
+                          "intrinsic": true,
+                          "description": "The page the list shows."
+                        }
+                      ],
+                      "read_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "create_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "update_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "delete_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ]
+                    },
+                    {
+                      "name": "Author",
+                      "id": "ent_CED253764NK2AGN2WM0P4HDTVX",
+                      "collection": "authors",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "nullable": false,
+                          "name": "id",
+                          "type": "string",
+                          "required": true
+                        },
+                        {
+                          "nullable": false,
+                          "name": "name",
+                          "type": "string",
+                          "required": true,
+                          "description": "The author's full name.",
+                          "synonyms": "full name, display name, person"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "email",
+                          "type": "email",
+                          "description": "The author's email address.",
+                          "synonyms": "email address, contact, address"
+                        },
+                        {
+                          "nullable": false,
+                          "name": "role",
+                          "type": "string",
+                          "default": "author",
+                          "values": [
+                            "author"
+                          ],
+                          "description": "What this person may do in Notes; every signed-in person is an author.",
+                          "synonyms": "permission, access level"
+                        }
+                      ],
+                      "identity": true,
+                      "read_policy": [
+                        "!=",
+                        "@user.role",
+                        "anonymous"
+                      ],
+                      "update_policy": [
+                        "or",
+                        [
+                          "=",
+                          "@user.program",
+                          true
+                        ],
+                        [
+                          "=",
+                          "@user.roster",
+                          false
+                        ],
+                        [
+                          "!=",
+                          "@user.role",
+                          "anonymous"
+                        ]
+                      ],
+                      "access_waivers": {
+                        "create": "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold.",
+                        "delete": "The identity row: the sign-in persist writes it before the viewer has a role, so no deleter check can hold."
+                      }
+                    }
+                  ],
+                  "traits": []
+                }
+              ]
+            },
+            "count": 6,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "skipped": [],
+                  "rows": [
+                    {
+                      "entity": "Author",
+                      "rows": [
+                        {
+                          "name": "Heath Keystone",
+                          "email": "timber@summit.com",
+                          "role": "author",
+                          "id": "Author Id 1"
+                        },
+                        {
+                          "name": "Brook Isle",
+                          "email": "aspen@canyon.com",
+                          "role": "author",
+                          "id": "Author Id 2"
+                        },
+                        {
+                          "name": "Inlet Cedar",
+                          "email": "falcon@glen.com",
+                          "role": "author",
+                          "id": "Author Id 3"
+                        },
+                        {
+                          "name": "Grove Horizon",
+                          "email": "grove@meadow.com",
+                          "role": "author",
+                          "id": "Author Id 4"
+                        },
+                        {
+                          "name": "Garnet Wharf",
+                          "email": "basalt@atlas.com",
+                          "role": "author",
+                          "id": "Author Id 5"
+                        },
+                        {
+                          "name": "Wharf Yonder",
+                          "email": "north@timber.com",
+                          "role": "author",
+                          "id": "Author Id 6"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Note",
+                      "rows": [
+                        {
+                          "authorId": "Author Id 1",
+                          "title": "Prairie Quartz",
+                          "content": "",
+                          "path": "design",
+                          "icon": "file-text",
+                          "isFavorite": false,
+                          "lastEditedAt": "2026-05-19T22:34:35.087Z",
+                          "tagIds": [
+                            "NoteTagRef Id 1",
+                            "NoteTagRef Id 2"
+                          ],
+                          "id": "Note Id 1",
+                          "createdAt": "2025-10-30T05:38:45.729Z",
+                          "updatedAt": "2025-11-20T05:38:45.729Z"
+                        },
+                        {
+                          "authorId": "Author Id 2",
+                          "title": "Zenith Ember",
+                          "content": "",
+                          "parentId": "Note Id 1",
+                          "path": "tools",
+                          "icon": "file-text",
+                          "isFavorite": false,
+                          "tagIds": [
+                            "NoteTagRef Id 2",
+                            "NoteTagRef Id 3",
+                            "NoteTagRef Id 4"
+                          ],
+                          "id": "Note Id 2",
+                          "createdAt": "2026-04-26T06:09:52.774Z",
+                          "updatedAt": "2026-05-01T06:09:52.774Z"
+                        },
+                        {
+                          "authorId": "Author Id 3",
+                          "title": "Umber Juniper",
+                          "content": "",
+                          "parentId": "Note Id 1",
+                          "path": "reading",
+                          "icon": "file-text",
+                          "isFavorite": true,
+                          "lastEditedAt": "2026-02-05T13:55:41.356Z",
+                          "tagIds": [
+                            "NoteTagRef Id 3",
+                            "NoteTagRef Id 4"
+                          ],
+                          "id": "Note Id 3",
+                          "createdAt": "2025-10-27T07:00:31.197Z",
+                          "updatedAt": "2025-11-20T07:00:31.197Z"
+                        },
+                        {
+                          "authorId": "Author Id 4",
+                          "title": "Brook Glen",
+                          "content": "",
+                          "parentId": "Note Id 2",
+                          "path": "work",
+                          "icon": "file-text",
+                          "isFavorite": true,
+                          "tagIds": [
+                            "NoteTagRef Id 4",
+                            "NoteTagRef Id 5",
+                            "NoteTagRef Id 6"
+                          ],
+                          "id": "Note Id 4",
+                          "createdAt": "2026-02-19T12:57:59.658Z",
+                          "updatedAt": "2026-03-01T12:57:59.658Z"
+                        },
+                        {
+                          "authorId": "Author Id 5",
+                          "title": "Redwood Pioneer",
+                          "content": "",
+                          "parentId": "Note Id 2",
+                          "path": "design",
+                          "icon": "file-text",
+                          "isFavorite": true,
+                          "lastEditedAt": "2026-09-24T04:37:41.690Z",
+                          "tagIds": [
+                            "NoteTagRef Id 5",
+                            "NoteTagRef Id 6"
+                          ],
+                          "id": "Note Id 5",
+                          "createdAt": "2025-07-17T23:24:10.732Z",
+                          "updatedAt": "2025-08-04T23:24:10.732Z"
+                        },
+                        {
+                          "authorId": "Author Id 6",
+                          "title": "Valley Willow",
+                          "content": "",
+                          "parentId": "Note Id 3",
+                          "path": "reading",
+                          "icon": "file-text",
+                          "isFavorite": false,
+                          "tagIds": [
+                            "NoteTagRef Id 6",
+                            "NoteTagRef Id 1",
+                            "NoteTagRef Id 2"
+                          ],
+                          "id": "Note Id 6",
+                          "createdAt": "2026-04-24T09:57:31.949Z",
+                          "updatedAt": "2026-05-22T09:57:31.949Z"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "NoteRevision",
+                      "rows": [
+                        {
+                          "documentId": "Note Id 1",
+                          "documentType": "Note",
+                          "versionNumber": 128,
+                          "authorId": "Author Id 1",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 1",
+                          "createdAt": "2026-02-09T01:37:05.379Z"
+                        },
+                        {
+                          "documentId": "Note Id 2",
+                          "documentType": "Note",
+                          "versionNumber": 152,
+                          "authorId": "Author Id 2",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 2",
+                          "createdAt": "2026-04-19T03:47:53.641Z"
+                        },
+                        {
+                          "documentId": "Note Id 3",
+                          "documentType": "Note",
+                          "versionNumber": 53,
+                          "authorId": "Author Id 3",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 3",
+                          "createdAt": "2025-09-19T07:03:27.918Z"
+                        },
+                        {
+                          "documentId": "Note Id 4",
+                          "documentType": "Note",
+                          "versionNumber": 221,
+                          "authorId": "Author Id 4",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 4",
+                          "createdAt": "2026-03-10T00:50:49.662Z"
+                        },
+                        {
+                          "documentId": "Note Id 5",
+                          "documentType": "Note",
+                          "versionNumber": 210,
+                          "authorId": "Author Id 5",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 5",
+                          "createdAt": "2025-08-06T19:26:06.168Z"
+                        },
+                        {
+                          "documentId": "Note Id 6",
+                          "documentType": "Note",
+                          "versionNumber": 32,
+                          "authorId": "Author Id 6",
+                          "authorName": "",
+                          "content": "",
+                          "summary": "",
+                          "pendingId": "",
+                          "id": "NoteRevision Id 6",
+                          "createdAt": "2026-01-05T09:37:40.194Z"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Tag",
+                      "rows": [
+                        {
+                          "name": "Isle Willow",
+                          "id": "NoteTagRef Id 1",
+                          "slug": "Timber Basalt",
+                          "color": "Meadow Inlet",
+                          "count": 176
+                        },
+                        {
+                          "name": "Meridian Beacon",
+                          "id": "NoteTagRef Id 2",
+                          "parentId": "NoteTagRef Id 1",
+                          "count": 139
+                        },
+                        {
+                          "name": "Upland Horizon",
+                          "id": "NoteTagRef Id 3",
+                          "parentId": "NoteTagRef Id 1",
+                          "slug": "Jade Keystone",
+                          "color": "Timber Willow",
+                          "count": 234
+                        },
+                        {
+                          "name": "Canyon Yonder",
+                          "id": "NoteTagRef Id 4",
+                          "parentId": "NoteTagRef Id 2",
+                          "count": 59
+                        },
+                        {
+                          "name": "Pioneer Estuary",
+                          "id": "NoteTagRef Id 5",
+                          "parentId": "NoteTagRef Id 2",
+                          "slug": "Elm Fern",
+                          "color": "Heath Elm",
+                          "count": 7
+                        },
+                        {
+                          "name": "Harbor Lagoon",
+                          "id": "NoteTagRef Id 6",
+                          "parentId": "NoteTagRef Id 3",
+                          "count": 64
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    }
+  ]
+}
