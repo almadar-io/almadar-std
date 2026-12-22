@@ -53,6 +53,10 @@ type AgentUsage = {
   modelCalls : number!
 }
 type ValueLabel = { value : string!, labelKey : MessageKey! }
+type AgentRunStepKind = "tool_call" | "tool_result" | "llm_response"
+type AgentRunStepRow = { id : string!, text : string!, kind : AgentRunStepKind!, time : string! }
+type AgentRunStepItem = { id : string!, text : string!, meta : string!, metaKey : MessageKey!, value : string!, kind : AgentRunStepKind!, depth : number!, time : string! }
+type AgentRunStepCount = { id : string!, stepCount : number! }
 
 orbital AgentTraceOrbital {
   type AgentRunsLoaded = Event { data : [AgentRun]!, totalCount : number! } "Fired when the run record finishes loading"
@@ -153,6 +157,7 @@ orbital AgentTraceOrbital {
   entity AgentRunRasmView [runtime] {
     id : string!
     page : number @description "The page the Rasm run list shows, as AgentRunModel last announced it." = 1
+    counts : [AgentRunStepCount] @description "The step count of each run on the shown page." = []
   }
 
   trait AgentRunBrowse -> @rebindable AgentRun {
@@ -424,8 +429,65 @@ orbital AgentTraceOrbital {
     }
   }
 
+  trait AgentRunStepsModel -> @rebindable AgentRun {
+    @description "Loads the opened run's steps for a Rasm page: the same owner-scoped read AgentRunBrowse makes, bounded by the run's step count, announced as display rows in RUN_STEPS_SCENE."
+    initial: browsing
+
+    state browsing {
+      INIT -> browsing
+      RUN_OPENED -> browsing
+        (fetch AgentRunStep {
+          filter: (and (= (object/get @entity runId) ?id) (= (object/get @entity ownerId) @user.id))
+          emit: { failure: RunStepsReadFailed, success: RunStepsRead }
+          limit: (math/max 1 ?stepCount)
+          orderBy: "position"
+        })
+      RunStepsRead -> browsing
+        (emit RUN_STEPS_SCENE { phase: "loaded", steps: (array/map (array/sort ?data position asc) (fn s { id: @s.id, text: (default (if (= @s.step.type "llm_response") @s.step.content @s.step.tool) ""), kind: @s.step.type, time: (time/format @s.step.timestamp @config.stepTimeFormat) })), error: "" })
+      RunStepsReadFailed -> browsing
+        (emit RUN_STEPS_SCENE { phase: "failed", steps: [], error: (default ?error "") })
+    }
+
+    emits {
+      RUN_STEPS_SCENE -> external {
+        phase : "loaded" | "failed"!
+        steps : [AgentRunStepRow]!
+        error : string!
+      }
+        @description "The opened run's steps in their order, each as display text (a reply's content, else the tool's name), its kind and its time; or failed with the error."
+        @tier "presentation"
+      RunStepsRead {
+        data : [AgentRunStep]!
+      }
+        @description "An opened run's steps finished loading."
+        @tier "internal"
+      RunStepsReadFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      AgentRunRasm.RUN_OPENED -> RUN_OPENED
+      RUN_OPENED {
+        id : string!
+        stepCount : number!
+      }
+        @description "Load the steps of one run; stepCount bounds the read."
+        @tier "domain"
+    }
+
+    config {
+      stepTimeFormat : string = "HH:mm:ss"
+        @label "Step time format"
+        @description "The time/format pattern of each announced step's time."
+        @tier "presentation"
+    }
+  }
+
   trait AgentRunRasm -> AgentRunRasmView [client] {
-    @description "The Rasm view of the run list: drives, by id, a std-rasm-list of the runs AgentRunModel announces (the reply as the title, the run summary as the second line, the outcome as the mark's tone by outcomeTones and as the trailing label by outcomeLabels; a failed run shows its error), a std-rasm-state block and the pager (previous and next pressables, a page counter). It holds the page the list shows in the run row's page field: a next or previous press asks AgentRunModel for the neighbouring page through REFETCH_PAGE_PRESSED. A row press emits RUN_OPENED { id }."
+    @description "The Rasm view of the run list: drives, by id, a std-rasm-list of the runs AgentRunModel announces (the reply as the title, the run summary as the second line, the outcome as the mark's tone by outcomeTones and as the trailing label by outcomeLabels; a failed run shows its error), a std-rasm-state block and the pager (previous and next pressables, a page counter). It holds the page the list shows in the run row's page field: a next or previous press asks AgentRunModel for the neighbouring page through REFETCH_PAGE_PRESSED. A row press emits RUN_OPENED { id, stepCount }. With a timelineId it also drives, by id, a std-rasm-timeline of the opened run's steps (RUN_STEPS_SCENE), and shows a failed step load in the state block."
     initial: ready
 
     state ready {
@@ -434,6 +496,7 @@ orbital AgentTraceOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> ready when (= ?phase "loaded")
         (set @entity.page ?page)
+        (set @entity.counts (array/map ?data (fn r { id: @r.id, stepCount: (default @r.stepCount 0) })))
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.outcomeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (str/concat "" @r.outcome)))))) (if (= @hit null) null @hit.labelKey))), selected: false })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
@@ -444,7 +507,15 @@ orbital AgentTraceOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
       BROWSE_SCENE -> ready when (= ?phase "reshown")
       RUN_PICKED -> ready
-        (emit RUN_OPENED { id: ?id })
+        (emit RUN_OPENED { id: ?id, stepCount: (let ((hit (array/find @entity.counts (fn c (= @c.id ?id))))) (if (= @hit null) 0 @hit.stepCount)) })
+      RUN_STEPS_SCENE -> ready when (and (!= @config.timelineId "") (= ?phase "loaded"))
+        (let ((replyKey : MessageKey @config.replyKey) (callKey : MessageKey @config.callKey) (resultKey : MessageKey @config.resultKey))
+          (emit RASM_TIMELINE_SET { id: @config.timelineId, items: (array/map ?steps (fn s { id: @s.id, text: @s.text, meta: "", metaKey: (if (= @s.kind "llm_response") @replyKey (if (= @s.kind "tool_call") @callKey @resultKey)), value: "", kind: @s.kind, depth: 0, time: @s.time })) }))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+      RUN_STEPS_SCENE -> ready when (and (!= @config.timelineId "") (= ?phase "failed"))
+        (emit RASM_TIMELINE_SET { id: @config.timelineId, items: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: ?error })
+      RUN_STEPS_SCENE -> ready when (= @config.timelineId "")
       PREVIOUS_TAPPED -> ready when (> @entity.page 1)
         (emit REFETCH_PAGE_PRESSED { page: (- @entity.page 1) })
       PREVIOUS_TAPPED -> ready when (<= @entity.page 1)
@@ -479,8 +550,15 @@ orbital AgentTraceOrbital {
       }
         @description "The page counter, as page / pages."
         @tier "presentation"
+      RASM_TIMELINE_SET -> external {
+        id : string!
+        items : [AgentRunStepItem]!
+      }
+        @description "The opened run's steps as the lines of a std-rasm-timeline."
+        @tier "presentation"
       RUN_OPENED -> external {
         id : string!
+        stepCount : number!
       }
         @description "The person pressed a run; its steps are shown by whoever listens."
         @tier "domain"
@@ -493,6 +571,14 @@ orbital AgentTraceOrbital {
 
     listens {
       AgentRunModel.BROWSE_SCENE -> BROWSE_SCENE
+      AgentRunStepsModel.RUN_STEPS_SCENE -> RUN_STEPS_SCENE
+      RUN_STEPS_SCENE {
+        phase : "loaded" | "failed"!
+        steps : [AgentRunStepRow]!
+        error : string!
+      }
+        @description "The opened run's steps to paint."
+        @tier "presentation"
       BROWSE_SCENE {
         phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
         data : [AgentRun]!
@@ -541,6 +627,22 @@ orbital AgentTraceOrbital {
         @label "Page counter id"
         @description "The id of the std-rasm-text that paints the page counter."
         @tier "presentation"
+      timelineId : string = ""
+        @label "Timeline id"
+        @description "The id of the std-rasm-timeline that paints the opened run's steps; empty paints none."
+        @tier "presentation"
+      replyKey : MessageKey = "stepReply"
+        @label "Reply label"
+        @description "The catalog key labelling a model reply step."
+        @tier "presentation"
+      callKey : MessageKey = "stepCall"
+        @label "Tool call label"
+        @description "The catalog key labelling a tool call step."
+        @tier "presentation"
+      resultKey : MessageKey = "stepResult"
+        @label "Tool result label"
+        @description "The catalog key labelling a tool result step."
+        @tier "presentation"
       summaryKey : MessageKey = "runSummary"
         @label "Summary key"
         @description "The catalog key of each run's second line; it fills calls, tokens and steps."
@@ -564,5 +666,5 @@ orbital AgentTraceOrbital {
     }
   }
 
-  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentRunModel, AgentRunRasm, AgentTraceRecorder
+  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentRunModel, AgentRunStepsModel, AgentRunRasm, AgentTraceRecorder
 }

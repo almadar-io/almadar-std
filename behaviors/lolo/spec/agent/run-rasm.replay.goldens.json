@@ -117,9 +117,79 @@
           "trait": "AgentRunRasm",
           "event": "RUN_PICKED",
           "from": "ready",
-          "entity": { "id": "r", "page": 1 },
+          "entity": { "id": "r", "page": 1, "counts": [{ "id": "a", "stepCount": 3 }] },
           "payload": { "index": 0, "id": "a" },
-          "expect": { "fired": true, "emits": [{ "event": "RUN_OPENED", "payload": { "id": "a" } }] }
+          "expect": { "fired": true, "emits": [{ "event": "RUN_OPENED", "payload": { "id": "a", "stepCount": 3 } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a run the page does not hold opens with no step count",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "RUN_PICKED",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1, "counts": [] },
+          "payload": { "index": 0, "id": "z" },
+          "expect": { "fired": true, "emits": [{ "event": "RUN_OPENED", "payload": { "id": "z", "stepCount": 0 } }] }
+        }
+      ]
+    },
+    {
+      "id": "a reply, a tool call and a tool result each paint their label and text on the timeline",
+      "config": { "timelineId": "t" },
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "RUN_STEPS_SCENE",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": { "phase": "loaded", "steps": [
+            { "id": "a-0", "text": "search", "kind": "tool_call", "time": "09:30:05" },
+            { "id": "a-1", "text": "search", "kind": "tool_result", "time": "09:30:06" },
+            { "id": "a-2", "text": "Done", "kind": "llm_response", "time": "09:30:07" }
+          ], "error": "" },
+          "expect": {
+            "fired": true,
+            "emits": [
+              { "event": "RASM_TIMELINE_SET", "payload": { "id": "t", "items": [
+                { "id": "a-0", "text": "search", "meta": "", "metaKey": "std-agent-trace:stepCall", "value": "", "kind": "tool_call", "depth": 0, "time": "09:30:05" },
+                { "id": "a-1", "text": "search", "meta": "", "metaKey": "std-agent-trace:stepResult", "value": "", "kind": "tool_result", "depth": 0, "time": "09:30:06" },
+                { "id": "a-2", "text": "Done", "meta": "", "metaKey": "std-agent-trace:stepReply", "value": "", "kind": "llm_response", "depth": 0, "time": "09:30:07" }
+              ] } },
+              { "event": "RASM_STATE_SET", "payload": { "id": "runsState", "kind": "hidden" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a run with no steps empties the timeline",
+      "config": { "timelineId": "t" },
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "RUN_STEPS_SCENE",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": { "phase": "loaded", "steps": [], "error": "" },
+          "expect": { "fired": true, "emits": [{ "event": "RASM_TIMELINE_SET", "payload": { "id": "t", "items": [] } }, { "event": "RASM_STATE_SET", "payload": { "id": "runsState", "kind": "hidden" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: with no timeline id nothing is sent",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "RUN_STEPS_SCENE",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": { "phase": "loaded", "steps": [{ "id": "a-0", "text": "search", "kind": "tool_call", "time": "09:30:05" }], "error": "" },
+          "expect": { "fired": true, "emits": [] }
         }
       ]
     }

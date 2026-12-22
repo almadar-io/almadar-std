@@ -3,6 +3,44 @@
  "trait": "RasmFacets",
  "cases": [
   {
+   "id": "a-measured-label-wider-than-its-estimate-widens-the-chip-and-wraps",
+   "config": { "id": "f" },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }, { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 200, "h": 100 } }], "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 200, "h": 32 } }] } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "f:chip:a:probe:0", "width": 150, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "entity": { "measured": [{ "id": "f:chip:a:probe:0", "width": 150, "height": 16, "lines": 1 }] }, "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 2, "id": "f", "w": 200, "h": 72 } }] } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "f:chip:a:probe:0", "width": 150, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "emitCounts": { "RASM_PAINT": 0 } } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "g:chip:a:probe:0", "width": 90, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "emitCounts": { "RASM_PAINT": 0 } } }
+   ]
+  },
+  {
+   "id": "a-measured-label-narrower-than-its-estimate-frees-room-in-the-row",
+   "config": { "id": "f" },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }, { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 120, "h": 100 } }], "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 120, "h": 72 } }] } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "f:chip:a:probe:0", "width": 20, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 2, "id": "f", "w": 120, "h": 32 } }] } }
+   ]
+  },
+  {
+   "id": "measured-label-and-count-widths-size-a-rail-chip",
+   "config": { "id": "f", "form": "rail" },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "", "disabled": false }, { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 300, "h": 100 } }], "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 142, "h": 32 } }] } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "f:chip:a:probe:0", "width": 100, "height": 16, "lines": 1 }, { "id": "f:chip:a:probec:0", "width": 10, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 2, "id": "f", "w": 204, "h": 32 } }] } }
+   ]
+  },
+  {
+   "id": "a-measured-group-label-moves-the-rail-chips-past-it",
+   "config": { "id": "f", "form": "rail" },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "Kind", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 300, "h": 100 } }], "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 104, "h": 32 } }] } },
+    { "from": "ready", "event": "RASM_MEASURED", "payload": { "items": [{ "id": "f:group:0:probe:0", "width": 80, "height": 16, "lines": 1 }] }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 2, "id": "f", "w": 152, "h": 32 } }] } }
+   ]
+  },
+  {
    "id": "an-active-count-offers-clear-with-no-chip-selected",
    "config": { "id": "f", "clearable": true },
    "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }] },

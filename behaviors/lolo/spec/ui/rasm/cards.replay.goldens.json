@@ -5524,6 +5524,33 @@
             },
             {
              "type": "draw-group",
+             "id": "g:card:0:mediaLetter",
+             "position": {
+              "x": 450,
+              "y": 40
+             },
+             "scale": 3,
+             "items": [
+              {
+               "type": "draw-text",
+               "id": "g:card:0:mediaLetterText",
+               "text": "A",
+               "anchor": "top-left",
+               "position": {
+                "x": 0,
+                "y": 0,
+                "z": 2
+               },
+               "align": "center",
+               "baseline": "middle",
+               "color": "#999",
+               "font": "400 20px serif",
+               "hit": false
+              }
+             ]
+            },
+            {
+             "type": "draw-group",
              "id": "g:card:0:mediaClip",
              "position": {
               "x": 0,
@@ -5670,6 +5697,33 @@
              "height": 80,
              "fill": "#777",
              "hit": false
+            },
+            {
+             "type": "draw-group",
+             "id": "g:card:1:mediaLetter",
+             "position": {
+              "x": 450,
+              "y": 250
+             },
+             "scale": 3,
+             "items": [
+              {
+               "type": "draw-text",
+               "id": "g:card:1:mediaLetterText",
+               "text": "B",
+               "anchor": "top-left",
+               "position": {
+                "x": 0,
+                "y": 0,
+                "z": 2
+               },
+               "align": "center",
+               "baseline": "middle",
+               "color": "#999",
+               "font": "400 20px serif",
+               "hit": false
+              }
+             ]
             },
             {
              "type": "draw-text",
@@ -12851,6 +12905,60 @@
    ]
   },
   {
+   "id": "an-empty-lane-board-paints-nothing-and-reports-no-height",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneHeader": true, "laneMinW": 600, "scroller": "board" },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true },
+   "steps": [
+    { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 0 } }, { "event": "RASM_PAINT", "payload": { "id": "menu", "texts": [], "nodes": [] } } ] } }
+   ]
+  },
+  {
+   "id": "control-with-empty-lanes-on-an-empty-board-keeps-its-headers",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneHeader": true, "laneMinW": 600, "scroller": "board", "emptyLanes": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true },
+   "steps": [
+    { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 1218, "h": 36 } } ] } }
+   ]
+  },
+  {
+   "id": "control-one-card-on-the-board-paints-the-headers-without-empty-lanes",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneHeader": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true, "cards": [ { "title": "A", "group": "x" } ] },
+   "steps": [
+    { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 224 } } ] } }
+   ]
+  },
+  {
+   "id": "keyed-texts-of-an-overflowing-board-stay-inside-its-rect",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneHeader": true, "laneMinW": 600, "scroller": "board", "laneLabels": [ { "value": "x", "labelKey": "lane.x" }, { "value": "y", "labelKey": "lane.y" } ] },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true, "cards": [ { "title": "", "titleKey": "card.b", "group": "y" } ] },
+   "steps": [
+    { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "menu", "texts": [
+      { "id": "menu:lane:0:label", "key": "lane.x", "x": 8, "y": 18, "z": 2, "align": "left", "baseline": "middle", "color": "foreground", "font": "600 13px body", "maxWidth": 568 },
+      { "id": "menu:lane:1:label", "key": "lane.y", "x": 626, "y": 18, "z": 2, "align": "left", "baseline": "middle", "color": "foreground", "font": "600 13px body", "maxWidth": 274 }
+    ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-keyed-texts-of-a-board-that-fits-keep-their-width",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneHeader": true, "scroller": "board", "emptyLanes": true, "laneLabels": [ { "value": "x", "labelKey": "lane.x" }, { "value": "y", "labelKey": "lane.y" } ] },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true },
+   "steps": [
+    { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "menu", "texts": [
+      { "id": "menu:lane:0:label", "key": "lane.x", "x": 8, "y": 18, "z": 2, "align": "left", "baseline": "middle", "color": "foreground", "font": "600 13px body", "maxWidth": 409 },
+      { "id": "menu:lane:1:label", "key": "lane.y", "x": 467, "y": 18, "z": 2, "align": "left", "baseline": "middle", "color": "foreground", "font": "600 13px body", "maxWidth": 409 }
+    ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-card-without-a-picture-keeps-the-slot-when-another-card-has-one",
+   "config": { "id": "menu", "cardH": 10, "media": "image", "collapseEmptyMedia": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A" }, { "title": "B", "image": "u" } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 208 } } ] } }
+   ]
+  },
+  {
    "id": "lane-labels-carried-by-the-records-are-taken",
    "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true },
    "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
@@ -12919,7 +13027,7 @@
   },
   {
    "id": "an-empty-lane-total-of-amount-is-the-money-zero",
-   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true, "laneTotalField": "amount", "currency": "USD" },
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true, "laneTotalField": "amount", "currency": "USD", "emptyLanes": true },
    "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true },
    "steps": [
     { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "menu", "nodes": [
@@ -12931,7 +13039,7 @@
   },
   {
    "id": "control-an-empty-lane-total-without-a-currency-stays-a-plain-zero",
-   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true, "laneTotalField": "amount" },
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true, "laneTotalField": "amount", "emptyLanes": true },
    "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cardsArrived": true },
    "steps": [
     { "from": "ready", "event": "CARDS_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "menu", "nodes": [

@@ -4,6 +4,7 @@ app std-rasm-scroll [
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPoint = { x : number!, y : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -20,6 +21,7 @@ orbital RasmScrollOrbital {
     hasLooks : boolean = false
     rect : RasmRect @description "The viewport rect RASM_PLACE gave this region." = { x: 0, y: 0, w: 0, h: 0 }
     origin : string @description "The origin this scroll was placed in, empty for the page: it places its children in the same origin." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS." = {}
     hasRect : boolean = false
     content : number @description "The content length along the axis in px." = 0
     measured : number @description "With extentOf set, the content length that item last reported." = 0
@@ -64,6 +66,8 @@ orbital RasmScrollOrbital {
         (set @entity.hasRect true)
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_METRICS { n: @entity.layouts })
+      RASM_PAGE_ORIGINS -> ready
+        (set @entity.pageOrigins ?offsets)
       SCROLL_METRICS -> ready when @entity.hasRect
         (set @entity.content (if (= @config.extentOf "") (+ (array/sum (array/map @config.items (fn it (if (and (= @it.id @config.contentFrom) (> @entity.measured 0)) { id: @it.id, size: @entity.measured } @it))) "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1)))) @entity.measured))
         (set @entity.thumbLen (math/min (math/max @config.minThumb (/ (* (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (math/max 1 (if (= @config.extentOf "") (+ (array/sum (array/map @config.items (fn it (if (and (= @it.id @config.contentFrom) (> @entity.measured 0)) { id: @it.id, size: @entity.measured } @it))) "size") (* @config.gap (math/max 0 (- (array/len @config.items) 1)))) @entity.measured)))) (/ (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) 2)))
@@ -97,7 +101,7 @@ orbital RasmScrollOrbital {
                 (let ((page (if (and (> @entity.maxOffset 0) (>= @entity.offset @entity.maxOffset)) (- @count 1) (math/round (/ (+ @entity.offset @pad) (math/max 1 @config.snap))))))
                   (emit SCROLL_TO { offset: (- (* (+ @page @way) @config.snap) @pad) }))))
             (set @entity.wheelMs (time/epoch-ms @now))))
-      RASM_WHEEL -> ready when (and (not (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (and (!= @config.extentOf "") (= ?target @config.extentOf)) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":"))))) (and (>= ?x @entity.rect.x) (< ?x (+ @entity.rect.x @entity.rect.w))) (and (>= ?y @entity.rect.y) (< ?y (+ @entity.rect.y @entity.rect.h))))
+      RASM_WHEEL -> ready when (and (not (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (and (!= @config.extentOf "") (= ?target @config.extentOf)) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":"))))) (let ((o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) (and (>= ?x (+ @entity.rect.x @o.x)) (< ?x (+ @entity.rect.x @o.x @entity.rect.w)) (>= ?y (+ @entity.rect.y @o.y)) (< ?y (+ @entity.rect.y @o.y @entity.rect.h)))))
         (when (<= @config.snap 0) (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) }))
         (when (> @config.snap 0)
           (do
@@ -167,7 +171,7 @@ orbital RasmScrollOrbital {
         (let ((r @entity.rect) (vert (= @config.axis "vertical")) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl")) (bar @config.barSize) (body (default (object/get @entity.looks (str/concat "scroll/" @config.intent "/body") null) {})) (track (default (object/get @entity.looks (str/concat "scroll/" @config.intent "/track") null) {})) (thumb (default (object/get @entity.looks (str/concat "scroll/" @config.intent (if @entity.dragging "/thumb-dragging" "/thumb")) null) {})) (overflow (and (> @entity.maxOffset 0) (> @config.barSize 0))))
           (let ((vp (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (tx (if @vert (if @rtl @r.x (- (+ @r.x @r.w) @bar)) @r.x)) (ty (if @vert @r.y (- (+ @r.y @r.h) @bar))))
             (let ((p (if (> @entity.maxOffset 0) (* (/ @entity.offset @entity.maxOffset) (- @vp @entity.thumbLen)) 0)))
-              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat [{ type: draw-shape, shape: "rect", id: @config.id, position: { x: @r.x, y: @r.y }, anchor: "top-left", width: @r.w, height: @r.h, fill: @body.fill, backdrop: @body.backdrop, stroke: @body.stroke, strokeWidth: @body.strokeWidth, corners: @body.corners, shadow: @body.shadow, material: @body.material, spring: @body.spring, hit: true, wheel: true, semantic: { role: "group", labelledBy: (as @config.labelledBy string), order: @config.order, focused: @entity.focused } }] (if @overflow [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":track"), position: { x: @tx, y: @ty }, anchor: "top-left", width: (if @vert @bar @r.w), height: (if @vert @r.h @bar), fill: @track.fill, backdrop: @track.backdrop, corners: @track.corners, spring: @track.spring, hit: false }, { type: draw-shape, shape: "rect", id: (str/concat @config.id ":thumb"), position: { x: (if @vert @tx (if @rtl (- (- (+ @r.x @r.w) @p) @entity.thumbLen) (+ @r.x @p))), y: (if @vert (+ @r.y @p) @ty) }, anchor: "top-left", width: (if @vert @bar @entity.thumbLen), height: (if @vert @entity.thumbLen @bar), fill: @thumb.fill, stroke: @thumb.stroke, strokeWidth: @thumb.strokeWidth, corners: @thumb.corners, shadow: @thumb.shadow, spring: @thumb.spring, hit: true }] [])) }))))
+              (emit RASM_PAINT { n: ?n, id: @config.id, origin: @entity.origin, z: @config.z, nodes: (array/concat [{ type: draw-shape, shape: "rect", id: @config.id, position: { x: @r.x, y: @r.y }, anchor: "top-left", width: @r.w, height: @r.h, fill: @body.fill, backdrop: @body.backdrop, stroke: @body.stroke, strokeWidth: @body.strokeWidth, corners: @body.corners, shadow: @body.shadow, material: @body.material, spring: @body.spring, hit: true, wheel: true, semantic: { role: "group", labelledBy: (as @config.labelledBy string), order: @config.order, focused: @entity.focused } }] (if @overflow [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":track"), position: { x: @tx, y: @ty }, anchor: "top-left", width: (if @vert @bar @r.w), height: (if @vert @r.h @bar), fill: @track.fill, backdrop: @track.backdrop, corners: @track.corners, spring: @track.spring, hit: false }, { type: draw-shape, shape: "rect", id: (str/concat @config.id ":thumb"), position: { x: (if @vert @tx (if @rtl (- (- (+ @r.x @r.w) @p) @entity.thumbLen) (+ @r.x @p))), y: (if @vert (+ @r.y @p) @ty) }, anchor: "top-left", width: (if @vert @bar @entity.thumbLen), height: (if @vert @entity.thumbLen @bar), fill: @thumb.fill, stroke: @thumb.stroke, strokeWidth: @thumb.strokeWidth, corners: @thumb.corners, shadow: @thumb.shadow, spring: @thumb.spring, hit: true }] [])) }))))
     }
 
     emits {
@@ -205,6 +209,7 @@ orbital RasmScrollOrbital {
       RASM_PAINT -> external {
         n : number!
         id : string!
+        origin : string!
         z : number!
         nodes : [node]!
       }
@@ -239,6 +244,8 @@ orbital RasmScrollOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this region's viewport rect when it is placed, then place the visible items."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "The page offsets of origins, so a wheel point on the page is compared with the rect where it is."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press on the region or the thumb starts a drag; moves under capture scroll; the release ends it."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }

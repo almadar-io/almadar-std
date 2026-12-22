@@ -30,6 +30,7 @@ orbital RasmPressableOrbital {
     looks : Map string RasmLook = {}
     hasLooks : boolean = false
     rect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
+    slack : number @description "The width in px of the placed rect that maxW left unused, 0 when none; `rect` is already limited." = 0
     rotate : number @description "The rotation in radians RASM_PLACE gave this control, 0 when none." = 0
     dir : "ltr" | "rtl" @description "The surface's reading direction; under rtl a directional icon draws its iconRtl path." = "ltr"
     hasRect : boolean = false
@@ -88,6 +89,7 @@ orbital RasmPressableOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_SET -> idle
       RASM_DIRECTION -> idle
+        (set @entity.rect (if (or (= ?direction @entity.dir) (= @config.alignIn "center")) @entity.rect { x: (+ @entity.rect.x (if (= (= @config.alignIn "start") (= ?direction "rtl")) @entity.slack (- 0 @entity.slack))), y: @entity.rect.y, w: @entity.rect.w, h: @entity.rect.h }))
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -106,9 +108,10 @@ orbital RasmPressableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_VARIANT -> idle
-      RASM_PLACE -> idle when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
-      RASM_PLACE -> idle when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+      RASM_PLACE -> idle when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
+      RASM_PLACE -> idle when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
+        (set @entity.slack (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { x: (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))), y: @mine.rect.y, w: (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w), h: @mine.rect.h }))
         (set @entity.rotate (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) 0 (default @mine.rotate 0))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -201,6 +204,7 @@ orbital RasmPressableOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_SET -> hovered
       RASM_DIRECTION -> hovered
+        (set @entity.rect (if (or (= ?direction @entity.dir) (= @config.alignIn "center")) @entity.rect { x: (+ @entity.rect.x (if (= (= @config.alignIn "start") (= ?direction "rtl")) @entity.slack (- 0 @entity.slack))), y: @entity.rect.y, w: @entity.rect.w, h: @entity.rect.h }))
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -219,9 +223,10 @@ orbital RasmPressableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_VARIANT -> hovered
-      RASM_PLACE -> hovered when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
-      RASM_PLACE -> hovered when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+      RASM_PLACE -> hovered when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
+      RASM_PLACE -> hovered when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
+        (set @entity.slack (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { x: (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))), y: @mine.rect.y, w: (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w), h: @mine.rect.h }))
         (set @entity.rotate (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) 0 (default @mine.rotate 0))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -314,6 +319,7 @@ orbital RasmPressableOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_SET -> pressed
       RASM_DIRECTION -> pressed
+        (set @entity.rect (if (or (= ?direction @entity.dir) (= @config.alignIn "center")) @entity.rect { x: (+ @entity.rect.x (if (= (= @config.alignIn "start") (= ?direction "rtl")) @entity.slack (- 0 @entity.slack))), y: @entity.rect.y, w: @entity.rect.w, h: @entity.rect.h }))
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -332,9 +338,10 @@ orbital RasmPressableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_VARIANT -> pressed
-      RASM_PLACE -> pressed when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
-      RASM_PLACE -> pressed when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+      RASM_PLACE -> pressed when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
+      RASM_PLACE -> pressed when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
+        (set @entity.slack (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { x: (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))), y: @mine.rect.y, w: (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w), h: @mine.rect.h }))
         (set @entity.rotate (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) 0 (default @mine.rotate 0))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -422,6 +429,7 @@ orbital RasmPressableOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_SET -> focused
       RASM_DIRECTION -> focused
+        (set @entity.rect (if (or (= ?direction @entity.dir) (= @config.alignIn "center")) @entity.rect { x: (+ @entity.rect.x (if (= (= @config.alignIn "start") (= ?direction "rtl")) @entity.slack (- 0 @entity.slack))), y: @entity.rect.y, w: @entity.rect.w, h: @entity.rect.h }))
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -440,9 +448,10 @@ orbital RasmPressableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_VARIANT -> focused
-      RASM_PLACE -> focused when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
-      RASM_PLACE -> focused when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+      RASM_PLACE -> focused when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
+      RASM_PLACE -> focused when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
+        (set @entity.slack (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { x: (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))), y: @mine.rect.y, w: (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w), h: @mine.rect.h }))
         (set @entity.rotate (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) 0 (default @mine.rotate 0))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -526,6 +535,7 @@ orbital RasmPressableOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_PRESS_SET -> disabled
       RASM_DIRECTION -> disabled
+        (set @entity.rect (if (or (= ?direction @entity.dir) (= @config.alignIn "center")) @entity.rect { x: (+ @entity.rect.x (if (= (= @config.alignIn "start") (= ?direction "rtl")) @entity.slack (- 0 @entity.slack))), y: @entity.rect.y, w: @entity.rect.w, h: @entity.rect.h }))
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -539,9 +549,10 @@ orbital RasmPressableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_BREAKPOINT -> disabled
-      RASM_PLACE -> disabled when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
-      RASM_PLACE -> disabled when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
-        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+      RASM_PLACE -> disabled when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate))))
+      RASM_PLACE -> disabled when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))) @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w) @entity.rect.w) (= (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) @entity.slack) (= @mine.rect.h @entity.rect.h) (= (default @mine.rotate 0) @entity.rotate)))))
+        (set @entity.slack (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { x: (+ @mine.rect.x (* (- @mine.rect.w (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w)) (if (= @config.alignIn "center") 0.5 (if (= (= @config.alignIn "end") (= @entity.dir "rtl")) 0 1)))), y: @mine.rect.y, w: (if (and (> @config.maxW 0) (> @mine.rect.w @config.maxW) @config.showLabel @config.chrome (!= @config.content "start")) @config.maxW @mine.rect.w), h: @mine.rect.h }))
         (set @entity.rotate (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) 0 (default @mine.rotate 0))))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -681,6 +692,14 @@ orbital RasmPressableOrbital {
       iconSize : number = 18
         @label "Icon size"
         @description "The icon's size in px."
+        @tier "presentation"
+      maxW : number = 360
+        @label "Widest"
+        @description "A placed rect wider than this draws the button (plate, label, icon, focus ring and hit region) this wide, aligned by alignIn; 0 means no limit. A button with showLabel false, chrome false or content start is a tap area or a row and always fills its rect."
+        @tier "presentation"
+      alignIn : "start" | "center" | "end" = "start"
+        @label "Alignment in a wider rect"
+        @description "Where a width-limited button sits in its placed rect; start is the reading edge (right under rtl)."
         @tier "presentation"
       content : "center" | "start" | "stacked" = "center"
         @label "Content layout"

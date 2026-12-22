@@ -374,7 +374,63 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-806`
+- **G-STD-806** [mechanical] — The served app's sign-in settings are narrower than the issuers std supports. Occurrences: (1) `/__/auth.json` answers 503 unless GOOGLE_CLIENT_ID is set, also for an issuer used only for personas or passwords (`behaviors/lolo/net/atoms/std-static-files.lolo:142-150`); (2) the key set path is the fixed literal `/.well-known/jwks.json`, so an issuer mounted under a path is unreachable (`cli/atoms/std-orb-serve.lolo:306`); (3) the issuer authority is split on ":", so an IPv6 literal gives a wrong host and port (std-orb-serve.lolo:291-295); (4) no golden asserts the key host grant inside the compose call, only `keysTarget` (`cli/atoms/std-orb-serve-handoff.lolo:72,82,88`; `spec/cli/orb-serve.replay.goldens.json:63,118`). Workaround for (1): set a placeholder GOOGLE_CLIENT_ID. Prevention rung: (3) goldens.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-807** [architectural] — The Rasm kit lacks features app pages need. Occurrences: `std-rasm-cards` has no `actionRules`; `std-graphs` has no cumulative or remaining series, so no burndown (std-graphs belongs to another session: record only); `std-export` has no Rasm view of ExportMenu; `std-rasm-chat` paints reaction summary and attachment name with `hit: false`. Reproduce: compare each web page with its Rasm page. Prevention rung: (3) the Rasm parity verifier.
+  Severity: medium.
+  Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-808** [mechanical] — `std-rasm-textfield`'s `settleMs` re-authors the deadline tick of `flow/atoms/std-debounce.lolo` inline (`ui/rasm/atoms/std-rasm-textfield.lolo:146,301,456,680`) instead of composing it, and no golden shows a newer edit moving the deadline. Prevention rung: (3) goldens.
+  Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-809** [mechanical] — `std-board` reads `avatarField` with a computed-key `object/get`, so a dotted path paints nothing (`ui/core/atoms/std-board.lolo:2048`), and its card amounts take only a prefix/suffix, no currency format: std-restaurant-pos-rasm passes `amountFormat: { prefix: "$" }` (:3923) and prints "$12.5". Prevention rung: (2) `orb validate` (A3: a field-path config value read by computed-key `object/get`).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-810** [mechanical] — An untouched choice submits `""`: `std-rasm-form` puts every choice field into the submitted `texts` with `""` as its default (`ui/rasm/atoms/std-rasm-form.lolo:247`) and value mappers default only a missing key, so a create saves an empty string into a literal-union field (first seen on a trading form; class). Class fix: omit empty choice keys or seed the field default. Prevention rung: (3) goldens on the submit.
+  Severity: high.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-811** [architectural] — `std-graphs` `categoryLabels : Map string string` is filled with catalog keys and the atom casts the looked-up text to a key type (`std-graphs.lolo:354,405-406,439`). Apps use two treatments (paired `std-rasm-chart` `labels` [ValueLabel], or the map). Pick the list and converge the composers. Prevention rung: (1) types (A3 map-of-keys rule).
+  Severity: medium.
+  Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-812** [architectural] — `std-relation-include` (`store/atoms`) matches rows by id only, so a relation stored by code cannot be included (chart-of-accounts `parentCode`). Needs a generic `matchField` knob. Prevention rung: none.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-813** [mechanical] — Hidden fields and controls leave blank rows: `ModalRecordRasm` (std-modal.lolo) has no `collapseHidden` (only std-rasm-stack, app-nav and tabbed-container have it). Occurrences: legal-case closed date on create, nonprofit donor rows, hr bonus types while `showBonusTypes` is off (std-hr-portal-rasm). Prevention rung: (3) screenshot probe.
+  Severity: low.
+  Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-814** [architectural] — `std-app-search` has only the web view and its idle hint, no model trait a Rasm page can compose, so lms quiz search is case-insensitive on Rasm and case-sensitive on web. Prevention rung: (3) the Rasm parity verifier.
+  Severity: medium.
+  Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-815** [mechanical] — `orb goldens` reads any payload string starting with `$` as a variable name, so a literal such as "$5" arrives null (`cli/atoms/std-orb-goldens.lolo:339`). Needs an escape or a typed placeholder. Prevention rung: none.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-816** [mechanical] — `std-orb-lint-event-wiring` judges RASM_* routes by event name, not control id, so it demands wires that do nothing (RASM_SCROLLED of a scroll whose content has no handler: CapWScroll, CiCdRasmApprScroll). Prevention rung: (2) fix the rule.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+Next code: `G-STD-817`
 
 - **G-STD-804** [mechanical] — The release gates T4 and T7 both play every replay goldens file, one new `orb` process per file, one after another (`scripts/gates/t4.sh` with `orb goldens`, `t7.sh` with `orb goldens --parity`, which runs the native kernel as well as the `.lolo` one). About 1,470 files each. Read in the scripts 2026-12-22; G-CROSS-898 has the gates at 957 s and 1,862 s. Whether `--parity` reports a case that fails its own expectation on both kernels is not checked, and until it is, T4 can't be dropped for those files. Fix shape: one pass per file that reports both the expectation and the parity, each to its own ratchet. Running the gates or files side by side is G-CROSS-898, not this. Prevention rung: none.
   Severity: low.

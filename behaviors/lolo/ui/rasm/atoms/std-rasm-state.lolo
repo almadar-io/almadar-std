@@ -51,6 +51,7 @@ orbital RasmStateOrbital {
     motion : RasmMotion? @description "The announced style's motion, null before a style." = null
     reduced : boolean @description "The viewer's reduced-motion preference carried on RASM_THEME: when set the system entry fade and the skeleton pulse rest." = false
     shownMs : number @description "The epoch-ms instant the current kind was taken, 0 before it." = 0
+    denied : boolean @description "True while the gate shows the access-denied screen." = false
     role : string @description "The viewer's role as the gate last read it, empty while nobody is known." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
@@ -71,6 +72,7 @@ orbital RasmStateOrbital {
           (do (set @entity.role (default @config.viewerRole "")) (emit GATE_CHECK { })))
       GATE_CHECK -> ready when (= (array/len @config.allowedRoles) 0)
       GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (= @entity.role ""))
+        (set @entity.denied false)
         (set @entity.kind "loading")
         (set @entity.titleKey null)
         (set @entity.bodyKey null)
@@ -83,6 +85,7 @@ orbital RasmStateOrbital {
         (set @entity.title "")
         (set @entity.body "")
         (set @entity.action "")
+        (set @entity.denied true)
         (set @entity.titleKey @config.deniedTitle)
         (set @entity.bodyKey @config.deniedBody)
         (set @entity.actionLabelKey @config.deniedAction)
@@ -90,6 +93,7 @@ orbital RasmStateOrbital {
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [@config.covers] })
         (emit STATE_PAINT { n: @entity.paints })
       GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @entity.role "") (array/includes @config.allowedRoles @entity.role))
+        (set @entity.denied false)
         (set @entity.kind "hidden")
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_VISIBLE { owner: @config.id, shown: [@config.covers], hidden: [] })
@@ -191,17 +195,18 @@ orbital RasmStateOrbital {
               (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [{ id: (str/concat @config.id ":label"), key: @config.loadingLabel, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: "400 1px body", measure: true, maxWidth: (math/max 1 @r.w), truncate: false }], nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @h, fill: (default @rg.fill "rgba(0,0,0,0)"), stroke: @rg.stroke, strokeWidth: @rg.strokeWidth, corners: @rg.corners, hit: false, semantic: { role: "status", labelledBy: (str/concat @config.id ":label") } }] (array/map (array/range @n) (fn i (let ((bw (* @iw (default (array/nth @config.barWidths @i) 1)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @config.padX) @bw) (+ @r.x @config.padX)), y: (+ (+ @r.y @config.padY) (* @i (+ @config.barH @config.barGap))), z: @config.z }, width: @bw, height: @config.barH, fill: (default @sk.fill "muted"), corners: (default @sk.corners { radius: [6, 6, 6, 6], kind: "round" }), animation: { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }, hit: false })))) }))))
       STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (!= @entity.kind "") (!= @entity.kind "hidden") (!= @entity.kind "loading"))
         (let ((r @entity.rect) (k @entity.kind) (rtl (= @entity.dir "rtl")) (st (= @config.align "start")))
-          (let ((pad @config.padX) (padY @config.padY) (gap @config.gap) (ms @config.markSize) (anim (if (>= @entity.enterIndex 0) (if (= @entity.entry null) { durationMs: (+ 520 (* @entity.enterIndex @entity.staggerMs)), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @entity.enterIndex @entity.staggerMs) (+ 520 (* @entity.enterIndex @entity.staggerMs))) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) (if (and (= @config.motionFrom "system") (not @entity.reduced) (!= @entity.motion null) (> @entity.shownMs 0)) { durationMs: (let ((mo @entity.motion)) (if (= @mo null) 520 (default @mo.enterMs 520))), startMs: @entity.shownMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] } null))) (hasAct (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)) (tlit (and (= @entity.titleKey null) (!= @entity.title ""))) (blit (and (= @entity.bodyKey null) (!= @entity.body ""))) (alit (and (= @entity.actionLabelKey null) (!= @entity.action ""))))
+          (let ((pad @config.padX) (padY (if @entity.denied @config.deniedTop @config.padY)) (gap @config.gap) (ms @config.markSize) (anim (if (>= @entity.enterIndex 0) (if (= @entity.entry null) { durationMs: (+ 520 (* @entity.enterIndex @entity.staggerMs)), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @entity.enterIndex @entity.staggerMs) (+ 520 (* @entity.enterIndex @entity.staggerMs))) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) (if (and (= @config.motionFrom "system") (not @entity.reduced) (!= @entity.motion null) (> @entity.shownMs 0)) { durationMs: (let ((mo @entity.motion)) (if (= @mo null) 520 (default @mo.enterMs 520))), startMs: @entity.shownMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] } null))) (hasAct (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)) (tlit (and (= @entity.titleKey null) (!= @entity.title ""))) (blit (and (= @entity.bodyKey null) (!= @entity.body ""))) (alit (and (= @entity.actionLabelKey null) (!= @entity.action ""))))
             (let ((iw (math/max 0 (- @r.w (* 2 @pad)))) (z @config.z)
                   (mk (default (object/get @entity.looks (str/concat "state/mark-" @k "/idle") null) {}))
-                  (tl (default (object/get @entity.looks "text/title/idle" null) {}))
-                  (bl (default (object/get @entity.looks "text/body/idle" null) {}))
+                  (narrow (and (> @config.compactBelow 0) (< @r.w @config.compactBelow)))
+                  (tl (default (object/get @entity.looks (if (and @narrow (not @entity.denied)) "text/card/idle" "text/title/idle") null) (default (object/get @entity.looks "text/title/idle" null) {})))
+                  (bl (default (object/get @entity.looks (if @narrow "text/caption/idle" "text/body/idle") null) (default (object/get @entity.looks "text/body/idle" null) {})))
                   (ac (default (object/get @entity.looks (if @entity.focused "pressable/primary/focused" "pressable/primary/idle") null) {}))
                   (tk : MessageKey (if (!= @entity.titleKey null) @entity.titleKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle))))
                   (bk : MessageKey (if (!= @entity.bodyKey null) @entity.bodyKey (if (= @k "empty") @config.emptyBody (if (= @k "error") @config.errorBody @config.noticeBody))))
                   (ak : MessageKey (if (!= @entity.actionLabelKey null) @entity.actionLabelKey @config.actionKey))
                   (ty (+ (+ (+ @r.y @padY) @ms) @gap))
-                  (rg (default (object/get @entity.looks (str/concat "state/" @k "/idle") null) {}))
+                  (rg (default (object/get @entity.looks (str/concat "state/" (if @entity.denied "denied" @k) "/idle") null) {}))
                   (useIcon (and (!= @config.iconId "") (object/has @config.iconByKind @k))))
               (let ((by (+ (+ @ty @entity.titleH) @config.textGap)))
                 (let ((tx (+ @r.x @pad))
@@ -334,6 +339,10 @@ orbital RasmStateOrbital {
         @label "Notice body"
         @description "The catalog key of the notice body shown when RASM_STATE_SET gave no literal one."
         @tier "presentation"
+      compactBelow : number = 480
+        @label "Compact below"
+        @description "When the block's rect is narrower than this many px, the title takes the text/card/idle look and the body text/caption/idle (each falling back to text/title/idle and text/body/idle when the style lacks it); both still wrap in full. The access-denied title is never compact. 0 turns it off."
+        @tier "presentation"
       align : "center" | "start" = "center"
         @label "Align"
         @description "center centres the block in its rect; start puts the mark, text and button on the reading edge (the right under rtl)."
@@ -426,6 +435,10 @@ orbital RasmStateOrbital {
       deniedAction : MessageKey = "state.denied.action"
         @label "Access-denied button"
         @description "The catalog key of the denied button."
+        @tier "presentation"
+      deniedTop : number = 120
+        @label "Access-denied top space"
+        @description "Px above and below the denied screen, which stands on the page itself: it takes the style's state/denied look and draws no panel when the style has none."
         @tier "presentation"
       deniedHref : string = "/"
         @label "Access-denied destination"

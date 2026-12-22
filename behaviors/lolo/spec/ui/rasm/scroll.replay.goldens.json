@@ -2622,6 +2622,35 @@
     { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "s", "rect": { "x": 0, "y": 0, "w": 320, "h": 200 } }] }, "expect": { "state": "ready", "entity": { "content": 300, "maxOffset": 100 } } },
     { "from": "ready", "event": "RASM_EXTENT", "payload": { "id": "body", "w": 312, "h": 500 }, "expect": { "state": "ready", "entity": { "content": 300, "maxOffset": 100 }, "neverEmits": ["RASM_SCROLLED"] } }
    ]
+  },
+  {
+   "id": "a-region-over-a-thing-in-an-origin-paints-in-that-origin",
+   "config": { "id": "s", "rectOf": "board", "extentOf": "board" },
+   "entity": { "id": "s" },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "t", "looks": { "scroll/default/body": { "fill": "#111" } } }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "board", "rect": { "x": 0, "y": 0, "w": 320, "h": 200 }, "origin": "pane" }] }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "s", "origin": "pane" } }] } }
+   ]
+  },
+  {
+   "id": "control-a-region-placed-on-the-page-paints-on-the-page",
+   "config": { "id": "s", "rectOf": "board", "extentOf": "board" },
+   "entity": { "id": "s" },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "t", "looks": { "scroll/default/body": { "fill": "#111" } } }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "board", "rect": { "x": 0, "y": 0, "w": 320, "h": 200 } }] }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "s", "origin": "" } }] } }
+   ]
+  },
+  {
+   "id": "a-wheel-point-finds-a-region-in-an-origin-where-it-is-on-the-page",
+   "config": { "id": "s", "items": [{ "id": "i0", "size": 100 }, { "id": "i1", "size": 100 }, { "id": "i2", "size": 100 }] },
+   "entity": { "id": "s" },
+   "steps": [
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "s", "rect": { "x": 0, "y": 0, "w": 320, "h": 200 }, "origin": "pane" }] }, "expect": { "state": "ready", "entity": { "maxOffset": 100 } } },
+    { "from": "ready", "event": "RASM_PAGE_ORIGINS", "payload": { "offsets": { "pane": { "x": 500, "y": 100 } } }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_WHEEL", "payload": { "target": "i0", "x": 10, "y": 10, "dx": 0, "dy": 40 }, "expect": { "state": "ready", "entity": { "offset": 0 }, "neverEmits": ["RASM_SCROLLED"] } },
+    { "from": "ready", "event": "RASM_WHEEL", "payload": { "target": "i0", "x": 510, "y": 110, "dx": 0, "dy": 40 }, "expect": { "state": "ready", "entity": { "offset": 40 }, "emits": [{ "event": "RASM_SCROLLED", "payload": { "id": "s", "offset": 40, "max": 100 } }] } }
+   ]
   }
  ]
 }

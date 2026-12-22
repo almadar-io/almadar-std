@@ -7645,6 +7645,193 @@
           "expect": { "exactEmits": [] }
         }
       ]
+    },
+    {
+      "id": "contain-centres-a-wide-stacks-content-at-the-measure",
+      "config": { "id": "s", "contain": true, "children": [{ "id": "a", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 1280, "h": 200 }, "space": { "measure": 1160 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 60, "y": 0, "w": 1160, "h": 30 }, "origin": "s" }] } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-without-contain-a-wide-stack-spans-its-rect",
+      "config": { "id": "s", "children": [{ "id": "a", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 1280, "h": 200 }, "space": { "measure": 1160 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 0, "y": 0, "w": 1280, "h": 30 }, "origin": "s" }] } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-under-the-measure-the-side-padding-wins-over-contain",
+      "config": { "id": "s", "contain": true, "padding": 16, "children": [{ "id": "a", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 390, "h": 200 }, "space": { "measure": 1160 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 16, "y": 16, "w": 358, "h": 30 }, "origin": "s" }] } }] }
+        }
+      ]
+    },
+    {
+      "id": "a-measure-child-announced-zero-in-the-middle-adds-no-gap",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "a", "size": "fixed", "main": 50 }, { "id": "t", "size": "measure" }, { "id": "b", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 20, "y": 20, "w": 260, "h": 50 }, "origin": "col" }, { "id": "t", "rect": { "x": 20, "y": 80, "w": 260, "h": 0 }, "origin": "col" }, { "id": "b", "rect": { "x": 20, "y": 80, "w": 260, "h": 30 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 130 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-measure-child-that-has-not-announced-keeps-its-gap",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "a", "size": "fixed", "main": 50 }, { "id": "t", "size": "measure" }, { "id": "b", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 20, "y": 20, "w": 260, "h": 50 }, "origin": "col" }, { "id": "t", "rect": { "x": 20, "y": 80, "w": 260, "h": 0 }, "origin": "col" }, { "id": "b", "rect": { "x": 20, "y": 90, "w": 260, "h": 30 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 140 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-measure-child-announced-zero-first-adds-no-gap",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "t", "size": "measure" }, { "id": "a", "size": "fixed", "main": 50 }, { "id": "b", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "t", "rect": { "x": 20, "y": 20, "w": 260, "h": 0 }, "origin": "col" }, { "id": "a", "rect": { "x": 20, "y": 20, "w": 260, "h": 50 }, "origin": "col" }, { "id": "b", "rect": { "x": 20, "y": 80, "w": 260, "h": 30 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 130 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-measure-child-announced-zero-last-adds-no-gap",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "a", "size": "fixed", "main": 50 }, { "id": "b", "size": "fixed", "main": 30 }, { "id": "t", "size": "measure" }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 20, "y": 20, "w": 260, "h": 50 }, "origin": "col" }, { "id": "b", "rect": { "x": 20, "y": 80, "w": 260, "h": 30 }, "origin": "col" }, { "id": "t", "rect": { "x": 20, "y": 120, "w": 260, "h": 0 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 130 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-stack-whose-measure-children-all-announced-zero-is-only-its-padding",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "t", "size": "measure" }, { "id": "u", "size": "measure" }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 }, "u": { "id": "u", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "t", "rect": { "x": 20, "y": 20, "w": 260, "h": 0 }, "origin": "col" }, { "id": "u", "rect": { "x": 20, "y": 20, "w": 260, "h": 0 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 40 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-zero-measure-child-that-grows-takes-its-gap-back",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "a", "size": "fixed", "main": 50 }, { "id": "t", "size": "measure" }, { "id": "b", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": { "id": "t", "w": 260, "h": 50 },
+          "expect": { "state": "ready", "emits": [{ "event": "STACK_LAYOUT", "payload": { "n": 1 } }] }
+        },
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 20, "y": 20, "w": 260, "h": 50 }, "origin": "col" }, { "id": "t", "rect": { "x": 20, "y": 80, "w": 260, "h": 50 }, "origin": "col" }, { "id": "b", "rect": { "x": 20, "y": 140, "w": 260, "h": 30 }, "origin": "col" }] } },
+            { "event": "RASM_EXTENT", "payload": { "id": "col", "w": 300, "h": 190 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-zero-measure-child-adds-no-gap-to-the-room-a-fill-child-shares",
+      "config": { "id": "col", "gap": 10, "padding": 20, "children": [{ "id": "t", "size": "measure" }, { "id": "f", "size": "fill" }] },
+      "entity": { "id": "col", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 }, "measured": { "t": { "id": "t", "width": 260, "height": 0, "lines": 0 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "t", "rect": { "x": 20, "y": 20, "w": 260, "h": 0 }, "origin": "col" }, { "id": "f", "rect": { "x": 20, "y": 20, "w": 260, "h": 160 }, "origin": "col" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-horizontal-stack-adds-no-gap-for-a-measure-child-announced-zero-wide",
+      "config": { "id": "row", "axis": "horizontal", "gap": 10, "children": [{ "id": "a", "size": "fixed", "main": 50 }, { "id": "t", "size": "measure" }, { "id": "b", "size": "fixed", "main": 30 }] },
+      "entity": { "id": "row", "rect": { "x": 0, "y": 0, "w": 300, "h": 40 }, "measured": { "t": { "id": "t", "width": 0, "height": 20, "lines": 1 } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "a", "rect": { "x": 0, "y": 0, "w": 50, "h": 40 }, "origin": "row" }, { "id": "t", "rect": { "x": 60, "y": 0, "w": 0, "h": 40 }, "origin": "row" }, { "id": "b", "rect": { "x": 60, "y": 0, "w": 30, "h": 40 }, "origin": "row" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-divider-skips-a-measure-child-announced-zero",
+      "config": { "id": "p", "look": "panel/surface/idle", "divider": "panel/divider/idle", "z": 1, "children": [] },
+      "entity": { "id": "p", "rect": { "x": 10, "y": 20, "w": 200, "h": 300 }, "empty": ["t"], "looks": { "panel/surface/idle": { "fill": "#aaa" }, "panel/divider/idle": { "stroke": "#555", "strokeWidth": 2 } }, "last": [{ "id": "a", "rect": { "x": 30, "y": 60, "w": 160, "h": 40 } }, { "id": "t", "rect": { "x": 30, "y": 120, "w": 160, "h": 0 } }, { "id": "b", "rect": { "x": 30, "y": 120, "w": 160, "h": 40 } }] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_PAINT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "p", "nodes": [
+            { "type": "draw-shape", "shape": "rect", "id": "p", "position": { "x": 10, "y": 20 }, "anchor": "top-left", "width": 200, "height": 300, "fill": "#aaa", "backdrop": null, "stroke": null, "strokeWidth": null, "strokeDash": [], "corners": null, "shadow": null, "material": null, "spring": null, "animation": null, "hit": false },
+            { "type": "draw-shape", "shape": "rect", "id": "p:divider:0", "position": { "x": 30, "y": 109 }, "anchor": "top-left", "width": 160, "height": 2, "fill": "#555", "hit": false }
+          ] } }] }
+        }
+      ]
     }
   ]
 }

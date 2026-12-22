@@ -52,6 +52,72 @@
           "expect": { "fired": true, "entity": { "page": 1 }, "emits": [{ "event": "BROWSE_SCENE", "payload": { "phase": "reopening", "data": [], "totalCount": 0, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" } }] }
         }
       ]
+    },
+    {
+      "id": "opening a run reads its steps",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "trait": "AgentRunStepsModel",
+          "from": "browsing",
+          "event": "RUN_OPENED",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "id": "a", "stepCount": 3 },
+          "expect": { "fired": true, "effects": [{ "type": "fetch", "arg0": "AgentRunStep" }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a failed step read announces failed with no steps",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "trait": "AgentRunStepsModel",
+          "from": "browsing",
+          "event": "RunStepsReadFailed",
+          "payload": { "error": "offline" },
+          "expect": { "fired": true, "emits": [{ "event": "RUN_STEPS_SCENE", "payload": { "phase": "failed", "steps": [], "error": "offline" } }] }
+        }
+      ]
+    },
+    {
+      "id": "read steps are announced in position order as display rows",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "trait": "AgentRunStepsModel",
+          "from": "browsing",
+          "event": "RunStepsRead",
+          "payload": {
+            "data": [
+              { "id": "a-2", "runId": "a", "position": 2, "step": { "type": "llm_response", "content": "Done", "timestamp": "2026-12-22T09:30:07Z" } },
+              { "id": "a-0", "runId": "a", "position": 0, "step": { "type": "tool_call", "tool": "search", "argsText": "{}", "timestamp": "2026-12-22T09:30:05Z" } },
+              { "id": "a-1", "runId": "a", "position": 1, "step": { "type": "tool_result", "tool": "search", "success": true, "resultText": "ok", "timestamp": "2026-12-22T09:30:06Z" } }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "RUN_STEPS_SCENE", "payload": { "phase": "loaded", "steps": [
+              { "id": "a-0", "text": "search", "kind": "tool_call", "time": "09:30:05" },
+              { "id": "a-1", "text": "search", "kind": "tool_result", "time": "09:30:06" },
+              { "id": "a-2", "text": "Done", "kind": "llm_response", "time": "09:30:07" }
+            ], "error": "" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a run with no steps announces an empty list",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "trait": "AgentRunStepsModel",
+          "from": "browsing",
+          "event": "RunStepsRead",
+          "payload": { "data": [] },
+          "expect": { "fired": true, "emits": [{ "event": "RUN_STEPS_SCENE", "payload": { "phase": "loaded", "steps": [], "error": "" } }] }
+        }
+      ]
     }
   ]
 }

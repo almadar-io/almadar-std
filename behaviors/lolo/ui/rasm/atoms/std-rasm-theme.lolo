@@ -155,11 +155,11 @@ orbital RasmThemeOrbital {
         (set @entity.active (if (= @entity.active @config.toggleA) @config.toggleB @config.toggleA))
         (set @entity.isStyle false)
         (emit THEME_ANNOUNCE { restyle: false })
-      RASM_BREAKPOINT -> ready when (and @entity.isStyle (!= ?name @entity.breakpoint) (or (or (> (array/len (object/keys (object/get @config.breakpointLooks ?name {}))) 0) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) ?name {}))) 0)) (or (> (array/len (object/keys (object/get @config.breakpointLooks @entity.breakpoint {}))) 0) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) @entity.breakpoint {}))) 0))))
+      RASM_BREAKPOINT -> ready when (and @entity.isStyle (!= ?name @entity.breakpoint) (or (or (or (> (array/len (object/keys (object/get @config.textSizeCaps ?name {}))) 0) (> (array/len (object/keys (object/get @config.breakpointLooks ?name {}))) 0)) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) ?name {}))) 0)) (or (or (> (array/len (object/keys (object/get @config.textSizeCaps @entity.breakpoint {}))) 0) (> (array/len (object/keys (object/get @config.breakpointLooks @entity.breakpoint {}))) 0)) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) @entity.breakpoint {}))) 0))))
         (set @entity.breakpoint ?name)
         (set @entity.chain ?chain)
         (emit THEME_ANNOUNCE { restyle: false })
-      RASM_BREAKPOINT -> ready when (and @entity.isStyle (!= ?name @entity.breakpoint) (not (or (or (> (array/len (object/keys (object/get @config.breakpointLooks ?name {}))) 0) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) ?name {}))) 0)) (or (> (array/len (object/keys (object/get @config.breakpointLooks @entity.breakpoint {}))) 0) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) @entity.breakpoint {}))) 0)))))
+      RASM_BREAKPOINT -> ready when (and @entity.isStyle (!= ?name @entity.breakpoint) (not (or (or (or (> (array/len (object/keys (object/get @config.textSizeCaps ?name {}))) 0) (> (array/len (object/keys (object/get @config.breakpointLooks ?name {}))) 0)) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) ?name {}))) 0)) (or (or (> (array/len (object/keys (object/get @config.textSizeCaps @entity.breakpoint {}))) 0) (> (array/len (object/keys (object/get @config.breakpointLooks @entity.breakpoint {}))) 0)) (> (array/len (object/keys (object/get (if (= @entity.active @entity.system) @entity.systemBreakpointLooks (default (let ((st : RasmStyle? (object/get @config.styles @entity.active null))) (if (= @st null) null @st.breakpointLooks)) {})) @entity.breakpoint {}))) 0)))))
         (set @entity.breakpoint ?name)
         (set @entity.chain ?chain)
         (emit SPACE_ANNOUNCE)
@@ -177,12 +177,20 @@ orbital RasmThemeOrbital {
         (emit SPACE_ANNOUNCE)
       THEME_ANNOUNCE -> ready when @entity.isStyle
         (let ((style : RasmStyle? (if (= @entity.active @entity.system) { looks: @entity.systemLooks, breakpointLooks: @entity.systemBreakpointLooks } (object/get @config.styles @entity.active null)))
-              (step : RasmSpaceStep? (object/get @config.space (if (= @entity.breakpoint "") "desktop" @entity.breakpoint) (object/get @config.space "desktop" null))))
+              (step : RasmSpaceStep? (object/get @config.space (if (= @entity.breakpoint "") "desktop" @entity.breakpoint) (object/get @config.space "desktop" null)))
+              (merged : Map string RasmLook (object/merge (object/merge @config.base (default @style.looks {})) @config.pageLooks))
+              (caps : Map string number (object/get @config.textSizeCaps @entity.breakpoint {}))
+              (capped : Map string RasmLook (array/reduce (object/keys @caps) @merged (fn a k
+                (let ((look : RasmLook? (object/get @a @k null))
+                      (cap : number (default (object/get @caps @k null) 0)))
+                  (if (= (default @look.font "") "")
+                    @a
+                    (object/set @a @k (object/merge (default @look {}) { font: (str/join (array/map (str/split (default @look.font "") " ") (fn t (if (str/endsWith @t "px") (str/concat (math/min (default (str/to-number (str/replace @t "px" "")) @cap) @cap) "px") @t))) " ") }))))))))
           (do
             (set @entity.spaceSig (str/concat @entity.breakpoint ":" @entity.trendGutter ":" @entity.trendSection ":" @entity.trendRev ":" (if @entity.reduced "r" "m")))
             (when (!= @step null)
               (set @entity.spaceNow { tight: @step.tight, stack: @step.stack, group: @step.group, gutter: (math/round (* @step.scale (if (< @entity.trendGutter 0) @config.gutter @entity.trendGutter))), section: (math/round (* @step.scale (if (< @entity.trendSection 0) @config.section @entity.trendSection))), measure: @step.measure }))
-            (emit RASM_THEME { name: @entity.active, looks: (array/reduce [(object/get @config.breakpointLooks @entity.breakpoint {}), (object/get (default @style.breakpointLooks {}) @entity.breakpoint {})] (object/merge (object/merge @config.base (default @style.looks {})) @config.pageLooks) (fn acc layer (array/reduce (object/keys @layer) @acc (fn a k (object/set @a @k (object/merge (object/get @a @k {}) (object/get @layer @k {}))))))), breakpoints: @config.breakpoints, layer: { palette: (object/merge @entity.palette @config.pagePalette), fonts: @entity.fonts }, space: @entity.spaceNow, breakpoint: @entity.breakpoint, chain: @entity.chain, motion: @entity.trendMotion, layout: @entity.trendLayout, reduced: @entity.reduced })
+            (emit RASM_THEME { name: @entity.active, looks: (array/reduce [(object/get @config.breakpointLooks @entity.breakpoint {}), (object/get (default @style.breakpointLooks {}) @entity.breakpoint {})] @capped (fn acc layer (array/reduce (object/keys @layer) @acc (fn a k (object/set @a @k (object/merge (object/get @a @k {}) (object/get @layer @k {}))))))), breakpoints: @config.breakpoints, layer: { palette: (object/merge @entity.palette @config.pagePalette), fonts: @entity.fonts }, space: @entity.spaceNow, breakpoint: @entity.breakpoint, chain: @entity.chain, motion: @entity.trendMotion, layout: @entity.trendLayout, reduced: @entity.reduced })
             (when ?restyle
               (emit RASM_STYLE { name: @entity.active }))
             (emit SPACE_ANNOUNCE)))
@@ -232,7 +240,7 @@ orbital RasmThemeOrbital {
         layout : RasmLayout?
         reduced : boolean!
       }
-        @description "The announced preset and its look table, with the breakpoint table every layout atom selects by. For a style the looks are merged lowest first: `base`, the style looks, `breakpointLooks[<current breakpoint>]` of the theme, then the style own `breakpointLooks[<current breakpoint>]` (a later layer wins per look key and per field of a look; a breakpoint with no entry adds no layer). A preset carries no breakpoint looks. It is announced again when the surface announces another breakpoint. `layer` carries the palette and fonts knobs, which the surface lays over the host theme on its canvas."
+        @description "The announced preset and its look table, with the breakpoint table every layout atom selects by. For a style the looks are merged lowest first: `base`, the style looks and `pageLooks` (their px font sizes then limited by `textSizeCaps[<current breakpoint>]`), `breakpointLooks[<current breakpoint>]` of the theme, then the style own `breakpointLooks[<current breakpoint>]` (a later layer wins per look key and per field of a look; a breakpoint with no entry adds no layer). A preset carries no breakpoint looks. It is announced again when the surface announces another breakpoint. `layer` carries the palette and fonts knobs, which the surface lays over the host theme on its canvas."
         @tier "primary"
       RASM_STYLE -> external {
         name : string!
@@ -318,6 +326,221 @@ orbital RasmThemeOrbital {
         @description "A theme style announced on INIT instead of the preset: a key of `styles`, named after the theme base whose palette and fonts the canvas draws it in (gazette, risograph, art-deco, …). Empty announces the preset."
         @tier "presentation"
       base : Map string RasmLook = {
+        "stepper/done/idle": { fill: "accent", textColor: "accent-foreground", font: "700 15px body" },
+        "stepper/current/idle": { fill: "primary", textColor: "primary-foreground", font: "700 15px body" },
+        "stepper/todo/idle": { fill: "card", stroke: "border", strokeWidth: 2, textColor: "foreground", font: "700 15px body" },
+        "stepper/line/idle": { stroke: "accent", strokeWidth: 3 },
+        "stepper/line-todo/idle": { stroke: "border", strokeWidth: 2 },
+        "stepper/label/idle": { textColor: "foreground", font: "600 15px body" },
+        "stepper/focused/idle": { stroke: "ring", strokeWidth: 2 },
+        "menu/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "menu/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "menu/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "command-palette/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "command-palette/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "command-palette/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "file-tree/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "file-tree/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "file-tree/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "radio/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "radio/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "radio/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "option-group/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "option-group/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "option-group/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "date-range-picker/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "date-range-picker/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "date-range-picker/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "likert-scale/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "likert-scale/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "likert-scale/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "doc-toc/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "doc-toc/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "doc-toc/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "floating-toolbar/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "floating-toolbar/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "floating-toolbar/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "form-actions/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "form-actions/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "form-actions/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "accordion-list/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "accordion-list/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "accordion-list/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "activity-rail/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "activity-rail/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "activity-rail/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "agent-activity-feed/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "agent-activity-feed/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "agent-activity-feed/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "agent-chat-feed/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "agent-chat-feed/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "agent-chat-feed/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "import-preview-tree/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "import-preview-tree/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "import-preview-tree/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "import-source-picker/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "import-source-picker/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "import-source-picker/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "social-proof/frame/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "600 15px body" },
+        "social-proof/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
+        "social-proof/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "detail-panel/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "detail-panel/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "layers-panel/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "layers-panel/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "module-card/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "module-card/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "version-diff/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "version-diff/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "change-list/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "change-list/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "reply-tree/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "reply-tree/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "document-details/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "document-details/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "segment-renderer/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "segment-renderer/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "subagent-trace-panel/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "subagent-trace-panel/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "branching-logic-builder/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "branching-logic-builder/default/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
+        "content-renderer/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "code-runner-panel/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px mono" },
+        "video-embed/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "document-panel/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "law-reference-tooltip/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "card-foreground", font: "500 13px body" },
+        "quiz-block/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "reflection-block/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "activation-block/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "connection-block/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "animated-counter/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 32px display" },
+        "bloom-quiz-block/remember/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "bloom-quiz-block/understand/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "bloom-quiz-block/apply/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "bloom-quiz-block/analyze/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "bloom-quiz-block/evaluate/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "bloom-quiz-block/create/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "alert/info/idle": { fill: "muted", stroke: "border", strokeWidth: 1, textColor: "foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "alert/success/idle": { fill: "accent", stroke: "border", strokeWidth: 1, textColor: "accent-foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "alert/warning/idle": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "alert/error/idle": { fill: "primary", stroke: "foreground", strokeWidth: 2, textColor: "primary-foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "agent-activity-row/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, textColor: "card-foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "agent-activity-row/running/idle": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "agent-activity-row/done/idle": { fill: "accent", stroke: "border", strokeWidth: 1, textColor: "accent-foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "agent-activity-row/error/idle": { fill: "primary", stroke: "foreground", strokeWidth: 2, textColor: "primary-foreground", corners: { radius: [10, 10, 10, 10], kind: "round" }, font: "500 15px body" },
+        "commit-row/user/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/user/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/user/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/agent/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/agent/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/agent/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/restore/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/restore/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/restore/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/undo/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/undo/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/undo/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/redo/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/redo/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/redo/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/snapshot/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/snapshot/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/snapshot/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "commit-row/merge/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body" },
+        "commit-row/merge/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "500 14px body" },
+        "commit-row/merge/current": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "600 14px body" },
+        "calendar/title/idle": { textColor: "foreground", font: "600 15px body" },
+        "calendar/header/idle": { fill: "surface", stroke: "border", strokeWidth: 1, textColor: "muted-foreground", font: "600 13px body" },
+        "calendar/gutter/idle": { textColor: "muted-foreground", font: "500 13px body" },
+        "calendar/cell/idle": { fill: "card", stroke: "border", strokeWidth: 1 },
+        "calendar/cell/hovered": { fill: "surface", stroke: "border", strokeWidth: 1 },
+        "calendar/cell/pressed": { fill: "muted", stroke: "border", strokeWidth: 1 },
+        "calendar/cell/focused": { fill: "card", stroke: "ring", strokeWidth: 2 },
+        "calendar/control/idle": { fill: "secondary", stroke: "input", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "500 15px body" },
+        "calendar/control/hovered": { fill: "secondary-hover", stroke: "border", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "500 15px body" },
+        "calendar/control/pressed": { fill: "secondary", stroke: "input", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "500 15px body" },
+        "calendar/control/focused": { fill: "secondary", stroke: "ring", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "500 15px body" },
+        "calendar/event/idle": { fill: "primary", corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "primary-foreground", font: "500 13px body" },
+        "calendar/event/hovered": { fill: "primary-hover", corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "primary-foreground", font: "500 13px body" },
+        "calendar/event/pressed": { fill: "primary", corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "primary-foreground", font: "500 13px body" },
+        "calendar/event/focused": { fill: "primary", stroke: "ring", strokeWidth: 2, corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "primary-foreground", font: "500 13px body" },
+        "calendar/day/today": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "700 13px body" },
+        "calendar/day/selected": { fill: "primary", textColor: "primary-foreground", font: "700 13px body" },
+        "calendar/day/outside": { textColor: "muted-foreground", font: "500 13px body" },
+        "calendar-grid/default/cell": { fill: "card", stroke: "border", strokeWidth: 1, textColor: "card-foreground", font: "500 13px body" },
+        "day-cell/default/idle": { fill: "card", stroke: "border", strokeWidth: 1, textColor: "card-foreground", font: "500 13px body" },
+        "day-cell/today/idle": { fill: "muted", stroke: "accent", strokeWidth: 2, textColor: "foreground", font: "700 13px body" },
+        "time-slot-cell/free": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "card-foreground", font: "500 13px body" },
+        "time-slot-cell/occupied": { fill: "muted", stroke: "border", strokeWidth: 1, corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "muted-foreground", font: "500 13px body" },
+        "tooltip/default/body": { fill: "foreground", corners: { radius: [6, 6, 6, 6], kind: "round" }, textColor: "background", font: "500 13px body" },
+        "callout/arrow/idle": { stroke: "primary", strokeWidth: 2 },
+        "callout/dot/idle": { fill: "primary" },
+        "callout/label/idle": { textColor: "foreground", font: "600 15px body" },
+        "number-stepper/button/idle": { fill: "secondary", stroke: "input", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "600 15px body" },
+        "number-stepper/button/disabled": { fill: "muted", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "muted-foreground", font: "600 15px body" },
+        "number-stepper/value/idle": { textColor: "foreground", font: "600 15px body" },
+        "skeleton/bar/idle": { fill: "muted", corners: { radius: [6, 6, 6, 6], kind: "round" } },
+        "spinner/scrim/idle": { fill: "rgba(0,0,0,0.55)" },
+        "spinner/ring/idle": { stroke: "primary", strokeWidth: 3, textColor: "foreground", font: "500 13px body" },
+        "matrix-question/header/idle": { textColor: "muted-foreground", font: "600 13px body" },
+        "matrix-question/cell/idle": { fill: "card", stroke: "border", strokeWidth: 1, textColor: "card-foreground", font: "500 13px body" },
+        "matrix-question/cell/chosen": { fill: "primary", stroke: "primary", strokeWidth: 1, textColor: "primary-foreground", font: "600 13px body" },
+        "star-rating/default/body": { fill: "primary" },
+        "star-rating/default/empty": { fill: "muted", stroke: "border", strokeWidth: 1 },
+        "vote-stack/default/body": { fill: "secondary", stroke: "input", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "600 15px body" },
+        "vote-stack/default/active": { fill: "primary", corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "primary-foreground", font: "600 15px body" },
+        "status-dot/label": { textColor: "foreground", font: "500 13px body" }, "status-dot/online": { fill: "accent" },
+        "status-dot/offline": { fill: "muted-foreground" },
+        "status-dot/away": { fill: "secondary" },
+        "status-dot/busy": { fill: "primary" },
+        "status-dot/warning": { fill: "accent" },
+        "status-dot/critical": { fill: "primary" },
+        "trend-indicator/flat": { textColor: "muted-foreground", font: "600 13px body" },
+        "stat-display/default": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 28px display" },
+        "stat-display/primary": { fill: "card", stroke: "primary", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 28px display" },
+        "stat-display/success": { fill: "card", stroke: "accent", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 28px display" },
+        "stat-display/warning": { fill: "muted", stroke: "accent", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "foreground", font: "700 28px display" },
+        "stat-display/error": { fill: "card", stroke: "foreground", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 28px display" },
+        "stat-display/info": { fill: "card", stroke: "ring", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "700 28px display" },
+        "stat-display/default/trend/positive": { textColor: "foreground", font: "600 13px body" },
+        "stat-display/default/trend/negative": { textColor: "foreground", font: "600 13px body" },
+        "stat-display/default/trend/neutral": { textColor: "muted-foreground", font: "600 13px body" },
+        "upload-drop-zone/idle": { fill: "card", stroke: "border", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "foreground", font: "500 15px body" },
+        "upload-drop-zone/disabled": { fill: "muted", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "muted-foreground", font: "500 15px body" },
+        "pips/default/filled": { fill: "primary" },
+        "pips/default/empty": { fill: "muted", stroke: "border", strokeWidth: 1 },
+        "progress-dots/dot/idle": { fill: "border" },
+        "progress-dots/dot/active": { fill: "primary" },
+        "divider/default/line": { fill: "border", stroke: "border", strokeWidth: 1 },
+        "gradient-divider/line/idle": { fill: "border" },
+        "markdown/selection/idle": { fill: "muted" },
+        "swipeable-row/body": { fill: "card", stroke: "border", strokeWidth: 1, textColor: "card-foreground", font: "500 15px body" },
+        "line-chart/default/line": { stroke: "series-1", strokeWidth: 2 },
+        "line-chart/default/area": { fill: "muted" },
+        "bars/axis/idle": { stroke: "border", strokeWidth: 1 },
+        "bars/bar/idle": { fill: "series-1" },
+        "bars/hot/idle": { fill: "series-2" },
+        "bars/label/idle": { textColor: "muted-foreground", font: "500 13px body" },
+        "bars/value/idle": { textColor: "foreground", font: "600 13px body" },
+        "emoji/cell/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [6, 6, 6, 6], kind: "round" } },
+        "emoji/glyph/idle": { textColor: "foreground", font: "500 24px body" },
+        "viewer/control/idle": { fill: "secondary", stroke: "input", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "secondary-foreground", font: "600 15px body" },
+        "viewer/count/idle": { textColor: "muted-foreground", font: "500 13px body" },
+        "text-highlight/question": { fill: "muted", stroke: "primary", strokeWidth: 2 },
+        "text-highlight/note": { fill: "muted", stroke: "accent", strokeWidth: 2 },
+        "text-highlight/default/active": { stroke: "ring", strokeWidth: 2 },
+        "annotated-media/media/idle": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "annotated-media/pin/idle": { fill: "primary", stroke: "background", strokeWidth: 2, textColor: "primary-foreground", font: "700 13px body" },
+        "annotated-media/pin/active": { fill: "accent", stroke: "ring", strokeWidth: 2, textColor: "accent-foreground", font: "700 13px body" },
+        "coach/default/body": { fill: "card", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "card-foreground", font: "500 15px body" },
+        "coach/default/ring": { stroke: "ring", strokeWidth: 2 },
+        "qr-scanner/idle": { fill: "muted", stroke: "border", strokeWidth: 1, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "foreground", font: "500 15px body" },
+        "qr-scanner/scanning": { fill: "muted", stroke: "primary", strokeWidth: 2, corners: { radius: [10, 10, 10, 10], kind: "round" }, textColor: "foreground", font: "500 15px body" },
+        "waveform/wave/idle": { fill: "primary", stroke: "primary", strokeWidth: 2 },
+        "waveform/pad/idle": { fill: "muted" },
+        "waveform/head/idle": { stroke: "foreground", strokeWidth: 2 },
+        "waveform/tick/idle": { stroke: "border", strokeWidth: 1 },
+        "waveform/mark/idle": { fill: "accent", stroke: "accent", strokeWidth: 2 },
         "list/row/idle": { fill: "card", textColor: "card-foreground", font: "500 15px body" },
         "list/row/hovered": { fill: "surface", textColor: "foreground", font: "500 15px body" },
         "list/row/selected": { fill: "muted", stroke: "primary", strokeWidth: 1, textColor: "foreground", font: "600 15px body" },
@@ -661,26 +884,30 @@ orbital RasmThemeOrbital {
         @label "Breakpoints"
         @description "The breakpoint table, ascending by min (px): a surface at least `min` wide and narrower than the next entry is in that breakpoint. Announced in RASM_THEME; the surface alone turns its width into a breakpoint, and layout atoms select a variant by the name."
         @tier "presentation"
-      breakpointLooks : Map string (Map string RasmLook) = {
+      textSizeCaps : Map string (Map string number) = {
         "phone": {
-          "text/poster/idle": { textColor: "foreground", font: "700 56px display" },
-          "text/numeral/idle": { textColor: "primary", font: "700 72px display" },
-          "text/display/idle": { textColor: "foreground", font: "500 36px display" },
-          "text/title/idle": { textColor: "foreground", font: "500 28px display" },
-          "text/quote/idle": { textColor: "foreground", font: "400 24px display" },
-          "text/card/idle": { textColor: "foreground", font: "500 18px display" },
-          "text/body/idle": { textColor: "muted-foreground", font: "400 16px body" }
+          "text/poster/idle": 56,
+          "text/numeral/idle": 72,
+          "text/display/idle": 40,
+          "text/title/idle": 32,
+          "text/quote/idle": 24,
+          "text/card/idle": 20,
+          "text/body/idle": 16
         },
         "tablet": {
-          "text/poster/idle": { textColor: "foreground", font: "700 96px display" },
-          "text/numeral/idle": { textColor: "primary", font: "700 120px display" },
-          "text/display/idle": { textColor: "foreground", font: "500 48px display" },
-          "text/title/idle": { textColor: "foreground", font: "500 36px display" },
-          "text/quote/idle": { textColor: "foreground", font: "400 28px display" }
+          "text/poster/idle": 96,
+          "text/numeral/idle": 120,
+          "text/display/idle": 56,
+          "text/title/idle": 40,
+          "text/quote/idle": 28
         }
       }
+        @label "Text size caps"
+        @description "The largest text size in px, by breakpoint name then look key, for a style's looks (over `base`, with `pageLooks`): a larger font is drawn at the cap, keeping its weight, style, family and colour; a font at or below the cap is unchanged. `breakpointLooks` apply over the result and are not capped. A preset is not capped."
+        @tier "presentation"
+      breakpointLooks : Map string (Map string RasmLook) = {}
         @label "Breakpoint looks"
-        @description "The looks that differ below the desktop breakpoint, by breakpoint name then look key, over the style's looks: smaller poster, numeral, display, title, quote and card text. `base` and a style's own looks are the desktop look; a style names its own `breakpointLooks` when its type is extreme. A look listed here replaces only the fields it gives (a font string carries weight and size together, so the weight listed here replaces the style's)."
+        @description "The looks that differ at a breakpoint, by breakpoint name then look key, over the style's looks after `textSizeCaps`, and not capped. `base` and a style's own looks are the desktop look; a style names its own `breakpointLooks` when a breakpoint needs more than a smaller size. A look listed here replaces only the fields it gives (a font string carries weight and size together, so the weight listed here replaces the style's)."
         @tier "presentation"
       styles : Map string RasmStyle = {
         "aqua": {

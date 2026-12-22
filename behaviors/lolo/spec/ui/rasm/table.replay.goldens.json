@@ -1241,6 +1241,41 @@
           { "id": "tb:cell:r2:amt", "key": null, "text": "$3.00", "x": 400, "y": 118, "z": 6, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400,"width":null,"wrap":null,"maxLines":null,"truncate":false, "animation": null }
         ] } } ] } }
       ]
+    },
+    {
+      "id": "delivered-empty-rows-paint-nothing-and-rows-after-bring-the-table-back",
+      "config": { "id": "tb", "padX": 0, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text", "sortable": true } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_TABLE_ROWS", "payload": { "id": "tb", "rows": [] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "tb", "w": 400, "h": 0 } }, { "event": "RASM_PAINT", "payload": { "texts": [], "nodes": [] } } ] } },
+        { "from": "ready", "event": "RASM_TABLE_ROWS", "payload": { "id": "tb", "rows": [ { "id": "r1", "cells": [ { "key": "req", "literal": "One" } ] } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 2, "id": "tb", "w": 400, "h": 92 } } ] } }
+      ]
+    },
+    {
+      "id": "control-empty-header-keeps-the-header-over-delivered-empty-rows",
+      "config": { "id": "tb", "padX": 0, "emptyHeader": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_TABLE_ROWS", "payload": { "id": "tb", "rows": [] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "tb", "w": 400, "h": 40 } }, { "event": "RASM_PAINT", "payload": { "texts": [
+          { "id": "tb:head:req", "key": "t.req", "x": 0, "y": 20, "z": 4, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 400 }
+        ] } } ] } }
+      ]
+    },
+    {
+      "id": "control-loading-without-a-skeleton-keeps-the-header",
+      "config": { "id": "tb", "padX": 0, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_TABLE_LOADING", "payload": { "id": "tb" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "tb", "w": 400, "h": 40 } } ] } }
+      ]
+    },
+    {
+      "id": "control-empty-config-rows-before-any-delivery-keep-the-header",
+      "config": { "id": "tb", "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "n": 1, "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "tb", "w": 400, "h": 40 } } ] } }
+      ]
     }
   ]
 }
