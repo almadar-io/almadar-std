@@ -167,6 +167,13 @@ orbital BoardOrbital {
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
         (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
+      BoardItemsReordered -> loading
+        (fetch BoardView {
+          emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
+          limit: @config.maxRows
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
+        })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       ;; Same refresh, different contract: a delete emits { id, deleted }, not
       ;; the row, so it cannot ride BoardItemsSaved's payload.
       BoardItemDeleted -> loading
@@ -218,23 +225,32 @@ orbital BoardOrbital {
       ADD_CARD -> adding when (= @config.addForm "board")
         (set @entity.currentId "")
         (emit BOARD_SCENE { phase: "adding", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage, relationsData: @entity.relationsData })
-      MOVE_CARD -> viewing_board
-        (persist update BoardView (object/set { id: ?id } @config.groupByField ?targetGroup) {
-          emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
-        })
-      ;; The drag-end renumbers the whole zone through REORDER_POSITION (idx * 1000), which persists; REORDER_CARD only
-      ;; announces the move, so the board reloads to show the stored order and never writes the raw newIndex over those positions.
-      REORDER_CARD -> viewing_board
+      MOVE_CARD -> viewing_board when (or (= ?overId null) (array/includes (array/flatten (array/map (array/filter @entity.boards (fn c (= @c.key ?targetGroup))) (fn c (array/map (default @c.items []) (fn r @r.id))))) ?overId))
+        (let ((ids (array/filter (array/flatten (array/map (array/filter @entity.boards (fn c (= @c.key ?targetGroup))) (fn c (array/map (default @c.items []) (fn r @r.id))))) (fn k (!= @k ?id))))
+              (at (if (= ?overId null) (array/len @ids) (array/findIndex @ids (fn k (= @k ?overId)))))
+              (moved (array/insert @ids @at ?id)))
+          (do
+            (when (> (array/len @ids) 0)
+              (persist batch (array/map (array/filter (array/range (array/len @moved)) (fn i (!= (array/nth @moved @i) ?id))) (fn i ["update" "BoardView" (array/nth @moved @i) { position: @i }])) {
+                emit: { failure: BoardItemsSaveFailed, success: BoardItemsReordered }
+              }))
+            (persist update BoardView (object/set { id: ?id, position: @at } @config.groupByField ?targetGroup) {
+              emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
+            })))
+      REORDER_CARD -> viewing_board when (let ((ids (array/flatten (array/map (array/filter @entity.boards (fn c (= @c.key ?targetGroup))) (fn c (array/map (default @c.items []) (fn r @r.id))))))) (and (array/includes @ids ?id) (if (= ?overId null) (!= (array/last @ids) ?id) (and (!= ?overId ?id) (array/includes @ids ?overId)))))
+        (let ((ids (array/flatten (array/map (array/filter @entity.boards (fn c (= @c.key ?targetGroup))) (fn c (array/map (default @c.items []) (fn r @r.id))))))
+              (at (if (= ?overId null) (- (array/len @ids) 1) (array/findIndex @ids (fn k (= @k ?overId)))))
+              (moved (array/insert (array/remove @ids (array/findIndex @ids (fn k (= @k ?id)))) @at ?id)))
+          (persist batch (array/map (array/range (array/len @moved)) (fn i ["update" "BoardView" (array/nth @moved @i) { position: @i }])) {
+            emit: { failure: BoardItemsSaveFailed, success: BoardItemsReordered }
+          }))
+      BoardItemsSaved -> viewing_board
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-      REORDER_POSITION -> viewing_board
-        (persist update BoardView { id: ?id, position: ?position } {
-          emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
-        })
-      BoardItemsSaved -> viewing_board
+      BoardItemsReordered -> viewing_board
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
           limit: @config.maxRows
@@ -544,6 +560,10 @@ orbital BoardOrbital {
         @description "Signals that board items have been successfully saved."
         @synonyms "saved, persisted, updated"
         @tier "domain"
+      BoardItemsReordered
+        @description "The cards of a column were renumbered after a drag."
+        @synonyms "reordered, resequenced, moved"
+        @tier "internal"
       BoardItemDeleted {
         id : string
         deleted : boolean
@@ -587,7 +607,6 @@ orbital BoardOrbital {
       BoardItemBoard.MOVE_CARD -> MOVE_CARD
       BoardItemBoard.MOVE_PICKED -> MOVE_PICKED
       BoardItemBoard.REORDER_CARD -> REORDER_CARD
-      BoardItemBoard.BOARD_POSITION_PRESSED -> REORDER_POSITION
       BoardItemBoard.DELETE_CARD -> DELETE_CARD
       BoardItemBoard.BOARD_SEARCH_PRESSED -> REFETCH_QUERY
       BoardItemBoard.BOARD_FILTERS_PRESSED -> APPLY_FILTERS
@@ -670,25 +689,19 @@ orbital BoardOrbital {
         id : string!
         sourceGroup : string
         targetGroup : string!
-        newIndex : number
+        overId : string
       }
         @description "Indicates a card has been repositioned within the board."
         @synonyms "reorder, drag, shuffle"
         @tier "presentation"
       REORDER_CARD {
         id : string!
-        oldIndex : number
-        newIndex : number
+        sourceGroup : string
+        targetGroup : string!
+        overId : string
       }
         @description "Indicates a card's position within a column has changed."
         @synonyms "reposition, sort, rearrange"
-        @tier "presentation"
-      REORDER_POSITION {
-        id : string!
-        position : number!
-      }
-        @description "Indicates a change in the order of items within a column."
-        @synonyms "sort, rearrange, reposition"
         @tier "presentation"
       DELETE_CARD {
         id : string!
@@ -1056,8 +1069,6 @@ orbital BoardOrbital {
         })
       REFETCH_QUERY -> board
         (emit BOARD_SEARCH_PRESSED { searchTerm: ?searchTerm })
-      REORDER_POSITION -> board
-        (emit BOARD_POSITION_PRESSED { id: ?id, position: ?position })
       APPLY_FILTERS -> board
         (emit BOARD_FILTERS_PRESSED { selections: ?selections })
     }
@@ -1203,25 +1214,19 @@ orbital BoardOrbital {
         id : string!
         sourceGroup : string
         targetGroup : string!
-        newIndex : number
+        overId : string
       }
         @description "Indicates a card has been repositioned within the board."
         @synonyms "reorder, drag, shuffle"
         @tier "presentation"
       REORDER_CARD {
         id : string!
-        oldIndex : number
-        newIndex : number
+        sourceGroup : string
+        targetGroup : string!
+        overId : string
       }
         @description "Indicates a card's position within a column has changed."
         @synonyms "reposition, sort, rearrange"
-        @tier "presentation"
-      REORDER_POSITION {
-        id : string!
-        position : number!
-      }
-        @description "Indicates a change in the order of items within a column."
-        @synonyms "sort, rearrange, reposition"
         @tier "presentation"
       DELETE_CARD {
         id : string!
@@ -1285,25 +1290,19 @@ orbital BoardOrbital {
         id : string!
         sourceGroup : string
         targetGroup : string!
-        newIndex : number
+        overId : string
       }
         @description "Indicates a card has been repositioned within the board."
         @synonyms "reorder, drag, shuffle"
         @tier "presentation"
       REORDER_CARD -> external {
         id : string!
-        oldIndex : number
-        newIndex : number
+        sourceGroup : string
+        targetGroup : string!
+        overId : string
       }
         @description "Indicates a card's position within a column has changed."
         @synonyms "reposition, sort, rearrange"
-        @tier "presentation"
-      REORDER_POSITION -> external {
-        id : string!
-        position : number!
-      }
-        @description "Indicates a change in the order of items within a column."
-        @synonyms "sort, rearrange, reposition"
         @tier "presentation"
       DELETE_CARD -> external {
         id : string!
@@ -1328,12 +1327,6 @@ orbital BoardOrbital {
         searchTerm : string!
       }
         @description "The board's search box changed; the model reloads the matching cards."
-        @tier "internal"
-      BOARD_POSITION_PRESSED -> external {
-        id : string!
-        position : number!
-      }
-        @description "A drag renumbered a card's position; the model persists it."
         @tier "internal"
       BOARD_FILTERS_PRESSED -> external {
         selections : [BoardFilterSelection]!
@@ -1628,7 +1621,6 @@ orbital BoardOrbital {
                 entity: @col.items
                 fields: []
                 gap: sm
-                positionEvent: REORDER_POSITION
                 renderItem: (fn item {
                   children: [{
                     children: (array/concat [{
@@ -1874,7 +1866,6 @@ orbital BoardOrbital {
                 entity: @col.items
                 fields: []
                 gap: sm
-                positionEvent: REORDER_POSITION
                 renderItem: (fn item {
                   children: [{
                     children: (array/concat [{

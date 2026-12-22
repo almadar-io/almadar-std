@@ -535,7 +535,7 @@ orbital BrowseItemOrbital {
       INIT -> shown
       BROWSE_SCENE -> shown when (= ?phase "opening")
         (if ?kept
-          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
           (if (= @config.browseLook master-detail)
             (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
             (if (= @config.browseLook gallery)
@@ -544,7 +544,7 @@ orbital BrowseItemOrbital {
                 (render-ui main { type: skeleton, variant: list, rows: 6 })
                 (render-ui main { type: skeleton, variant: table, rows: 6 })))))
       BROWSE_SCENE -> shown when (= ?phase "reopening")
-        (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
+        (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
         (render-ui main {
           children: [(if (= @config.browseLook dense)
@@ -640,10 +640,11 @@ orbital BrowseItemOrbital {
         @tier "domain"
       @config.reorderEvent -> external {
         id : string!
-        oldIndex : number!
-        newIndex : number!
+        sourceGroup : string!
+        targetGroup : string!
+        overId : string
       }
-        @description "A row was dragged to a new place in the list look: its id and its old and new index in the shown order."
+        @description "A row was dragged to a new place in the list look: its id and the row it was dropped on (overId; absent when dropped on the list itself, which means the end)."
         @synonyms "reorder, move, drag, resequence"
         @tier "domain"
       DELETE -> external {
@@ -773,11 +774,6 @@ orbital BrowseItemOrbital {
         @description "show (default) keeps the pager under the list even when every row fits on one page; hide leaves it out until the filter matches more rows than one page holds (a short list in a rail or a card)."
         @synonyms "hide pagination, no pager, single page, short list"
         @tier "presentation"
-      displayPageSize : number = 0
-        @label "How many rows to show at once?"
-        @description "Rows visible per client-side page inside the loaded server page. 0 (default) shows the whole server page under the list's own pager; a positive value stacks a second pager on it."
-        @synonyms "visible rows, items per page, display limit, show per page"
-        @tier "presentation"
       filters : [FilterSpec] = []
         @label "Which filters should appear above the list?"
         @description "Dropdown filter facets by field, rendered as an embedded filter bar above the rows; each selection fires REFETCH_FILTER on this trait. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this list and routes `XFilter.FILTER -> REFETCH_FILTER` — that is the wired owner and remains the primary path. Use this knob only for a standalone list with no page-level filter affordance, so the surface shows one filter bar instead of two."
@@ -807,7 +803,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       reorderEvent : event = ""
         @label "Event fired when a row is dragged"
-        @description "browseLook = list only: set it to let rows be dragged into a new order; a drop fires it with { id, oldIndex, newIndex } in the shown order, so the listener can persist the order (pair it with sortBy on the persisted field). Blank: no dragging."
+        @description "browseLook = list only: set it to let rows be dragged into a new order; a drop fires it with { id, sourceGroup, targetGroup, overId } (overId absent = the end), so the listener can persist the order (pair it with sortBy on the persisted field). Blank: no dragging."
         @synonyms "reorder event, drag to reorder, sortable"
         @tier "presentation"
       whenEmpty : "state" | "line" = state
@@ -964,7 +960,6 @@ orbital BrowseItemOrbital {
           itemClickEvent: @config.itemClickEvent
           itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
           maxInlineActions: @config.maxInlineActions
-          pageSize: @config.displayPageSize
           emptyDescription: @config.emptyDescription
           emptyIcon: @config.emptyIcon
           emptyTitle: @config.emptyTitle
@@ -1031,7 +1026,6 @@ orbital BrowseItemOrbital {
             look: dense
             maxInlineActions: @config.maxInlineActions
             surface: none
-            pageSize: @config.displayPageSize
             selectable: @config.selectable
             selectEvent: @config.selectEvent
             emptyDescription: @config.emptyDescription
@@ -1050,7 +1044,7 @@ orbital BrowseItemOrbital {
         type: stack
       }
         @label "Dense look body"
-        @description "Render-ui SExpr rendered after rows load when browseLook = dense. Spreadsheet-style sticky-header data-table with a search bar; composes columns/itemActions/maxInlineActions/displayPageSize/searchPlaceholder. Folded from std-browse-dense (Phase 5.B). Inlined directly (not via a composed sibling trait) 2026-09-08 — see the table-default body's note for why."
+        @description "Render-ui SExpr rendered after rows load when browseLook = dense. Spreadsheet-style sticky-header data-table with a search bar; composes columns/itemActions/maxInlineActions/searchPlaceholder. Folded from std-browse-dense (Phase 5.B). Inlined directly (not via a composed sibling trait) 2026-09-08 — see the table-default body's note for why."
         @tier "internal"
       feedBodyContent : render-ui = {
         children: [(if @config.bodySearch {
@@ -1098,7 +1092,6 @@ orbital BrowseItemOrbital {
           emptyDescription: @config.emptyDescription
           emptyIcon: @config.emptyIcon
           emptyTitle: @config.emptyTitle
-          pageSize: @config.displayPageSize
           surface: (if (= @config.feedSurface "plain") none @config.surface)
           type: data-list
           itemEnter: @config.itemEnter
@@ -1218,7 +1211,6 @@ orbital BrowseItemOrbital {
             emptyDescription: @config.emptyDescription
             emptyIcon: @config.emptyIcon
             emptyTitle: @config.emptyTitle
-            pageSize: @config.displayPageSize
             surface: none
             type: data-list
             itemEnter: @config.itemEnter

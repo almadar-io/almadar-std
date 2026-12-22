@@ -13,11 +13,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: latent.
   Validate-preventable: no.
   Root cause: one-off.
-- **G-STD-792** [mechanical] — Four app composers fail `orb validate` with LOLO_LOWER_ERROR / INLINE_ERROR `trait reference "RTimeline.traits.TimelineFeedRasm" names trait "TimelineFeedRasm", but behavior "std-timeline" does not declare it; it declares Timeline`: std-construction-pm-rasm, std-devops-dashboard-rasm, std-legal-case-rasm (`uses RTimeline from "std/behaviors/std-timeline"`) and std-crm-rasm (via std-crm.lolo, `Timeline.traits.TimelineFeedModel`). Cause: commit c53c5d7e5 (erlang, 2026-12-21 04:32) added `behaviors/lolo/flow/atoms/std-timeline.lolo` (one orbital, one trait `Timeline`), and the `std/behaviors/std-timeline` name now resolves to it instead of almadar-behaviors `app/atoms/std-timeline.lolo` (TimelineFeedModel, TimelineFeed, TimelineFeedRasm; unchanged since 2026-12-16). Seen 2026-12-21; the std-crm.lolo web organism no longer lowers either (live behavior did not lower). Owner: packages/almadar-std (two atoms answer one behavior name; rename the flow atom or the app atom). Reproduce: `orb-erlang validate packages/almadar-behaviors/behaviors/lolo/app/organisms/std-construction-pm-rasm.lolo`. Prevention rung: (3) the verifiers (a sweep that validates every composer after a std atom is added or renamed, and a collision check on behavior names across std and behaviors).
-  Severity: critical.
-  Evidence: observed.
-  Validate-preventable: yes (verifier class: composer sweep after a std atom add or rename, behavior-name collision check).
-  Root cause: one-off.
 - **G-STD-786** [mechanical] — `spec/ui/rasm/callout.replay.goldens.json` has 10 red cases (show-draws-the-arrow-from-the-label-to-the-point-the-dot-and-the-label, two-callouts-at-once-paint-both-keyed-by-id, rasm-trend-durations-time-the-entry-instead-of-the-knob, a-theme-without-the-dot-look-paints-no-dot, and six more) because commit 91c10e46e (checkpoint 2026-12-21 11:18) moved std-rasm-callout labels from draw-text nodes into a separate `texts` list (z 41, align right, offset animation) without restating the golden. Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-callout.lolo` and its golden; whoever made the callout texts change (probably the episode-films / video session; a message to it was held undelivered). Reproduce: `orb-erlang goldens spec/ui/rasm/callout.replay.goldens.json`. Prevention rung: (3) the verifiers (the release check runs the std goldens).
   Severity: medium.
   Evidence: observed.
@@ -362,7 +357,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-797`
+Next code: `G-STD-798`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

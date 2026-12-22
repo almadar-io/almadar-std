@@ -84,7 +84,6 @@ orbital DataListOrbital {
           sortable: @config.sortable
           dropEvent: @config.dropEvent
           reorderEvent: @config.reorderEvent
-          positionEvent: @config.positionEvent
           dndItemIdField: @config.dndItemIdField
           dndRoot: @config.dndRoot
           emptyIcon: @config.emptyIcon
@@ -118,7 +117,6 @@ orbital DataListOrbital {
           infiniteScroll: @config.infiniteScroll
           loadMoreEvent: @config.loadMoreEvent
           hasMore: @config.hasMore
-          pageSize: @config.pageSize
           look: @config.look
           surface: @config.surface
           relationsData: @config.relationsData
@@ -149,7 +147,6 @@ orbital DataListOrbital {
           sortable: @config.sortable
           dropEvent: @config.dropEvent
           reorderEvent: @config.reorderEvent
-          positionEvent: @config.positionEvent
           dndItemIdField: @config.dndItemIdField
           dndRoot: @config.dndRoot
           emptyIcon: @config.emptyIcon
@@ -183,7 +180,6 @@ orbital DataListOrbital {
           infiniteScroll: @config.infiniteScroll
           loadMoreEvent: @config.loadMoreEvent
           hasMore: @config.hasMore
-          pageSize: @config.pageSize
           look: @config.look
           surface: @config.surface
           relationsData: @config.relationsData
@@ -208,8 +204,13 @@ orbital DataListOrbital {
     }
 
     emits {
-      @config.reorderEvent -> external { }
-        @description "Event emitted on reorder: UI:{reorderEvent} with { fromIndex, toIndex }"
+      @config.reorderEvent -> external {
+        id : string!
+        sourceGroup : string!
+        targetGroup : string!
+        overId : string
+      }
+        @description "Event emitted on reorder: UI:{reorderEvent}. Payload: { id, sourceGroup, targetGroup, overId }; overId is the row it was dropped on, absent when dropped on the list itself (append)."
         @tier "essential"
       @config.itemClickEvent -> external {
         id : string!
@@ -270,15 +271,11 @@ orbital DataListOrbital {
         @tier "presentation"
       dropEvent : string?
         @label "Drop Event"
-        @description "Bus event fired on cross-container drop. Payload: { id, sourceGroup, targetGroup, newIndex }"
+        @description "Bus event fired on cross-container drop. Payload: { id, sourceGroup, targetGroup, overId }; overId is the row it was dropped on, absent when dropped on the list itself (append)."
         @tier "presentation"
       reorderEvent : event = ""
         @label "Reorder Event"
-        @description "Event emitted on reorder: UI:{reorderEvent} with { fromIndex, toIndex }"
-        @tier "presentation"
-      positionEvent : string?
-        @label "Position Event"
-        @description "Bus event fired N times per drop (one per item in affected zones) so the trait can persist new positions for the WHOLE zone, not just the moved item. Payload: { id, position }"
+        @description "Event emitted on reorder: UI:{reorderEvent}. Payload: { id, sourceGroup, targetGroup, overId }; overId is the row it was dropped on, absent when dropped on the list itself (append)."
         @tier "presentation"
       dndItemIdField : string?
         @label "Dnd Item Id Field"
@@ -407,10 +404,6 @@ orbital DataListOrbital {
       hasMore : boolean?
         @label "Has More"
         @description "Whether more items are available for infinite scroll"
-        @tier "presentation"
-      pageSize : number = 5
-        @label "Page Size"
-        @description "Max items to show before 'Show More' button. Defaults to 5. Set to 0 to disable."
         @tier "presentation"
       sortBy : string?
         @label "Sort By"

@@ -57,9 +57,31 @@
       ]
     },
     {
-      "id": "a-reorder-announcement-reloads-the-board-and-writes-no-position",
+      "id": "a_drop_renumbers_the_zone_in_the_program",
       "entity": {
-        "id": "b"
+        "id": "b",
+        "boards": [
+          {
+            "key": "todo",
+            "label": "Todo",
+            "variant": "default",
+            "count": 3,
+            "items": [
+              {
+                "id": "c1",
+                "title": "One"
+              },
+              {
+                "id": "c2",
+                "title": "Two"
+              },
+              {
+                "id": "c3",
+                "title": "Three"
+              }
+            ]
+          }
+        ]
       },
       "steps": [
         {
@@ -67,15 +89,17 @@
           "event": "REORDER_CARD",
           "payload": {
             "id": "c1",
-            "oldIndex": 0,
-            "newIndex": 2
+            "sourceGroup": "todo",
+            "targetGroup": "todo",
+            "overId": "c3"
           },
           "expect": {
             "fired": true,
             "state": "viewing_board",
             "effects": [
               {
-                "type": "fetch"
+                "type": "let",
+                "arg1": ["persist", "batch", ["array/map", ["array/range", ["array/len", "@moved"]], ["fn", "i", ["update", "BoardView", ["array/nth", "@moved", "@i"], {"position": "@i"}]]], {"emit": {"failure": "BoardItemsSaveFailed", "success": "BoardItemsReordered"}}]
               }
             ]
           }
@@ -83,26 +107,45 @@
       ]
     },
     {
-      "id": "control-the-renumbered-position-event-persists-the-card-position",
+      "id": "control_a_same_slot_drop_changes_no_position",
       "entity": {
-        "id": "b"
+        "id": "b",
+        "boards": [
+          {
+            "key": "todo",
+            "label": "Todo",
+            "variant": "default",
+            "count": 3,
+            "items": [
+              {
+                "id": "c1",
+                "title": "One"
+              },
+              {
+                "id": "c2",
+                "title": "Two"
+              },
+              {
+                "id": "c3",
+                "title": "Three"
+              }
+            ]
+          }
+        ]
       },
       "steps": [
         {
           "from": "viewing_board",
-          "event": "REORDER_POSITION",
+          "event": "REORDER_CARD",
           "payload": {
             "id": "c1",
-            "position": 2000
+            "sourceGroup": "todo",
+            "targetGroup": "todo",
+            "overId": "c1"
           },
           "expect": {
-            "fired": true,
-            "state": "viewing_board",
-            "effects": [
-              {
-                "type": "persist"
-              }
-            ]
+            "fired": false,
+            "state": "viewing_board"
           }
         }
       ]

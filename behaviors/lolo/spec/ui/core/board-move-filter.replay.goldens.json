@@ -8,7 +8,8 @@
     "groupByField": "status"
    },
    "entity": {
-    "id": "b"
+    "id": "b",
+    "boards": []
    },
    "steps": [
     {
@@ -22,17 +23,8 @@
       "state": "viewing_board",
       "effects": [
        {
-        "type": "persist",
-        "arg0": "update",
-        "arg1": "BoardView",
-        "arg2": [
-         "object/set",
-         {
-          "id": "@payload.id"
-         },
-         "status",
-         "@payload.targetGroup"
-        ]
+        "type": "let",
+        "arg1": ["do", ["when", [">", ["array/len", "@ids"], 0], ["persist", "batch", ["array/map", ["array/filter", ["array/range", ["array/len", "@moved"]], ["fn", "i", ["!=", ["array/nth", "@moved", "@i"], "@payload.id"]]], ["fn", "i", ["update", "BoardView", ["array/nth", "@moved", "@i"], {"position": "@i"}]]], {"emit": {"failure": "BoardItemsSaveFailed", "success": "BoardItemsReordered"}}]], ["persist", "update", "BoardView", ["object/set", {"id": "@payload.id", "position": "@at"}, "status", "@payload.targetGroup"], {"emit": {"failure": "BoardItemsSaveFailed", "success": "BoardItemsSaved"}}]]
        }
       ]
      }
@@ -42,7 +34,8 @@
   {
    "id": "control-default-grouping-still-writes-stage",
    "entity": {
-    "id": "b"
+    "id": "b",
+    "boards": []
    },
    "steps": [
     {
@@ -56,17 +49,8 @@
       "state": "viewing_board",
       "effects": [
        {
-        "type": "persist",
-        "arg0": "update",
-        "arg1": "BoardView",
-        "arg2": [
-         "object/set",
-         {
-          "id": "@payload.id"
-         },
-         "stage",
-         "@payload.targetGroup"
-        ]
+        "type": "let",
+        "arg1": ["do", ["when", [">", ["array/len", "@ids"], 0], ["persist", "batch", ["array/map", ["array/filter", ["array/range", ["array/len", "@moved"]], ["fn", "i", ["!=", ["array/nth", "@moved", "@i"], "@payload.id"]]], ["fn", "i", ["update", "BoardView", ["array/nth", "@moved", "@i"], {"position": "@i"}]]], {"emit": {"failure": "BoardItemsSaveFailed", "success": "BoardItemsReordered"}}]], ["persist", "update", "BoardView", ["object/set", {"id": "@payload.id", "position": "@at"}, "stage", "@payload.targetGroup"], {"emit": {"failure": "BoardItemsSaveFailed", "success": "BoardItemsSaved"}}]]
        }
       ]
      }
