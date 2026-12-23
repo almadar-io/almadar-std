@@ -1365,7 +1365,7 @@ orbital ChromeOrbital {
         @label "Location expression"
         @description "Page expression that reads the location and title after a navigation or a click."
         @tier "infra"
-      linksScript : string = "((a)=>{const els=[...document.querySelectorAll(a.sel)];return JSON.stringify(els.map((e,i)=>{const isA=e.tagName==='A';const href=isA?e.href:'';const path=isA?new URL(href).pathname:'';const ext=path.includes('.')?path.split('.').pop().toLowerCase():'';return {index:i,text:(e.innerText||'').trim()||e.getAttribute('aria-label')||'',href:href,download:isA&&(e.hasAttribute('download')||a.exts.includes(ext)),kind:isA?'link':'button'};}));})"
+      linksScript : string = "((a)=>{const els=[...document.querySelectorAll(a.sel)];return JSON.stringify(els.map((e,i)=>{const isA=e.tagName==='A';const href=isA?e.href:'';const path=isA&&URL.canParse(href)?new URL(href).pathname:'';const ext=path.includes('.')?path.split('.').pop().toLowerCase():'';return {index:i,text:(e.innerText||'').trim()||e.getAttribute('aria-label')||'',href:href,download:isA&&(e.hasAttribute('download')||a.exts.includes(ext)),kind:isA?'link':'button'};}));})"
         @label "Links function"
         @description "Page function taking { sel, exts } that lists the clickable elements as a JSON string; measuring only."
         @tier "infra"

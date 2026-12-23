@@ -495,8 +495,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Validate-preventable: yes (orb validate rule).
 - **G-STD-825** [mechanical] — `std-rasm-chapter-card` paints its centred texts (eyebrow, number, title, body, in all four entry states) with `x` at the centre of the block together with `width`, but the renderer reads `x` as the left edge of a text that has a `width` (`orbital-canvas` `game_canvas_2d/text.rs`, `TextAlign::Center`), so a centred card draws its text half a block too far to the end side. The same fault was fixed on 2026-12-23 in 65 other atoms; this one was left because the episode films render with it, so the fix must land with a re-check of those frames. Fix: subtract half the width from `x` when centred, and move the goldens with it. Prevention rung: (3) a render check that a text box stays inside the rect of its owner. Pillar: none. Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: no.
 
-Next code: `G-STD-828`
+Next code: `G-STD-829`
 
+- **G-STD-828** [mechanical] — On the v20 box an in-app assistant stops after a module action and never answers. `almadar-behaviors/osama/organisms/osama-recipes` on orb-erlang 2026-12-23: web search, page reads and `DO_SAVE` (fire-and-forget, `reports: ["RECIPE_SAVED", "RECIPE_REJECTED"]`) ran and the recipe row was written, then the panel stayed on "Thinking…" for over ten minutes with no `agentRunSteps` row, no run record, no assistant message and no warning or error in the box logs; the next request cannot be sent. The same program on the 19.7 box finishes every run. Cause not yet found (suspects: `std-agent-tool-loop` waiting on `DISPATCHED`, or the call after it); reproduce with `osama-recipes-e2e.lolo`, which stops at `see "Changed:"`. Owner: almadar-std `agent/atoms/std-agent-tool-loop.lolo` until a trace says otherwise.
+  Pillar: none. Severity: high.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 - **G-STD-804** [mechanical] — The release gates T4 and T7 both play every replay goldens file, one new `orb` process per file, one after another (`scripts/gates/t4.sh` with `orb goldens`, `t7.sh` with `orb goldens --parity`, which runs the native kernel as well as the `.lolo` one). About 1,470 files each. Read in the scripts 2026-12-22; G-CROSS-898 has the gates at 957 s and 1,862 s. Whether `--parity` reports a case that fails its own expectation on both kernels is not checked, and until it is, T4 can't be dropped for those files. Fix shape: one pass per file that reports both the expectation and the parity, each to its own ratchet. Running the gates or files side by side is G-CROSS-898, not this. Prevention rung: none.
   Pillar: none. Severity: medium.
   Root cause: periphery.
