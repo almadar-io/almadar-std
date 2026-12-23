@@ -12,7 +12,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
-type RasmSketchPoint = { x : number!, y : number! }
+type RasmSketchPoint = { x : number!, y : number!, at : number? }
 type RasmSketchStroke = { points : [RasmSketchPoint]! }
 
 orbital RasmSketchOrbital {
@@ -42,7 +42,7 @@ orbital RasmSketchOrbital {
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })))
           (do
             (set @entity.drawing true)
-            (set @entity.strokes (array/concat @entity.strokes [{ points: [{ x: (/ (- ?x @r.x) (math/max 1 @r.w)), y: (/ (- ?y @r.y) (math/max 1 @r.h)) }] }]))
+            (set @entity.strokes (array/concat @entity.strokes [{ points: [(let ((px (/ (- ?x @r.x) (math/max 1 @r.w))) (py (/ (- ?y @r.y) (math/max 1 @r.h)))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))] }]))
             (set @entity.paints (+ @entity.paints 1))
             (emit SKETCH_PAINT { n: @entity.paints })))
       RASM_POINTER -> ready when (and @config.editable @entity.drawing (= ?id @config.id) (= ?kind "move") (!= @entity.rect null))
@@ -50,7 +50,7 @@ orbital RasmSketchOrbital {
           (let ((tip (default (array/last @last.points) { x: -1, y: -1 })))
             (when (>= (math/hypot (* (- (/ (- ?x @r.x) (math/max 1 @r.w)) @tip.x) @r.w) (* (- (/ (- ?y @r.y) (math/max 1 @r.h)) @tip.y) @r.h)) @config.minStep)
               (do
-                (set @entity.strokes (array/concat (array/take @entity.strokes (- (array/len @entity.strokes) 1)) [{ points: (array/concat @last.points [{ x: (math/min 1 (math/max 0 (/ (- ?x @r.x) (math/max 1 @r.w)))), y: (math/min 1 (math/max 0 (/ (- ?y @r.y) (math/max 1 @r.h)))) }]) }]))
+                (set @entity.strokes (array/concat (array/take @entity.strokes (- (array/len @entity.strokes) 1)) [{ points: (array/concat @last.points [(let ((px (math/min 1 (math/max 0 (/ (- ?x @r.x) (math/max 1 @r.w))))) (py (math/min 1 (math/max 0 (/ (- ?y @r.y) (math/max 1 @r.h)))))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))]) }]))
                 (set @entity.paints (+ @entity.paints 1))
                 (emit SKETCH_PAINT { n: @entity.paints })))))
       RASM_POINTER -> ready when (and @config.editable @entity.drawing (or (= ?kind "up") (= ?kind "leave")))
@@ -141,6 +141,10 @@ orbital RasmSketchOrbital {
       minStep : number = 2
         @label "Smallest step"
         @description "A move closer than this many px to the stroke's last point is not kept."
+        @tier "presentation"
+      timed : boolean = false
+        @label "Timed"
+        @description "Whether each point carries `at`, the clock when it was drawn, so a drawing can be replayed at the speed it was made."
         @tier "presentation"
       changed : event = SKETCH_CHANGED
         @label "Changed event"

@@ -14,6 +14,7 @@ type AgentToolScope = {
   events : [string]
   entities : [string]
   confirmEvents : [string]
+  smallInputs : [string]
   tiers : [string]
 }
 type AgentToolField = {
@@ -517,7 +518,7 @@ orbital AgentToolLoopOrbital {
               (let ((r : [AgentToolBinding] (if (object/has @t scope)
                 (array/concat
                   (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event)) (or (not (object/has @t tiers)) (array/includes (object/get @t tiers []) (default @y.tier ""))) (array/every @entity.policy.roles (fn r (or (!= @r.input @y.event) (= @config.caller "process") (array/includes @r.roles (if (= @config.caller "identity") @entity.turnRole (default @user.role ""))))))))) (fn x
-                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false), confirm: (or (array/includes (object/get @t confirmEvents []) @x.event) (array/includes @entity.policy.confirm @x.event)) }))
+                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false), confirm: (or (array/includes (object/get @t confirmEvents []) @x.event) (array/includes @entity.policy.confirm @x.event) (and (object/has @t smallInputs) (not (array/includes (object/get @t smallInputs []) @x.address)))) }))
                   (if (object/has @t entities)
                     (array/map (array/filter @payload.value.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
                     (if (> (array/len @payload.value.entities) 0)
@@ -806,6 +807,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCH_FAILED -> running
+        (log (str/concat "tool call refused: " (json/stringify { tool: @entity.binding.label, reason: ?error })) "warn")
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: ?error, content: (json/stringify { ok: false, error: ?error }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})

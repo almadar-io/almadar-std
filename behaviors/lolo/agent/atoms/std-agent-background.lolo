@@ -1,0 +1,117 @@
+app std-agent-background [
+  version: "0.1.0",
+  description: "std-agent-background — one person's switch for the work an agent prepares on its own. An app sends its reasons to look (LOOK_WANTED) here instead of straight to std-agent-suggestions; they pass on as SUGGESTIONS_TRIGGERED only while that person has not switched background work off. Off is one row of theirs, and switching on deletes it, so a person who never touched the switch has it on. Asking the agent directly is not affected. It draws nothing: BACKGROUND_SHOWN carries the state for a settings row."
+]
+
+;; @capabilities "switch background agent work off, pause proactive suggestions, stop the agent working by itself"
+
+type BackgroundOffRow = { id : string!, ownerId : string! }
+
+orbital AgentBackgroundKit {
+  entity AgentBackgroundOff [persistent: agentBackgroundOff] {
+    @create (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    @read (= (object/get @entity ownerId) @user.id)
+    @update none "The row's presence is the switch; it is created or deleted, never changed."
+    id : string! @description "The person's own id: one row each."
+    ownerId : string! @description "Who switched background work off." @synonyms "user, owner"
+  }
+
+  trait AgentBackgroundSwitch -> @rebindable AgentBackgroundOff [server] {
+    @description "Passes a reason to look on while the person's background work is on, and switches it."
+    initial: ready
+
+    state ready {
+      INIT -> ready when (!= @user.role "anonymous")
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+      INIT -> ready when (= @user.role "anonymous")
+      BackgroundRead -> ready
+        (emit BACKGROUND_SHOWN { on: (= (array/len ?data) 0) })
+      LOOK_WANTED -> ready when (!= @user.role "anonymous")
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundForLook, failure: BackgroundFailed } })
+      LOOK_WANTED -> ready when (= @user.role "anonymous")
+      BackgroundForLook -> ready when (= (array/len ?data) 0)
+        (emit SUGGESTIONS_TRIGGERED {})
+      BackgroundForLook -> ready when (> (array/len ?data) 0)
+      BACKGROUND_SET -> ready when (and (!= @user.role "anonymous") ?on)
+        (persist delete AgentBackgroundOff @user.id { emit: { success: BackgroundSwitched, failure: BackgroundRefused } })
+      BACKGROUND_SET -> ready when (and (!= @user.role "anonymous") (not ?on))
+        (persist create AgentBackgroundOff { id: @user.id  ownerId: @user.id } { emit: { success: BackgroundSwitched, failure: BackgroundRefused } })
+      BackgroundSwitched -> ready
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+      BackgroundRefused -> ready
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+      BACKGROUND_SET -> ready when (= @user.role "anonymous")
+      BackgroundFailed -> ready
+        (emit BACKGROUND_FAILED { error: (default ?error "") })
+    }
+
+    emits {
+      SUGGESTIONS_TRIGGERED -> external { }
+        @description "A reason to look arrived and the person's background work is on; std-agent-suggestions hears it."
+        @tier "domain"
+      BACKGROUND_SHOWN -> external { on : boolean! }
+        @description "Whether background work is on for this person."
+        @tier "presentation"
+      BACKGROUND_FAILED -> external { error : string! }
+        @description "The switch could not be read or changed; nothing was started."
+        @tier "secondary"
+      BackgroundRead -> internal { data : [BackgroundOffRow]! }
+      BackgroundForLook -> internal { data : [BackgroundOffRow]! }
+      BackgroundSwitched -> internal
+      BackgroundRefused -> internal { error : string, code : string }
+      BackgroundFailed -> internal { error : string, code : string }
+    }
+
+    listens {
+      AgentBackgroundRasm.BACKGROUND_PICKED -> BACKGROUND_SET
+      LOOK_WANTED { }
+        @description "Something happened that is a reason for the agent to look; an app routes its own events here."
+      BACKGROUND_SET { on : boolean! }
+        @description "The person switched background work on or off."
+    }
+  }
+
+  entity AgentBackgroundRasmView [runtime] {
+    id : string!
+  }
+
+  trait AgentBackgroundRasm -> AgentBackgroundRasmView [client] {
+    @description "The switch as a std-rasm-navigation with the items on and off: marks the one in force and turns a pick into the switch."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BACKGROUND_SHOWN -> ready
+        (emit RASM_ITEM_ACTIVE { id: @config.listId, active: (if ?on "on" "off") })
+      ROW_PICKED -> ready
+        (emit BACKGROUND_PICKED { on: (= ?id "on") })
+    }
+
+    emits {
+      RASM_ITEM_ACTIVE -> external { id : string!  active : string! }
+        @description "The state in force, marked in the list."
+        @tier "presentation"
+      BACKGROUND_PICKED -> external { on : boolean! }
+        @description "The person picked on or off."
+        @tier "domain"
+    }
+
+    listens {
+      AgentBackgroundSwitch.BACKGROUND_SHOWN -> BACKGROUND_SHOWN
+      BACKGROUND_SHOWN { on : boolean! }
+        @description "Whether background work is on for this person."
+      ROW_PICKED { id : string! }
+        @description "The list's row was pressed; the call site maps the list's own event here."
+    }
+
+    config {
+      listId : string = "background"
+        @label "List"
+        @description "The id of the std-rasm-navigation whose items are on and off."
+        @tier "presentation"
+    }
+  }
+
+  page "/agent-background" as AgentBackgroundPage -> AgentBackgroundSwitch, AgentBackgroundRasm
+}

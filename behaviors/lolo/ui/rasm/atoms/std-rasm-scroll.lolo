@@ -5,6 +5,7 @@ app std-rasm-scroll [
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPoint = { x : number!, y : number! }
+type RasmClip = { x : number!, y : number!, width : number!, height : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -64,6 +65,7 @@ orbital RasmScrollOrbital {
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
+        (when @config.clip (emit RASM_ORIGIN { id: (str/concat @config.id ":view"), x: 0, y: 0, origin: @entity.origin, clip: { x: (- @entity.rect.x (if (= @config.axis "vertical") @config.clipBleed 0)), y: (- @entity.rect.y (if (= @config.axis "vertical") 0 @config.clipBleed)), width: (math/max 1 (+ @entity.rect.w (if (= @config.axis "vertical") (* 2 @config.clipBleed) 0))), height: (math/max 1 (+ @entity.rect.h (if (= @config.axis "vertical") 0 (* 2 @config.clipBleed)))) } }))
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_METRICS { n: @entity.layouts })
       RASM_PAGE_ORIGINS -> ready
@@ -86,7 +88,7 @@ orbital RasmScrollOrbital {
           (let ((count (+ (math/ceil (/ @entity.maxOffset (math/max 1 @config.snap))) 1)) (off (math/clamp ?offset 0 @entity.maxOffset)) (pad (if (= @config.snapTo "center") (/ (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (- @config.snap @config.gap)) 2) 0)))
             (emit PROGRESS_DOTS_SET { id: @config.dotsId, index: (if (and (> @entity.maxOffset 0) (>= @off @entity.maxOffset)) (- @count 1) (math/clamp (math/round (/ (+ @off @pad) (math/max 1 @config.snap))) 0 (- @count 1))) })))
       SCROLL_LAYOUT -> ready when @entity.hasRect
-        (let ((out (let ((r @entity.rect) (vert (= @config.axis "vertical")) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl")) (off @entity.offset) (bar @config.barSize)) (let ((vp (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (laid (let ((acc (array/reduce (array/map @config.items (fn it (if (and (= @it.id @config.contentFrom) (> @entity.measured 0)) { id: @it.id, size: @entity.measured } @it))) { at: 0, out: [] } (fn a it { at: (+ (+ @a.at @it.size) @config.gap), out: (array/append @a.out { id: @it.id, pos: @a.at, size: @it.size }) })))) @acc.out))) (let ((inside (array/filter @laid (fn it (if (and (= @config.edge "whole") (!= @it.id @config.contentFrom)) (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))) (outside (array/filter @laid (fn it (not (if (and (= @config.edge "whole") (!= @it.id @config.contentFrom)) (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))))) { placed: (array/map @inside (fn it (if @vert { origin: @entity.origin, id: @it.id, rect: { x: (if @rtl (+ @r.x @bar) @r.x), y: (- (+ @r.y @it.pos) @off), w: (- @r.w @bar), h: @it.size } } { origin: @entity.origin, id: @it.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) (- @it.pos @off)) @it.size) (- (+ @r.x @it.pos) @off)), y: @r.y, w: @it.size, h: (- @r.h @bar) } }))), shown: (array/map @inside (fn it @it.id)), hidden: (array/map @outside (fn it @it.id)) })))))
+        (let ((out (let ((r @entity.rect) (vert (= @config.axis "vertical")) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl")) (off @entity.offset) (bar @config.barSize)) (let ((vp (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (laid (let ((acc (array/reduce (array/map @config.items (fn it (if (and (= @it.id @config.contentFrom) (> @entity.measured 0)) { id: @it.id, size: @entity.measured } @it))) { at: 0, out: [] } (fn a it { at: (+ (+ @a.at @it.size) @config.gap), out: (array/append @a.out { id: @it.id, pos: @a.at, size: @it.size }) })))) @acc.out))) (let ((inside (array/filter @laid (fn it (if (and (= @config.edge "whole") (!= @it.id @config.contentFrom)) (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))) (outside (array/filter @laid (fn it (not (if (and (= @config.edge "whole") (!= @it.id @config.contentFrom)) (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))))) { placed: (array/map @inside (fn it (if @vert { origin: (if @config.clip (str/concat @config.id ":view") @entity.origin), id: @it.id, rect: { x: (if @rtl (+ @r.x @bar) @r.x), y: (- (+ @r.y @it.pos) @off), w: (- @r.w @bar), h: @it.size } } { origin: (if @config.clip (str/concat @config.id ":view") @entity.origin), id: @it.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) (- @it.pos @off)) @it.size) (- (+ @r.x @it.pos) @off)), y: @r.y, w: @it.size, h: (- @r.h @bar) } }))), shown: (array/map @inside (fn it @it.id)), hidden: (array/map @outside (fn it @it.id)) })))))
           (do
             (emit RASM_PLACE { n: ?n, placed: @out.placed })
             (emit RASM_VISIBLE { owner: @config.id, shown: @out.shown, hidden: @out.hidden })
@@ -200,6 +202,15 @@ orbital RasmScrollOrbital {
       }
         @description "Repaint the region, the track and the thumb."
         @tier "internal"
+      RASM_ORIGIN -> external {
+        id : string!
+        x : number!
+        y : number!
+        origin : string
+        clip : RasmClip
+      }
+        @description "With clip on, the origin the items are placed in: it sits where the region sits and cuts what is drawn outside the viewport. Its id is the region's id and :view."
+        @tier "internal"
       RASM_PLACE -> external {
         n : number!
         placed : [RasmPlaced]!
@@ -300,6 +311,14 @@ orbital RasmScrollOrbital {
       edge : "whole" | "partial" = "whole"
         @label "Edge"
         @description "whole places only items that fit entirely inside the viewport; partial also places items cut by an edge, which overflow the viewport until the floor clips."
+        @tier "presentation"
+      clipBleed : number = 0
+        @label "Room beside the clip"
+        @description "With clip on, how far drawing may reach past the viewport across the scroll direction, so a border drawn on the edge is not cut in half. Along the scroll direction the cut stays exact."
+        @tier "presentation"
+      clip : boolean = false
+        @label "Clip"
+        @description "Cut what the items draw outside the viewport. The page must pass this region's RASM_ORIGIN to its surface."
         @tier "presentation"
       barSize : number = 8
         @label "Scrollbar size"

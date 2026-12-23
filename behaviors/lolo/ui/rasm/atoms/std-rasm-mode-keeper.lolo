@@ -1,0 +1,80 @@
+app std-rasm-mode-keeper [
+  version: "0.1.0",
+  kv: { themes: [read, write] },
+  description: "std-rasm-mode-keeper — remembers which mode of the Rasm theme the viewer picked (light, dark, …) in this browser and wears it on every page. When a page mounts it reads the kept mode and announces THEME_MODE_SHOWN, which a Rasm page's theme already hears; MODE_PICKED wears a mode at once and keeps it. Nothing kept: the theme's own mode stays. It draws nothing; the app grants kv: { themes: [read, write] }."
+]
+
+;; @capabilities "remember light or dark, dark mode switch, keep theme mode"
+
+orbital RasmModeKeeperKit {
+  entity RasmModeKeeperRun [runtime] {
+    id : string!
+    mode : string @description "The mode last worn from here, empty while the theme's own mode stays." = ""
+  }
+
+  trait RasmModeKeeper -> RasmModeKeeperRun [client] {
+    @description "Wears the viewer's kept mode when a page mounts, and wears and keeps each one picked."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (kv/get @config.store "mode" { key: "mode", emit: { success: MODE_READ, failure: MODE_UNREAD } })
+      MODE_READ -> ready when (and (default ?found false) (!= (default ?value "") ""))
+        (set @entity.mode (default ?value ""))
+        (emit THEME_MODE_SHOWN { name: (default ?value "") })
+        (when (!= @config.listId "") (emit RASM_ITEM_ACTIVE { id: @config.listId, active: (default ?value "") }))
+      MODE_READ -> ready when (not (and (default ?found false) (!= (default ?value "") "")))
+      MODE_UNREAD -> ready
+        (emit MODE_KEEP_FAILED { error: (default ?error "") })
+      MODE_PICKED -> ready
+        (set @entity.mode ?id)
+        (emit THEME_MODE_SHOWN { name: ?id })
+        (when (!= @config.listId "") (emit RASM_ITEM_ACTIVE { id: @config.listId, active: ?id }))
+        (kv/put @config.store "mode" ?id { emit: { success: MODE_KEPT, failure: MODE_UNREAD } })
+      MODE_KEPT -> ready
+      SYSTEM_WORN -> ready
+        (when (and (!= @config.listId "") (= @entity.mode "") (!= ?mode "")) (emit RASM_ITEM_ACTIVE { id: @config.listId, active: ?mode }))
+    }
+
+    emits {
+      THEME_MODE_SHOWN -> external { name : string! }
+        @description "The mode to wear; a Rasm page's theme listens to it."
+        @tier "presentation"
+      RASM_ITEM_ACTIVE -> external { id : string!  active : string! }
+        @description "The worn mode, marked in the list the viewer picks from (listId)."
+        @tier "presentation"
+      MODE_KEEP_FAILED -> external { error : string! }
+        @description "The browser could not read or keep the mode; what is worn stays."
+        @tier "secondary"
+    }
+
+    listens {
+      MODE_PICKED { id : string! }
+        @description "The viewer picked this mode."
+        @tier "presentation"
+      *.RASM_SYSTEM_SET -> SYSTEM_WORN
+      SYSTEM_WORN { mode : string! }
+        @description "The theme handed its layers over: its own mode is the marked one until the viewer picks another."
+        @tier "internal"
+      MODE_READ { found : boolean!  value : string  key : string }
+        @tier "internal"
+      MODE_UNREAD { error : string, kind : string }
+        @tier "internal"
+      MODE_KEPT { }
+        @tier "internal"
+    }
+
+    config {
+      listId : string = ""
+        @label "List to mark"
+        @description "The id of the std-rasm-navigation that lists the modes, so the worn one is marked there; empty marks none."
+        @tier "presentation"
+      store : string = "themes"
+        @label "Store"
+        @description "The browser kv store the mode is kept in, declared in the app's kv grant."
+        @tier "infra"
+    }
+  }
+
+  page "/rasm-mode-keeper" as RasmModeKeeperPage -> RasmModeKeeper
+}

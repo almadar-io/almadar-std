@@ -1,558 +1,830 @@
 {
-  "atom": "../ui/rasm/organisms/std-rasm-companion.lolo",
-  "trait": "Companion",
-  "cases": [
+ "atom": "../ui/rasm/organisms/std-rasm-companion.lolo",
+ "trait": "Companion",
+ "cases": [
+  {
+   "id": "the-ask-control-on-the-object-opens-the-conversation",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
     {
-      "id": "the-ask-control-on-the-object-opens-the-conversation",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "STAGE_PRESSED",
-          "payload": {
-            "id": "stage:ask"
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "TALK_OPEN_REQUESTED",
-                "payload": {
-                  "id": "chat",
-                  "kind": "assistant",
-                  "label": ""
-                }
-              }
-            ],
-            "neverEmits": [
-              "ASSISTANT_PAGE_CONTEXT"
-            ]
-          }
+     "from": "ready",
+     "event": "STAGE_PRESSED",
+     "payload": {
+      "id": "stage:ask"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TALK_OPEN_REQUESTED",
+        "payload": {
+         "id": "chat",
+         "kind": "assistant",
+         "label": ""
         }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_PAGE_CONTEXT"
       ]
-    },
-    {
-      "id": "control-any-other-press-on-the-object-is-the-apps-own",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "STAGE_PRESSED",
-          "payload": {
-            "id": "stage:item:4"
-          },
-          "expect": {
-            "state": "ready",
-            "exactEmits": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "asking-about-a-record-tells-the-assistant-which-one-then-opens-the-conversation",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "item",
-        "recordId": "i4",
-        "label": "Ball valve",
-        "depth": 1
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "ASK_TAPPED",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "ASSISTANT_PAGE_CONTEXT",
-                "payload": {
-                  "context": "Shows stock. The person is looking at the item \"Ball valve\" (id i4).",
-                  "label": "Ball valve"
-                }
-              },
-              {
-                "event": "TALK_OPEN_REQUESTED",
-                "payload": {
-                  "id": "chat",
-                  "kind": "assistant",
-                  "label": ""
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "back-in-past-conversations-returns-to-the-thread",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "assistant",
-        "talkView": "chats",
-        "depth": 2
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "BACK_TAPPED",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "TALK_BACK_REQUESTED"
-              }
-            ],
-            "neverEmits": [
-              "RECORD_BACK_REQUESTED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "back-in-the-thread-returns-to-the-record-beneath",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "assistant",
-        "talkView": "chat",
-        "depth": 2
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "BACK_TAPPED",
-          "payload": {},
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RECORD_BACK_REQUESTED"
-              }
-            ],
-            "neverEmits": [
-              "TALK_BACK_REQUESTED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-lone-record-has-no-back-and-hides-the-conversation",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "DRAWER_SCENE",
-          "payload": {
-            "scene": {
-              "open": true,
-              "expanded": false,
-              "recordId": "i4",
-              "recordKind": "item",
-              "fromList": "",
-              "stack": [
-                {
-                  "kind": "item",
-                  "id": "i4",
-                  "label": "Ball valve",
-                  "status": ""
-                }
-              ],
-              "openPage": false
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "open": true,
-              "kind": "item",
-              "label": "Ball valve",
-              "depth": 1
-            },
-            "emits": [
-              {
-                "event": "RASM_VISIBLE",
-                "payload": {
-                  "owner": "companion",
-                  "shown": [
-                    "drawerHead",
-                    "drawer:title",
-                    "drawer:close",
-                    "recordScroll",
-                    "record",
-                    "drawerAsk"
-                  ],
-                  "hidden": [
-                    "drawer:back",
-                    "talk",
-                    "talkTools",
-                    "talkNew",
-                    "talkChatsBtn",
-                    "talkMemoryBtn",
-                    "talkChat",
-                    "talkChats",
-                    "talkMemory",
-                    "talkConfirm",
-                    "talkYes",
-                    "talkNo",
-                    "talkComposer"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the-conversation-on-a-record-shows-the-thread-and-one-back",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "DRAWER_SCENE",
-          "payload": {
-            "scene": {
-              "open": true,
-              "expanded": false,
-              "recordId": "chat",
-              "recordKind": "assistant",
-              "fromList": "",
-              "stack": [
-                {
-                  "kind": "item",
-                  "id": "i4",
-                  "label": "Ball valve",
-                  "status": ""
-                },
-                {
-                  "kind": "assistant",
-                  "id": "chat",
-                  "label": "",
-                  "status": ""
-                }
-              ],
-              "openPage": false
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RASM_VISIBLE",
-                "payload": {
-                  "owner": "companion",
-                  "shown": [
-                    "drawerHead",
-                    "drawer:title",
-                    "drawer:close",
-                    "drawer:back",
-                    "talk",
-                    "talkTools",
-                    "talkNew",
-                    "talkChatsBtn",
-                    "talkMemoryBtn",
-                    "talkChat",
-                    "talkComposer"
-                  ],
-                  "hidden": [
-                    "recordScroll",
-                    "record",
-                    "drawerAsk",
-                    "talkChats",
-                    "talkMemory",
-                    "talkConfirm",
-                    "talkYes",
-                    "talkNo"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "past-conversations-have-a-back-even-when-nothing-is-beneath",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "assistant",
-        "depth": 1
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "AGENT_SESSION_SCENE",
-          "payload": {
-            "scene": {
-              "view": "chats",
-              "confirmAsk": null
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RASM_VISIBLE",
-                "payload": {
-                  "owner": "companion",
-                  "shown": [
-                    "drawerHead",
-                    "drawer:title",
-                    "drawer:close",
-                    "drawer:back",
-                    "talk",
-                    "talkTools",
-                    "talkChats"
-                  ],
-                  "hidden": [
-                    "recordScroll",
-                    "record",
-                    "drawerAsk",
-                    "talkNew",
-                    "talkChatsBtn",
-                    "talkMemoryBtn",
-                    "talkChat",
-                    "talkMemory",
-                    "talkConfirm",
-                    "talkYes",
-                    "talkNo",
-                    "talkComposer"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an-action-that-waits-shows-yes-and-no",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "assistant",
-        "depth": 1
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "AGENT_SESSION_SCENE",
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "confirmAsk": {
-                "callId": "c",
-                "tool": "t",
-                "says": "",
-                "arguments": "{}"
-              }
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RASM_VISIBLE",
-                "payload": {
-                  "owner": "companion",
-                  "shown": [
-                    "drawerHead",
-                    "drawer:title",
-                    "drawer:close",
-                    "talk",
-                    "talkTools",
-                    "talkNew",
-                    "talkChatsBtn",
-                    "talkMemoryBtn",
-                    "talkChat",
-                    "talkComposer",
-                    "talkConfirm",
-                    "talkYes",
-                    "talkNo"
-                  ],
-                  "hidden": [
-                    "drawer:back",
-                    "recordScroll",
-                    "record",
-                    "drawerAsk",
-                    "talkChats",
-                    "talkMemory"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-closed-drawer-hides-every-part-of-every-kind",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x",
-        "open": true,
-        "kind": "item",
-        "depth": 1
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "DRAWER_SCENE",
-          "payload": {
-            "scene": {
-              "open": false,
-              "expanded": false,
-              "recordId": "",
-              "recordKind": "",
-              "fromList": "",
-              "stack": [],
-              "openPage": false
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "entity": {
-              "open": false,
-              "kind": ""
-            },
-            "emits": [
-              {
-                "event": "RASM_VISIBLE",
-                "payload": {
-                  "owner": "companion",
-                  "shown": [],
-                  "hidden": [
-                    "drawerHead",
-                    "drawer:back",
-                    "drawer:title",
-                    "drawer:close",
-                    "recordScroll",
-                    "record",
-                    "drawerAsk",
-                    "talk",
-                    "talkTools",
-                    "talkNew",
-                    "talkChatsBtn",
-                    "talkMemoryBtn",
-                    "talkChat",
-                    "talkChats",
-                    "talkMemory",
-                    "talkConfirm",
-                    "talkYes",
-                    "talkNo",
-                    "talkComposer"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "what-the-assistant-prepared-becomes-marks-on-the-things-it-is-about",
-      "config": {
-        "about": "Shows stock.",
-        "askId": "stage:ask"
-      },
-      "entity": {
-        "id": "x"
-      },
-      "steps": [
-        {
-          "from": "ready",
-          "event": "SUGGESTIONS_SCENE",
-          "payload": {
-            "scene": {
-              "open": true,
-              "rows": [
-                {
-                  "id": "s1",
-                  "kind": "reorder",
-                  "title": "Order 40",
-                  "subject": "stage:item:4"
-                }
-              ],
-              "pages": 1,
-              "page": 1,
-              "expanded": []
-            }
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "STAGE_MARKS",
-                "payload": {
-                  "marks": [
-                    {
-                      "id": "s1",
-                      "target": "stage:item:4",
-                      "kind": "reorder",
-                      "label": "Order 40"
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "control-any-other-press-on-the-object-is-the-apps-own",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "STAGE_PRESSED",
+     "payload": {
+      "id": "stage:item:4"
+     },
+     "expect": {
+      "state": "ready",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "asking-about-a-record-tells-the-assistant-which-one-then-opens-the-conversation",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "item",
+    "recordId": "i4",
+    "label": "Ball valve",
+    "depth": 1
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "ASK_TAPPED",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ASSISTANT_PAGE_CONTEXT",
+        "payload": {
+         "context": "Shows stock. The person is looking at the item \"Ball valve\" (id i4).",
+         "label": "Ball valve"
+        }
+       },
+       {
+        "event": "TALK_OPEN_REQUESTED",
+        "payload": {
+         "id": "chat",
+         "kind": "assistant",
+         "label": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-in-past-conversations-returns-to-the-thread",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "assistant",
+    "talkView": "chats",
+    "depth": 2
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BACK_TAPPED",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TALK_BACK_REQUESTED"
+       }
+      ],
+      "neverEmits": [
+       "RECORD_BACK_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-in-the-thread-returns-to-the-record-beneath",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "assistant",
+    "talkView": "chat",
+    "depth": 2
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BACK_TAPPED",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RECORD_BACK_REQUESTED"
+       }
+      ],
+      "neverEmits": [
+       "TALK_BACK_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-lone-record-has-no-back-and-hides-the-conversation",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "i4",
+       "recordKind": "item",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "item",
+         "id": "i4",
+         "label": "Ball valve",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "open": true,
+       "kind": "item",
+       "label": "Ball valve",
+       "depth": 1
+      },
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [
+          "drawerHead",
+          "drawer:title",
+          "drawer:close",
+          "recordScroll",
+          "record",
+          "drawerAsk"
+         ],
+         "hidden": [
+          "drawer:back",
+          "talk",
+          "talkTools",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkChats",
+          "talkMemory",
+          "talkRunsState",
+          "talkRuns",
+          "talkConfirm",
+          "talkYes",
+          "talkNo",
+          "talkComposer"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-conversation-on-a-record-shows-the-thread-and-one-back",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "chat",
+       "recordKind": "assistant",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "item",
+         "id": "i4",
+         "label": "Ball valve",
+         "status": ""
+        },
+        {
+         "kind": "assistant",
+         "id": "chat",
+         "label": "",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [
+          "drawerHead",
+          "drawer:title",
+          "drawer:close",
+          "drawer:back",
+          "talk",
+          "talkTools",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkComposer"
+         ],
+         "hidden": [
+          "recordScroll",
+          "record",
+          "drawerAsk",
+          "talkChats",
+          "talkMemory",
+          "talkRunsState",
+          "talkRuns",
+          "talkConfirm",
+          "talkYes",
+          "talkNo"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "past-conversations-have-a-back-even-when-nothing-is-beneath",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "assistant",
+    "depth": 1
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AGENT_SESSION_SCENE",
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "confirmAsk": null
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [
+          "drawerHead",
+          "drawer:title",
+          "drawer:close",
+          "drawer:back",
+          "talk",
+          "talkTools",
+          "talkChats"
+         ],
+         "hidden": [
+          "recordScroll",
+          "record",
+          "drawerAsk",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkMemory",
+          "talkRunsState",
+          "talkRuns",
+          "talkConfirm",
+          "talkYes",
+          "talkNo",
+          "talkComposer"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-action-that-waits-shows-yes-and-no",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "assistant",
+    "depth": 1
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AGENT_SESSION_SCENE",
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "confirmAsk": {
+        "callId": "c",
+        "tool": "t",
+        "says": "",
+        "arguments": "{}"
+       }
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [
+          "drawerHead",
+          "drawer:title",
+          "drawer:close",
+          "talk",
+          "talkTools",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkComposer",
+          "talkConfirm",
+          "talkYes",
+          "talkNo"
+         ],
+         "hidden": [
+          "drawer:back",
+          "recordScroll",
+          "record",
+          "drawerAsk",
+          "talkChats",
+          "talkMemory",
+          "talkRunsState",
+          "talkRuns"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-closed-drawer-hides-every-part-of-every-kind",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "item",
+    "depth": 1
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": false,
+       "expanded": false,
+       "recordId": "",
+       "recordKind": "",
+       "fromList": "",
+       "stack": [],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "open": false,
+       "kind": ""
+      },
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [],
+         "hidden": [
+          "drawerHead",
+          "drawer:back",
+          "drawer:title",
+          "drawer:close",
+          "recordScroll",
+          "record",
+          "drawerAsk",
+          "talk",
+          "talkTools",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkChats",
+          "talkMemory",
+          "talkRunsState",
+          "talkRuns",
+          "talkConfirm",
+          "talkYes",
+          "talkNo",
+          "talkComposer"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "what-the-assistant-prepared-becomes-marks-on-the-things-it-is-about",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SUGGESTIONS_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "rows": [
+        {
+         "id": "s1",
+         "kind": "reorder",
+         "title": "Order 40",
+         "subject": "stage:item:4"
+        }
+       ],
+       "pages": 1,
+       "page": 1,
+       "expanded": []
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "STAGE_MARKS",
+        "payload": {
+         "marks": [
+          {
+           "id": "s1",
+           "target": "stage:item:4",
+           "kind": "reorder",
+           "label": "Order 40"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-address-that-asks-for-memory-opens-it",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "memory",
+       "recordKind": "assistant",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "assistant",
+         "id": "memory",
+         "label": "",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TALK_MEMORY_REQUESTED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "TALK_CHATS_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-address-that-asks-for-past-conversations-opens-them",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "chats",
+       "recordKind": "assistant",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "assistant",
+         "id": "chats",
+         "label": "",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TALK_CHATS_REQUESTED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "TALK_MEMORY_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL-the-plain-conversation-opens-neither",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "chat",
+       "recordKind": "assistant",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "assistant",
+         "id": "chat",
+         "label": "",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "TALK_MEMORY_REQUESTED",
+       "TALK_CHATS_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-address-that-asks-for-past-runs-shows-only-them",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "DRAWER_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "expanded": false,
+       "recordId": "runs",
+       "recordKind": "assistant",
+       "fromList": "",
+       "stack": [
+        {
+         "kind": "assistant",
+         "id": "runs",
+         "label": "",
+         "status": ""
+        }
+       ],
+       "openPage": false
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VISIBLE",
+        "payload": {
+         "owner": "companion",
+         "shown": [
+          "drawerHead",
+          "drawer:title",
+          "drawer:close",
+          "talk",
+          "talkRunsState",
+          "talkRuns"
+         ],
+         "hidden": [
+          "drawer:back",
+          "recordScroll",
+          "record",
+          "drawerAsk",
+          "talkTools",
+          "talkNew",
+          "talkChatsBtn",
+          "talkMemoryBtn",
+          "talkChat",
+          "talkChats",
+          "talkMemory",
+          "talkConfirm",
+          "talkYes",
+          "talkNo",
+          "talkComposer"
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "TALK_MEMORY_REQUESTED",
+       "TALK_CHATS_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-from-past-runs-returns-to-what-is-beneath-whatever-the-thread-showed",
+   "config": {
+    "about": "Shows stock.",
+    "askId": "stage:ask"
+   },
+   "entity": {
+    "id": "x",
+    "open": true,
+    "kind": "assistant",
+    "recordId": "runs",
+    "talkView": "memory",
+    "depth": 2
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BACK_TAPPED",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RECORD_BACK_REQUESTED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "TALK_BACK_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-signed-out-sign-opens-the-settings-page",
+   "steps": [
+    {
+     "trait": "Companion",
+     "from": "ready",
+     "event": "STAGE_PRESSED",
+     "payload": {
+      "id": "stage:signin"
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "navigate",
+        "arg0": "/settings"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }

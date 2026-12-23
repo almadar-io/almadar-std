@@ -1,0 +1,207 @@
+app std-orb-lint-session-authority [
+  version: "1.0.0",
+  inbound: ["cli-lint-session-authority"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-session-authority — the `orb lint session-authority <file>` command. A call whose arguments name a session (`session` or `clientId` in the options of program/dispatch, program/tick, program/inputs, program/resolve-rows, program/live or a clock/submit command; a `session:` process id in proc/submit; the session argument of identity/sign-in and identity/sign-out) acts for that session, so its orbital or the app must declare the grant for it (ORB_SESSION_ACT_UNGRANTED, status 500, exit 1). PLACEHOLDER GRANT (GRANT-KEY-MISSING): `kernel: { \"session\": [act] }` is not yet in the grant vocabulary. Options held in a binding are not read. Clean answers `lint session-authority: clean` (status 200, exit 0)."
+]
+uses Spec from "almadar-std/lint-session-authority"
+type HcVal = string | number | boolean | [HcVal?] | Map string HcVal?
+type HcType = string | HcTypeNode
+type HcTypeNode = { kind : string!, fields : Map string HcType?, optional : [string]? }
+type HcParam = { name : string!, optional : boolean?, type : HcType }
+type HcIntRange = { arg : number!, min : number!, max : number! }
+type HcByLiteral = { key : string!, required : Map string [string]! }
+type HcClosed = { request : boolean?, intRange : HcIntRange?, requestKeysByLiteral : HcByLiteral? }
+type HcGrantNeed = Map string HcVal
+type HcShape = { category : string?, minArity : number?, maxArity : number?, runsOn : string?, host : string?, hasSideEffects : boolean!, params : [HcParam]! }
+type HcExtras = { closedCall : HcClosed?, grant : [HcGrantNeed]?, defaultPorts : Map string number?, family : string?, emitKeys : [string]? }
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type SaVal = string | number | boolean | [SaVal?] | Map string SaVal?
+type SaMap = Map string SaVal?
+type SaEntry = { target : string!, kinds : [string]! }
+type SaHeld = { kernel : [SaEntry]? }
+type SaOrbital = { name : string, traits : [SaVal], osGrants : SaHeld? }
+type SaProgram = { orbitals : [SaOrbital], osGrants : SaHeld? }
+type SaCall = { head : string!, path : string!, call : [SaVal?]!, tname : string!, tick : string!, bg : boolean!, declared : [string]!, config : Map string SaVal?, inGuard : boolean? }
+type SaRule = { from : number!, keys : [string]! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintSessionAuthorityCodes = { lintOperatorShapesUnread : LintCodeDecl, sessionActUngranted : LintCodeDecl }
+
+orbital OrbLintSessionAuthorityOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+  uses Calls from "std/behaviors/std-orb-lint-host-calls"
+
+  entity OrbLintSessionAuthorityRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+    granted : [string] = []
+  }
+
+  trait OrbLintSessionAuthority -> OrbLintSessionAuthorityRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.granted (let ((orbitals (object/get @payload.program "orbitals" [])) (app (array/some (object/get (object/get @payload.program "osGrants" {}) "kernel" []) (fn e (and (= (object/get @e "target") "session") (array/includes (object/get @e "kinds" []) "act")))))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn i (if (or @app (array/some (object/get (object/get (default (array/nth @orbitals @i) { name: "", traits: [] }) "osGrants" {}) "kernel" []) (fn e (and (= (object/get @e "target") "session") (array/includes (object/get @e "kinds" []) "act"))))) [(str/concat "orbitals[" @i " ")] []))))))
+        (emit HOST_CALLS_COLLECT { requestId: (str/concat "session-authority:" @payload.scope), orbitals: (object/get @payload.program "orbitals" []), heads: @config.heads, operators: [], fields: [] })
+      HOST_CALLS_HEARD -> ready when (and (str/startsWith @payload.requestId "session-authority:") @payload.unread)
+        (set @entity.findings [{ code: @config.codes.lintOperatorShapesUnread.code, path: "operators", message: "the installed @almadar/std operator table could not be read, so the calls that name a session are unknown", suggestion: "Reinstall @almadar/std so its operator table declares the params of every operator", severity: "error" }])
+        (emit LINT_FINISH { })
+      HOST_CALLS_HEARD -> ready when (and (str/startsWith @payload.requestId "session-authority:") (not @payload.unread))
+        (set @entity.findings (array/map (array/filter @payload.calls (fn c (let ((a (object/get @c "call")) (h (object/get @c "head")) (p (object/get @c "path")))
+          (and
+            (not (array/some @entity.granted (fn g (str/startsWith @p @g))))
+            (if (or (= @h "identity/sign-in") (= @h "identity/sign-out"))
+              (let ((at (if (= @h "identity/sign-in") 2 1)))
+                (and (> (array/len @a) @at) (not (and (validate/object (array/nth @a @at)) (object/has (default (as (array/nth @a @at) SaMap) {}) "emit")))))
+              (let ((rule (object/get @config.rules @h null)))
+                (if (= @rule null) false
+                  (array/some (array/slice @a (object/get @rule "from") (array/len @a)) (fn x
+                    (default (as (tree/fold @x (fn (n k)
+                      (if (validate/string @n)
+                        (and (= @h "proc/submit") (str/startsWith (default (as @n string) "") "session:"))
+                        (if (validate/object @n)
+                          (or (array/some (object/get @rule "keys") (fn key (object/has (default (as @n SaMap) {}) @key)))
+                              (array/some (object/keys @n) (fn key (= (object/get @k @key false) true))))
+                          (if (validate/array @n)
+                            (array/some (default (as @k [SaVal]) []) (fn e (= @e true)))
+                            false))))) boolean) false))))))))))
+          (fn c { code: @config.codes.sessionActUngranted.code, path: (object/get @c "path"), message: (str/concat "`" (object/get @c "head") "` names a session, and neither its orbital nor the app grants acting for another session"), suggestion: @config.suggestion, severity: "error" })))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "session-authority", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      HOST_CALLS_COLLECT -> external { requestId : string!  orbitals : [SaOrbital]!  heads : [string]!  operators : [string]!  fields : [string]! }
+        @description "Ask std-orb-lint-host-calls for the calls of the operators that can name a session."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      HOST_CALLS_HEARD { requestId : string!  unread : boolean!  calls : [SaCall]! }
+        @description "std-orb-lint-host-calls's answer: the calls found."
+      HostCalls.HOST_CALLS_COLLECTED -> HOST_CALLS_HEARD
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : SaProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintSessionAuthorityCodes = { lintOperatorShapesUnread: { code: "ORB_LINT_OPERATOR_SHAPES_UNREAD", category: "effect", description: "The installed operator table could not be read" }, sessionActUngranted: { code: "ORB_SESSION_ACT_UNGRANTED", category: "os", description: "A call names a session and no grant for acting for another session covers it" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+      heads : [string] = ["program/dispatch", "program/tick", "program/inputs", "program/resolve-rows", "program/live", "clock/submit", "proc/submit", "identity/sign-in", "identity/sign-out"]
+        @label "Operators"
+        @description "The operators whose arguments can name a session."
+      rules : Map string SaRule = { "program/dispatch": { from: 3, keys: ["session", "clientId"] }, "program/tick": { from: 1, keys: ["session"] }, "program/inputs": { from: 1, keys: ["session"] }, "program/resolve-rows": { from: 2, keys: ["clientId"] }, "program/live": { from: 1, keys: ["clientId"] }, "clock/submit": { from: 1, keys: ["session"] }, "proc/submit": { from: 1, keys: [] } }
+        @label "Session arguments"
+        @description "For each operator, the first argument that can name a session and the keys that name one."
+      suggestion : string = "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own"
+        @label "Suggestion"
+        @description "What to write to silence the finding."
+    }
+  }
+
+  trait OrbLintSessionAuthorityCli -> OrbLintSessionAuthorityRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint session-authority <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint session-authority <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint session-authority <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "session-authority") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint session-authority: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "session-authority") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") "\n  suggestion: " (object/get @x "suggestion")))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint session-authority: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-session-authority" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint session-authority` with its arguments and working directory."
+        @synonyms "orb lint session-authority"
+      OrbLintSessionAuthority.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintSessionAuthorityCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+  trait HostCalls = Calls.traits.HostCalls {
+    listens {
+      OrbLintSessionAuthority.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
+      LINT_OPERATOR_SHAPES_HEARD { operators : Map string HcShape! }
+        @description "std-orb-lint-input's LINT_OPERATOR_SHAPES: every operator's arity, host and params."
+      LINT_OPERATOR_SHAPES_UNREAD_HEARD { error : string! }
+        @description "std-orb-lint-input's LINT_OPERATOR_SHAPES_UNREAD: the operator shapes could not be read."
+      LINT_HOST_FACTS_HEARD { operators : Map string HcExtras! }
+        @description "std-orb-lint-input's LINT_HOST_FACTS: the closedCall, grant, defaultPorts, family and emitKeys of the operators that state any."
+      LINT_HOST_FACTS_UNREAD_HEARD { error : string! }
+        @description "std-orb-lint-input's LINT_HOST_FACTS_UNREAD: the host-effect facts could not be read."
+      OrbLintInput.LINT_OPERATOR_SHAPES -> LINT_OPERATOR_SHAPES_HEARD
+      OrbLintInput.LINT_OPERATOR_SHAPES_UNREAD -> LINT_OPERATOR_SHAPES_UNREAD_HEARD
+      OrbLintInput.LINT_HOST_FACTS -> LINT_HOST_FACTS_HEARD
+      OrbLintInput.LINT_HOST_FACTS_UNREAD -> LINT_HOST_FACTS_UNREAD_HEARD
+    }
+  }
+  page boot as OrbLintSessionAuthorityOrbitalStart -> OrbLintSessionAuthority, OrbLintSessionAuthorityCli, OrbLintInput, Packs, Versions, HostCalls
+}

@@ -1,0 +1,118 @@
+app std-rasm-cell-pin [
+  version: "0.1.0",
+  description: "std-rasm-cell-pin — pins one placed child over a cell of a board, for controls that belong to a figure standing there. CELL_PIN_SET names the cell; the pin asks the board for its point (RASM_BOARD_CELL_POINT) and places the child centred above it, `rise` board units up. It follows the board's view as that moves or zooms (the board's :space origin, so the board needs spaceOrigin on), keeps the child its own px size and inside the board's edges, and hides it at zero size. std-rasm-pin pins to a corner of a rect."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmPinShape = { width : number?, height : number?, margin : number?, inset : number? }
+type RasmPinClip = { x : number!, y : number!, width : number!, height : number! }
+type RasmPinOrigin = { x : number!, y : number!, scale : number!, origin : string!, clip : RasmPinClip! }
+type RasmPinPoint = { x : number!, y : number! }
+
+orbital RasmCellPinOrbital {
+  entity RasmCellPinRun [runtime] {
+    id : string!
+    space : RasmPinOrigin? @description "The board's :space origin as it last announced it, null before." = null
+    point : RasmPinPoint? @description "The pinned cell's point in that origin, null while the child is hidden." = null
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured size." = ""
+    n : number @description "How many placements were sent." = 0
+  }
+
+  trait RasmCellPin -> RasmCellPinRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BREAKPOINT -> ready when (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant))
+        (set @entity.variant (default (array/find ?chain (fn n (object/has @config.variants @n))) ""))
+        (emit CELL_PIN_PLACE { })
+      RASM_BREAKPOINT -> ready
+      RASM_ORIGIN -> ready when (and (= ?id (str/concat @config.board ":space")) (!= ?clip null))
+        (set @entity.space { x: ?x, y: ?y, scale: (default ?scale 1), origin: (default ?origin ""), clip: (default ?clip { x: 0, y: 0, width: 0, height: 0 }) })
+        (emit CELL_PIN_PLACE { })
+      RASM_ORIGIN -> ready
+      CELL_PIN_SET -> ready when (and (= ?id @config.child) ?shown)
+        (emit RASM_BOARD_CELL_POINT { id: @config.board, tag: (str/concat "pin:" @config.child), cx: (default ?cx 0), cy: (default ?cy 0), level: (default ?level 0) })
+      CELL_PIN_SET -> ready when (= ?id @config.child)
+        (set @entity.point null)
+        (set @entity.n (+ @entity.n 1))
+        (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: "", rect: { x: -9999, y: -9999, w: 0, h: 0 } }] })
+      CELL_PIN_SET -> ready
+      RASM_BOARD_CELL_POINTED -> ready when (and (= ?id @config.board) (= ?tag (str/concat "pin:" @config.child)))
+        (set @entity.point { x: ?x, y: ?y })
+        (emit CELL_PIN_PLACE { })
+      RASM_BOARD_CELL_POINTED -> ready
+      CELL_PIN_PLACE -> ready when (and (!= @entity.point null) (!= @entity.space null))
+        (let ((sh (object/get @config.variants @entity.variant null)) (o : RasmPinOrigin (default @entity.space { x: 0, y: 0, scale: 1, origin: "", clip: { x: 0, y: 0, width: 0, height: 0 } })) (p : RasmPinPoint (default @entity.point { x: 0, y: 0 })))
+          (let ((w (default (if (= @sh null) null @sh.width) @config.width)) (h (default (if (= @sh null) null @sh.height) @config.height)) (m (default (if (= @sh null) null @sh.margin) @config.margin)))
+            (do
+              (set @entity.n (+ @entity.n 1))
+              (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @o.origin, rect: { x: (math/max (+ @o.clip.x @m) (math/min (- (+ @o.clip.x @o.clip.width) (+ @w @m)) (- (+ @o.x (* @p.x @o.scale)) (/ @w 2)))), y: (math/max (+ @o.clip.y @m) (math/min (- (+ @o.clip.y @o.clip.height) (+ @h @m)) (- (+ @o.y (* (- @p.y @config.rise) @o.scale)) (+ @h @config.gap)))), w: @w, h: @h } }] }))))
+      CELL_PIN_PLACE -> ready
+    }
+
+    emits {
+      RASM_PLACE -> external { n : number!  placed : [RasmPlaced]! }
+        @description "The pinned child's rect; a zero rect hides it."
+        @tier "domain"
+      RASM_BOARD_CELL_POINT -> external { id : string!  tag : string!  cx : number!  cy : number!  level : number }
+        @description "Ask the board for the point of the pinned cell."
+        @tier "domain"
+      CELL_PIN_PLACE -> internal { }
+        @tier "internal"
+    }
+
+    listens {
+      CELL_PIN_SET { id : string!, shown : boolean!, cx : number, cy : number, level : number }
+        @description "Pin the child of that id over the cell, or hide it with shown false."
+      RASM_BOARD_CELL_POINTED { id : string!  tag : string!  x : number!  y : number! }
+        @description "The board's answer: the cell's point."
+      RASM_ORIGIN { id : string!  x : number!  y : number!  scale : number  origin : string  clip : RasmPinClip }
+        @description "The board's :space origin (spaceOrigin on): where the view is now and how large a unit is."
+      RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
+        @description "With variantBy breakpoint: chooses the size from variants."
+    }
+
+    config {
+      board : string = "board"
+        @label "Board"
+        @description "The id of the board the cell is on."
+        @tier "presentation"
+      child : string = ""
+        @label "Child"
+        @description "The id of the placed child to pin."
+        @tier "presentation"
+      width : number = 200
+        @label "Width"
+        @description "The child's width in px."
+        @tier "presentation"
+      height : number = 80
+        @label "Height"
+        @description "The child's height in px."
+        @tier "presentation"
+      rise : number = 1
+        @label "Rise"
+        @description "Board units above the cell's point where the child's lower edge sits, so it clears a standing figure."
+        @tier "presentation"
+      gap : number = 0
+        @label "Gap"
+        @description "Extra px between that height and the child."
+        @tier "presentation"
+      margin : number = 8
+        @label "Margin"
+        @description "The least px between the child and the board's edges."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Vary by"
+        @description "breakpoint picks a size from `variants` on each RASM_BREAKPOINT; empty keeps the configured size."
+        @tier "presentation"
+      variants : Map string RasmPinShape = {}
+        @label "Variants"
+        @description "Sizes by breakpoint name; a field left out keeps the configured one."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmCellPinStart -> RasmCellPin
+}

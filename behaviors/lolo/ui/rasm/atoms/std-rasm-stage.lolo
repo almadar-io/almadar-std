@@ -38,7 +38,7 @@ type RasmSafe = { action : number!, title : number! }
 type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
 type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
 type StageMark = { id : string!, target : string!, kind : string!, label : string }
-type StageScene = { id : string!, w : number!, viewH : number!, from : number!, to : number!, looks : Map string RasmLook!, layer : RasmThemeLayer!, space : Map string number!, breakpoint : string!, motion : RasmMotion?, layout : RasmLayout?, reduced : boolean!, dir : "ltr" | "rtl"!, marks : [StageMark]!, pressed : string! }
+type StageScene = { id : string!, w : number!, viewH : number!, from : number!, to : number!, looks : Map string RasmLook!, layer : RasmThemeLayer!, space : Map string number!, breakpoint : string!, motion : RasmMotion?, layout : RasmLayout?, reduced : boolean!, dir : "ltr" | "rtl"!, marks : [StageMark]!, pressed : string!, signedOut : boolean }
 
 orbital RasmStageOrbital {
   entity RasmStageRun [runtime] {
@@ -62,6 +62,7 @@ orbital RasmStageOrbital {
     marks : [StageMark] @description "The provisional marks last set." = []
     pressed : string @description "The drawn thing a pointer is held on, empty when none." = ""
     ids : [string] @description "The drawn things Tab visits, as last registered." = []
+    pinned : boolean @description "A pinned part was painted, so a drawing without one clears it." = false
     height : number @description "The height last reported." = -1
     sent : StageScene? @description "The scene last sent, so an unchanged one is not sent again." = null
     changes : number @description "Counts changes, so each in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
@@ -130,14 +131,18 @@ orbital RasmStageOrbital {
       STAGE_CHANGED -> ready when (or (= @entity.rect null) (= @entity.viewH 0) (= @entity.breakpoint ""))
       STAGE_CHANGED -> ready when (not (or (= @entity.rect null) (= @entity.viewH 0) (= @entity.breakpoint "")))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
-          (when (!= { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed } @entity.sent)
+          (when (!= { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed, signedOut: (= @config.viewerRole "anonymous") } @entity.sent)
             (do
-              (set @entity.sent { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed })
-              (emit STAGE_SCENE { scene: { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed } }))))
+              (set @entity.sent { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed, signedOut: (= @config.viewerRole "anonymous") })
+              (emit STAGE_SCENE { scene: { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed, signedOut: (= @config.viewerRole "anonymous") } }))))
       STAGE_DRAWN -> ready
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
           (do
             (emit RASM_PAINT { id: @config.id, z: @config.z, origin: @config.id, nodes: ?nodes, texts: ?texts })
+            (when (or @entity.pinned (> (array/len (default ?pinned [])) 0))
+              (do
+                (set @entity.pinned (> (array/len (default ?pinned [])) 0))
+                (emit RASM_PAINT { id: (str/concat @config.id "Pinned"), z: (+ @config.z 1), origin: "", nodes: (default ?pinned []), texts: (default ?pinnedTexts []) })))
             (when (!= ?height @entity.height)
               (do
                 (set @entity.height ?height)
@@ -217,7 +222,7 @@ orbital RasmStageOrbital {
       STAGE_MARKS { marks : [StageMark]! }
         @description "The provisional marks to draw, replacing the earlier ones: each names the drawn thing it is on, its kind and its words."
         @tier "domain"
-      STAGE_DRAWN { nodes : [node]!  texts : [RasmText]!  height : number!  ids : [string]! }
+      STAGE_DRAWN { nodes : [node]!  texts : [RasmText]!  height : number!  ids : [string]!  pinned : [node]  pinnedTexts : [RasmText] }
         @description "The painter's answer to STAGE_SCENE: nodes and texts in the rect's own coordinates, the full height the drawing takes, and the ids of the things that can be pressed, in reading order."
         @tier "domain"
     }
@@ -231,10 +236,57 @@ orbital RasmStageOrbital {
         @label "Z"
         @description "Paint order on the surface."
         @tier "presentation"
+      viewerRole : string = ""
+        @label "Who is looking?"
+        @description "The viewer's role (viewerRole: @user.role). The painter is told signedOut when it is anonymous, so an empty drawing can ask for a sign-in; no access is decided here."
+        @tier "policy"
       overscan : number = 0.75
         @label "Overscan"
         @description "How much beyond the view is drawn, above and below, as a fraction of its height: a scroll inside it draws nothing new."
         @tier "presentation"
+    }
+  }
+
+  type StageSuggestion = { id : string!, kind : string, title : string, subject : string, payload : Map string string }
+  type StageSuggestions = { rows : [StageSuggestion]! }
+  type StageMarkTarget = { kind : string!, prefix : string!, field : string }
+
+  entity SuggestionMarksRun [runtime] {
+    id : string!
+    count : number @description "How many marks were last set." = 0
+  }
+
+  trait SuggestionMarks -> SuggestionMarksRun [client] {
+    @description "Turns what an agent prepared into marks on the drawn things it is about: each waiting suggestion whose kind has a target becomes a mark on <prefix><subject> (or <prefix> and the payload field the target names, when the subject also carries the occasion), carrying the suggestion's id and title. A suggestion of another kind makes no mark."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SUGGESTIONS_SCENE -> ready
+        (let ((mine (array/filter ?scene.rows (fn r (array/some @config.targets (fn t (= @t.kind (default @r.kind "")))))))
+              (marks : [StageMark] (array/map @mine (fn r (let ((t (array/find @config.targets (fn q (= @q.kind (default @r.kind "")))))) { id: @r.id, target: (str/concat (default @t.prefix "") (if (= (default @t.field "") "") (default @r.subject "") (object/get (default @r.payload {}) (default @t.field "") ""))), kind: (default @r.kind ""), label: (default @r.title "") })))))
+          (do
+            (set @entity.count (array/len @marks))
+            (emit STAGE_MARKS { marks: @marks })))
+    }
+
+    emits {
+      STAGE_MARKS -> external { marks : [StageMark]! }
+        @description "The marks to draw, replacing the earlier ones."
+        @tier "domain"
+    }
+
+    listens {
+      SUGGESTIONS_SCENE { scene : StageSuggestions! }
+        @description "What waits for a yes (std-agent-suggestions)."
+        @tier "domain"
+    }
+
+    config {
+      targets : [StageMarkTarget] = []
+        @label "What is each kind about?"
+        @description "One entry per suggestion kind: the prefix that, with the suggestion's subject, is the id of the drawn thing it marks. `field` names a payload field to use in place of the subject."
+        @tier "domain"
     }
   }
 

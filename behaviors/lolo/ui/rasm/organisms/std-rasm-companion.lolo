@@ -1,4 +1,5 @@
 app std-rasm-companion [
+  kv: { themes: [read, write] },
   version: "0.1.0",
   locales: [en, ar, sl],
   description: "std-rasm-companion — the frame of a light Rasm app that accompanies a web app: one page that is a drawing, and one drawer to dig into anything on it. The page holds a std-rasm-stage (id `stage`) the app's painter draws in, and no navigation. A record opens in the drawer (std-record-drawer), a record inside it opens on top, and the conversation with the app's assistant (std-agent-session) opens in the same drawer, on top of the record it is about; one Back returns through all of them. The drawer is a bottom sheet on a phone and a side panel from tablet up. What the assistant prepared (std-agent-suggestions) reaches the painter as the stage's marks, each on the thing its suggestion is about. The app wears its design system as std-rasm-app does (omit Layers, declare `trait Layers = Sys.traits.Layers`, set `system`), declares its painter on Stage.STAGE_SCENE and answers Stage.STAGE_DRAWN, names its record kinds and their parts in DrawerView's `kinds` and lays the parts out in Record's `children`, says what it shows in Companion's `about`, and opens a record with DrawerModel's VIEW and PUSH."
@@ -18,10 +19,16 @@ uses BufAtom from "std/behaviors/std-text-buffer"
 uses OverlayAtom from "std/behaviors/std-rasm-overlay"
 uses RecordDrawer from "std/behaviors/std-record-drawer"
 uses AgentSession from "std/behaviors/std-agent-session"
+uses Trace from "std/behaviors/std-agent-trace"
+uses Undo from "std/behaviors/std-undo-toast"
+uses StateAtom from "std/behaviors/std-rasm-state"
+uses Picker from "std/behaviors/std-dev-persona-picker"
 uses NavAtom from "std/behaviors/std-rasm-navigation"
 uses Language from "std/behaviors/std-language-picker"
 uses AppLayout from "std/behaviors/std-app-layout"
 uses NotFound from "std/behaviors/std-not-found"
+uses Mode from "std/behaviors/std-rasm-mode-keeper"
+uses Background from "std/behaviors/std-agent-background"
 
 type AgentChatRow = { id : string!, title : string, lastActiveAt : instant }
 type AgentMemoryRow = { id : string!, content : string!, createdAt : instant }
@@ -40,6 +47,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     switcher: false
     sections: [{ id: "stage", size: "measure" }]
     controls: ["stage"]
+    fixed: ["undo", "stagePinned", "drawer", "drawerBody", "drawerHead", "drawer:back", "drawer:title", "drawer:close", "recordScroll", "record", "recordStage", "drawerAsk", "talk", "talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkRunsState", "talkRuns", "talkConfirm", "talkYes", "talkNo", "talkComposer"]
     looks: {
       "scroll/drawer/body": { fill: "rgba(0,0,0,0)", strokeWidth: 0 }
       "scroll/drawer/track": { fill: "rgba(0,0,0,0)" }
@@ -58,8 +66,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     syncs : number = 0
   }
 
+  trait ModeKeeper = Mode.traits.RasmModeKeeper {}
+
   trait Stage = StageAtom.traits.RasmStage {
-    config { id: "stage" }
+    config { id: "stage", viewerRole: @user.role }
     listens {
       Theme.RASM_THEME -> RASM_THEME
       Surface.RASM_DIRECTION -> RASM_DIRECTION
@@ -109,6 +119,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         @label "Settings control"
         @description "The id of the drawn thing that opens the settings page."
         @tier "domain"
+      signInId : string = "stage:signin"
+        @label "Sign-in control"
+        @description "The id of the drawn thing a signed-out person presses to sign in; it opens the settings page."
+        @tier "domain"
       settingsPath : string = "/settings"
         @label "Settings address"
         @description "The address the app gives the settings page."
@@ -128,18 +142,20 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         (emit COMPANION_SYNC { n: @entity.syncs })
       STAGE_PRESSED -> ready when (= ?id @config.askId)
         (emit TALK_OPEN_REQUESTED { id: "chat", kind: "assistant", label: "" })
-      STAGE_PRESSED -> ready when (= ?id @config.settingsId)
+      STAGE_PRESSED -> ready when (or (= ?id @config.settingsId) (= ?id @config.signInId))
         (navigate @config.settingsPath)
-      STAGE_PRESSED -> ready when (and (!= ?id @config.askId) (!= ?id @config.settingsId))
+      STAGE_PRESSED -> ready when (and (!= ?id @config.askId) (!= ?id @config.settingsId) (!= ?id @config.signInId))
       ASK_TAPPED -> ready when (= @entity.kind "assistant")
       ASK_TAPPED -> ready when (!= @entity.kind "assistant")
         (emit ASSISTANT_PAGE_CONTEXT { context: (str/join (array/filter [@config.about, (str/concat "The person is looking at the " @entity.kind " \"" @entity.label "\" (id " @entity.recordId ").")] (fn t (!= @t ""))) " "), label: @entity.label })
         (emit TALK_OPEN_REQUESTED { id: "chat", kind: "assistant", label: "" })
-      BACK_TAPPED -> ready when (and (= @entity.kind "assistant") (!= @entity.talkView "chat"))
+      BACK_TAPPED -> ready when (and (= @entity.kind "assistant") (!= @entity.recordId "runs") (!= @entity.talkView "chat"))
         (emit TALK_BACK_REQUESTED {})
-      BACK_TAPPED -> ready when (not (and (= @entity.kind "assistant") (!= @entity.talkView "chat")))
+      BACK_TAPPED -> ready when (not (and (= @entity.kind "assistant") (!= @entity.recordId "runs") (!= @entity.talkView "chat")))
         (emit RECORD_BACK_REQUESTED {})
       DRAWER_SCENE -> ready
+        (when (and ?scene.open (= ?scene.recordKind "assistant") (= ?scene.recordId "memory") (!= @entity.recordId "memory")) (emit TALK_MEMORY_REQUESTED {}))
+        (when (and ?scene.open (= ?scene.recordKind "assistant") (= ?scene.recordId "chats") (!= @entity.recordId "chats")) (emit TALK_CHATS_REQUESTED {}))
         (set @entity.open ?scene.open)
         (set @entity.kind (if ?scene.open ?scene.recordKind ""))
         (set @entity.recordId ?scene.recordId)
@@ -155,11 +171,11 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       SUGGESTIONS_SCENE -> ready
         (emit STAGE_MARKS { marks: (array/map ?scene.rows (fn r { id: @r.id, target: (default @r.subject ""), kind: (default @r.kind ""), label: (default @r.title "") })) })
       COMPANION_SYNC -> ready when (not @entity.open)
-        (emit RASM_VISIBLE { owner: "companion", shown: [], hidden: (array/unique (array/concat ["drawerHead", "drawer:back", "drawer:title", "drawer:close", "recordScroll", "record", "drawerAsk", "talk"] ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkConfirm", "talkYes", "talkNo", "talkComposer"])) })
+        (emit RASM_VISIBLE { owner: "companion", shown: [], hidden: (array/unique (array/concat ["drawerHead", "drawer:back", "drawer:title", "drawer:close", "recordScroll", "record", "drawerAsk", "talk"] ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkRunsState", "talkRuns", "talkConfirm", "talkYes", "talkNo", "talkComposer"])) })
       COMPANION_SYNC -> ready when @entity.open
-        (let ((talk (if (!= @entity.kind "assistant") [] (array/concat ["talk"] (if (= @entity.talkView "chats") ["talkTools", "talkChats"] (if (= @entity.talkView "memory") ["talkTools", "talkMemory"] (array/concat ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkComposer"] (if @entity.confirm ["talkConfirm", "talkYes", "talkNo"] [])))))))
-              (back (or (> @entity.depth 1) (and (= @entity.kind "assistant") (!= @entity.talkView "chat")))))
-          (emit RASM_VISIBLE { owner: "companion", shown: (array/concat ["drawerHead", "drawer:title", "drawer:close"] (if @back ["drawer:back"] []) (if (= @entity.kind "assistant") [] ["recordScroll", "record", "drawerAsk"]) @talk), hidden: (array/concat (if @back [] ["drawer:back"]) (if (= @entity.kind "assistant") ["recordScroll", "record", "drawerAsk"] ["talk"]) (array/filter ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkConfirm", "talkYes", "talkNo", "talkComposer"] (fn i (not (array/includes @talk @i))))) }))
+        (let ((talk (if (!= @entity.kind "assistant") [] (array/concat ["talk"] (if (= @entity.recordId "runs") ["talkRunsState", "talkRuns"] (if (= @entity.talkView "chats") ["talkTools", "talkChats"] (if (= @entity.talkView "memory") ["talkTools", "talkMemory"] (array/concat ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkComposer"] (if @entity.confirm ["talkConfirm", "talkYes", "talkNo"] []))))))))
+              (back (or (> @entity.depth 1) (and (= @entity.kind "assistant") (!= @entity.recordId "runs") (!= @entity.talkView "chat")))))
+          (emit RASM_VISIBLE { owner: "companion", shown: (array/concat ["drawerHead", "drawer:title", "drawer:close"] (if @back ["drawer:back"] []) (if (= @entity.kind "assistant") [] ["recordScroll", "record", "drawerAsk"]) @talk), hidden: (array/concat (if @back [] ["drawer:back"]) (if (= @entity.kind "assistant") ["recordScroll", "record", "drawerAsk"] ["talk"]) (array/filter ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkRunsState", "talkRuns", "talkConfirm", "talkYes", "talkNo", "talkComposer"] (fn i (not (array/includes @talk @i))))) }))
     }
 
     emits {
@@ -171,6 +187,12 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         @tier "presentation"
       TALK_OPEN_REQUESTED -> external { id : string!  kind : string!  label : string! }
         @description "Open the conversation on top of what the drawer shows."
+        @tier "presentation"
+      TALK_MEMORY_REQUESTED -> external { }
+        @description "The address asks for what the assistant remembers (open=assistant:memory)."
+        @tier "presentation"
+      TALK_CHATS_REQUESTED -> external { }
+        @description "The address asks for the past conversations (open=assistant:chats)."
         @tier "presentation"
       TALK_BACK_REQUESTED -> external { }
         @description "Return from past conversations or memory to the thread."
@@ -226,7 +248,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       padding: 16
       content: "drawerBody"
       contents: ["drawerBody"]
-      trap: ["drawer:back", "drawer:close", "record", "drawerAsk", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChats", "talkMemory", "talkYes", "talkNo", "talkComposer"]
+      trap: ["drawer:back", "drawer:close", "record", "drawerAsk", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChats", "talkMemory", "talkRunsState", "talkRuns", "talkYes", "talkNo", "talkComposer"]
       variantBy: breakpoint
       variants: { phone: { placement: "bottom", heightFrac: 0.86 }, tablet: { placement: "end", width: 440 } }
       maxHeightBy: viewport
@@ -361,7 +383,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
   trait RecordScroll = ScrollAtom.traits.RasmScroll {
-    config { id: "recordScroll", intent: "drawer", axis: "vertical", items: [{ id: "record", size: 640 }], edge: "partial", contentFrom: "record", barSize: 6, panParts: true, z: 41 }
+    config { id: "recordScroll", intent: "drawer", axis: "vertical", items: [{ id: "record", size: 640 }], edge: "partial", clip: true, clipBleed: 4, contentFrom: "record", barSize: 6, panParts: true, z: 41 }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
       Surface.RASM_DIRECTION -> RASM_DIRECTION
@@ -446,6 +468,8 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       AgentSessionRasm.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
       AgentSessionRasm.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
       AgentSessionRasm.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      Companion.TALK_MEMORY_REQUESTED -> SHOW_MEMORY
+      Companion.TALK_CHATS_REQUESTED -> SHOW_CHATS
       AgentSessionRasm.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
       AgentSessionRasm.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
       AgentSessionRasm.SESSION_ASK_PRESSED -> ASK
@@ -458,6 +482,8 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       NEW_CHAT_CLICKED { }
       OPEN_CHATS_CLICKED { }
       OPEN_MEMORY_CLICKED { }
+      SHOW_MEMORY { }
+      SHOW_CHATS { }
     }
   }
 
@@ -495,7 +521,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       padding: 0
       z: 41
       collapseHidden: true
-      children: [{ id: "talkTools", size: "fixed", main: 48 }, { id: "talkChat", size: "fill" }, { id: "talkChats", size: "fill" }, { id: "talkMemory", size: "fill" }, { id: "talkConfirm", size: "fixed", main: 48 }, { id: "talkComposer", size: "fixed", main: 76 }]
+      children: [{ id: "talkTools", size: "fixed", main: 48 }, { id: "talkChat", size: "fill" }, { id: "talkChats", size: "fill" }, { id: "talkMemory", size: "fill" }, { id: "talkRunsState", size: "measure" }, { id: "talkRuns", size: "fill" }, { id: "talkConfirm", size: "fixed", main: 48 }, { id: "talkComposer", size: "fixed", main: 76 }]
     }
     listens {
       TalkComposer.RASM_EXTENT -> RASM_EXTENT
@@ -508,6 +534,8 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       Surface.RASM_HIDDEN -> RASM_HIDDEN
       TalkChatsList.RASM_EXTENT -> RASM_EXTENT
       TalkMemoryList.RASM_EXTENT -> RASM_EXTENT
+      TalkRunsState.RASM_EXTENT -> RASM_EXTENT
+      TalkRunsList.RASM_EXTENT -> RASM_EXTENT
     }
   }
 
@@ -626,6 +654,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   trait TalkChatsList = ListAtom.traits.RasmList {
     config {
       id: "talkChats"
+      emptyKey: "talk.noChats"
+      signedOutKey: "talk.signIn"
+      viewerRole: @user.role
       z: 42
       rowH: 64
       gap: 8
@@ -662,6 +693,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   trait TalkMemoryList = ListAtom.traits.RasmList {
     config {
       id: "talkMemory"
+      emptyKey: "talk.noMemory"
+      signedOutKey: "talk.signIn"
+      viewerRole: @user.role
       z: 42
       rowH: 64
       gap: 8
@@ -691,6 +725,97 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     listens {
       TalkMemoryList.LIST_FLING_START -> FLING_START
       TalkMemoryList.LIST_FLING_STOP -> FLING_STOP
+      Surface.RASM_WHEEL -> RASM_WHEEL
+    }
+  }
+
+  ;; An app offers an undo with UndoToastModel.UNDO_OFFER and takes the action back on UndoToastModel.UNDO.
+  trait UndoTimer = Undo.traits.UndoTimer {}
+  trait UndoToastModel = Undo.traits.UndoToastModel {
+    listens {
+      UndoTimer.ELAPSED -> UNDO_TIMER_ELAPSED
+      UndoToastRasm.UNDO_CLICKED -> UNDO_PRESSED
+      UndoToastRasm.DISMISS_CLICKED -> UNDO_DISMISSED
+      UNDO_OFFER { token : string!  message : string!  messageKey : MessageKey? }
+        @description "Offer to take back what was just done; replaces any offer on show."
+        @tier "domain"
+    }
+  }
+  trait UndoToastRasm = Undo.traits.UndoToastRasm {
+    config { order: 90 }
+    listens {
+      UndoToastModel.UNDO_TOAST_SCENE -> UNDO_TOAST_SCENE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+    }
+  }
+
+  ;; What the assistant did, one row a run. An app routes its own AgentRunModel's BROWSE_SCENE to AgentRunRasm.
+  trait AgentRunRasm = Trace.traits.AgentRunRasm {
+    config {
+      listId: "talkRuns"
+      stateId: "talkRunsState"
+      pagerId: ""
+      signedOutKey: "talk.signIn"
+      summaryKey: "talk.runSteps"
+      outcomeLabels: [{ value: "failed", labelKey: "talk.runFailed" }]
+      viewerRole: @user.role
+    }
+  }
+
+  trait TalkRunsState = StateAtom.traits.RasmState {
+    config {
+      id: "talkRunsState"
+      z: 42
+      align: "start"
+      emptyBody: "talk.runsBody"
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      AgentRunRasm.RASM_STATE_SET -> RASM_STATE_SET
+    }
+  }
+
+  trait TalkRunsList = ListAtom.traits.RasmList {
+    config {
+      id: "talkRuns"
+      z: 42
+      rowH: 72
+      gap: 8
+      padding: 8
+      selectable: false
+      scrollBy: TALK_RUNS_SCROLL
+      scrollMode: "pixels"
+      order: 67
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      AgentRunRasm.RASM_LIST_ROWS -> RASM_LIST_ROWS
+      TalkRunsFling.LIST_FLING_NUDGE -> LIST_NUDGE
+    }
+  }
+
+  trait TalkRunsFling = ListAtom.traits.RasmListFling {
+    config {
+      id: "talkRuns"
+    }
+    listens {
+      TalkRunsList.LIST_FLING_START -> FLING_START
+      TalkRunsList.LIST_FLING_STOP -> FLING_STOP
       Surface.RASM_WHEEL -> RASM_WHEEL
     }
   }
@@ -820,6 +945,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     RecordScroll.RASM_PLACE -> Surface.RASM_PLACE
     RecordScroll.RASM_PAINT -> Surface.RASM_PAINT
     RecordScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    RecordScroll.RASM_ORIGIN -> Surface.RASM_ORIGIN
     DrawerBody.RASM_PLACE -> Surface.RASM_PLACE
     DrawerBody.RASM_ORIGIN -> Surface.RASM_ORIGIN
     DrawerBody.RASM_PAINT -> Surface.RASM_PAINT
@@ -850,11 +976,15 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     TalkChat.RASM_PAINT -> Surface.RASM_PAINT
     TalkChatsList.RASM_PAINT -> Surface.RASM_PAINT
     TalkMemoryList.RASM_PAINT -> Surface.RASM_PAINT
+    TalkRunsState.RASM_PAINT -> Surface.RASM_PAINT
+    TalkRunsState.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    TalkRunsList.RASM_PAINT -> Surface.RASM_PAINT
+    UndoToastRasm.RASM_PAINT -> Surface.RASM_PAINT
     TalkComposer.RASM_PAINT -> Surface.RASM_PAINT
   }
 
   pages {
-    "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Stage, DrawerModel, DrawerView, Companion, Drawer, DrawerBody, DrawerHead, DrawerBack, DrawerTitle, DrawerClose, RecordScroll, Record, DrawerAsk, AgentConversationModel, AgentSessionRasm, Talk, TalkTools, TalkNew, TalkChatsBtn, TalkMemoryBtn, TalkChat, TalkChatsList, TalkChatsFling, TalkMemoryList, TalkMemoryFling, TalkConfirm, TalkYes, TalkNo, TalkComposer, TalkComposerBuf, SoundPin, SoundToggle, Sound
+    "/page": "/page?open" -> ModeKeeper, Theme, Trend, Layers, Surface, Focus, InputKind, Page, Stage, DrawerModel, DrawerView, Companion, Drawer, DrawerBody, DrawerHead, DrawerBack, DrawerTitle, DrawerClose, RecordScroll, Record, DrawerAsk, AgentConversationModel, AgentSessionRasm, Talk, TalkTools, TalkNew, TalkChatsBtn, TalkMemoryBtn, TalkChat, TalkChatsList, TalkChatsFling, TalkMemoryList, TalkMemoryFling, AgentRunRasm, TalkRunsState, TalkRunsList, TalkRunsFling, UndoTimer, UndoToastModel, UndoToastRasm, TalkConfirm, TalkYes, TalkNo, TalkComposer, TalkComposerBuf, SoundPin, SoundToggle, Sound
   }
 }
 
@@ -866,6 +996,10 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
     sections: [{ id: "settings", size: "measure" }]
   }
 
+  traits {
+    Page { config { contain: true, containTo: 600 } }
+  }
+
   trait Settings = StackAtom.traits.RasmStack {
     config {
       id: "settings"
@@ -875,7 +1009,7 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
       padding: 24
       z: 2
       collapseHidden: true
-      children: [{ id: "settingsBack", size: "fixed", main: 52 }, { id: "settingsTitle", size: "measure" }, { id: "settingsLanguage", size: "measure" }, { id: "settingsLanguages", size: "fixed", main: 168 }, { id: "settingsSignOut", size: "fixed", main: 52 }]
+      children: [{ id: "settingsBack", size: "fixed", main: 52 }, { id: "settingsTitle", size: "measure" }, { id: "settingsSignIn", size: "measure" }, { id: "settingsPeopleState", size: "measure" }, { id: "settingsPeople", size: "measure" }, { id: "settingsLanguage", size: "measure" }, { id: "settingsLanguages", size: "fixed", main: 168 }, { id: "settingsMode", size: "measure" }, { id: "settingsModes", size: "fixed", main: 112 }, { id: "settingsWork", size: "measure" }, { id: "settingsWorks", size: "fixed", main: 112 }, { id: "settingsTalk", size: "measure" }, { id: "settingsTalks", size: "fixed", main: 168 }, { id: "settingsSignOut", size: "fixed", main: 52 }]
     }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
@@ -885,6 +1019,8 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
       Surface.RASM_MEASURED -> RASM_MEASURED
       Surface.RASM_HIDDEN -> RASM_HIDDEN
       Page.RASM_PLACE -> RASM_PLACE
+      SettingsPeopleState.RASM_EXTENT -> RASM_EXTENT
+      SettingsPeople.RASM_EXTENT -> RASM_EXTENT
     }
   }
 
@@ -929,6 +1065,113 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
     }
   }
 
+  ;; Signed out, the page starts with the people to sign in as; signed in, it ends with Sign out.
+  trait SettingsAccount -> RasmSettingsView [client] {
+    @description "Shows the sign-in part to a person who is signed out, and Sign out to everyone else."
+    config {
+      viewerRole : string = @user.role
+        @label "Who is looking"
+        @description "The role of the person on this page; anonymous when signed out."
+        @tier "policy"
+    }
+    initial: ready
+    state ready {
+      INIT -> ready
+        (if (= @config.viewerRole "anonymous")
+          (emit RASM_VISIBLE { owner: "account", shown: ["settingsSignIn", "settingsPeopleState", "settingsPeople"], hidden: ["settingsSignOut"] })
+          (emit RASM_VISIBLE { owner: "account", shown: ["settingsSignOut"], hidden: ["settingsSignIn", "settingsPeopleState", "settingsPeople"] }))
+    }
+    emits {
+      RASM_VISIBLE -> external { owner : string!  shown : [string]!  hidden : [string]! }
+        @description "Which account parts are drawn."
+        @tier "presentation"
+    }
+  }
+
+  trait SettingsSignIn = TextAtom.traits.RasmText {
+    config {
+      id: "settingsSignIn"
+      text: "settings.signIn"
+      intent: "body"
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  ;; An app routes its own DevPersonas' PERSONAS_ANSWERED to PeopleModel.LIST_ANSWERED.
+  trait PeopleModel = Picker.traits.PersonaPickerModel {
+    config { signedInHref: "/" }
+    listens {
+      PeopleRasm.PERSONA_PICKED -> PERSONA_PICKED
+      PeopleRasm.SWITCH_PRESSED -> SWITCH_PERSONA
+      PeopleRasm.RETRY_PRESSED -> RETRY
+    }
+  }
+
+  trait PeopleRasm = Picker.traits.PersonaPickerRasm {
+    config {
+      listId: "settingsPeople"
+      stateId: "settingsPeopleState"
+      emptyKey: "settings.noPeople"
+      failedKey: "settings.signInFailed"
+      switchKey: "settings.signIn"
+    }
+    listens {
+      PeopleModel.PERSONA_PICKER_SCENE -> PERSONA_PICKER_SCENE
+      SettingsPeople.SETTINGS_PERSON_PICKED -> PERSONA_ROW_PICKED
+      SettingsPeopleState.SETTINGS_PEOPLE_PRESSED -> PERSONA_STATE_PRESSED
+    }
+  }
+
+  trait SettingsPeopleState = StateAtom.traits.RasmState {
+    config {
+      id: "settingsPeopleState"
+      kind: "loading"
+      z: 3
+      align: "start"
+      action: SETTINGS_PEOPLE_PRESSED
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      PeopleRasm.RASM_STATE_SET -> RASM_STATE_SET
+    }
+  }
+
+  trait SettingsPeople = ListAtom.traits.RasmList {
+    config {
+      id: "settingsPeople"
+      z: 3
+      rowLook: "pressable/settings-row"
+      rowH: 56
+      gap: 8
+      action: SETTINGS_PERSON_PICKED
+      order: 21
+    }
+    listens {
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      PeopleRasm.RASM_LIST_ROWS -> RASM_LIST_ROWS
+    }
+  }
+
   trait SettingsLanguage = TextAtom.traits.RasmText {
     config {
       id: "settingsLanguage"
@@ -946,11 +1189,13 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
   trait SettingsLanguages = NavAtom.traits.RasmNavigation {
     config {
       itemLook: "pressable/settings-row/idle"
+      activeLook: "pressable/settings-row/selected"
       id: "settingsLanguages"
       orientation: "vertical"
       labelAlign: "start"
       itemRole: "button"
-      items: [{ id: "en", label: "settings.en" }, { id: "ar", label: "settings.ar" }, { id: "sl", label: "settings.sl" }]
+      items: [{ id: "en", label: "settings.en", detail: "settings.enState" }, { id: "ar", label: "settings.ar", detail: "settings.arState" }, { id: "sl", label: "settings.sl", detail: "settings.slState" }]
+      detailLook: "chat/meta/idle"
       itemEvent: SETTINGS_LANGUAGE_PICKED
       order: 20
       z: 3
@@ -960,6 +1205,135 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
       Surface.RASM_DIRECTION -> RASM_DIRECTION
       Surface.RASM_POINTER -> RASM_POINTER
       Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsMode = TextAtom.traits.RasmText {
+    config {
+      id: "settingsMode"
+      text: "settings.mode"
+      intent: "body"
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsModes = NavAtom.traits.RasmNavigation {
+    config {
+      itemLook: "pressable/settings-row/idle"
+      activeLook: "pressable/settings-row/selected"
+      id: "settingsModes"
+      orientation: "vertical"
+      labelAlign: "start"
+      itemRole: "button"
+      items: [{ id: "light", label: "settings.light" }, { id: "dark", label: "settings.dark" }]
+      detailLook: "chat/meta/idle"
+      itemEvent: SETTINGS_MODE_PICKED
+      order: 24
+      z: 3
+    }
+    listens {
+      ModeKeeper.RASM_ITEM_ACTIVE -> RASM_ITEM_ACTIVE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait ModeKeeper = Mode.traits.RasmModeKeeper {
+    config { listId: "settingsModes" }
+    listens {
+      *.RASM_SYSTEM_SET -> SYSTEM_WORN
+      SettingsModes.SETTINGS_MODE_PICKED -> MODE_PICKED }
+  }
+
+  trait SettingsWork = TextAtom.traits.RasmText {
+    config {
+      id: "settingsWork"
+      text: "settings.work"
+      intent: "body"
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsWorks = NavAtom.traits.RasmNavigation {
+    config {
+      itemLook: "pressable/settings-row/idle"
+      activeLook: "pressable/settings-row/selected"
+      id: "settingsWorks"
+      orientation: "vertical"
+      labelAlign: "start"
+      itemRole: "button"
+      items: [{ id: "on", label: "settings.workOn" }, { id: "off", label: "settings.workOff" }]
+      detailLook: "chat/meta/idle"
+      itemEvent: SETTINGS_WORK_PICKED
+      order: 27
+      z: 3
+    }
+    listens {
+      WorkRow.RASM_ITEM_ACTIVE -> RASM_ITEM_ACTIVE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsTalk = TextAtom.traits.RasmText {
+    config {
+      id: "settingsTalk"
+      text: "settings.talk"
+      intent: "body"
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsTalks = NavAtom.traits.RasmNavigation {
+    config {
+      itemLook: "pressable/settings-row/idle"
+      activeLook: "pressable/settings-row/selected"
+      id: "settingsTalks"
+      orientation: "vertical"
+      labelAlign: "start"
+      itemRole: "link"
+      items: [{ id: "memory", label: "settings.memory", href: "/?open=assistant:memory" }, { id: "chats", label: "settings.chats", href: "/?open=assistant:chats" }, { id: "runs", label: "settings.runs", href: "/?open=assistant:runs" }]
+      detailLook: "chat/meta/idle"
+      itemEvent: SETTINGS_TALK_PICKED
+      order: 29
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait BackgroundSwitch = Background.traits.AgentBackgroundSwitch {
+    listens { WorkRow.BACKGROUND_PICKED -> BACKGROUND_SET }
+  }
+
+  trait WorkRow = Background.traits.AgentBackgroundRasm {
+    config { listId: "settingsWorks" }
+    listens {
+      BackgroundSwitch.BACKGROUND_SHOWN -> BACKGROUND_SHOWN
+      SettingsWorks.SETTINGS_WORK_PICKED -> ROW_PICKED
     }
   }
 
@@ -1003,10 +1377,21 @@ orbital RasmSettings = Shell.orbitals.RasmPage {
     SettingsTitle.RASM_PAINT -> Surface.RASM_PAINT
     SettingsLanguage.RASM_PAINT -> Surface.RASM_PAINT
     SettingsLanguages.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsMode.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsModes.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsWork.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsWorks.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsTalk.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsTalks.RASM_PAINT -> Surface.RASM_PAINT
     SettingsSignOut.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsAccount.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    SettingsSignIn.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsPeopleState.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsPeopleState.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    SettingsPeople.RASM_PAINT -> Surface.RASM_PAINT
   }
 
-  pages { "/page": "/settings" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Settings, SettingsBack, SettingsTitle, SettingsLanguage, SettingsLanguages, LanguageSwitch, SettingsSignOut, SignOut }
+  pages { "/page": "/settings" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Settings, SettingsBack, SettingsTitle, SettingsLanguage, SettingsLanguages, LanguageSwitch, SettingsMode, SettingsModes, ModeKeeper, SettingsWork, SettingsWorks, SettingsTalk, SettingsTalks, BackgroundSwitch, WorkRow, SettingsAccount, SettingsSignIn, PeopleModel, PeopleRasm, SettingsPeopleState, SettingsPeople, SettingsSignOut, SignOut }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

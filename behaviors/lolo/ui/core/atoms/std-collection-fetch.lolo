@@ -1,6 +1,6 @@
 app std-collection-fetch [
   version: "1.0.0",
-  description: "std-collection-fetch — headless row loading for views. CollectionItemFetcher fetches every row of the linked entity on INIT and emits CollectionItemLoaded; CollectionItemRowFetcher fetches the one row INIT names by id and emits CollectionItemRowLoaded. A sibling view (a ui-* factory, stats, a Rasm view) listens to them. A failure emits the matching LoadFailed event and, unless notifyFailure is false, notifies with config.failureMessage (or the failureMessageKey catalog text) followed by the error. CollectionItemReload fetches the rows again and CollectionItemRowReload { id } that row. Renders nothing."
+  description: "std-collection-fetch — headless row loading for views. CollectionItemFetcher fetches every row of the linked entity on INIT and emits CollectionItemLoaded; CollectionItemRowFetcher fetches the one row INIT names by id and emits CollectionItemRowLoaded. With refusePartial a collection over maxRows is refused instead of cut. A sibling view (a ui-* factory, stats, a Rasm view) listens to them. A failure emits the matching LoadFailed event and, unless notifyFailure is false, notifies with config.failureMessage (or the failureMessageKey catalog text) followed by the error. CollectionItemReload fetches the rows again and CollectionItemRowReload { id } that row. Renders nothing."
 ]
 uses Spec from "almadar-std/collection-fetch"
 
@@ -13,16 +13,30 @@ orbital CollectionItemOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle
+      INIT -> idle when (not @config.refusePartial)
         (fetch CollectionItem {
           limit: @config.maxRows
           emit: { failure: CollectionItemLoadFailed, success: CollectionItemLoaded }
         })
-      CollectionItemReload -> idle
+      INIT -> idle when @config.refusePartial
+        (fetch CollectionItem {
+          limit: @config.maxRows
+          emit: { failure: CollectionItemLoadFailed, success: CollectionItemRead }
+        })
+      CollectionItemReload -> idle when (not @config.refusePartial)
         (fetch CollectionItem {
           limit: @config.maxRows
           emit: { failure: CollectionItemLoadFailed, success: CollectionItemLoaded }
         })
+      CollectionItemReload -> idle when @config.refusePartial
+        (fetch CollectionItem {
+          limit: @config.maxRows
+          emit: { failure: CollectionItemLoadFailed, success: CollectionItemRead }
+        })
+      CollectionItemRead -> idle when (> ?totalCount (array/len ?data))
+        (emit CollectionItemLoadFailed { error: (str/concat ?totalCount " rows, over the limit of " @config.maxRows), code: "OVER_CAP" })
+      CollectionItemRead -> idle when (<= ?totalCount (array/len ?data))
+        (emit CollectionItemLoaded { data: ?data, totalCount: ?totalCount })
       CollectionItemLoadFailed -> idle when @config.notifyFailure
         (notify error (if (validate/required ?error)
           (str/concat (if (= @config.failureMessageKey null) @config.failureMessage (i18n/t (default @config.failureMessageKey "loadListFailed"))) " — " ?error)
@@ -37,6 +51,12 @@ orbital CollectionItemOrbital {
       }
         @description "Signals the fetched rows are ready."
         @tier "internal"
+      CollectionItemRead {
+        data : [@entity]!
+        totalCount : number!
+      }
+        @description "The rows of a load that refuses a part, before they are announced."
+        @tier "internal"
       CollectionItemLoadFailed -> external {
         error : string
         code : string
@@ -46,6 +66,12 @@ orbital CollectionItemOrbital {
     }
 
     listens {
+      CollectionItemRead {
+        data : [@entity]!
+        totalCount : number!
+      }
+        @description "The rows of a load that refuses a part, before they are announced."
+        @tier "internal"
       CollectionItemReload {
       }
         @description "Fetch the rows again."
@@ -70,6 +96,10 @@ orbital CollectionItemOrbital {
       maxRows : number = 10000
         @label "Most rows per load"
         @description "A sibling computes counts and sums from these rows, so the load reads the whole collection up to this many rows; figures over a larger collection are computed from the first rows only until the store computes them."
+        @tier "policy"
+      refusePartial : boolean = false
+        @label "Refuse a partial load?"
+        @description "true = a collection larger than maxRows is refused with the code OVER_CAP, so no count or sum is ever made from a part of it. false = the first maxRows rows are announced, with totalCount saying how many there are."
         @tier "policy"
       notifyFailure : boolean = true
         @label "Toast a failed load?"

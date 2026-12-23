@@ -1960,6 +1960,743 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-revived-unit-stands-idle-and-may-act-again",
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_REVIVED",
+          "payload": {
+            "unitId": "a"
+          },
+          "entity": {
+            "id": "g",
+            "poses": {
+              "a": {
+                "state": "death",
+                "face": -1
+              }
+            },
+            "xs": {
+              "a": 1
+            },
+            "timed": [],
+            "over": [
+              "a",
+              "b"
+            ]
+          },
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "idle",
+                  "face": -1
+                }
+              },
+              "over": [
+                "b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "poses": {
+                    "a": {
+                      "state": "idle",
+                      "face": -1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-hit-waits-for-the-blow-to-land",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                }
+              }
+            },
+            "neverEmits": [
+              "POSES_CHANGED"
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000300,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "hit",
+                  "face": 1
+                }
+              },
+              "due": []
+            },
+            "emits": [
+              {
+                "event": "POSES_CHANGED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-fallen-unit-stands-until-the-blow-lands",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_DIED",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "idle",
+                  "face": 1,
+                  "fallen": true
+                }
+              },
+              "over": [
+                "b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "POSES_CHANGED"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000300,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "death",
+                  "face": 1,
+                  "fallen": true
+                }
+              },
+              "due": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-walking-unit-strikes-when-it-arrives",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_MOVED",
+          "payload": {
+            "unitId": "a",
+            "from": {
+              "x": 1,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 0
+            }
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "idle",
+                  "face": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4
+          },
+          "now": 1800000000010,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "idle",
+                  "face": 1
+                }
+              }
+            },
+            "neverEmits": [
+              "POSES_CHANGED"
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000010,
+          "expect": {
+            "state": "active",
+            "neverEmits": [
+              "POSES_CHANGED"
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000600,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000900,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "hit",
+                  "face": 1
+                }
+              },
+              "due": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-harm-without-a-blow-shows-at-once",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "b": {
+                  "state": "hit",
+                  "face": 1
+                }
+              }
+            },
+            "emits": [
+              {
+                "event": "POSES_CHANGED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-harm-after-the-blow-landed-shows-at-once",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000301,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "hit",
+                  "face": 1
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reset-drops-the-blows-on-their-way",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "POSES_RESET",
+          "payload": {},
+          "now": 1800000000010,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {},
+              "due": []
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "c"
+          },
+          "now": 1800000000020,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "poses": {
+                "c": {
+                  "state": "hit",
+                  "face": 1
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-walk-and-a-strike-name-the-heading-on-the-grid",
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNITS_SYNC",
+          "payload": {
+            "units": [
+              {
+                "id": "a",
+                "position": {
+                  "x": 2,
+                  "y": 2
+                }
+              },
+              {
+                "id": "b",
+                "position": {
+                  "x": 1,
+                  "y": 4
+                }
+              }
+            ]
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "heads": {}
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_MOVED",
+          "payload": {
+            "unitId": "a",
+            "from": {
+              "x": 2,
+              "y": 2
+            },
+            "to": {
+              "x": 2,
+              "y": 4
+            }
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "heads": {
+                    "a": {
+                      "x": 0,
+                      "y": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "poses": {
+                    "a": {
+                      "state": "attack",
+                      "face": -1
+                    },
+                    "b": {
+                      "state": "idle",
+                      "face": 1
+                    }
+                  },
+                  "heads": {
+                    "a": {
+                      "x": -1,
+                      "y": 0
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "a"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "heads": {
+                    "a": {
+                      "x": -1,
+                      "y": 0
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "POSES_RESET",
+          "payload": {},
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "heads": {}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-walking-unit-keeps-its-heading-until-it-arrives-then-turns-to-its-target",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNITS_SYNC",
+          "payload": {
+            "units": [
+              {
+                "id": "a",
+                "position": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              {
+                "id": "b",
+                "position": {
+                  "x": 3,
+                  "y": 1
+                }
+              }
+            ]
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_MOVED",
+          "payload": {
+            "unitId": "a",
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 0
+            }
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "heads": {
+                "a": {
+                  "x": 3,
+                  "y": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetId": "b"
+          },
+          "now": 1800000000010,
+          "expect": {
+            "state": "active",
+            "entity": {
+              "heads": {
+                "a": {
+                  "x": 3,
+                  "y": 0
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000600,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": [
+              {
+                "event": "POSES_CHANGED",
+                "payload": {
+                  "heads": {
+                    "a": {
+                      "x": 0,
+                      "y": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

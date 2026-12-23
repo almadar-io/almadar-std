@@ -24,12 +24,14 @@ orbital UndoToastOrbital {
   type UndoToastSceneView = {
     open : boolean!
     message : string!
+    messageKey : MessageKey?
   }
 
   entity UndoToastView [runtime] {
     id : string!
     token : string @description "The token of the offer on show; empty when none." = ""
     message : string @description "The line the toast shows." = ""
+    messageKey : MessageKey? @description "The catalog key of the line, when the offer named one instead of literal text." = null
     open : boolean @description "A toast is on show." = false
   }
 
@@ -74,8 +76,9 @@ orbital UndoToastOrbital {
       UNDO_OFFER -> offered
         (set @entity.token ?token)
         (set @entity.message ?message)
+        (set @entity.messageKey ?messageKey)
         (set @entity.open true)
-        (emit UNDO_TOAST_SCENE { scene: { open: true, message: ?message } })
+        (emit UNDO_TOAST_SCENE { scene: { open: true, message: ?message, messageKey: ?messageKey } })
         (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
       UNDO_TIMER_ELAPSED -> closed
       UNDO_PRESSED -> closed
@@ -90,7 +93,8 @@ orbital UndoToastOrbital {
         (emit UNDO_TIMER_CANCEL { key: @entity.token })
         (set @entity.token ?token)
         (set @entity.message ?message)
-        (emit UNDO_TOAST_SCENE { scene: { open: true, message: ?message } })
+        (set @entity.messageKey ?messageKey)
+        (emit UNDO_TOAST_SCENE { scene: { open: true, message: ?message, messageKey: ?messageKey } })
         (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
       UNDO_PRESSED -> closed
         (emit UNDO_TIMER_CANCEL { key: @entity.token })
@@ -139,8 +143,9 @@ orbital UndoToastOrbital {
       UNDO_OFFER {
         token : string!
         message : string!
+        messageKey : MessageKey?
       }
-        @description "Offer an undo for a reversible action; replaces any offer on show."
+        @description "Offer an undo for a reversible action; replaces any offer on show. The line is the literal message, or the text of messageKey when that is given."
         @synonyms "offer undo, show undo, snackbar"
       UNDO_PRESSED { }
         @description "The Undo button was pressed."
@@ -171,7 +176,7 @@ orbital UndoToastOrbital {
         (render-ui @config.slot null)
       UNDO_TOAST_SCENE -> ready when ?scene.open
         (set @entity.scene ?scene)
-        (render-ui @config.slot { type: stack, direction: horizontal, justify: center, className: "fixed bottom-6 inset-x-0 z-50 px-4 pointer-events-none", children: [{ type: notification, variant: info, message: @entity.scene.message, actionLabel: @config.undoLabel, actionEvent: UNDO_TOAST_UNDO, dismissEvent: UNDO_TOAST_DISMISS, dismissible: true, duration: 0, className: "pointer-events-auto" }] })
+        (render-ui @config.slot { type: stack, direction: horizontal, justify: center, className: "fixed bottom-6 inset-x-0 z-50 px-4 pointer-events-none", children: [{ type: notification, variant: info, message: (if (= @entity.scene.messageKey null) @entity.scene.message (i18n/t @entity.scene.messageKey)), actionLabel: @config.undoLabel, actionEvent: UNDO_TOAST_UNDO, dismissEvent: UNDO_TOAST_DISMISS, dismissible: true, duration: 0, className: "pointer-events-auto" }] })
       UNDO_TOAST_SCENE -> ready
         (set @entity.scene ?scene)
         (render-ui @config.slot null)
@@ -289,7 +294,7 @@ orbital UndoToastOrbital {
             (al (if @rtl "right" "left"))
             (tw (math/max 0 (- @cw (+ (* 3 @pad) @bw))))
             (tx : [RasmText] [
-              { id: (str/concat @pid ":message"), key: null, text: @entity.scene.message, x: (- @ex (if (= @al "right") @tw 0)), y: (+ @cy (/ @ch 2)), z: (+ @config.z 1), align: @al, baseline: "middle", width: @tw, wrap: false, measure: false, color: @cardL.textColor, font: @cardL.font, spring: @cardL.spring, role: "text" },
+              { id: (str/concat @pid ":message"), key: @entity.scene.messageKey, text: (if (= @entity.scene.messageKey null) @entity.scene.message null), x: (- @ex (if (= @al "right") @tw 0)), y: (+ @cy (/ @ch 2)), z: (+ @config.z 1), align: @al, baseline: "middle", width: @tw, wrap: false, measure: false, color: (default @cardL.textColor @base.textColor), font: (default @cardL.font @base.font), spring: @cardL.spring, role: "text" },
               { id: (str/concat @oid ":label"), key: @config.undoLabel, text: null, x: (- (+ @undoX (/ @bw 2)) (/ (math/max 0 (- @bw 16)) 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @oL.textColor @base.textColor), font: (default @oL.font @base.font), spring: @oL.spring, role: "text" }
             ])
           )

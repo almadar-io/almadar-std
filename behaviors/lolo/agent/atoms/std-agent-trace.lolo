@@ -45,6 +45,7 @@ type AgentLlmResponseActivity = {
 }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
 type AgentCrumb = { label : string!, href : string }
+type AgentRunRow = { id : string!, outcome : string, reply : string, error : string, stepCount : number, modelCalls : number, totalTokens : number }
 type AgentRunRasmRow = { id : string!, title : string!, subtitle : string, subtitleKey : MessageKey?, subtitleParams : Map string string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
 type AgentUsage = {
   promptTokens : number!
@@ -496,8 +497,11 @@ orbital AgentTraceOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> ready when (= ?phase "loaded")
         (set @entity.counts (array/map ?data (fn r { id: @r.id, stepCount: (default @r.stepCount 0) })))
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.outcomeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (str/concat "" @r.outcome)))))) (if (= @hit null) null @hit.labelKey))), selected: false })) })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (let ((summaryKey : MessageKey @config.summaryKey)) (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @summaryKey, subtitleParams: { calls: (str/concat "" (default @r.modelCalls 0)), tokens: (str/concat "" (default @r.totalTokens 0)), steps: (str/concat "" (default @r.stepCount 0)) }, mark: (default (object/get (default @config.outcomeTones {}) (default @r.outcome "") null) (default @r.outcome "")), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.outcomeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (default @r.outcome "")))))) (if (= @hit null) null @hit.labelKey))), selected: false })) }))
+        (let ((out : MessageKey? @config.signedOutKey))
+          (if (and (= (array/len ?data) 0) (= @config.viewerRole "anonymous") (!= @out null))
+            (emit RASM_STATE_SET { id: @config.stateId, kind: "empty", titleKey: @out })
+            (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })))
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> ready when (= ?phase "failed")
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
@@ -571,7 +575,7 @@ orbital AgentTraceOrbital {
         @tier "presentation"
       BROWSE_SCENE {
         phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
-        data : [AgentRun]!
+        data : [AgentRunRow]!
         totalCount : number!
         page : number!
         pageCount : number!
@@ -640,6 +644,14 @@ orbital AgentTraceOrbital {
       emptyKey : MessageKey = "noRunsYet"
         @label "Empty title key"
         @description "The catalog key the state block shows when there are no runs."
+        @tier "presentation"
+      signedOutKey : MessageKey? = null
+        @label "Signed-out title key"
+        @description "The catalog key the state block shows in place of emptyKey when viewerRole is anonymous. Unset, emptyKey is shown."
+        @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer role"
+        @description "The viewer's role (viewerRole: @user.role), read only to choose between emptyKey and signedOutKey; no access is decided here."
         @tier "presentation"
       failedKey : MessageKey = "couldntLoadRuns"
         @label "Load failed key"

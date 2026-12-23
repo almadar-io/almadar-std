@@ -31,17 +31,52 @@
   {
    "id": "CollectionItemReload fetches the rows again",
    "config": {},
-   "entity": { "id": "c" },
+   "entity": {
+    "id": "c"
+   },
    "steps": [
-    { "from": "idle", "event": "CollectionItemReload", "payload": {}, "expect": { "fired": true, "state": "idle", "effects": [{ "type": "fetch", "arg0": "CollectionItem" }] } }
+    {
+     "from": "idle",
+     "event": "CollectionItemReload",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "CollectionItem"
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a failure message key toasts the catalog text",
-   "config": { "failureMessageKey": "loadListFailed" },
-   "entity": { "id": "c" },
+   "config": {
+    "failureMessageKey": "loadListFailed"
+   },
+   "entity": {
+    "id": "c"
+   },
    "steps": [
-    { "from": "idle", "event": "CollectionItemLoadFailed", "payload": { "error": "offline" }, "expect": { "fired": true, "state": "idle", "effects": [{ "type": "render-ui" }] } }
+    {
+     "from": "idle",
+     "event": "CollectionItemLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ]
+     }
+    }
    ]
   },
   {
@@ -90,6 +125,129 @@
       "fired": true,
       "state": "idle",
       "effects": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "refusing a part, the load is announced only after it is counted",
+   "config": {
+    "refusePartial": true,
+    "maxRows": 2,
+    "notifyFailure": false
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemRead",
+     "payload": {
+      "data": [
+       {
+        "id": "a"
+       },
+       {
+        "id": "b"
+       }
+      ],
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "CollectionItemLoaded",
+        "payload": {
+         "data": [
+          {
+           "id": "a"
+          },
+          {
+           "id": "b"
+          }
+         ],
+         "totalCount": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a collection over the limit is refused by name and no rows are announced",
+   "config": {
+    "refusePartial": true,
+    "maxRows": 2,
+    "notifyFailure": false
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemRead",
+     "payload": {
+      "data": [
+       {
+        "id": "a"
+       },
+       {
+        "id": "b"
+       }
+      ],
+      "totalCount": 3
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CollectionItemLoadFailed",
+        "payload": {
+         "error": "3 rows, over the limit of 2",
+         "code": "OVER_CAP"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CollectionItemLoaded"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty collection is whole",
+   "config": {
+    "refusePartial": true,
+    "maxRows": 2,
+    "notifyFailure": false
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemRead",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "CollectionItemLoaded",
+        "payload": {
+         "data": [],
+         "totalCount": 0
+        }
+       }
+      ]
      }
     }
    ]

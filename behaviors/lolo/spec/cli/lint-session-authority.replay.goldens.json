@@ -1,0 +1,710 @@
+{
+  "atom": "cli/atoms/std-orb-lint-session-authority.lolo",
+  "trait": "OrbLintSessionAuthority",
+  "note": "ORB_SESSION_ACT_UNGRANTED. The grant kernel session act is a placeholder until the grant vocabulary has it.",
+  "cases": [
+    {
+      "id": "another-session-ungranted-fires",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/resolve-rows",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/resolve-rows",
+                  {
+                    "entityType": "E",
+                    "ids": [],
+                    "total": 0
+                  },
+                  {
+                    "clientId": "@payload.clientId"
+                  }
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_SESSION_ACT_UNGRANTED",
+                      "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                      "message": "`program/resolve-rows` names a session, and neither its orbital nor the app grants acting for another session",
+                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "granted-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ],
+              "osGrants": {
+                "kernel": [
+                  {
+                    "target": "session",
+                    "kinds": [
+                      "act"
+                    ]
+                  }
+                ]
+              }
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/resolve-rows",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/resolve-rows",
+                  {
+                    "entityType": "E",
+                    "ids": [],
+                    "total": 0
+                  },
+                  {
+                    "clientId": "@payload.clientId"
+                  }
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "client-id-in-payload-only-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "program/dispatch",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "program/dispatch",
+                  "A.T.GO",
+                  {
+                    "clientId": "@payload.clientId"
+                  },
+                  {
+                    "guest": "@entity.g"
+                  }
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "computed-session-in-command-fires",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "clock/submit",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "clock/submit",
+                  [
+                    {
+                      "take": [
+                        "object/merge",
+                        {
+                          "now": 1
+                        },
+                        [
+                          "if",
+                          true,
+                          {},
+                          {
+                            "session": "@payload.s"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_SESSION_ACT_UNGRANTED",
+                      "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                      "message": "`clock/submit` names a session, and neither its orbital nor the app grants acting for another session",
+                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "session-process-id-fires",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "proc/submit",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "proc/submit",
+                  [
+                    {
+                      "take": {
+                        "id": [
+                          "str/concat",
+                          "session:",
+                          "@payload.s"
+                        ]
+                      }
+                    }
+                  ]
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_SESSION_ACT_UNGRANTED",
+                      "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                      "message": "`proc/submit` names a session, and neither its orbital nor the app grants acting for another session",
+                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "own-sign-out-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "HOST_CALLS_COLLECT",
+                "payload": {
+                  "requestId": "session-authority:",
+                  "orbitals": [
+                    {
+                      "name": "A",
+                      "traits": []
+                    }
+                  ],
+                  "heads": [
+                    "program/dispatch",
+                    "program/tick",
+                    "program/inputs",
+                    "program/resolve-rows",
+                    "program/live",
+                    "clock/submit",
+                    "proc/submit",
+                    "identity/sign-in",
+                    "identity/sign-out"
+                  ],
+                  "operators": [],
+                  "fields": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "HOST_CALLS_HEARD",
+          "payload": {
+            "requestId": "session-authority:",
+            "unread": false,
+            "calls": [
+              {
+                "head": "identity/sign-out",
+                "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+                "call": [
+                  "identity/sign-out",
+                  {
+                    "emit": {
+                      "success": "OUT"
+                    }
+                  }
+                ],
+                "tname": "T",
+                "tick": "",
+                "bg": false,
+                "declared": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintSessionAuthority",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "session-authority",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

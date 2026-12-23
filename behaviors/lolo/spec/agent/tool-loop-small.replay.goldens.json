@@ -1,0 +1,778 @@
+{
+ "atom": "agent/atoms/std-agent-tool-loop.lolo",
+ "trait": "AgentToolLoop",
+ "orbital": "AgentToolLoopOrbital",
+ "note": "With smallInputs stated, every declared input that is not listed there waits for the person; without it nothing changes.",
+ "cases": [
+  {
+   "id": "an-input-not-marked-small-waits-for-a-yes",
+   "note": "Only the address listed under smallInputs runs without asking.",
+   "config": {
+    "tools": [
+     {
+      "scope": "declared",
+      "roles": [
+       "staff",
+       "admin"
+      ],
+      "events": [
+       "DO_COMPLETE",
+       "DO_CREATE"
+      ],
+      "entities": [],
+      "smallInputs": [
+       "Board.TaskRules.DO_COMPLETE"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatRequestDeadline",
+    "LoopChatHttp"
+   ],
+   "steps": [
+    {
+     "event": "CONVERSE",
+     "from": "idle",
+     "payload": {
+      "messages": [
+       {
+        "role": "user",
+        "content": "hello"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "preparing"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     }
+    },
+    {
+     "event": "INPUTS_KNOWN",
+     "from": "preparing",
+     "payload": {
+      "value": {
+       "inputs": [
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_CREATE",
+         "address": "Board.TaskRules.DO_CREATE",
+         "description": "Create a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "description": "Complete a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "CalendarRules",
+         "event": "DO_SCHEDULE",
+         "address": "Board.CalendarRules.DO_SCHEDULE",
+         "description": "Schedule an event",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "TasksDesk",
+         "trait": "TasksDeskAgentDelegate",
+         "event": "ASK",
+         "address": "TasksDesk.TasksDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "CalendarDesk",
+         "trait": "CalendarDeskAgentDelegate",
+         "event": "ASK",
+         "address": "CalendarDesk.CalendarDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Other",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "description": "Complete another",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        }
+       ],
+       "entities": [
+        "Task",
+        "Event"
+       ],
+       "selected": []
+      },
+      "text": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     },
+     "expect": {
+      "fired": true,
+      "state": "thinking",
+      "entity": {
+       "table": [
+        {
+         "name": "DO_CREATE_1",
+         "description": "Create a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_CREATE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_CREATE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        },
+        {
+         "name": "DO_COMPLETE_2",
+         "description": "Complete a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": false
+        },
+        {
+         "name": "DO_COMPLETE_6",
+         "description": "Complete another (Other → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Other.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-list-of-small-inputs-asks-for-everything",
+   "note": "Nothing is small unless it is listed.",
+   "config": {
+    "tools": [
+     {
+      "scope": "declared",
+      "roles": [
+       "staff",
+       "admin"
+      ],
+      "events": [
+       "DO_COMPLETE",
+       "DO_CREATE"
+      ],
+      "entities": [],
+      "smallInputs": []
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatRequestDeadline",
+    "LoopChatHttp"
+   ],
+   "steps": [
+    {
+     "event": "CONVERSE",
+     "from": "idle",
+     "payload": {
+      "messages": [
+       {
+        "role": "user",
+        "content": "hello"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "preparing"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     }
+    },
+    {
+     "event": "INPUTS_KNOWN",
+     "from": "preparing",
+     "payload": {
+      "value": {
+       "inputs": [
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_CREATE",
+         "address": "Board.TaskRules.DO_CREATE",
+         "description": "Create a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "description": "Complete a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "CalendarRules",
+         "event": "DO_SCHEDULE",
+         "address": "Board.CalendarRules.DO_SCHEDULE",
+         "description": "Schedule an event",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "TasksDesk",
+         "trait": "TasksDeskAgentDelegate",
+         "event": "ASK",
+         "address": "TasksDesk.TasksDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "CalendarDesk",
+         "trait": "CalendarDeskAgentDelegate",
+         "event": "ASK",
+         "address": "CalendarDesk.CalendarDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Other",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "description": "Complete another",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        }
+       ],
+       "entities": [
+        "Task",
+        "Event"
+       ],
+       "selected": []
+      },
+      "text": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     },
+     "expect": {
+      "fired": true,
+      "state": "thinking",
+      "entity": {
+       "table": [
+        {
+         "name": "DO_CREATE_1",
+         "description": "Create a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_CREATE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_CREATE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        },
+        {
+         "name": "DO_COMPLETE_2",
+         "description": "Complete a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        },
+        {
+         "name": "DO_COMPLETE_6",
+         "description": "Complete another (Other → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Other.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-small-input-the-app-lists-under-confirm-still-waits",
+   "note": "confirmEvents wins over smallInputs.",
+   "config": {
+    "tools": [
+     {
+      "scope": "declared",
+      "roles": [
+       "staff",
+       "admin"
+      ],
+      "events": [
+       "DO_COMPLETE",
+       "DO_CREATE"
+      ],
+      "entities": [],
+      "smallInputs": [
+       "Board.TaskRules.DO_COMPLETE"
+      ],
+      "confirmEvents": [
+       "DO_COMPLETE"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatRequestDeadline",
+    "LoopChatHttp"
+   ],
+   "steps": [
+    {
+     "event": "CONVERSE",
+     "from": "idle",
+     "payload": {
+      "messages": [
+       {
+        "role": "user",
+        "content": "hello"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "preparing"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     }
+    },
+    {
+     "event": "INPUTS_KNOWN",
+     "from": "preparing",
+     "payload": {
+      "value": {
+       "inputs": [
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_CREATE",
+         "address": "Board.TaskRules.DO_CREATE",
+         "description": "Create a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "description": "Complete a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "CalendarRules",
+         "event": "DO_SCHEDULE",
+         "address": "Board.CalendarRules.DO_SCHEDULE",
+         "description": "Schedule an event",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "TasksDesk",
+         "trait": "TasksDeskAgentDelegate",
+         "event": "ASK",
+         "address": "TasksDesk.TasksDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "CalendarDesk",
+         "trait": "CalendarDeskAgentDelegate",
+         "event": "ASK",
+         "address": "CalendarDesk.CalendarDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Other",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "description": "Complete another",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        }
+       ],
+       "entities": [
+        "Task",
+        "Event"
+       ],
+       "selected": []
+      },
+      "text": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     },
+     "expect": {
+      "fired": true,
+      "state": "thinking",
+      "entity": {
+       "table": [
+        {
+         "name": "DO_CREATE_1",
+         "description": "Create a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_CREATE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_CREATE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        },
+        {
+         "name": "DO_COMPLETE_2",
+         "description": "Complete a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        },
+        {
+         "name": "DO_COMPLETE_6",
+         "description": "Complete another (Other → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Other.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL-a-scope-that-states-no-small-inputs-runs-them-as-before",
+   "note": "The web assistants declare no smallInputs.",
+   "config": {
+    "tools": [
+     {
+      "scope": "declared",
+      "roles": [
+       "staff",
+       "admin"
+      ],
+      "events": [
+       "DO_COMPLETE",
+       "DO_CREATE"
+      ],
+      "entities": []
+     }
+    ]
+   },
+   "defaults": [
+    "LoopLlm",
+    "LoopChatRequest",
+    "LoopChatRequestDeadline",
+    "LoopChatHttp"
+   ],
+   "steps": [
+    {
+     "event": "CONVERSE",
+     "from": "idle",
+     "payload": {
+      "messages": [
+       {
+        "role": "user",
+        "content": "hello"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "preparing"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     }
+    },
+    {
+     "event": "INPUTS_KNOWN",
+     "from": "preparing",
+     "payload": {
+      "value": {
+       "inputs": [
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_CREATE",
+         "address": "Board.TaskRules.DO_CREATE",
+         "description": "Create a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "description": "Complete a task",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Board",
+         "trait": "CalendarRules",
+         "event": "DO_SCHEDULE",
+         "address": "Board.CalendarRules.DO_SCHEDULE",
+         "description": "Schedule an event",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "TasksDesk",
+         "trait": "TasksDeskAgentDelegate",
+         "event": "ASK",
+         "address": "TasksDesk.TasksDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "CalendarDesk",
+         "trait": "CalendarDeskAgentDelegate",
+         "event": "ASK",
+         "address": "CalendarDesk.CalendarDeskAgentDelegate.ASK",
+         "description": "Hand over",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        },
+        {
+         "orbital": "Other",
+         "trait": "TaskRules",
+         "event": "DO_COMPLETE",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "description": "Complete another",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         }
+        }
+       ],
+       "entities": [
+        "Task",
+        "Event"
+       ],
+       "selected": []
+      },
+      "text": ""
+     },
+     "identity": {
+      "id": "u1",
+      "role": "staff"
+     },
+     "expect": {
+      "fired": true,
+      "state": "thinking",
+      "entity": {
+       "table": [
+        {
+         "name": "DO_CREATE_1",
+         "description": "Create a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_CREATE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_CREATE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": false
+        },
+        {
+         "name": "DO_COMPLETE_2",
+         "description": "Complete a task (Board → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Board.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Board.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": false
+        },
+        {
+         "name": "DO_COMPLETE_6",
+         "description": "Complete another (Other → TaskRules)",
+         "parameters": {
+          "type": "object",
+          "properties": {}
+         },
+         "keyFields": [],
+         "label": "Other.TaskRules.DO_COMPLETE",
+         "kind": "input",
+         "address": "Other.TaskRules.DO_COMPLETE",
+         "readAny": false,
+         "contracted": false,
+         "fireAndForget": false,
+         "confirm": false
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

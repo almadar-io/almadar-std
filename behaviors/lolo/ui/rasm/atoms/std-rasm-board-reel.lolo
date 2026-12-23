@@ -1,0 +1,127 @@
+app std-rasm-board-reel [
+  version: "0.1.0",
+  description: "std-rasm-board-reel — a short scripted scene played over and over on a std-rasm-board, to show how something is done without a video file. A reel is a cast of board actors and a list of frames; REEL_PLAY { id } puts the cast on the board and plays the frames in order: each frame changes some actors (their cell, state, facing, label or art, or takes them away), asks the board for the point of each of its cues so a composer can play an effect there, and may announce a mark for something outside the board, such as a button to light. After the last frame the scene starts again with fresh actors, so nobody glides back to the start. REEL_STOP clears the board. The board draws and moves the actors; this atom only says what they do and when. Renders nothing."
+]
+;; @capabilities "tutorial preview, looping demonstration, scripted board scene, how-to animation"
+
+type ReelActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, cut : "square" | "diamond" | "hex", cx : number, cy : number, lift : number, level : number, layer : number }
+type ReelChange = { id : string!, cx : number, cy : number, state : string, face : number, turn : number, label : string, art : string, gone : boolean }
+type ReelCue = { tag : string!, cx : number!, cy : number! }
+type ReelFrame = { ms : number!, change : [ReelChange]!, cues : [ReelCue]!, mark : string! }
+type Reel = { cast : [ReelActor]!, frames : [ReelFrame]! }
+
+orbital BoardReelOrbital {
+  entity BoardReelRun [runtime] {
+    id : string!
+    reel : string @description "The reel that plays; empty while stopped." = ""
+    frame : number @description "The frame shown next." = 0
+    loop : number @description "How often a cast has been put on the board; it is part of each actor's id." = 0
+    actors : [ReelActor] = []
+    nextAt : instant? @description "When the next frame is due."
+  }
+
+  trait BoardReel -> @rebindable BoardReelRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      REEL_PLAY -> playing when (> (array/len (object/get (default (object/get @config.reels ?id null) { cast: [], frames: [] }) "frames" [])) 0)
+        (set @entity.reel ?id)
+        (emit REEL_START { })
+      REEL_PLAY -> idle
+      REEL_STOP -> idle
+        (set @entity.reel "")
+        (set @entity.nextAt null)
+        (set @entity.actors [])
+        (emit RASM_BOARD { id: @config.boardId, actors: [] })
+      REEL_START -> idle
+      REEL_FRAME -> idle
+      REEL_CUES -> idle
+    }
+
+    state playing {
+      INIT -> idle
+        (set @entity.reel "")
+        (set @entity.nextAt null)
+        (set @entity.actors [])
+      REEL_PLAY -> playing when (> (array/len (object/get (default (object/get @config.reels ?id null) { cast: [], frames: [] }) "frames" [])) 0)
+        (set @entity.reel ?id)
+        (emit REEL_START { })
+      REEL_PLAY -> idle
+        (emit REEL_STOP { })
+      REEL_STOP -> idle
+        (set @entity.reel "")
+        (set @entity.nextAt null)
+        (set @entity.actors [])
+        (emit RASM_BOARD { id: @config.boardId, actors: [] })
+      REEL_START -> playing
+        (set @entity.loop (+ @entity.loop 1))
+        (set @entity.frame 0)
+        (let ((reel : Reel (default (object/get @config.reels @entity.reel null) { cast: [], frames: [] })))
+          (set @entity.actors @reel.cast))
+        (emit REEL_FRAME { })
+      REEL_FRAME -> playing
+        (let ((reel : Reel (default (object/get @config.reels @entity.reel null) { cast: [], frames: [] })))
+          (let ((f : ReelFrame (default (array/nth @reel.frames @entity.frame) { ms: 1000, change: [], cues: [], mark: "" })))
+            (do
+              (set @entity.actors (array/map (array/filter @entity.actors (fn a (not (array/some @f.change (fn c (and (= @c.id @a.id) (default @c.gone false))))))) (fn a (array/reduce (array/filter @f.change (fn c (= @c.id @a.id))) @a (fn was c (object/merge @was { cx: (default @c.cx @was.cx), cy: (default @c.cy @was.cy), state: (default @c.state @was.state), face: (default @c.face @was.face), turn: (default @c.turn @was.turn), label: (default @c.label @was.label), art: (default @c.art @was.art) }))))))
+              (emit RASM_BOARD { id: @config.boardId, actors: (array/map @entity.actors (fn a (object/merge @a { id: (str/concat @a.id "~" @entity.loop) }))) })
+              (when (> (array/len @f.cues) 0) (emit REEL_CUES { cues: @f.cues }))
+              (when (!= @f.mark "") (emit REEL_MARK { reel: @entity.reel, mark: @f.mark }))
+              (set @entity.nextAt (time/add (time/now) @f.ms "ms"))
+              (set @entity.frame (+ @entity.frame 1)))))
+      REEL_CUES -> playing
+        (let ((cue : ReelCue (default (array/first ?cues) { tag: "", cx: 0, cy: 0 })))
+          (emit RASM_BOARD_CELL_POINT { id: @config.boardId, tag: @cue.tag, cx: @cue.cx, cy: @cue.cy }))
+        (when (> (array/len ?cues) 1) (emit REEL_CUES { cues: (array/drop ?cues 1) }))
+    }
+
+    ticks {
+      ;; @substrate-exempt "the frame deadline"
+      reelNext at @entity.nextAt in playing
+        (if (< @entity.frame (array/len (object/get (default (object/get @config.reels @entity.reel null) { cast: [], frames: [] }) "frames" [])))
+          (emit REEL_FRAME { })
+          (emit REEL_START { }))
+    }
+
+    emits {
+      RASM_BOARD -> external { id : string!  actors : [ReelActor]! }
+        @description "The scene as it stands, for the board."
+        @tier "presentation"
+      RASM_BOARD_CELL_POINT -> external { id : string!  tag : string!  cx : number!  cy : number! }
+        @description "Asks the board for the point of a cue's cell; a composer plays the effect named by tag at the answer."
+        @tier "presentation"
+      REEL_MARK -> external { reel : string!  mark : string! }
+        @description "The scene reached a marked frame."
+        @tier "domain"
+      REEL_START -> internal { }
+        @tier "internal"
+      REEL_FRAME -> internal { }
+        @tier "internal"
+      REEL_CUES -> internal { cues : [ReelCue]! }
+        @tier "internal"
+      REEL_STOP -> internal { }
+        @tier "internal"
+    }
+
+    listens {
+      REEL_PLAY { id : string! }
+        @description "Play this reel from its start; an unknown one stops the board."
+      REEL_STOP { }
+        @description "Stop and clear the board."
+    }
+
+    config {
+      boardId : string = "board"
+        @label "Board"
+        @description "The id of the std-rasm-board the scenes play on."
+        @tier "domain"
+      reels : Map string Reel = {}
+        @label "Reels"
+        @description "The scenes by id: the actors that enter, and the frames with the time each is shown."
+        @tier "domain"
+    }
+  }
+
+  page boot as BoardReelOrbitalStart -> BoardReel
+}

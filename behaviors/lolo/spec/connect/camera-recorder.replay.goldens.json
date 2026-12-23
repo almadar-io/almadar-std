@@ -148,12 +148,14 @@
    ]
   },
   {
-   "id": "bytes-are-handed-over-while-rolling",
+   "id": "a-piece-is-handed-over",
    "entity": {
     "id": "c",
     "phase": "rolling",
     "looking": false,
     "taking": true,
+    "waited": 0,
+    "last": false,
     "leaving": false
    },
    "steps": [
@@ -166,9 +168,6 @@
      },
      "expect": {
       "state": "rolling",
-      "entity": {
-       "taking": false
-      },
       "emits": [
        {
         "event": "CAMERA_BYTES",
@@ -179,15 +178,20 @@
       ]
      }
     }
+   ],
+   "defaults": [
+    "CameraFile"
    ]
   },
   {
-   "id": "control-no-bytes-are-not-handed-over",
+   "id": "control-an-empty-piece-is-not-handed-over",
    "entity": {
     "id": "c",
     "phase": "rolling",
     "looking": false,
     "taking": true,
+    "waited": 0,
+    "last": false,
     "leaving": false
    },
    "steps": [
@@ -200,6 +204,9 @@
      },
      "expect": {
       "state": "rolling",
+      "entity": {
+       "taking": false
+      },
       "neverEmits": [
        "CAMERA_BYTES"
       ]
@@ -208,31 +215,24 @@
    ]
   },
   {
-   "id": "the-last-bytes-come-before-the-take-is-done",
+   "id": "the-take-is-done-once-its-last-piece-is-confirmed",
    "entity": {
     "id": "c",
     "phase": "cutting",
     "looking": false,
     "taking": true,
+    "waited": 0,
+    "last": true,
     "leaving": false
    },
    "steps": [
     {
      "from": "cutting",
-     "event": "CAMERA_TAKEN",
-     "payload": {
-      "data": "BA==",
-      "ended": true
-     },
+     "event": "CAMERA_KEPT",
+     "payload": {},
      "expect": {
       "state": "viewing",
       "emits": [
-       {
-        "event": "CAMERA_BYTES",
-        "payload": {
-         "data": "BA=="
-        }
-       },
        {
         "event": "CAMERA_CUT_DONE"
        }
@@ -242,26 +242,189 @@
    ]
   },
   {
-   "id": "control-the-take-is-not-done-before-the-recording-ended",
+   "id": "control-a-last-piece-not-yet-confirmed-is-not-done",
    "entity": {
     "id": "c",
     "phase": "cutting",
     "looking": false,
     "taking": true,
+    "waited": 0,
+    "last": false,
     "leaving": false
    },
    "steps": [
+    {
+     "trait": "CameraFile",
+     "from": "naming",
+     "event": "FILE_END",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "name": "a",
+      "file": "a.mp4",
+      "tried": 1,
+      "queue": [],
+      "writing": false,
+      "ended": false
+     },
+     "expect": {
+      "state": "naming"
+     }
+    },
     {
      "from": "cutting",
      "event": "CAMERA_TAKEN",
      "payload": {
       "data": "BA==",
-      "ended": false
+      "ended": true
      },
      "expect": {
       "state": "cutting",
+      "entity": {
+       "last": true
+      },
       "neverEmits": [
        "CAMERA_CUT_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-confirmed-piece-that-is-not-the-last-asks-for-the-next",
+   "entity": {
+    "id": "c",
+    "phase": "cutting",
+    "looking": false,
+    "taking": true,
+    "waited": 0,
+    "last": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "cutting",
+     "event": "CAMERA_KEPT",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CAMERA_COLLECT"
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CameraFile"
+   ]
+  },
+  {
+   "id": "a-piece-never-confirmed-is-said-and-never-called-done",
+   "entity": {
+    "id": "c",
+    "phase": "cutting",
+    "looking": false,
+    "taking": true,
+    "waited": 60,
+    "last": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "cutting",
+     "event": "CAMERA_COLLECT",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "CAMERA_FAILED",
+        "payload": {
+         "error": "The video stopped being saved: the server did not confirm the last piece."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CAMERA_CUT_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-piece-still-in-time-keeps-waiting",
+   "entity": {
+    "id": "c",
+    "phase": "cutting",
+    "looking": false,
+    "taking": true,
+    "waited": 59,
+    "last": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "cutting",
+     "event": "CAMERA_COLLECT",
+     "payload": {},
+     "expect": {
+      "state": "cutting",
+      "entity": {
+       "waited": 60
+      },
+      "neverEmits": [
+       "CAMERA_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with-source-screen-it-films-an-area-of-this-page",
+   "config": {
+    "id": "screen",
+    "source": "screen",
+    "region": "Code and game"
+   },
+   "entity": {
+    "id": "c",
+    "phase": "closed",
+    "looking": false,
+    "taking": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CAMERA_OPEN",
+     "payload": {},
+     "expect": {
+      "state": "opening",
+      "effects": [
+       {
+        "type": "host/ask"
+       }
+      ]
+     }
+    },
+    {
+     "from": "opening",
+     "event": "CAMERA_OPENED",
+     "payload": {
+      "width": 1280,
+      "height": 720,
+      "frameRate": 30
+     },
+     "expect": {
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "CAMERA_STATE",
+        "payload": {
+         "phase": "viewing"
+        }
+       }
       ]
      }
     }

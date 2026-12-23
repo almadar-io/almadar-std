@@ -181,6 +181,7 @@ orbital GridTacticsOrbital {
       ADVANCE -> active when (and @config.running @config.initiative (> (array/len (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))) 0))
         (let ((rest (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))))
           (do
+            (emit TURN_ENDED { unitId: @entity.activeId })
             (set @entity.order @rest)
             (set @entity.activeId (default (array/first @rest) ""))
             (set @entity.defending (array/filter @entity.defending (fn d (!= @d (array/first @rest)))))
@@ -188,6 +189,7 @@ orbital GridTacticsOrbital {
             (emit REACH_REFRESH { })))
 
       ADVANCE -> active when (and @config.running @config.initiative)
+        (emit TURN_ENDED { unitId: @entity.activeId })
         (emit ROUND_START { })
 
       ROUND_START -> active when @config.running
@@ -226,6 +228,12 @@ orbital GridTacticsOrbital {
       DEFEND -> active when @config.running
         (set @entity.defending (array/append @entity.defending ?unitId))
         (emit ADVANCE { })
+
+      END_TURN -> active when (and @config.running @config.initiative (= @entity.activeId ?unitId))
+        (emit ADVANCE { })
+
+      END_TURN -> active when @config.running
+        (emit UNIT_ACTION_REFUSED { unitId: (default ?unitId ""), action: "end" })
 
       SET_ALLOWED -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId) (object/merge @u { allowed: (default ?allowed []) }) @u))))
@@ -272,6 +280,12 @@ orbital GridTacticsOrbital {
                       (emit AI_DONE { }))))))))
 
       UNIT_DAMAGE -> active when @config.running
+        (let ((hurt (array/find @entity.units (fn u (and (= @u.id ?unitId) (> @u.health 0))))))
+          (when (and (!= @hurt null) (!= ?quiet true))
+            (do
+              (emit BURST { particles: [{ id: (str/concat "fx-hurt-" @hurt.id), type: "hit", x: @hurt.position.x, z: @hurt.position.y, message: (str/concat "-" ?amount), ttl: 3 }] })
+              (emit UNIT_HURT { unitId: @hurt.id, amount: ?amount, x: @hurt.position.x, y: @hurt.position.y })
+              (if (<= (- @hurt.health (- ?amount (if (or (= ?pierce true) (= ?shatter true)) 0 (math/min (default @hurt.shield 0) ?amount)))) 0) (emit UNIT_FELL { unitId: @hurt.id, x: @hurt.position.x, y: @hurt.position.y }) null))))
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
           (let ((soak (if (or (= ?pierce true) (= ?shatter true)) 0 (math/min (default @u.shield 0) ?amount))))
             (let ((m (object/merge @u (if (and (= ?shatter true) (> (default @u.shield 0) 0)) { health: (math/max 0 (- @u.health ?amount)), shield: 0, shieldRounds: 0 } { health: (math/max 0 (- @u.health (- ?amount @soak))) }))))
@@ -316,6 +330,9 @@ orbital GridTacticsOrbital {
         (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       AI_ATTACK -> active when (and @config.running (array/some @entity.units (fn u (and (= @u.id ?attackerId) (<= @u.health 0)))))
+
+      AI_ATTACK -> active when (and @config.running @config.initiative @config.gateActions (array/some @entity.units (fn u (and (= @u.id ?attackerId) (not (array/includes (default @u.allowed ["move", "attack", "wait", "defend"]) "attack"))))))
+        (emit ADVANCE { })
 
       AI_ATTACK -> active when (and @config.running
           (let ((atk (array/find @entity.units (fn u (and (= @u.id (default ?attackerId "")) (> @u.health 0)))))
@@ -597,6 +614,9 @@ orbital GridTacticsOrbital {
       ATTACK_RESOLVED -> external { attackerId : string!  targetId : string!  damage : number!  ranged : boolean!  retaliation : boolean!  targetX : number!  targetY : number! }
         @description "An attack or retaliation landed: damage is before the target shield, retaliation marks the strike back; targetX and targetY are the struck unit cell"
         @tier "domain"
+      UNIT_HURT -> external { unitId : string!  amount : number!  x : number!  y : number! }
+        @description "UNIT_DAMAGE hurt a living unit; amount is before its shield, x and y are its cell. A strike says ATTACK_RESOLVED instead."
+        @tier "domain"
       UNIT_FELL -> external { unitId : string!  x : number!  y : number! }
         @description "A unit fell to zero health; x and y are the cell it fell on"
         @tier "domain"
@@ -618,6 +638,9 @@ orbital GridTacticsOrbital {
         @tier "domain"
       TURN_STARTED -> external { unitId : string! }
         @description "This unit is now the active one and may act"
+        @tier "domain"
+      TURN_ENDED -> external { unitId : string! }
+        @description "This unit's turn is over; sent before the next turn starts"
         @tier "domain"
       UNIT_ACTION_REFUSED -> external { unitId : string!  action : string! }
         @description "The unit may not take this action: it is not in its allowed list, it is not the active unit, or the target is out of reach"
@@ -663,7 +686,9 @@ orbital GridTacticsOrbital {
         @description "The active unit moves to the end of this round order, once per round (initiative only)."
       DEFEND { unitId : string }
         @description "The active unit skips its turn and takes reduced damage until its next turn starts (initiative only)."
-      UNIT_DAMAGE { unitId : string, amount : number!, pierce : boolean, shatter : boolean }
+      END_TURN { unitId : string }
+        @description "The active unit ends its turn (initiative only); any other unit is refused."
+      UNIT_DAMAGE { unitId : string, amount : number!, pierce : boolean, shatter : boolean, quiet : boolean }
         @description "Hurts one unit: a shield absorbs first unless pierce is set, and shatter removes the shield before the damage lands; with stacks the count follows the remaining health."
       UNIT_HEAL { unitId : string, amount : number! }
         @description "Heals one living unit up to its maxHealth (the team-wide HEAL stays)."

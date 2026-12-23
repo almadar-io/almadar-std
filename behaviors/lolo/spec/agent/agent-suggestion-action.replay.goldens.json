@@ -1,0 +1,196 @@
+{
+ "atom": "agent/atoms/std-agent-suggestions.lolo",
+ "trait": "AgentSuggestionAction",
+ "note": "Accepting a suggestion fires the module's own input; one that fails waits again.",
+ "cases": [
+  {
+   "id": "CONTROL-an-action-no-route-names-is-left-to-the-app",
+   "config": {
+    "routes": [
+     {
+      "action": "order",
+      "event": "X.Y.ORDER",
+      "numbers": [
+       "quantity"
+      ],
+      "done": "ORDERED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RUN_ACTION",
+     "payload": {
+      "id": "g1",
+      "action": "other",
+      "payload": {}
+     },
+     "entity": {
+      "suggestionId": "",
+      "action": ""
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-fired-action-is-announced",
+   "config": {
+    "routes": [
+     {
+      "action": "order",
+      "event": "X.Y.ORDER",
+      "numbers": [
+       "quantity"
+      ],
+      "done": "ORDERED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "running",
+     "event": "ActionFired",
+     "payload": {
+      "value": {
+       "ok": true,
+       "emitted": [
+        {
+         "event": "ORDERED",
+         "external": false,
+         "payload": {
+          "id": "p1",
+          "expectedAt": null,
+          "lines": [
+           {
+            "sku": "VLV",
+            "note": null
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "entity": {
+      "suggestionId": "g1",
+      "action": "order",
+      "done": "ORDERED"
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SUGGESTION_ACTION_DONE",
+        "payload": {
+         "id": "g1",
+         "action": "order"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-action-is-announced-with-the-reason",
+   "config": {
+    "routes": [
+     {
+      "action": "order",
+      "event": "X.Y.ORDER",
+      "numbers": [
+       "quantity"
+      ],
+      "done": "ORDERED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "running",
+     "event": "ActionNotFired",
+     "payload": {
+      "error": "denied"
+     },
+     "entity": {
+      "suggestionId": "g1",
+      "action": "order",
+      "done": "ORDERED"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SUGGESTION_ACTION_FAILED",
+        "payload": {
+         "id": "g1",
+         "action": "order",
+         "error": "denied"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SUGGESTION_ACTION_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-delivered-action-without-its-proof-counts-as-refused",
+   "config": {
+    "routes": [
+     {
+      "action": "order",
+      "event": "X.Y.ORDER",
+      "numbers": [
+       "quantity"
+      ],
+      "done": "ORDERED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "running",
+     "event": "ActionFired",
+     "payload": {
+      "value": {
+       "ok": true,
+       "emitted": [
+        {
+         "event": "ORDER_FAILED"
+        }
+       ]
+      }
+     },
+     "entity": {
+      "suggestionId": "g1",
+      "action": "order",
+      "done": "ORDERED"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "SUGGESTION_ACTION_FAILED",
+        "payload": {
+         "id": "g1",
+         "action": "order",
+         "error": "refused"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SUGGESTION_ACTION_DONE"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

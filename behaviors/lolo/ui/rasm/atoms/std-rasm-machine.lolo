@@ -508,11 +508,13 @@ orbital RasmMachineOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_CLOSE -> showing
-      MACHINE_CRACK_SET -> showing
+      ;; Repainting reports the geometry again, so an unchanged level must paint nothing or a listener that answers geometry with the level loops.
+      MACHINE_CRACK_SET -> showing when (!= ?level @entity.crack)
         (set @entity.crack ?level)
         (emit MACHINE_CRACK { level: ?level })
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
+      MACHINE_CRACK_SET -> showing
       MACHINE_OFFER -> showing
         (set @entity.offered ?events)
         (set @entity.paints (+ @entity.paints 1))

@@ -1,9 +1,11 @@
 app std-grid-pose [
   version: "1.0.0",
-  description: "Headless pose authority for units on a grid: from what each unit did it names, per unit id, the board state it is in (idle, attack, hit, death, victory, jump) and the side it faces (1 or -1). Attack, hit and jump end by themselves after their declared times and return to idle; death and victory stay until POSES_RESET, and death replaces victory. The latest of attack, hit and jump wins. It never says walk: std-rasm-board's moveState paints a moving idle actor as walking, so a hit or attack during a walk wins there. Every name is a config knob. The result is entity.poses, announced by POSES_CHANGED; a board paints it as the actor's state and face. Renders nothing. Corresponds to the design-sheet field(s): mechanics."
+  description: "Headless pose authority for units on a grid: from what each unit did it names, per unit id, the board state it is in (idle, attack, hit, death, victory, jump) and the side it faces (1 or -1). Attack, hit and jump end by themselves after their declared times and return to idle; death and victory stay until POSES_RESET, or UNIT_REVIVED for one unit, and death replaces victory. The latest of attack, hit and jump wins. It never says walk: std-rasm-board's moveState paints a moving idle actor as walking, so a hit or attack during a walk wins there. Every name is a config knob. The result is entity.poses, announced by POSES_CHANGED; a board paints it as the actor's state and face. Renders nothing. Corresponds to the design-sheet field(s): mechanics."
 ]
-type GridPose = { state : string!, face : number! }
+type GridPose = { state : string!, face : number!, fallen : boolean }
+type GridHeading = { x : number!, y : number! }
 type GridPoseTimer = { id : string!, until : instant! }
+type GridPoseDue = { id : string!, does : "attack" | "hit" | "death"!, until : instant!, targetX : number, targetY : number }
 type GridPoseUnit = { id : string!, position : { x : number!, y : number! }! }
 
 orbital GridPoseOrbital {
@@ -11,8 +13,13 @@ orbital GridPoseOrbital {
     id : string!
     poses : Map string GridPose = {}
     xs : Map string number @description "Each unit's column, to face an attack's target." = {}
+    ys : Map string number @description "Each unit's row, to face an attack's target." = {}
+    heads : Map string GridHeading @description "The cells each unit last walked or struck across; a unit that did neither has none." = {}
     timed : [GridPoseTimer] @description "The units whose state ends by itself, and when." = []
     over : [string] @description "The units that died or won." = []
+    walks : [GridPoseTimer] @description "With walkMs, when each moving unit arrives." = []
+    due : [GridPoseDue] @description "The attacks, hurts and deaths still to show, and when." = []
+    impactAt : instant? @description "When the last attack's blow lands."
   }
 
   trait GridPoses -> @rebindable GridPoseData [client] {
@@ -22,78 +29,131 @@ orbital GridPoseOrbital {
       INIT -> active
         (set @entity.poses {})
         (set @entity.xs {})
+        (set @entity.ys {})
+        (set @entity.heads {})
         (set @entity.timed [])
         (set @entity.over [])
+        (set @entity.walks [])
+        (set @entity.due [])
+        (set @entity.impactAt null)
 
       POSES_RESET -> active
         (set @entity.poses {})
         (set @entity.xs {})
+        (set @entity.ys {})
+        (set @entity.heads {})
         (set @entity.timed [])
         (set @entity.over [])
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (set @entity.walks [])
+        (set @entity.due [])
+        (set @entity.impactAt null)
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNITS_SYNC -> active
         (let ((none : Map string GridPose {}) (noX : Map string number {}))
           (do
             (set @entity.poses (array/reduce @payload.units @none (fn acc u (object/merge @acc (object/fromEntries [[@u.id, (default (object/get @entity.poses @u.id null) { state: @config.idle, face: @config.face })]])))))
-            (set @entity.xs (array/reduce @payload.units @noX (fn acc u (object/merge @acc (object/fromEntries [[@u.id, @u.position.x]])))))))
+            (set @entity.xs (array/reduce @payload.units @noX (fn acc u (object/merge @acc (object/fromEntries [[@u.id, @u.position.x]])))))
+            (set @entity.ys (array/reduce @payload.units @noX (fn acc u (object/merge @acc (object/fromEntries [[@u.id, @u.position.y]])))))))
         (set @entity.timed (array/filter @entity.timed (fn t (array/some @payload.units (fn u (= @u.id @t.id))))))
         (set @entity.over (array/filter @entity.over (fn o (array/some @payload.units (fn u (= @u.id @o))))))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (set @entity.due (array/filter @entity.due (fn d (array/some @payload.units (fn u (= @u.id @d.id))))))
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNIT_MOVED -> active
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @was.state, face: (if (> @payload.to.x @payload.from.x) 1 (if (< @payload.to.x @payload.from.x) -1 @was.face)) }]]))))
         (set @entity.xs (object/merge @entity.xs (object/fromEntries [[@payload.unitId, @payload.to.x]])))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (set @entity.ys (object/merge @entity.ys (object/fromEntries [[@payload.unitId, @payload.to.y]])))
+        (when (or (!= @payload.to.x @payload.from.x) (!= @payload.to.y @payload.from.y)) (set @entity.heads (object/merge @entity.heads (object/fromEntries [[@payload.unitId, { x: (- @payload.to.x @payload.from.x), y: (- @payload.to.y @payload.from.y) }]]))))
+        (when (> @config.walkMs 0) (set @entity.walks (array/concat (array/filter @entity.walks (fn w (and (!= @w.id @payload.unitId) (> (time/diff @w.until (time/now) "ms") 0)))) [{ id: @payload.unitId, until: (time/add (time/now) @config.walkMs "ms") }])))
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
+
+      UNIT_ATTACKED -> active when (and (not (array/includes @entity.over @payload.unitId)) (array/some @entity.walks (fn w (and (= @w.id @payload.unitId) (> (time/diff @w.until (time/now) "ms") 0)))))
+        (let ((there : instant (array/reduce (array/filter @entity.walks (fn w (= @w.id @payload.unitId))) (time/now) (fn at w @w.until))))
+          (do
+            (set @entity.due (array/concat @entity.due [{ id: @payload.unitId, does: "attack", until: @there, targetX: (default @payload.targetX (default (object/get @entity.xs (default @payload.targetId @payload.unitId) null) (default (object/get @entity.xs @payload.unitId null) 0))), targetY: (default @payload.targetY (default (object/get @entity.ys (default @payload.targetId @payload.unitId) null) (default (object/get @entity.ys @payload.unitId null) 0))) }]))
+            (set @entity.impactAt (time/add @there @config.impactMs "ms"))))
 
       UNIT_ATTACKED -> active when (not (array/includes @entity.over @payload.unitId))
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (let ((x (default (object/get @entity.xs @payload.unitId null) (default @payload.targetX 0))))
-            (let ((tx (default @payload.targetX @x)))
-              (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.attack, face: (if (> @tx @x) 1 (if (< @tx @x) -1 @was.face)) }]]))))))
+            (let ((tx (default @payload.targetX (default (object/get @entity.xs (default @payload.targetId @payload.unitId) null) @x))) (y (default (object/get @entity.ys @payload.unitId null) (default @payload.targetY 0))))
+              (let ((ty (default @payload.targetY (default (object/get @entity.ys (default @payload.targetId @payload.unitId) null) @y))))
+              (do (when (or (!= @tx @x) (!= @ty @y)) (set @entity.heads (object/merge @entity.heads (object/fromEntries [[@payload.unitId, { x: (- @tx @x), y: (- @ty @y) }]]))))
+              (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.attack, face: (if (> @tx @x) 1 (if (< @tx @x) -1 @was.face)) }]]))))))))
         (set @entity.timed (array/concat (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))) [{ id: @payload.unitId, until: (time/add (time/now) @config.attackMs "ms") }]))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (set @entity.impactAt (time/add (time/now) @config.impactMs "ms"))
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
+
+      UNIT_HIT -> active when (and (not (array/includes @entity.over @payload.unitId)) (and (!= @entity.impactAt null) (> (time/diff (default @entity.impactAt (time/now)) (time/now) "ms") 0)))
+        (set @entity.due (array/concat @entity.due [{ id: @payload.unitId, does: "hit", until: (default @entity.impactAt (time/now)) }]))
 
       UNIT_HIT -> active when (not (array/includes @entity.over @payload.unitId))
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.hit, face: @was.face }]]))))
         (set @entity.timed (array/concat (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))) [{ id: @payload.unitId, until: (time/add (time/now) @config.hitMs "ms") }]))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNIT_JUMPED -> active when (not (array/includes @entity.over @payload.unitId))
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.jump, face: @was.face }]]))))
         (set @entity.timed (array/concat (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))) [{ id: @payload.unitId, until: (time/add (time/now) @config.jumpMs "ms") }]))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNIT_WON -> active when (not (array/includes @entity.over @payload.unitId))
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.victory, face: @was.face }]]))))
         (set @entity.timed (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))))
         (set @entity.over (array/concat (array/filter @entity.over (fn o (!= @o @payload.unitId))) [@payload.unitId]))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
+
+      UNIT_DIED -> active when (and (!= @entity.impactAt null) (> (time/diff (default @entity.impactAt (time/now)) (time/now) "ms") 0))
+        (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
+          (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, (object/merge @was { fallen: true })]]))))
+        (set @entity.over (array/concat (array/filter @entity.over (fn o (!= @o @payload.unitId))) [@payload.unitId]))
+        (set @entity.due (array/concat @entity.due [{ id: @payload.unitId, does: "death", until: (default @entity.impactAt (time/now)) }]))
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNIT_DIED -> active
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
           (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.death, face: @was.face }]]))))
         (set @entity.timed (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))))
         (set @entity.over (array/concat (array/filter @entity.over (fn o (!= @o @payload.unitId))) [@payload.unitId]))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
+
+      UNIT_REVIVED -> active
+        (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
+          (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.idle, face: @was.face }]]))))
+        (set @entity.over (array/filter @entity.over (fn o (!= @o @payload.unitId))))
+        (set @entity.due (array/filter @entity.due (fn d (!= @d.id @payload.unitId))))
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
     }
 
     ticks {
+      ;; @substrate-exempt "the pose deadline"
+      poseDue at (array/first (array/sort (array/map @entity.due (fn d @d.until)))) in active
+        (let ((none { state: @config.idle, face: @config.face })
+              (landed (array/filter @entity.due (fn d (>= (time/diff (time/now) @d.until "ms") 0)))))
+          (do
+            (set @entity.poses (array/reduce @landed @entity.poses (fn acc d (let ((was (default (object/get @acc @d.id null) @none)) (x (default (object/get @entity.xs @d.id null) (default @d.targetX 0))))
+              (object/merge @acc (object/fromEntries [[@d.id, (object/merge @was (if (= @d.does "attack") { state: @config.attack, face: (if (> (default @d.targetX @x) @x) 1 (if (< (default @d.targetX @x) @x) -1 @was.face)) } { state: (if (= @d.does "death") @config.death @config.hit), face: @was.face }))]]))))))
+            (set @entity.heads (array/reduce (array/filter @landed (fn d (= @d.does "attack"))) @entity.heads (fn acc d (let ((x (default (object/get @entity.xs @d.id null) 0)) (y (default (object/get @entity.ys @d.id null) 0))) (let ((dx (- (default @d.targetX @x) @x)) (dy (- (default @d.targetY @y) @y))) (if (and (= @dx 0) (= @dy 0)) @acc (object/merge @acc (object/fromEntries [[@d.id, { x: @dx, y: @dy }]]))))))))
+            (set @entity.timed (array/concat (array/filter @entity.timed (fn t (not (array/some @landed (fn d (= @d.id @t.id)))))) (array/map (array/filter @landed (fn d (not (array/includes @entity.over @d.id)))) (fn d { id: @d.id, until: (time/add (time/now) (if (= @d.does "attack") @config.attackMs @config.hitMs) "ms") }))))
+            (set @entity.due (array/filter @entity.due (fn d (< (time/diff (time/now) @d.until "ms") 0))))
+            (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })))
+
       ;; @substrate-exempt "the pose deadline"
       poseDone at (array/first (array/sort (array/map @entity.timed (fn t @t.until)))) in active
         (let ((none { state: @config.idle, face: @config.face }))
           (set @entity.poses (array/reduce (array/filter @entity.timed (fn t (>= (time/diff (time/now) @t.until "ms") 0))) @entity.poses (fn acc t (let ((was (default (object/get @acc @t.id null) @none))) (object/merge @acc (object/fromEntries [[@t.id, { state: @config.idle, face: @was.face }]])))))))
         (set @entity.timed (array/filter @entity.timed (fn t (< (time/diff (time/now) @t.until "ms") 0))))
-        (emit POSES_CHANGED { poses: @entity.poses })
+        (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
     }
 
     emits {
-      POSES_CHANGED -> external { poses : Map string GridPose! }
-        @description "A unit's state or facing may have changed; every unit's current pose by id."
+      POSES_CHANGED -> external { poses : Map string GridPose!  heads : Map string GridHeading! }
+        @description "A unit's state or facing may have changed; every unit's current pose by id, and in heads the cells it last walked or struck across, for a board that turns figures more ways than two."
         @tier "presentation"
     }
 
@@ -101,9 +161,9 @@ orbital GridPoseOrbital {
       UNITS_SYNC { units : [GridPoseUnit]! }
         @description "The units on the board: new ids start idle, ids that left are forgotten."
       UNIT_MOVED { unitId : string!, from : { x : number!, y : number! }!, to : { x : number!, y : number! }! }
-        @description "A unit moved; it faces the way it went sideways."
-      UNIT_ATTACKED { unitId : string!, targetX : number }
-        @description "A unit attacked; with targetX it faces the target."
+        @description "A unit moved; it faces the way it went."
+      UNIT_ATTACKED { unitId : string!, targetId : string, targetX : number, targetY : number }
+        @description "A unit attacked; with targetId, or targetX and targetY, it faces the target."
       UNIT_HIT { unitId : string! }
         @description "A unit was hurt."
       UNIT_JUMPED { unitId : string! }
@@ -112,6 +172,8 @@ orbital GridPoseOrbital {
         @description "A unit died; it stays so."
       UNIT_WON { unitId : string! }
         @description "A unit won; it stays so."
+      UNIT_REVIVED { unitId : string! }
+        @description "A fallen unit stands again: idle, and it may act."
       POSES_RESET { }
         @description "A new board: every pose is forgotten."
     }
@@ -124,6 +186,14 @@ orbital GridPoseOrbital {
       hitMs : number = 400
         @label "Hit time"
         @description "Milliseconds a hit lasts before idle."
+        @tier "domain"
+      walkMs : number = 0
+        @label "Walk time"
+        @description "Milliseconds the board takes to walk a unit to its new cell: an attack in that time waits until it arrives. 0 attacks at once."
+        @tier "domain"
+      impactMs : number = 0
+        @label "Impact time"
+        @description "Milliseconds from the start of an attack until its blow lands: the hurts and deaths that follow the attack show then. A death announced meanwhile keeps its pose and carries fallen. 0 shows them at once."
         @tier "domain"
       jumpMs : number = 300
         @label "Jump time"

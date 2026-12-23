@@ -16,6 +16,7 @@ type AgentToolScope = {
   events : [string]
   entities : [string]
   confirmEvents : [string]
+  smallInputs : [string]
   tiers : [string]
 }
 type AgentToolField = {
@@ -193,6 +194,10 @@ orbital AgentSuggestionsOrbital {
       @label "Which actions may a suggestion carry?"
       @description "When listed, a proposal carrying any other action, or none, is refused (SUGGESTION_REJECTED). Empty accepts any action."
       @tier "domain"
+    actionRoutes : [SuggestionActionRoute] = []
+      @label "What does accepting run?"
+      @description "One entry per action: { action, event, done, numbers }. Accepting a suggestion with that action fires the declared input `event` as the person who accepted, with the payload; `done` names the event the module raises when it did the work (without it the suggestion waits again); `numbers` names the payload fields that are numbers. An action without an entry is left to the app (SUGGESTION_ACCEPTED)."
+      @tier "domain"
     cooldownMinutes : number = 60
       @label "Minutes between proactive runs"
       @description "A trigger starts a run only when this long has passed since the person's last run. 0 runs on every trigger."
@@ -318,6 +323,11 @@ orbital AgentSuggestionsOrbital {
         @description "When listed, any other action is refused. Empty accepts any."
         @synonyms "allowed actions, commands, events"
         @tier "domain"
+      checkedRoutes : [SuggestionActionRoute] = @config.actionRoutes
+        @label "Which actions are checked against their module?"
+        @description "A proposal for one of these actions is refused, with the fields named, unless its payload holds every field the declared input requires and its numbers are numbers. So nothing waits for a yes that the module would refuse."
+        @synonyms "payload check, required fields, contract"
+        @tier "domain"
     }
     initial: ready
 
@@ -338,8 +348,19 @@ orbital AgentSuggestionsOrbital {
           href: (default ?href "")
           subject: ?subject
           signature: (str/concat ?kind ":" (default ?action "") ":" ?subject)
-          payload: (if (== ?payload null) {} ?payload)
+          payload: (if (= ?payload null) {} (let ((none : Map string string {})) (array/reduce (object/keys ?payload) @none (fn all k (object/set @all @k (str/concat "" (default (object/get ?payload @k) "")))))))
         })
+        (let ((route (array/find @config.checkedRoutes (fn r (= @r.action (default ?action ""))))))
+          (if (= @route null)
+            (fetch AgentSuggestion {
+              filter: (= (object/get @entity ownerId) @user.id)
+              limit: @config.maxRows
+              emit: { failure: SuggestionCheckFailed, success: SuggestionsForPropose }
+            })
+            (program/inputs { select: [{ event: @route.event }] } { emit: { success: ProposedActionKnown, failure: ProposedActionUnknown } })))
+      ProposedActionKnown -> ready when (> (array/len (array/filter (array/flatten (array/map ?value.selected (fn i @i.payloadSchema))) (fn f (let ((sent (default (object/get (default @entity.pendingProposal.payload {}) @f.name "") ""))) (if (= (str/trim @sent) "") (= (default @f.required false) true) (and (= @f.type "number") (= (str/to-number @sent) null))))))) 0)
+        (emit SUGGESTION_REJECTED { reason: (str/concat "The payload does not fit the action \"" (default @entity.pendingProposal.action "") "\". Missing or wrong: " (str/join (array/map (array/filter (array/flatten (array/map ?value.selected (fn i @i.payloadSchema))) (fn f (let ((sent (default (object/get (default @entity.pendingProposal.payload {}) @f.name "") ""))) (if (= (str/trim @sent) "") (= (default @f.required false) true) (and (= @f.type "number") (= (str/to-number @sent) null)))))) (fn f (str/concat @f.name " (" @f.type ")"))) ", ") ". Propose it again with these, or leave it out when you do not know them.") })
+      ProposedActionKnown -> ready when (= (array/len (array/filter (array/flatten (array/map ?value.selected (fn i @i.payloadSchema))) (fn f (let ((sent (default (object/get (default @entity.pendingProposal.payload {}) @f.name "") ""))) (if (= (str/trim @sent) "") (= (default @f.required false) true) (and (= @f.type "number") (= (str/to-number @sent) null))))))) 0)
         (fetch AgentSuggestion {
           filter: (= (object/get @entity ownerId) @user.id)
           limit: @config.maxRows
@@ -367,6 +388,8 @@ orbital AgentSuggestionsOrbital {
         } {
           emit: { failure: SuggestionSaveFailed, success: SUGGESTION_ADDED }
         })
+      ProposedActionUnknown -> ready
+        (emit SUGGESTION_REJECTED { reason: (str/concat "Could not look up what the action needs: " ?error) })
       SuggestionCheckFailed -> ready
         (emit SUGGESTION_REJECTED { reason: (str/concat "Could not check earlier suggestions: " (default ?error "")) })
         (notify warning (default ?error ""))
@@ -416,6 +439,14 @@ orbital AgentSuggestionsOrbital {
         totalCount : number!
       }
         @tier "internal"
+      ProposedActionKnown -> internal {
+        value : SuggestionActionContract!
+      }
+        @tier "internal"
+      ProposedActionUnknown -> internal {
+        error : string!
+      }
+        @tier "internal"
       SuggestionCheckFailed -> internal {
         error : string
         code : string
@@ -436,7 +467,7 @@ orbital AgentSuggestionsOrbital {
         action : string?
         href : string?
         subject : string!
-        payload : (Map string string)?
+        payload : (Map string SuggestionValue)?
       }
         @description "Put a suggestion or reminder in the signed-in person's notification bell (their suggestions inbox), where they accept or dismiss it: a kind, a title, a body that gives the reason, an optional action with its payload, an optional href, and the subject it is about (an id or slug). A proposal whose kind, action and subject were already proposed to this person is refused, whatever became of the first; so is one past the pending limit."
         @synonyms "suggest, recommend, propose, offer, remind, reminder, notify, notification, bell, inbox"
@@ -723,6 +754,7 @@ orbital AgentSuggestionsOrbital {
       AgentSuggestionsRasm.ANALYZE_PRESSED -> ANALYZE
       AgentSuggestionsRasm.CLOSE_PRESSED -> CLOSE
       *.SUGGESTIONS_OPEN_REQUESTED -> OPEN
+      AgentSuggestionAction.SuggestionWaitsAgain -> REFRESH
       OPEN {
       }
         @description "Show the suggestions inbox. SUGGESTIONS_OPEN_REQUESTED from any trait arrives here."
@@ -1489,6 +1521,80 @@ orbital AgentSuggestionsOrbital {
         @label "Look-again width"
         @description "The width in px of the empty inbox's look-again button."
         @tier "presentation"
+    }
+  }
+
+  type SuggestionValue = string | number | boolean
+  type SuggestionActionField = { name : string!, type : string!, required : boolean }
+  type SuggestionActionContract = { selected : [{ payloadSchema : [SuggestionActionField]! }]! }
+  type SuggestionActionRoute = { action : string!, event : event!, done : string!, numbers : [string] }
+  type AgentJson = string | number | boolean | [AgentJson?] | Map string AgentJson?
+  type SuggestionActionAnswer = { ok : boolean!, error : string, emitted : [Map string AgentJson?] }
+
+  entity AgentSuggestionActionRun [runtime] {
+    id : string!
+    suggestionId : string @description "The accepted suggestion whose action is running." = ""
+    action : string = ""
+    done : string @description "The event that proves the running action was done." = ""
+  }
+
+  trait AgentSuggestionAction -> AgentSuggestionActionRun [server] {
+    @description "Accepting a suggestion runs a module's own action: the routes knob names, per action, the declared input it fires, as the person who accepted, with the suggestion's payload, and the event that proves it was done. Without that event (the module refused, or the person may not do it) the suggestion waits again. An action no route names is left to the app."
+    config {
+      routes : [SuggestionActionRoute] = @config.actionRoutes
+        @label "What does each action fire?"
+        @description "One entry per action: the declared input it fires, the event that proves it was done, and which payload fields are numbers."
+        @tier "domain"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RUN_ACTION -> running when (array/some @config.routes (fn r (= @r.action (default ?action ""))))
+        (set @entity.suggestionId ?id)
+        (set @entity.action (default ?action ""))
+        (let ((route (array/find @config.routes (fn r (= @r.action (default ?action ""))))) (sent : ToolArguments (default ?payload {})))
+          (when (!= @route null)
+            (do
+              (set @entity.done @route.done)
+              (program/dispatch @route.event (array/reduce (array/filter (default @route.numbers []) (fn k (object/has @sent @k))) @sent (fn all k (object/set @all @k (default (str/to-number (object/get (default ?payload {}) @k "")) 0)))) { key: (str/concat "suggestion:" ?id), emit: { success: ActionFired, failure: ActionNotFired } }))))
+      RUN_ACTION -> idle when (not (array/some @config.routes (fn r (= @r.action (default ?action "")))))
+    }
+
+    state running {
+      INIT -> idle
+      ActionFired -> idle when (not (and @payload.value.ok (array/some (default @payload.value.emitted []) (fn e (= (object/get @e "event" "") @entity.done)))))
+        (persist update AgentSuggestion { id: @entity.suggestionId, status: pending } { emit: { success: SuggestionWaitsAgain, failure: SuggestionLost } })
+        (emit SUGGESTION_ACTION_FAILED { id: @entity.suggestionId, action: @entity.action, error: (default @payload.value.error "refused") })
+      ActionFired -> idle when (and @payload.value.ok (array/some (default @payload.value.emitted []) (fn e (= (object/get @e "event" "") @entity.done))))
+        (emit SUGGESTION_ACTION_DONE { id: @entity.suggestionId, action: @entity.action })
+      ActionNotFired -> idle
+        (persist update AgentSuggestion { id: @entity.suggestionId, status: pending } { emit: { success: SuggestionWaitsAgain, failure: SuggestionLost } })
+        (emit SUGGESTION_ACTION_FAILED { id: @entity.suggestionId, action: @entity.action, error: (default ?error "") })
+    }
+
+    emits {
+      SUGGESTION_ACTION_DONE -> external { id : string!  action : string! }
+        @description "The module's input was fired for the accepted suggestion."
+        @tier "domain"
+      SUGGESTION_ACTION_FAILED -> external { id : string!  action : string!  error : string! }
+        @description "The module refused or failed the accepted suggestion; it waits again."
+        @tier "domain"
+      SuggestionWaitsAgain -> external { }
+        @tier "internal"
+      SuggestionLost -> external { error : string  code : string }
+        @tier "internal"
+    }
+
+    listens {
+      AgentSuggestionInboxModel.SUGGESTION_ACCEPTED -> RUN_ACTION per (str/concat @user.id "|" @payload.id)
+      RUN_ACTION { id : string!  action : string?  payload : (Map string string)? }
+        @description "Run the action of an accepted suggestion."
+        @tier "domain"
+      ActionFired { value : SuggestionActionAnswer! }
+        @tier "internal"
+      ActionNotFired { error : string }
+        @tier "internal"
     }
   }
 

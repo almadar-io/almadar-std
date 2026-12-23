@@ -1,9 +1,9 @@
 app std-camera-recorder [
   version: "0.1.0",
   fs: { cwd: "recordings/**": [read, write, create] },
-  description: "std-camera-recorder — films with one named camera and one named microphone, over the camera contracts of the generic host ask (CameraOpen, CameraFrame, CameraRoll, CameraTake, CameraCut, CameraClose). CAMERA_OPEN opens them and answers CAMERA_STATE { phase: viewing }; while it is open each frameMs answers CAMERA_VIEW { image }, the live picture. CAMERA_ROLL starts a take; every takeMs what was encoded since is handed over as CAMERA_BYTES { data }, and after CAMERA_CUT the last bytes come with CAMERA_CUT_DONE, so a take is never held whole in memory. CameraFile is the server half: FILE_BEGIN { name } picks a free file name in the folder (name, then name-2, ...), each FILE_CHUNK is appended in order, and FILE_END answers FILE_SAVED { file } once every byte is on disk. A composer grants the folder it names."
+  description: "std-camera-recorder — films with one named camera and one named microphone, over the camera contracts of the generic host ask (CameraOpen, ScreenOpen, CameraFrame, CameraRoll, CameraTake, CameraCut, CameraClose). CAMERA_OPEN opens them and answers CAMERA_STATE { phase: viewing }; while it is open each frameMs answers CAMERA_VIEW { image }, the live picture. CAMERA_ROLL starts a take; what is encoded is handed over in order as CAMERA_BYTES { data }, at most pieceBytes at a time and the next only after CAMERA_KEPT says the last one is stored, and after CAMERA_CUT the last bytes come with CAMERA_CUT_DONE; with source screen it films one area of this page instead (its region) through the same take, and id keeps two recorders on one page apart; a piece never confirmed ends the take with CAMERA_FAILED and no CAMERA_CUT_DONE. CameraFile is the server half: FILE_BEGIN { name } picks a free file name in the folder (name, then name-2, ...), each FILE_CHUNK is appended in order and answered FILE_KEPT, and FILE_END answers FILE_SAVED { file } once every byte is on disk. A composer grants the folder it names."
 ]
-;; @capabilities "record video, film a person, webcam recording, camera with microphone, save a video take"
+;; @capabilities "record video, film a person, webcam recording, camera with microphone, save a video take, film an area of the page, screen recording"
 ;; @synonyms "webcam recorder, talking head, face recording, camera take"
 
 orbital CameraRecorderOrbital {
@@ -12,6 +12,8 @@ orbital CameraRecorderOrbital {
     phase : "closed" | "opening" | "viewing" | "rolling" | "cutting" @description "Where the camera is." = "closed"
     looking : boolean @description "A picture is being read." = false
     taking : boolean @description "Encoded bytes are being collected." = false
+    waited : number @description "How many collect ticks the piece handed over has gone unconfirmed." = 0
+    last : boolean @description "The piece handed over is the take's last." = false
     leaving : boolean @description "The camera is to be closed once it can be." = false
   }
 
@@ -30,13 +32,19 @@ orbital CameraRecorderOrbital {
 
     state closed {
       INIT -> closed
-      CAMERA_OPEN -> opening
+      CAMERA_OPEN -> opening when (= @config.source "camera")
         (set @entity.phase "opening")
         (set @entity.leaving false)
-        (host/ask "CameraOpen" { camera: @config.camera, microphone: @config.microphone, width: @config.width, height: @config.height, frameRate: @config.frameRate, voiceProcessing: @config.voiceProcessing } { key: "camera-open", emit: { success: CAMERA_OPENED, failure: CAMERA_REFUSED } })
+        (host/ask "CameraOpen" { id: @config.id, camera: @config.camera, microphone: @config.microphone, width: @config.width, height: @config.height, frameRate: @config.frameRate, voiceProcessing: @config.voiceProcessing } { key: (str/concat "camera-open-" @config.id), emit: { success: CAMERA_OPENED, failure: CAMERA_REFUSED } })
+        (emit CAMERA_STATE { phase: "opening" })
+      CAMERA_OPEN -> opening when (= @config.source "screen")
+        (set @entity.phase "opening")
+        (set @entity.leaving false)
+        (host/ask "ScreenOpen" { id: @config.id, region: @config.region, frameRate: @config.frameRate } { key: (str/concat "camera-open-" @config.id), emit: { success: CAMERA_OPENED, failure: CAMERA_REFUSED } })
         (emit CAMERA_STATE { phase: "opening" })
       CAMERA_CLOSE -> closed
       CAMERA_SHUT -> closed
+      CAMERA_KEPT -> closed
       CAMERA_LOOKED -> closed
       CAMERA_UNSEEN -> closed
     }
@@ -66,31 +74,32 @@ orbital CameraRecorderOrbital {
       CAMERA_SETTLE -> closed when @entity.leaving
         (set @entity.phase "closed")
         (set @entity.looking false)
-        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (host/ask "CameraClose" { id: @config.id } { key: (str/concat "camera-close-" @config.id), emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
         (emit CAMERA_STATE { phase: "closed" })
       CAMERA_LOOK -> viewing when @entity.looking
       CAMERA_LOOK -> viewing when (not @entity.looking)
         (set @entity.looking true)
-        (host/ask "CameraFrame" { width: @config.viewWidth, quality: @config.viewQuality } { key: "camera-frame", emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
+        (host/ask "CameraFrame" { id: @config.id, width: @config.viewWidth, quality: @config.viewQuality } { key: (str/concat "camera-frame-" @config.id), emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
       CAMERA_LOOKED -> viewing
         (set @entity.looking false)
         (emit CAMERA_VIEW { image: ?image })
       CAMERA_UNSEEN -> closed
         (set @entity.phase "closed")
         (set @entity.looking false)
-        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (host/ask "CameraClose" { id: @config.id } { key: (str/concat "camera-close-" @config.id), emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
         (emit CAMERA_STATE { phase: "closed" })
         (emit CAMERA_FAILED { error: (str/concat "The camera stopped: " ?error) })
       CAMERA_ROLL -> rolling
         (set @entity.phase "rolling")
         (set @entity.taking false)
-        (host/ask "CameraRoll" { type: @config.format, bitsPerSecond: @config.bitsPerSecond, chunkMs: @config.takeMs } { key: "camera-roll", emit: { success: CAMERA_ROLLING, failure: CAMERA_TAKE_FAILED } })
+        (host/ask "CameraRoll" { id: @config.id, type: @config.format, bitsPerSecond: @config.bitsPerSecond, chunkMs: @config.takeMs } { key: (str/concat "camera-roll-" @config.id), emit: { success: CAMERA_ROLLING, failure: CAMERA_TAKE_FAILED } })
         (emit CAMERA_STATE { phase: "rolling" })
       CAMERA_CUT -> viewing
+      CAMERA_KEPT -> viewing
       CAMERA_CLOSE -> closed
         (set @entity.phase "closed")
         (set @entity.looking false)
-        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (host/ask "CameraClose" { id: @config.id } { key: (str/concat "camera-close-" @config.id), emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
         (emit CAMERA_STATE { phase: "closed" })
     }
 
@@ -100,23 +109,34 @@ orbital CameraRecorderOrbital {
       CAMERA_LOOK -> rolling when @entity.looking
       CAMERA_LOOK -> rolling when (not @entity.looking)
         (set @entity.looking true)
-        (host/ask "CameraFrame" { width: @config.viewWidth, quality: @config.viewQuality } { key: "camera-frame", emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
+        (host/ask "CameraFrame" { id: @config.id, width: @config.viewWidth, quality: @config.viewQuality } { key: (str/concat "camera-frame-" @config.id), emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
       CAMERA_LOOKED -> rolling
         (set @entity.looking false)
         (emit CAMERA_VIEW { image: ?image })
       CAMERA_UNSEEN -> cutting
         (set @entity.phase "cutting")
         (set @entity.looking false)
-        (host/ask "CameraCut" { } { key: "camera-cut", emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
+        (host/ask "CameraCut" { id: @config.id } { key: (str/concat "camera-cut-" @config.id), emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
         (emit CAMERA_STATE { phase: "cutting" })
         (emit CAMERA_FAILED { error: (str/concat "The camera stopped: " ?error) })
-      CAMERA_COLLECT -> rolling when @entity.taking
+      CAMERA_COLLECT -> rolling when (and @entity.taking (< @entity.waited @config.confirmTicks))
+        (set @entity.waited (+ @entity.waited 1))
+      CAMERA_COLLECT -> cutting when (and @entity.taking (>= @entity.waited @config.confirmTicks))
+        (set @entity.phase "cutting")
+        (host/ask "CameraCut" { id: @config.id } { key: (str/concat "camera-cut-" @config.id), emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
+        (emit CAMERA_STATE { phase: "cutting" })
       CAMERA_COLLECT -> rolling when (not @entity.taking)
         (set @entity.taking true)
-        (host/ask "CameraTake" { } { key: "camera-take", emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
-      CAMERA_TAKEN -> rolling
+        (set @entity.waited 0)
+        (set @entity.last false)
+        (host/ask "CameraTake" { id: @config.id, maxBytes: @config.pieceBytes } { key: (str/concat "camera-take-" @config.id), emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
+      CAMERA_TAKEN -> rolling when (= ?data "")
         (set @entity.taking false)
-        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
+      CAMERA_TAKEN -> rolling when (!= ?data "")
+        (set @entity.last ?ended)
+        (emit CAMERA_BYTES { data: ?data })
+      CAMERA_KEPT -> rolling
+        (set @entity.taking false)
       CAMERA_TAKE_FAILED -> viewing
         (set @entity.phase "viewing")
         (set @entity.taking false)
@@ -126,7 +146,7 @@ orbital CameraRecorderOrbital {
         (emit CAMERA_FAILED { error: (str/concat "The camera could not record: " ?error) })
       CAMERA_CUT -> cutting
         (set @entity.phase "cutting")
-        (host/ask "CameraCut" { } { key: "camera-cut", emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
+        (host/ask "CameraCut" { id: @config.id } { key: (str/concat "camera-cut-" @config.id), emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
         (emit CAMERA_STATE { phase: "cutting" })
     }
 
@@ -142,17 +162,36 @@ orbital CameraRecorderOrbital {
         (set @entity.looking false)
       CAMERA_UNSEEN -> cutting
         (set @entity.looking false)
-      CAMERA_COLLECT -> cutting when @entity.taking
+      CAMERA_COLLECT -> cutting when (and @entity.taking (< @entity.waited @config.confirmTicks))
+        (set @entity.waited (+ @entity.waited 1))
+      CAMERA_COLLECT -> closed when (and @entity.taking (>= @entity.waited @config.confirmTicks))
+        (set @entity.phase "closed")
+        (set @entity.looking false)
+        (host/ask "CameraClose" { id: @config.id } { key: (str/concat "camera-close-" @config.id), emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (emit CAMERA_STATE { phase: "closed" })
+        (emit CAMERA_FAILED { error: "The video stopped being saved: the server did not confirm the last piece." })
       CAMERA_COLLECT -> cutting when (not @entity.taking)
         (set @entity.taking true)
-        (host/ask "CameraTake" { } { key: "camera-take", emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
-      CAMERA_TAKEN -> cutting when (not ?ended)
+        (set @entity.waited 0)
+        (set @entity.last false)
+        (host/ask "CameraTake" { id: @config.id, maxBytes: @config.pieceBytes } { key: (str/concat "camera-take-" @config.id), emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
+      CAMERA_TAKEN -> cutting when (!= ?data "")
+        (set @entity.last ?ended)
+        (emit CAMERA_BYTES { data: ?data })
+      CAMERA_TAKEN -> cutting when (and (= ?data "") (not ?ended))
         (set @entity.taking false)
-        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
-      CAMERA_TAKEN -> viewing when ?ended
+      CAMERA_KEPT -> cutting when (not @entity.last)
+        (set @entity.taking false)
+        (emit CAMERA_COLLECT { })
+      CAMERA_KEPT -> viewing when @entity.last
         (set @entity.phase "viewing")
         (set @entity.taking false)
-        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
+        (emit CAMERA_CUT_DONE { })
+        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_SETTLE { })
+      CAMERA_TAKEN -> viewing when (and (= ?data "") ?ended)
+        (set @entity.phase "viewing")
+        (set @entity.taking false)
         (emit CAMERA_CUT_DONE { })
         (emit CAMERA_STATE { phase: "viewing" })
         (emit CAMERA_SETTLE { })
@@ -167,7 +206,7 @@ orbital CameraRecorderOrbital {
 
     ticks {
       look every 80ms [visible]
-        when (or (= @entity.phase "viewing") (= @entity.phase "rolling"))
+        when (and (= @config.source "camera") (or (= @entity.phase "viewing") (= @entity.phase "rolling")))
         (emit CAMERA_LOOK { })
       collect every 500ms
         when (or (= @entity.phase "rolling") (= @entity.phase "cutting"))
@@ -233,6 +272,9 @@ orbital CameraRecorderOrbital {
         @description "Open the camera and show its picture."
       CAMERA_CLOSE { }
         @description "Close the camera; a running take is cut first by the composer."
+      CameraFile.FILE_KEPT -> CAMERA_KEPT
+      CAMERA_KEPT { }
+        @description "The last CAMERA_BYTES is stored: hand over the next."
       CAMERA_ROLL { }
         @description "Start a take."
         @synonyms "record video, start filming"
@@ -242,6 +284,19 @@ orbital CameraRecorderOrbital {
     }
 
     config {
+      id : string = "camera"
+        @label "Name of this camera"
+        @description "Tells this recorder from another one filming on the same page at the same time."
+        @tier "infra"
+      source : "camera" | "screen" = camera
+        @label "What is filmed"
+        @description "camera films the named camera with its microphone; screen films one area of this page, without sound and with no CAMERA_VIEW. The browser asks the person to share the tab."
+        @synonyms "screen recording, film the page"
+        @tier "domain"
+      region : string = ""
+        @label "Filmed area"
+        @description "With source screen: the accessible name (aria-label) of the area on the page that is filmed."
+        @tier "domain"
       camera : string = ""
         @label "Camera"
         @description "The one camera opened, by the name the system shows; a missing one fails instead of another being used."
@@ -278,6 +333,14 @@ orbital CameraRecorderOrbital {
         @label "Chunk length"
         @description "How much of the take each encoded chunk covers."
         @tier "policy"
+      pieceBytes : number = 2000000
+        @label "Piece size"
+        @description "The most bytes one CAMERA_BYTES carries; it must fit the server's request limit."
+        @tier "policy"
+      confirmTicks : number = 60
+        @label "Confirmation wait"
+        @description "How many half seconds a piece may go unconfirmed before the take is given up."
+        @tier "policy"
       viewWidth : number = 640
         @label "Live picture width"
         @description "The width of the live picture."
@@ -294,6 +357,10 @@ orbital CameraRecorderOrbital {
 
     state idle {
       INIT -> idle
+      FILE_NAME_USED -> idle
+      FILE_NAME_FREE -> idle
+      FILE_APPENDED -> idle
+      FILE_UNAPPENDED -> idle
       FILE_BEGIN -> naming
         (set @entity.name ?name)
         (set @entity.tried 1)
@@ -303,12 +370,21 @@ orbital CameraRecorderOrbital {
         (set @entity.ended false)
         (os/stat { anchor: "cwd", path: (str/concat @config.folder "/" ?name @config.extension) } { key: "camera-name", emit: { success: FILE_NAME_USED, failure: FILE_NAME_FREE } })
       FILE_CHUNK -> idle
+        (emit FILE_KEPT { })
       FILE_END -> idle
       FILE_FLUSH -> idle
     }
 
     state naming {
       INIT -> naming
+      FILE_BEGIN -> naming
+        (set @entity.name ?name)
+        (set @entity.tried 1)
+        (set @entity.file (str/concat ?name @config.extension))
+        (set @entity.queue [])
+        (set @entity.writing false)
+        (set @entity.ended false)
+        (os/stat { anchor: "cwd", path: (str/concat @config.folder "/" ?name @config.extension) } { key: "camera-name", emit: { success: FILE_NAME_USED, failure: FILE_NAME_FREE } })
       FILE_NAME_USED -> naming
         (set @entity.tried (+ @entity.tried 1))
         (set @entity.file (str/concat @entity.name "-" @entity.tried @config.extension))
@@ -325,6 +401,14 @@ orbital CameraRecorderOrbital {
 
     state writing {
       INIT -> writing
+      FILE_BEGIN -> naming
+        (set @entity.name ?name)
+        (set @entity.tried 1)
+        (set @entity.file (str/concat ?name @config.extension))
+        (set @entity.queue [])
+        (set @entity.writing false)
+        (set @entity.ended false)
+        (os/stat { anchor: "cwd", path: (str/concat @config.folder "/" ?name @config.extension) } { key: "camera-name", emit: { success: FILE_NAME_USED, failure: FILE_NAME_FREE } })
       FILE_CHUNK -> writing
         (set @entity.queue (array/append @entity.queue ?data))
         (emit FILE_FLUSH { })
@@ -341,10 +425,12 @@ orbital CameraRecorderOrbital {
       FILE_APPENDED -> writing
         (set @entity.writing false)
         (set @entity.queue (array/drop @entity.queue 1))
+        (emit FILE_KEPT { })
         (emit FILE_FLUSH { })
       FILE_UNAPPENDED -> idle
         (set @entity.writing false)
         (set @entity.queue [])
+        (emit FILE_KEPT { })
         (emit FILE_FAILED { message: (str/concat "The video could not be saved: " ?error) })
     }
 
@@ -354,6 +440,9 @@ orbital CameraRecorderOrbital {
         @tier "primary"
       FILE_FAILED -> external { message : string! }
         @description "The take could not be written, in words."
+        @tier "primary"
+      FILE_KEPT -> external { }
+        @description "The oldest bytes are dealt with, stored or refused with FILE_FAILED: send the next."
         @tier "primary"
       FILE_FLUSH -> internal { }
         @description "Internal: write the next bytes, or finish."

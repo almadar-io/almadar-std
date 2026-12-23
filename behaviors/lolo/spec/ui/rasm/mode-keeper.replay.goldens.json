@@ -1,0 +1,217 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-mode-keeper.lolo",
+ "trait": "RasmModeKeeper",
+ "note": "The viewer's light or dark, worn on every page.",
+ "cases": [
+  {
+   "id": "the-kept-mode-is-worn-when-a-page-mounts",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_READ",
+     "payload": {
+      "found": true,
+      "value": "light",
+      "key": "mode"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       }
+      ],
+      "entity": {
+       "mode": "light"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL-nothing-kept-leaves-the-theme-s-own-mode",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_READ",
+     "payload": {
+      "found": false,
+      "key": "mode"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-picked-mode-is-worn-at-once",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_PICKED",
+     "payload": {
+      "id": "light"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       }
+      ],
+      "entity": {
+       "mode": "light"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-browser-that-cannot-keep-it-says-so",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_UNREAD",
+     "payload": {
+      "error": "denied"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "MODE_KEEP_FAILED",
+        "payload": {
+         "error": "denied"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-worn-mode-is-marked-in-its-list",
+   "config": {
+    "listId": "modes"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_READ",
+     "payload": {
+      "found": true,
+      "value": "light",
+      "key": "mode"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       },
+       {
+        "event": "RASM_ITEM_ACTIVE",
+        "payload": {
+         "id": "modes",
+         "active": "light"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-theme-s-own-mode-is-marked-until-one-is-picked",
+   "config": {
+    "listId": "modes"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SYSTEM_WORN",
+     "payload": {
+      "mode": "dark"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "RASM_ITEM_ACTIVE",
+        "payload": {
+         "id": "modes",
+         "active": "dark"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL-a-picked-mode-stays-marked-when-the-theme-arrives-late",
+   "config": {
+    "listId": "modes"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODE_READ",
+     "payload": {
+      "found": true,
+      "value": "light",
+      "key": "mode"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       },
+       {
+        "event": "RASM_ITEM_ACTIVE",
+        "payload": {
+         "id": "modes",
+         "active": "light"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "SYSTEM_WORN",
+     "payload": {
+      "mode": "dark"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": []
+     }
+    }
+   ]
+  }
+ ]
+}
