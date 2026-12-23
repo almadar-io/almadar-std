@@ -1059,7 +1059,7 @@ Next code: `G-STD-828`
   Root cause: one-off.
   Evidence: latent.
   Validate-preventable: yes (orb validate rule).
-  2026-12-23: the access change `loadRoles: ["owner"]` on the review launchpad loader (`almadar-review-launchpad.lolo:85`, on main and erlang since behaviors a98fef457) is NOT approved by the owner for production ("Not now", asked by the P-093 session). The review launchpad is not to be deployed to production from main or erlang while it is unapproved.
+  2026-12-23: the access change `loadRoles: ["owner"]` on the review launchpad loader (`almadar-review-launchpad.lolo:85`, on main and erlang since behaviors a98fef457) was NOT approved by the owner ("Not now") and was taken out on 2026-12-23 by the owner's word, so on the review launchpad a signed-in non-owner can again open a behavior through the reused `Launchpad` loader (review 9, critical finding): this occurrence is open again.
 
 - **G-STD-818** [owner-decision] — A mock guest on the review launchpad still keeps broad reach. Owner: almadar-std (`std-guest-session`) with the almadar-behaviors review launchpad; an access-grant change is the owner's call. Reproduction: by reading, not run. Prevention rung: `orb validate` (a guest's env and grants limited to what its own program declares).
   - With `trustGuestGrants: true` it keeps the declared grants, including file reads of the app tree.
