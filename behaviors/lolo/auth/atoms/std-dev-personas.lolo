@@ -19,7 +19,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
   entity DevPersona [persistent: dev_personas] {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     name : string @description "Shown on the persona switcher."
@@ -30,7 +30,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
   entity DevPersonaRoster [runtime] {
     @create server "Written only by the program's own start step, after ALMADAR_DEV_ISSUER names the development issuer."
     @read true
-    @update none "No viewer changes the roster: only the program's own start step writes it (EXEC-FIELD-6)."
+    @update (= @user.program true)
     @delete none "No viewer removes the roster: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     personas : [PersonaListed] @description "The identity rows with a non-empty id as they were when the program started." = []

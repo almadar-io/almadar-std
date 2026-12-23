@@ -18,10 +18,14 @@ orbital AuthImportOrbital {
     cursor : number = 0
   }
 
+  entity ImportWrite [runtime] {
+    id : string!
+  }
+
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create server "The import writes accounts as the program, server side."
-    @update none "The import writes accounts as the program, server side."
+    @update (= @user.program true)
     @delete none "No visitor deletes an account."
     id : string! @description "The account id, the Firebase localId."
     email : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's email, lower-cased." = ""
@@ -61,11 +65,13 @@ orbital AuthImportOrbital {
           (if (= @u null) (emit IMPORT_FAILED { error: "no user at the cursor" })
           (let ((hasPassword (or (!= (default (object/get @u "passwordHash") "") "") (array/some (default (object/get @u "providerUserInfo") []) (fn p (= (object/get @p "providerId") "password"))))))
             (let ((google (array/find (default (object/get @u "providerUserInfo") []) (fn p (= (object/get @p "providerId") "google.com")))))
-              (persist upsert AuthAccount { id: (object/get @u "localId"), email: (str/lower (default (object/get @u "email") "")), emailVerified: (default (object/get @u "emailVerified") false), name: (default (object/get @u "displayName") ""), picture: (default (object/get @u "photoUrl") ""), googleSub: (if (= @google null) "" (default (object/get @google "rawId") "")), passwordHash: "", passwordSalt: "", passwordResetRequired: @hasPassword, createdAt: @now } { emit: { success: IMPORT_SAVED, failure: IMPORT_FAILED } })))))
+              (emit IMPORT_UPSERT { id: (object/get @u "localId"), email: (str/lower (default (object/get @u "email") "")), emailVerified: (default (object/get @u "emailVerified") false), name: (default (object/get @u "displayName") ""), picture: (default (object/get @u "photoUrl") ""), googleSub: (if (= @google null) "" (default (object/get @google "rawId") "")), passwordResetRequired: @hasPassword })))))
       IMPORT_SAVED -> ready
         (set @entity.cursor (+ @entity.cursor 1))
         (emit IMPORT_NEXT { })
       IMPORT_FAILED -> ready
+        (emit IMPORT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb auth-import: an account could not be saved, " @entity.cursor " imported before it") })
+      IMPORT_REFUSED -> ready
         (emit IMPORT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb auth-import: an account could not be saved, " @entity.cursor " imported before it") })
     }
 
@@ -86,8 +92,16 @@ orbital AuthImportOrbital {
       IMPORT_READ_FAILED { error : string }
         @description "The export file could not be read."
         @tier "internal"
-      IMPORT_SAVED { }
-        @description "An account row saved."
+      IMPORT_UPSERT -> external {
+        id : string!
+        email : string!
+        emailVerified : boolean!
+        name : string!
+        picture : string!
+        googleSub : string!
+        passwordResetRequired : boolean!
+      }
+        @description "Internal: the account importer writes this account."
         @tier "internal"
       IMPORT_FAILED { error : string, code : string }
         @description "An account row could not be saved."
@@ -101,8 +115,56 @@ orbital AuthImportOrbital {
       }
         @description "Run `orb auth-import`."
         @synonyms "orb auth-import, import firebase users, migrate firebase auth accounts"
+      AccountImporter.ACCOUNT_STORED -> IMPORT_SAVED
+      IMPORT_SAVED { }
+      AccountImporter.ACCOUNT_NOT_STORED -> IMPORT_REFUSED
+      IMPORT_REFUSED { }
     }
   }
 
-  page boot as AuthImportStart -> AuthImport
+  trait AccountImporter -> ImportWrite {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      UPSERT -> ready
+        (persist upsert AuthAccount { id: @payload.id, email: @payload.email, emailVerified: @payload.emailVerified, name: @payload.name, picture: @payload.picture, googleSub: @payload.googleSub, passwordHash: "", passwordSalt: "", passwordResetRequired: @payload.passwordResetRequired, createdAt: @now } { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+      WRITTEN -> ready
+        (emit ACCOUNT_STORED { })
+      WRITE_FAILED -> ready
+        (emit ACCOUNT_NOT_STORED { })
+    }
+
+    emits {
+      ACCOUNT_STORED -> external { }
+        @description "Internal: the account row is written."
+        @tier "internal"
+      ACCOUNT_NOT_STORED -> external { }
+        @description "Internal: the account row could not be written."
+        @tier "internal"
+      WRITTEN { id : string }
+        @tier "internal"
+      WRITE_FAILED { error : string, code : string }
+        @tier "internal"
+    }
+
+    listens {
+      AuthImport.IMPORT_UPSERT -> UPSERT
+      UPSERT {
+        id : string!
+        email : string!
+        emailVerified : boolean!
+        name : string!
+        picture : string!
+        googleSub : string!
+        passwordResetRequired : boolean!
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
+  page boot as AuthImportStart -> AuthImport, AccountImporter
 }

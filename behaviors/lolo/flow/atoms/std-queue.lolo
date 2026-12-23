@@ -114,10 +114,10 @@ orbital QueueOrbital {
   }
 
   entity QueueJob [persistent: queue_jobs] {
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @create none "The queue's own traits write job rows as the program, server side; an app that binds its own job entity states its policy there."
-    @update none "The queue's own traits update job rows as the program, server side; no viewer updates them."
-    @delete none "The queue's own traits delete job rows as the program, server side; no viewer deletes them."
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @create (= @user.program true)
+    @update (= @user.program true)
+    @delete (= @user.program true)
     id : string!
     queue : string @description "Name of the queue the job belongs to." = ""
     payload : string @description "Default job body; an app binds its own job entity with typed payload fields." = ""
@@ -132,7 +132,7 @@ orbital QueueOrbital {
   }
 
   entity QueueClaim [persistent: queue_claims] {
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @create server "The queue writes its own claim rows from the program's steps; no viewer creates them."
     @update false
     @delete false
@@ -322,6 +322,7 @@ orbital QueueOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       jobEntity : entity = QueueJob
         @label "Job entity"
         @description "The persisted job record. It must supply queue, priority, status (pending | processing | completed | failed), enqueuedAt, availableAt, attempts, leaseExpiresAt, result and error; its own fields (the payload) are whatever the app declares."
@@ -548,6 +549,7 @@ orbital QueueOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       jobEntity : entity = QueueJob
         @label "Job entity"
         @description "The persisted job record. It must supply queue, priority, status (pending | processing | completed | failed), enqueuedAt, availableAt, attempts, leaseExpiresAt, result and error; its own fields (the payload) are whatever the app declares."
@@ -696,6 +698,7 @@ orbital QueueOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       jobEntity : entity = QueueJob
         @label "Job entity"
         @description "The persisted job record. It must supply queue, priority, status (pending | processing | completed | failed), enqueuedAt, availableAt, attempts, leaseExpiresAt, result and error; its own fields (the payload) are whatever the app declares."
@@ -787,6 +790,7 @@ orbital QueueOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       jobEntity : entity = QueueJob
         @label "Job entity"
         @description "The persisted job record. It must supply queue, priority, status (pending | processing | completed | failed), enqueuedAt, availableAt, attempts, leaseExpiresAt, result and error; its own fields (the payload) are whatever the app declares."

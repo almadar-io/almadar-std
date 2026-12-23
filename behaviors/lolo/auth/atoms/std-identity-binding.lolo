@@ -1,7 +1,7 @@
 app std-identity-binding [
   version: "3.0.0",
   proc: { "mailbox": [post] },
-  description: "std-identity-binding — the one owner of a sign-in (docs/Almadar_Orbital_Core.md §11). It runs in the program session only. BEARER_PRESENT { requestId, authorization, clientId, self? } is the ask every consumer makes (the dispatch route, the ticket mint, a guest session, a persona); it answers exactly one outcome per ask: IDENTITY_BOUND { requestId }, IDENTITY_ANONYMOUS { requestId } or IDENTITY_REFUSED { requestId, reason }. It asks its composed std-bearer-verify once (BEARER_VERIFY), in the program session, so one key cache serves the whole program; the verdict arrives as BEARER_VERIFIED { verified } or as ANONYMOUS_SEEN, REFUSED_SEEN or KEY_SEEN (an API key makes no Verified). A verified credential is bound to the named viewer's session with (identity/sign-in verified clientId) and every other verdict signs that session out with (identity/sign-out clientId), so the session the request runs in is signed in or out again on every request (a bearer header is stateless); with self true the ask binds the session the step runs in instead (no session named). Each ask is its own keyed row of IdentityAsk (key bind-<requestId>, EXEC-STEP-1a), so no step scans or rewrites a list of asks and a row returns to its defaults when its ask is answered (EXEC-STEP-1b): a consumer routes BEARER_PRESENT and a verdict (BEARER_VERIFIED, KEY_SEEN, ANONYMOUS_SEEN, REFUSED_SEEN) to the row with `per (str/concat \"bind-\" @payload.requestId)`; the outcome of the row's own identity/sign-in, identity/sign-out and first-row write completes on that row, whatever session it names. An ask naming no client session is anonymous when it carries no header and refused no-client-session when it does. A sign-in that answers no-identity with claimInvites on and a verified email first looks for exactly one identity row holding that email (an invitation): it is copied under the subject with its role and fields, the invitation row is deleted and the ask verified again; with no invitation, or claimInvites off, a sign-in with createIdentity on persists a row of identityEntity (id the subject, email from the claims, name the name claim or, when the token carries none, the email's local part (the text before the @), createRole when set; a token with neither a name nor an email writes no row and fails the create) and verifies again once; a create that fails (a parallel ask of the same subject may have written the row) verifies its ask once more, and an ask that again finds no row is refused identity-no-identity, never creating twice; any other sign-in failure is refused identity-<kind>; an API key is refused api-key-identity. A session that has ended is bound like any other, so the mount that revives it runs as the credential its request carried (EXEC-IDENTITY-3). The role is only ever the identity row's."
+  description: "std-identity-binding — the one owner of a sign-in (docs/Almadar_Orbital_Core.md §11). It runs in the program session only. BEARER_PRESENT { requestId, authorization, clientId, self? } is the ask every consumer makes (the dispatch route, the ticket mint, a guest session, a persona); it answers exactly one outcome per ask: IDENTITY_BOUND { requestId }, IDENTITY_ANONYMOUS { requestId } or IDENTITY_REFUSED { requestId, reason }. It asks its composed std-bearer-verify once (BEARER_VERIFY), in the program session, so one key cache serves the whole program; the verdict arrives as BEARER_VERIFIED { verified } or as ANONYMOUS_SEEN, REFUSED_SEEN or KEY_SEEN (an API key makes no Verified). A verified credential is bound to the named viewer's session with (identity/sign-in verified clientId) and every other verdict signs that session out with (identity/sign-out clientId), so the session the request runs in is signed in or out again on every request (a bearer header is stateless); with self true the ask binds the session the step runs in instead (no session named). Each ask is its own keyed row of IdentityAsk (key bind-<requestId>, EXEC-STEP-1a), so no step scans or rewrites a list of asks and a row returns to its defaults when its ask is answered (EXEC-STEP-1b): a consumer routes BEARER_PRESENT and a verdict (BEARER_VERIFIED, KEY_SEEN, ANONYMOUS_SEEN, REFUSED_SEEN) to the row with `per (str/concat \"bind-\" @payload.requestId)`; the outcome of the row's own identity/sign-in, identity/sign-out and first-row write completes on that row, whatever session it names. An ask naming no client session is anonymous when it carries no header and refused no-client-session when it does. A sign-in that answers no-identity with claimInvites on and a verified email first looks for exactly one identity row holding that email (an invitation): it is copied under the subject with its role and fields, the invitation row is deleted and the ask verified again; with no invitation, or claimInvites off, a sign-in with createIdentity on persists a row of identityEntity (id the subject, email from the claims, name the name claim or, when the token carries none, the email's local part (the text before the @), createRole when set; a token with neither a name nor an email writes no row and fails the create) and verifies again once; a create that fails (a parallel ask of the same subject may have written the row) verifies its ask once more, and an ask that again finds no row is refused identity-no-identity, never creating twice; any other sign-in failure is refused identity-<kind>; an API key is refused api-key-identity. IdentityBinder verifies and decides; the identity-row lookup and writes of an invitation claim or a first row are made by its sibling IdentityRowWriter (stepOwner program), which hears only the binder's CLAIM_LOOKUP and CREATE_ROW, so a composer turning createIdentity or claimInvites on composes both. A session that has ended is bound like any other, so the mount that revives it runs as the credential its request carried (EXEC-IDENTITY-3). The role is only ever the identity row's."
 ]
 type CreateRoleRule = { domain : string!, role : string! }
 type InvitationRow = { id : string!, email : string }
@@ -23,14 +23,19 @@ orbital IdentityBindingOrbital {
     emailVerified : boolean @description "The email_verified claim." = false
     waiver : string @description "The publicDomainWaiver reason in force when this ask wrote its first identity row, empty when none." = ""
     claimChecked : boolean @description "The ask already looked for an invitation of its email (claimInvites)." = false
-    inviteId : string @description "The invitation row the ask is claiming; empty when none." = ""
+  }
+
+  entity IdentityRowWrite [runtime] {
+    id : string! @description "The row's key, the ask's bind-<requestId>."
+    subject : string @description "The verified subject an invitation is claimed for." = ""
+    inviteId : string @description "The invitation row being claimed; empty when none." = ""
   }
 
   entity IdentityRow [persistent: viewer_rows] {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The identity row's key: the verified subject."
     email : string @description "The person's email." = ""
     name : string @description "The person's display name." = ""
@@ -111,7 +116,6 @@ orbital IdentityBindingOrbital {
             (set @entity.created false)
             (set @entity.emailVerified false)
             (set @entity.claimChecked false)
-            (set @entity.inviteId "")
             (emit IDENTITY_BOUND { requestId: @rid, subject: (default @payload.subject "") })))
       IDENTITY_SIGNED_IN -> idle when (not (= @entity.stage "signing"))
 
@@ -119,7 +123,7 @@ orbital IdentityBindingOrbital {
         (do
           (set @entity.stage "creating")
           (set @entity.waiver @config.publicDomainWaiver)
-          (emit CREATE_ROW { subject: @entity.subject, email: @entity.email, name: @entity.name, role: (let ((rule (array/find @config.createRoles (fn r (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (if (= @rule null) @config.createRole @rule.role)) }))
+          (emit CREATE_ROW { key: @entity.id, subject: @entity.subject, email: @entity.email, name: @entity.name, role: (let ((rule (array/find @config.createRoles (fn r (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (if (= @rule null) @config.createRole @rule.role)) }))
       IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (not (and @config.claimInvites (= (default @payload.kind "") "no-identity") @entity.emailVerified (!= @entity.email "") (not @entity.created) (not @entity.claimChecked))) (not (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))))
         (log (str/concat "identity.sign-in-refused: " (default @payload.kind "") " " (default @payload.error "")) warn)
         (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: (if (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (not (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))) (if (and (> (array/len @config.createRoles) 0) (not @entity.emailVerified) (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) "identity-unverified-email" "identity-domain") (str/concat "identity-" (default @payload.kind ""))) })
@@ -140,7 +144,6 @@ orbital IdentityBindingOrbital {
             (set @entity.created false)
             (set @entity.emailVerified false)
             (set @entity.claimChecked false)
-            (set @entity.inviteId "")
             (if (= @why "")
               (emit IDENTITY_ANONYMOUS { requestId: @rid })
               (emit IDENTITY_REFUSED { requestId: @rid, reason: @why }))))
@@ -159,50 +162,37 @@ orbital IdentityBindingOrbital {
             (set @entity.created false)
             (set @entity.emailVerified false)
             (set @entity.claimChecked false)
-            (set @entity.inviteId "")
             (emit IDENTITY_REFUSED { requestId: @rid, reason: (if (= @why "") (str/concat "identity-" (default @payload.kind "")) @why) })))
       IDENTITY_SIGNED_OUT -> idle when (not (= @entity.stage "signing-out"))
       IDENTITY_SIGN_OUT_FAILED -> idle when (not (= @entity.stage "signing-out"))
 
       IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (and @config.claimInvites (= (default @payload.kind "") "no-identity") @entity.emailVerified (!= @entity.email "") (not @entity.created) (not @entity.claimChecked)))
         (set @entity.stage "claiming")
-        (emit CLAIM_LOOKUP { email: @entity.email })
-      CLAIM_LOOKUP -> idle
-        (fetch @config.identityEntity { filter: (= (str/lower (default (object/get @entity email) "")) (str/lower @payload.email)), limit: 2, emit: { success: INVITE_LOOKED_UP, failure: INVITE_LOOKUP_FAILED } })
-      INVITE_LOOKED_UP -> idle when (and (= @entity.stage "claiming") (= (array/len ?data) 1) (!= (default (array/first (array/map ?data (fn r @r.id))) "") @entity.subject))
-        (set @entity.stage "creating")
-        (set @entity.inviteId (default (array/first (array/map ?data (fn r @r.id))) ""))
-        (persist create @config.identityEntity (object/merge (default (array/first ?data) { id: @entity.subject, email: "" }) { id: @entity.subject }) { emit: { success: INVITE_CLAIMED, failure: IDENTITY_CREATE_FAILED } })
-      INVITE_LOOKED_UP -> idle when (and (= @entity.stage "claiming") (not (and (= (array/len ?data) 1) (!= (default (array/first (array/map ?data (fn r @r.id))) "") @entity.subject))))
+        (emit CLAIM_LOOKUP { key: @entity.id, email: @entity.email, subject: @entity.subject })
+      INVITE_NOT_FOUND -> idle when (= @entity.stage "claiming")
         (set @entity.stage "signing")
         (set @entity.claimChecked true)
         (emit IDENTITY_SIGN_IN_FAILED { error: "no invitation", kind: "no-identity", session: @entity.session })
-      INVITE_LOOKED_UP -> idle when (not (= @entity.stage "claiming"))
+      INVITE_NOT_FOUND -> idle when (not (= @entity.stage "claiming"))
       INVITE_LOOKUP_FAILED -> idle when (= @entity.stage "claiming")
         (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: "identity-store" })
       INVITE_LOOKUP_FAILED -> idle when (not (= @entity.stage "claiming"))
-      INVITE_CLAIMED -> idle when (= @entity.stage "creating")
+      INVITE_CLAIMED -> idle when (= @entity.stage "claiming")
         (set @entity.stage "verifying")
         (set @entity.created true)
         (set @entity.emailVerified false)
-        (persist delete @config.identityEntity @entity.inviteId { emit: { failure: INVITE_RETIRE_FAILED } })
         (emit BEARER_VERIFY { requestId: @entity.requestId, authorization: @entity.authorization, attempt: 2 })
-      INVITE_CLAIMED -> idle when (not (= @entity.stage "creating"))
+      INVITE_CLAIMED -> idle when (not (= @entity.stage "claiming"))
       INVITE_RETIRE_FAILED -> idle
-        (emit INVITE_LEFT_BEHIND { id: @entity.inviteId, error: (default @payload.error "") })
+        (emit INVITE_LEFT_BEHIND { id: @payload.id, error: (default @payload.error "") })
 
-      CREATE_ROW -> idle
-        (let ((nm (if (!= (default @payload.name "") "") @payload.name (default (array/nth (str/split (default @payload.email "") (quote "@")) 0) ""))))
-          (if (= @nm "")
-            (emit IDENTITY_CREATE_FAILED { error: "the token carries neither a name nor an email" })
-            (persist create @config.identityEntity (let ((role (if (= (default @payload.role "") "") @config.createRole @payload.role))) (if (= @role "") { id: @payload.subject, email: @payload.email, name: @nm } { id: @payload.subject, email: @payload.email, name: @nm, role: @role })) { emit: { success: IDENTITY_CREATED, failure: IDENTITY_CREATE_FAILED } })))
       IDENTITY_CREATED -> idle when (= @entity.stage "creating")
         (do
           (set @entity.stage "verifying")
           (set @entity.created true)
           (set @entity.emailVerified false)
           (emit BEARER_VERIFY { requestId: @entity.requestId, authorization: @entity.authorization, attempt: 2 }))
-      IDENTITY_CREATE_FAILED -> idle when (= @entity.stage "creating")
+      IDENTITY_CREATE_FAILED -> idle when (or (= @entity.stage "creating") (= @entity.stage "claiming"))
         (do
           (set @entity.stage "verifying")
           (set @entity.created true)
@@ -275,48 +265,21 @@ orbital IdentityBindingOrbital {
       }
         @description "A claimed invitation row could not be removed after its person signed in; the person signs in as the new row and the invitation row stays."
         @tier "secondary"
-      CLAIM_LOOKUP {
+      CLAIM_LOOKUP -> external {
+        key : string!
         email : string!
+        subject : string!
       }
-        @description "Internal: look for an invitation row whose email is the ask's verified email (claimInvites)."
+        @description "Internal: look for an invitation row whose email is the ask's verified email (claimInvites) and claim it for the subject."
         @tier "internal"
-      INVITE_LOOKED_UP {
-        data : [InvitationRow]!
-      }
-        @description "Internal: the identity rows holding the ask's email."
-        @tier "internal"
-      INVITE_LOOKUP_FAILED {
-        error : string
-      }
-        @description "Internal: the invitation lookup could not read the store."
-        @tier "internal"
-      INVITE_CLAIMED {
-        id : string
-      }
-        @description "Internal: the invitation was copied to a row keyed by the verified subject."
-        @tier "internal"
-      INVITE_RETIRE_FAILED {
-        error : string
-      }
-        @description "Internal: the claimed invitation row could not be deleted."
-        @tier "internal"
-      CREATE_ROW {
+      CREATE_ROW -> external {
+        key : string!
         subject : string!
         email : string!
         name : string!
         role : string
       }
         @description "Internal: write the first identity row of a verified subject (createIdentity)."
-        @tier "internal"
-      IDENTITY_CREATED {
-        id : string
-      }
-        @description "Internal: the first identity row of the subject is written (createIdentity)."
-        @tier "internal"
-      IDENTITY_CREATE_FAILED {
-        error : string
-      }
-        @description "Internal: the first identity row could not be written."
         @tier "internal"
     }
 
@@ -347,6 +310,40 @@ orbital IdentityBindingOrbital {
         reason : string!
       }
         @description "Internal: the verifier refused the bearer."
+      IdentityRowWriter.ROW_CREATED -> IDENTITY_CREATED per @payload.key
+      IDENTITY_CREATED {
+        key : string!
+      }
+        @description "Internal: the first identity row of the subject is written (createIdentity)."
+      IdentityRowWriter.ROW_CREATE_FAILED -> IDENTITY_CREATE_FAILED per @payload.key
+      IDENTITY_CREATE_FAILED {
+        key : string!
+        error : string
+      }
+        @description "Internal: the first identity row, or the copy of an invitation, could not be written."
+      IdentityRowWriter.ROW_CLAIMED -> INVITE_CLAIMED per @payload.key
+      INVITE_CLAIMED {
+        key : string!
+      }
+        @description "Internal: the invitation was copied to a row keyed by the verified subject."
+      IdentityRowWriter.INVITE_MISSED -> INVITE_NOT_FOUND per @payload.key
+      INVITE_NOT_FOUND {
+        key : string!
+      }
+        @description "Internal: no single invitation row holds the ask's email."
+      IdentityRowWriter.INVITE_UNREADABLE -> INVITE_LOOKUP_FAILED per @payload.key
+      INVITE_LOOKUP_FAILED {
+        key : string!
+        error : string
+      }
+        @description "Internal: the invitation lookup could not read the store."
+      IdentityRowWriter.INVITE_NOT_RETIRED -> INVITE_RETIRE_FAILED per @payload.key
+      INVITE_RETIRE_FAILED {
+        key : string!
+        id : string!
+        error : string
+      }
+        @description "Internal: the claimed invitation row could not be deleted."
     }
 
     config {
@@ -381,5 +378,143 @@ orbital IdentityBindingOrbital {
     }
   }
 
-  page boot as IdentityBindingStart -> IdentityBinder
+  trait IdentityRowWriter -> IdentityRowWrite {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CREATE_ROW -> ready
+        (let ((nm (if (!= (default @payload.name "") "") @payload.name (default (array/nth (str/split (default @payload.email "") (quote "@")) 0) ""))))
+          (if (= @nm "")
+            (emit ROW_CREATE_FAILED { key: @entity.id, error: "the token carries neither a name nor an email" })
+            (persist create @config.identityEntity (let ((role (if (= (default @payload.role "") "") @config.createRole @payload.role))) (if (= @role "") { id: @payload.subject, email: @payload.email, name: @nm } { id: @payload.subject, email: @payload.email, name: @nm, role: @role })) { emit: { success: ROW_WRITTEN, failure: ROW_WRITE_FAILED } })))
+      ROW_WRITTEN -> ready
+        (emit ROW_CREATED { key: @entity.id })
+      ROW_WRITE_FAILED -> ready
+        (set @entity.subject "")
+        (set @entity.inviteId "")
+        (emit ROW_CREATE_FAILED { key: @entity.id, error: (default @payload.error "") })
+
+      CLAIM_LOOKUP -> ready
+        (set @entity.subject @payload.subject)
+        (fetch @config.identityEntity { filter: (= (str/lower (default (object/get @entity email) "")) (str/lower @payload.email)), limit: 2, emit: { success: INVITE_ROWS_READ, failure: INVITE_ROWS_UNREAD } })
+      INVITE_ROWS_READ -> ready when (and (= (array/len ?data) 1) (!= (default (array/first (array/map ?data (fn r @r.id))) "") @entity.subject))
+        (set @entity.inviteId (default (array/first (array/map ?data (fn r @r.id))) ""))
+        (persist create @config.identityEntity (object/merge (default (array/first ?data) { id: @entity.subject, email: "" }) { id: @entity.subject }) { emit: { success: CLAIM_WRITTEN, failure: ROW_WRITE_FAILED } })
+      INVITE_ROWS_READ -> ready when (not (and (= (array/len ?data) 1) (!= (default (array/first (array/map ?data (fn r @r.id))) "") @entity.subject)))
+        (set @entity.subject "")
+        (emit INVITE_MISSED { key: @entity.id })
+      INVITE_ROWS_UNREAD -> ready
+        (set @entity.subject "")
+        (emit INVITE_UNREADABLE { key: @entity.id, error: (default @payload.error "") })
+      CLAIM_WRITTEN -> ready
+        (persist delete @config.identityEntity @entity.inviteId { emit: { success: INVITE_RETIRED, failure: INVITE_RETIRE_REFUSED } })
+        (emit ROW_CLAIMED { key: @entity.id })
+      INVITE_RETIRED -> ready
+        (set @entity.subject "")
+        (set @entity.inviteId "")
+      INVITE_RETIRE_REFUSED -> ready
+        (let ((invite @entity.inviteId))
+          (do
+            (set @entity.subject "")
+            (set @entity.inviteId "")
+            (emit INVITE_NOT_RETIRED { key: @entity.id, id: @invite, error: (default @payload.error "") })))
+    }
+
+    emits {
+      ROW_CREATED -> external {
+        key : string!
+      }
+        @description "Internal: the first identity row is written."
+        @tier "internal"
+      ROW_CREATE_FAILED -> external {
+        key : string!
+        error : string
+      }
+        @description "Internal: the identity row could not be written."
+        @tier "internal"
+      ROW_CLAIMED -> external {
+        key : string!
+      }
+        @description "Internal: the invitation was copied under the subject."
+        @tier "internal"
+      INVITE_MISSED -> external {
+        key : string!
+      }
+        @description "Internal: no single invitation row holds the email."
+        @tier "internal"
+      INVITE_UNREADABLE -> external {
+        key : string!
+        error : string
+      }
+        @description "Internal: the invitation lookup could not read the store."
+        @tier "internal"
+      INVITE_NOT_RETIRED -> external {
+        key : string!
+        id : string!
+        error : string
+      }
+        @description "Internal: the claimed invitation row could not be deleted."
+        @tier "internal"
+      ROW_WRITTEN {
+        id : string
+      }
+        @tier "internal"
+      ROW_WRITE_FAILED {
+        error : string
+      }
+        @tier "internal"
+      INVITE_ROWS_READ {
+        data : [InvitationRow]!
+      }
+        @tier "internal"
+      INVITE_ROWS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      CLAIM_WRITTEN {
+        id : string
+      }
+        @tier "internal"
+      INVITE_RETIRED {
+        id : string
+      }
+        @tier "internal"
+      INVITE_RETIRE_REFUSED {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      IdentityBinder.CREATE_ROW -> CREATE_ROW per @payload.key
+      CREATE_ROW {
+        key : string!
+        subject : string!
+        email : string!
+        name : string!
+        role : string
+      }
+      IdentityBinder.CLAIM_LOOKUP -> CLAIM_LOOKUP per @payload.key
+      CLAIM_LOOKUP {
+        key : string!
+        email : string!
+        subject : string!
+      }
+    }
+
+    config {
+      identityEntity : entity = IdentityRow
+        @label "Identity entity"
+        @description "The program's [identity] entity, the same one IdentityBinder names."
+        @tier "policy"
+      createRole : string = ""
+        @label "Role of a first identity row"
+        @description "The role written when CREATE_ROW names none, the same one IdentityBinder names."
+        @tier "policy"
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
+  page boot as IdentityBindingStart -> IdentityBinder, IdentityRowWriter
 }

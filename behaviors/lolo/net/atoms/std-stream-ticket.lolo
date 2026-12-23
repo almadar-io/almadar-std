@@ -19,8 +19,8 @@ orbital StreamTicketOrbital {
   entity StreamTicket [persistent: stream_tickets] {
     @read server "A ticket is found only by the hash of the ticket its holder presents, on the server."
     @create server "Minted by the ticket endpoint's step, which the server's own http page mounts; a viewer never writes a ticket."
-    @update none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
-    @delete none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
+    @update (= @user.program true)
+    @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the ticket; the ticket itself is never stored."
     clientId : string! @update server "Written only by the ticket endpoint's step." @description "The client session of the request that minted the ticket."
     expiresAt : instant! @update server "Written only by the ticket endpoint's step." @description "When the ticket stops working."
@@ -168,6 +168,7 @@ orbital StreamTicketOrbital {
     config {
       tokenEntity: StreamTicket
       expiresAtField: expiresAt
+      stepOwner: program
     }
     listens {
       MINT_TOKEN {
@@ -197,6 +198,7 @@ orbital StreamTicketOrbital {
       tokenEntity: StreamTicket
       expiresAtField: expiresAt
       singleUse: true
+      stepOwner: program
     }
     listens {
       RESOLVE_TOKEN {

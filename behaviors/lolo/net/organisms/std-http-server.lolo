@@ -39,8 +39,8 @@ orbital HttpServerOrbital {
   entity StreamTicket [persistent: stream_tickets] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create server "Minted by the ticket endpoint's step, which the server's own http page mounts; a viewer never writes a ticket."
-    @update none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
-    @delete none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
+    @update (= @user.program true)
+    @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the ticket; the ticket itself is never stored."
     clientId : string! @update server "Written only by the ticket endpoint's step." @description "The client session the ticket was minted for; its identity is the stream's." @mock "client-a, client-b"
     expiresAt : instant! @update server "Written only by the ticket endpoint's step." @description "When the ticket stops working." @mock "-1d, -2d"
@@ -50,7 +50,7 @@ orbital HttpServerOrbital {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create server "The HTTP server program's own traits record a request's viewer, server side, before any viewer exists."
     @update false
-    @delete none "The HTTP server program's own traits record a request's viewer, server side, before any viewer exists."
+    @delete (= @user.program true)
     id : string! @description "The identity row's key: the verified subject."
     email : string @description "The person's email." = ""
     role : string @description "What the person may do in the app." = ""
@@ -372,6 +372,12 @@ orbital HttpServerOrbital {
       claimInvites: @config.claimInvites
     }
     listens {
+      ServerRowWriter.ROW_CREATED -> IDENTITY_CREATED per @payload.key
+      ServerRowWriter.ROW_CREATE_FAILED -> IDENTITY_CREATE_FAILED per @payload.key
+      ServerRowWriter.ROW_CLAIMED -> INVITE_CLAIMED per @payload.key
+      ServerRowWriter.INVITE_MISSED -> INVITE_NOT_FOUND per @payload.key
+      ServerRowWriter.INVITE_UNREADABLE -> INVITE_LOOKUP_FAILED per @payload.key
+      ServerRowWriter.INVITE_NOT_RETIRED -> INVITE_RETIRE_FAILED per @payload.key
       ServerDispatch.IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
       ServerRouter.MINT_IDENTITY_REQUIRED -> BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
       ServerBearer.BEARER_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
@@ -381,6 +387,17 @@ orbital HttpServerOrbital {
     }
   }
 
+
+  trait ServerRowWriter = Binding.traits.IdentityRowWriter {
+    config {
+      identityEntity: @config.identityEntity
+      createRole: @config.createRole
+    }
+    listens {
+      ServerBinding.CREATE_ROW -> CREATE_ROW per @payload.key
+      ServerBinding.CLAIM_LOOKUP -> CLAIM_LOOKUP per @payload.key
+    }
+  }
 
   trait ServerBearer = Bearer.traits.BearerVerifier {
     listens {
@@ -476,5 +493,5 @@ orbital HttpServerOrbital {
     }
   }
 
-  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBearerKeys, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
+  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBearerKeys, ServerBinding, ServerRowWriter, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
 }

@@ -36,7 +36,7 @@ orbital RoomOrbital {
   entity Room [persistent: rooms] {
     @read server "A room is read through ROOM_READ, answered by the room's server step."
     @create server "A room is made by ROOM_OPEN's server step."
-    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @update (= @user.program true)
     @delete none "No viewer removes rooms."
     id : string! @description "The room code."
     seatCount : number @description "How many seats the room has." = 2
@@ -92,6 +92,7 @@ orbital RoomOrbital {
       tokenEntity: RoomTicket
       expiresAtField: expiresAt
       singleUse: false
+      stepOwner: program
     }
     listens {
       RESOLVE_TOKEN {
@@ -109,6 +110,52 @@ orbital RoomOrbital {
     }
   }
 
+  entity RoomGateRun [runtime] {
+    id : string! @description "The room code: one row per room."
+  }
+
+  trait RoomGate -> RoomGateRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ROOM_OPEN -> idle
+        (emit ROOM_OPEN_SENT { room: ?room, name: ?name, seats: ?seats, userId: (if (validate/required @user.id) @user.id "") })
+      ROOM_ENTER -> idle
+        (emit ROOM_ENTER_SENT { room: ?room, invite: ?invite, name: ?name, userId: (if (validate/required @user.id) @user.id "") })
+      ROOM_RESUME -> idle
+        (emit ROOM_RESUME_SENT { room: ?room, token: ?token, userId: (if (validate/required @user.id) @user.id "") })
+      ROOM_READ -> idle
+        (emit ROOM_READ_SENT { room: ?room })
+    }
+
+    emits {
+      ROOM_OPEN_SENT -> external { room : string! name : string! seats : number! userId : string! }
+        @description "Internal: a visitor's ask to open a room, with who asked."
+        @tier "internal"
+      ROOM_ENTER_SENT -> external { room : string! invite : string! name : string! userId : string! }
+        @description "Internal: a visitor's ask to be seated, with who asked."
+        @tier "internal"
+      ROOM_RESUME_SENT -> external { room : string! token : string! userId : string! }
+        @description "Internal: a returning member's ask, with who asked."
+        @tier "internal"
+      ROOM_READ_SENT -> external { room : string! }
+        @description "Internal: a visitor's ask to read the room."
+        @tier "internal"
+    }
+
+    listens {
+      ROOM_OPEN { room : string! name : string! seats : number! }
+      ROOM_ENTER { room : string! invite : string! name : string! }
+      ROOM_RESUME { room : string! token : string! }
+      ROOM_READ { room : string! }
+      RoomClient.ROOM_OPEN -> ROOM_OPEN per @payload.room
+      RoomClient.ROOM_ENTER -> ROOM_ENTER per @payload.room
+      RoomClient.ROOM_RESUME -> ROOM_RESUME per @payload.room
+      RoomClient.ROOM_READ -> ROOM_READ per @payload.room
+    }
+  }
+
   trait RoomLine -> RoomLineRun [server] {
     initial: idle
 
@@ -116,18 +163,18 @@ orbital RoomOrbital {
       INIT -> idle
       ROOM_OPEN -> working
         (set @entity.purpose "host")
-        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (set @entity.userId (default ?userId ""))
         (set @entity.name ?name)
         (set @entity.seatCount ?seats)
         (emit ROOM_MINT { key: ?room, fields: [{ name: "room", value: ?room }, { name: "kind", value: "member" }], ttlMs: @config.ttlMs })
       ROOM_ENTER -> working
         (set @entity.purpose "enter")
-        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (set @entity.userId (default ?userId ""))
         (set @entity.name ?name)
         (emit ROOM_FIND { key: ?room, token: ?invite })
       ROOM_RESUME -> working
         (set @entity.purpose "resume")
-        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (set @entity.userId (default ?userId ""))
         (emit ROOM_FIND { key: ?room, token: ?token })
       ROOM_AUTH_ASK -> working
         (set @entity.purpose "auth")
@@ -250,11 +297,11 @@ orbital RoomOrbital {
     }
 
     listens {
-      ROOM_OPEN { room : string! name : string! seats : number! }
+      ROOM_OPEN { room : string! name : string! seats : number! userId : string }
         @description "Make a room with this code and seat its host."
-      ROOM_ENTER { room : string! invite : string! name : string! }
+      ROOM_ENTER { room : string! invite : string! name : string! userId : string }
         @description "Seat the next free seat for a holder of the room's invite."
-      ROOM_RESUME { room : string! token : string! }
+      ROOM_RESUME { room : string! token : string! userId : string }
         @description "Seat a returning member again, on the seat the token names."
       ROOM_AUTH_ASK { room : string! token : string! setup : boolean }
         @description "The game asks whether this token's seat holds the turn; wire the game's ask here with per @payload.room."
@@ -262,10 +309,10 @@ orbital RoomOrbital {
         @description "The game ran its rules once: next is the seat that holds the turn, over ends the room; wire with per @payload.room."
       ROOM_READ { room : string! }
         @description "Read the room."
-      RoomClient.ROOM_OPEN -> ROOM_OPEN per @payload.room
-      RoomClient.ROOM_ENTER -> ROOM_ENTER per @payload.room
-      RoomClient.ROOM_RESUME -> ROOM_RESUME per @payload.room
-      RoomClient.ROOM_READ -> ROOM_READ per @payload.room
+      RoomGate.ROOM_OPEN_SENT -> ROOM_OPEN per @payload.room
+      RoomGate.ROOM_ENTER_SENT -> ROOM_ENTER per @payload.room
+      RoomGate.ROOM_RESUME_SENT -> ROOM_RESUME per @payload.room
+      RoomGate.ROOM_READ_SENT -> ROOM_READ per @payload.room
       TOKEN_MINTED { key : string! token : string! id : string! expiresAt : instant }
       RoomMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
       TICKET_FOUND { key : string! id : string! row : RoomTicket! }
@@ -282,6 +329,7 @@ orbital RoomOrbital {
         @label "Ticket lifetime"
         @description "How long a member or invite token works, in milliseconds; 0 never expires."
         @tier "policy"
+      stepOwner : "viewer" | "program" | "row" = program
     }
   }
 
@@ -419,5 +467,5 @@ orbital RoomOrbital {
     }
   }
 
-  page boot as RoomPage -> RoomMint, RoomFind, RoomLine, RoomPresence, RoomClient
+  page boot as RoomPage -> RoomMint, RoomFind, RoomGate, RoomLine, RoomPresence, RoomClient
 }

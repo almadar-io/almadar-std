@@ -15,9 +15,9 @@ type StoreLookupRow = { id : string!, source : StoreCell?, target : StoreCell?, 
 
 orbital StoreMigrationOrbital {
   entity StoreMigrationRow [persistent: store_migration_rows] {
-    @read none "A migration only converts rows its program owns; the composer's entity states who reads them."
+    @read (= @user.program true)
     @create none "The migration never creates a row."
-    @update none "The composer's entity states who may update its rows; the migration's own steps run in the program session."
+    @update (= @user.program true)
     @delete none "The migration never deletes a row."
     id : string!
     lookupTargets : [StoreLookupTarget] @intrinsic = []

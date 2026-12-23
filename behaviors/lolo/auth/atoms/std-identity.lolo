@@ -11,10 +11,10 @@ orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AU
   uses Binding from "std/behaviors/std-identity-binding"
 
   entity Person [persistent: people, identity] {
-    @create none "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold."
+    @create (= @user.program true)
     @update none "The identity row: the sign-in persist writes it before the viewer has a role, so no updater check can hold."
-    @delete none "The identity row: the sign-in persist writes it before the viewer has a role, so no deleter check can hold."
-    @read (!= @user.role "anonymous")
+    @delete (= @user.program true)
+    @read (or (= @user.program true) (!= @user.role "anonymous"))
     id : string!
     name : string! @description "The person's display name." @synonyms "full name, display name, user name" @mock "Maya Chen, Diego Alvarez, Priya Nair, Tom Becker, Aisha Bello, Lena Novak"
     email : email @description "The address the person signs in with." @synonyms "email address, login, contact" @mock "maya@example.com, diego@example.com, priya@example.com, tom@example.com, aisha@example.com, lena@example.com"

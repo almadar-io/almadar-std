@@ -1,6 +1,6 @@
 app std-package-registry [
   version: "1.0.0",
-  description: "std-package-registry — the package registry server as one atom, following spec/ops/package-registry.lolo (not bound with uses: its PackageRegistry @ensures obligations are stated on PackageVersion as the trait's own entity, which this atom keeps separate from its request state). It listens to REQUEST_RECEIVED from std-http1 for paths under apiPrefix/packages/ and answers RESPOND { requestId, status, headers, body }, one request at a time with later ones queued: PUT /packages/:name/:version publishes (the bearer must be a live std-api-keys key, verified by std-api-key-verifier: a missing, unknown, revoked or expired key answers 401 UNAUTHORIZED, a verifier that cannot decide 503 STORE_UNAVAILABLE; empty body 400 EMPTY_TARBALL; a stored name+version 409 VERSION_EXISTS), GET /packages/:name/:version answers the version row (404 NOT_FOUND), GET /packages/:name/:version/tarball streams the stored bytes as application/gzip (410 YANKED when yanked), GET /packages/:name lists versions newest publish first, POST /packages/:name/:version/yank (bearer key, verified as for publish) marks the version yanked and is idempotent; every error answers { error, code }, and an unmatched path under the prefix answers 404 NOT_FOUND. PackageVersion rows live in the row store seam (persistent: package_versions); a deployment binds the store. A publish that passes auth, the empty check and the duplicate check is hashed by std-sha256 (sha256 over the tarball bytes, hex), stored as a PackageVersion with that integrity, and answered 201 { name, version, url, integrity } with PACKAGE_PUBLISHED; a tarball std-sha256 cannot hash answers 501 INTEGRITY_UNAVAILABLE and stores nothing. Answers carry no CORS headers (the router owns the policy headers). A server composing it sets std-http-router's `externalPrefix` to apiPrefix/packages/ so the router leaves those paths to this atom (composition pending G-STD-086)."
+  description: "std-package-registry — the package registry server as one atom, following spec/ops/package-registry.lolo (not bound with uses: its PackageRegistry @ensures obligations are stated on PackageVersion as the trait's own entity, which this atom keeps separate from its request state). It listens to REQUEST_RECEIVED from std-http1 for paths under apiPrefix/packages/ and answers RESPOND { requestId, status, headers, body }, one request at a time with later ones queued: PUT /packages/:name/:version publishes (the bearer must be a live std-api-keys key, verified by std-api-key-verifier: a missing, unknown, revoked or expired key answers 401 UNAUTHORIZED, a verifier that cannot decide 503 STORE_UNAVAILABLE; empty body 400 EMPTY_TARBALL; a stored name+version 409 VERSION_EXISTS), GET /packages/:name/:version answers the version row (404 NOT_FOUND), GET /packages/:name/:version/tarball streams the stored bytes as application/gzip (410 YANKED when yanked), GET /packages/:name lists versions newest publish first, POST /packages/:name/:version/yank (bearer key, verified as for publish) marks the version yanked and is idempotent; every error answers { error, code }, and an unmatched path under the prefix answers 404 NOT_FOUND. PackageVersion rows live in the row store seam (persistent: package_versions); a deployment binds the store. PackageRegistry parses and verifies each request as its caller and sends every store read and write to PackageStore, the program-owned trait the rows' policies admit. A publish that passes auth, the empty check and the duplicate check is hashed by std-sha256 (sha256 over the tarball bytes, hex), stored as a PackageVersion with that integrity, and answered 201 { name, version, url, integrity } with PACKAGE_PUBLISHED; a tarball std-sha256 cannot hash answers 501 INTEGRITY_UNAVAILABLE and stores nothing. Answers carry no CORS headers (the router owns the policy headers). A server composing it sets std-http-router's `externalPrefix` to apiPrefix/packages/ so the router leaves those paths to this atom (composition pending G-STD-086)."
 ]
 type RegistryHeader = { name : string!, value : string! }
 type RegistryRequest = { requestId : number!, method : string!, path : string!, authorization : string!, body : bytes! }
@@ -36,8 +36,133 @@ orbital PackageRegistryOrbital {
     yanked : boolean = false
     language : string @description "The orb.language range of the version's package.json, recorded at publish; empty when the tarball declares none." = ""
     publishedAt : instant!
-    @read none "served only through the registry routes"
+    @read (= @user.program true)
     @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
+  }
+
+  entity RegistryStoreState [runtime] {
+    id : string!
+  }
+
+  trait PackageStore -> RegistryStoreState {
+    initial: ready
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as; the package rows admit only the program."
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+      PKG_GET -> ready
+        (fetch PackageVersion { id: @payload.id, emit: { success: PKG_FOUND, failure: PKG_MISSED } })
+      PKG_LIST -> ready
+        (fetch PackageVersion { filter: (= (object/get @entity name) @payload.name), limit: @payload.limit, emit: { success: PKG_LISTED, failure: PKG_FAILED } })
+      PKG_CREATE -> ready
+        (persist create PackageVersion @payload.row { emit: { success: PKG_CREATED, failure: PKG_FAILED } })
+      PKG_UPDATE -> ready
+        (persist update PackageVersion @payload.row { emit: { success: PKG_UPDATED, failure: PKG_FAILED } })
+      PKG_FOUND -> ready
+        (emit ROW_FOUND { data: @payload.data })
+      PKG_MISSED -> ready
+        (emit ROW_MISSED { error: @payload.error, code: @payload.code })
+      PKG_LISTED -> ready
+        (emit ROWS_LISTED { data: @payload.data, totalCount: @payload.totalCount })
+      PKG_CREATED -> ready
+        (emit ROW_CREATED { id: @payload.id, integrity: @payload.integrity })
+      PKG_UPDATED -> ready
+        (emit ROW_UPDATED { id: @payload.id })
+      PKG_FAILED -> ready
+        (emit ROW_REFUSED { error: @payload.error, code: @payload.code })
+    }
+
+    emits {
+      PKG_FOUND -> internal {
+        data : PackageVersion!
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      PKG_MISSED -> internal {
+        error : string
+        code : string
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      PKG_LISTED -> internal {
+        data : [PackageVersion]!
+        totalCount : number!
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      PKG_CREATED -> internal {
+        id : string!
+        integrity : string!
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      PKG_UPDATED -> internal {
+        id : string
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      PKG_FAILED -> internal {
+        error : string
+        code : string
+      }
+        @description "Internal: a store result."
+        @tier "secondary"
+      ROW_FOUND {
+        data : PackageVersion!
+      }
+        @description "Internal: the asked version row."
+        @tier "secondary"
+      ROW_MISSED {
+        error : string?
+        code : string?
+      }
+        @description "Internal: no row answered the asked id."
+        @tier "secondary"
+      ROWS_LISTED {
+        data : [PackageVersion]!
+        totalCount : number!
+      }
+        @description "Internal: the asked package's version rows."
+        @tier "secondary"
+      ROW_CREATED {
+        id : string!
+        integrity : string!
+      }
+        @description "Internal: the version row is stored."
+        @tier "secondary"
+      ROW_UPDATED {
+        id : string?
+      }
+        @description "Internal: the version row is updated."
+        @tier "secondary"
+      ROW_REFUSED {
+        error : string?
+        code : string?
+      }
+        @description "Internal: the store refused."
+        @tier "secondary"
+    }
+
+    listens {
+      PackageRegistry.STORE_GET -> PKG_GET
+      PKG_GET { id : string! }
+        @description "Internal: read one version row."
+      PackageRegistry.STORE_LIST -> PKG_LIST
+      PKG_LIST { name : string!  limit : number! }
+        @description "Internal: read a package's version rows."
+      PackageRegistry.STORE_CREATE -> PKG_CREATE
+      PKG_CREATE { row : PackageVersion! }
+        @description "Internal: store a verified publish."
+      PackageRegistry.STORE_UPDATE -> PKG_UPDATE
+      PKG_UPDATE { row : PackageVersion! }
+        @description "Internal: write a verified yank."
+    }
   }
 
   trait Digest = Sha.traits.Sha256 {
@@ -141,9 +266,9 @@ orbital PackageRegistryOrbital {
         (emit PACKAGE_REFUSED { requestId: @entity.current.requestId, status: 400, code: "EMPTY_TARBALL", error: "Empty tarball" })
         (emit REGISTRY_DONE {})
       REG_KEY_VERIFIED -> serving when (and (= @entity.current.op "publish") (> (bytes/length (default @entity.tarball (bytes/from-string ""))) 0))
-        (fetch PackageVersion { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), emit: { success: REGISTRY_FOUND, failure: REGISTRY_MISSING } })
+        (emit STORE_GET { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version) })
       REG_KEY_VERIFIED -> serving when (= @entity.current.op "yank")
-        (fetch PackageVersion { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), emit: { success: REGISTRY_FOUND, failure: REGISTRY_MISSING } })
+        (emit STORE_GET { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version) })
       REG_KEY_REFUSED -> serving when (or (= @payload.reason "not-a-key") (= @payload.reason "unknown") (= @payload.reason "revoked") (= @payload.reason "expired"))
         (set @entity.tarball (bytes/from-string ""))
         (emit RESPOND { requestId: @entity.current.requestId, status: 401, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { error: "Unauthorized", code: "UNAUTHORIZED" })) })
@@ -156,13 +281,13 @@ orbital PackageRegistryOrbital {
         (emit REGISTRY_DONE {})
       PACKAGE_FETCH -> serving
         (set @entity.current { requestId: @payload.requestId, op: "fetch", name: @payload.name, version: @payload.version, integrity: "" })
-        (fetch PackageVersion { id: (str/concat @payload.name (str/slice "a@b" 1 2) @payload.version), emit: { success: REGISTRY_FOUND, failure: REGISTRY_MISSING } })
+        (emit STORE_GET { id: (str/concat @payload.name (str/slice "a@b" 1 2) @payload.version) })
       PACKAGE_TARBALL -> serving
         (set @entity.current { requestId: @payload.requestId, op: "tarball", name: @payload.name, version: @payload.version, integrity: "" })
-        (fetch PackageVersion { id: (str/concat @payload.name (str/slice "a@b" 1 2) @payload.version), emit: { success: REGISTRY_FOUND, failure: REGISTRY_MISSING } })
+        (emit STORE_GET { id: (str/concat @payload.name (str/slice "a@b" 1 2) @payload.version) })
       PACKAGE_VERSIONS -> serving
         (set @entity.current { requestId: @payload.requestId, op: "versions", name: @payload.name, version: "", integrity: "" })
-        (fetch PackageVersion { filter: (= (object/get @entity name) @payload.name), limit: @config.maxRows, emit: { success: REGISTRY_LISTED, failure: REGISTRY_STORE_REFUSED } })
+        (emit STORE_LIST { name: @payload.name, limit: @config.maxRows })
       REGISTRY_FOUND -> serving when (= @entity.current.op "publish")
         (emit RESPOND { requestId: @entity.current.requestId, status: 409, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { error: "Version already published", code: "VERSION_EXISTS" })) })
         (emit PACKAGE_REFUSED { requestId: @entity.current.requestId, status: 409, code: "VERSION_EXISTS", error: "Version already published" })
@@ -178,7 +303,7 @@ orbital PackageRegistryOrbital {
         (emit RESPOND { requestId: @entity.current.requestId, status: 200, headers: [{ name: "content-type", value: "application/gzip" }], body: @payload.data.tarball })
         (emit REGISTRY_DONE {})
       REGISTRY_FOUND -> serving when (= @entity.current.op "yank")
-        (persist update PackageVersion (object/set @payload.data "yanked" true) { emit: { success: REGISTRY_YANKED, failure: REGISTRY_STORE_REFUSED } })
+        (emit STORE_UPDATE { row: (object/set @payload.data "yanked" true) })
       REGISTRY_YANKED -> serving
         (emit RESPOND { requestId: @entity.current.requestId, status: 200, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { name: @entity.current.name, version: @entity.current.version, yanked: true })) })
         (emit REGISTRY_DONE {})
@@ -193,7 +318,7 @@ orbital PackageRegistryOrbital {
             (emit REG_LANGUAGE { language: (if (= @m null) "" (if (= (object/get @m "orb") null) "" (default (object/get (object/get @m "orb") "language") ""))) })))
       REG_LANGUAGE -> serving
         (set @entity.tarRead null)
-        (persist create PackageVersion { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), name: @entity.current.name, version: @entity.current.version, integrity: @entity.current.integrity, tarball: (default @entity.tarball (bytes/from-string "")), yanked: false, language: @payload.language, publishedAt: (time/now) } { emit: { success: REGISTRY_PUBLISHED, failure: REGISTRY_STORE_REFUSED } })
+        (emit STORE_CREATE { row: { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), name: @entity.current.name, version: @entity.current.version, integrity: @entity.current.integrity, tarball: (default @entity.tarball (bytes/from-string "")), yanked: false, language: @payload.language, publishedAt: (time/now) } })
       REGISTRY_PUBLISHED -> serving
         (set @entity.tarball (bytes/from-string ""))
         (emit RESPOND { requestId: @entity.current.requestId, status: 201, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { name: @entity.current.name, version: @entity.current.version, url: (str/concat @config.baseUrl @config.apiPrefix "/packages/" @entity.current.name "/" @entity.current.version "/tarball"), integrity: @entity.current.integrity })) })
@@ -257,11 +382,26 @@ orbital PackageRegistryOrbital {
       }
         @description "Internal: hash the publish tarball."
         @tier "secondary"
-      REGISTRY_PUBLISHED -> internal {
+      STORE_GET -> internal {
         id : string!
-        integrity : string!
       }
-        @description "Internal: the version is stored."
+        @description "Internal: ask PackageStore for one version row."
+        @tier "secondary"
+      STORE_LIST -> internal {
+        name : string!
+        limit : number!
+      }
+        @description "Internal: ask PackageStore for a package's version rows."
+        @tier "secondary"
+      STORE_CREATE -> internal {
+        row : PackageVersion!
+      }
+        @description "Internal: ask PackageStore to store a verified publish."
+        @tier "secondary"
+      STORE_UPDATE -> internal {
+        row : PackageVersion!
+      }
+        @description "Internal: ask PackageStore to write a verified yank."
         @tier "secondary"
       PACKAGE_PUBLISHED -> external {
         requestId : number!
@@ -327,31 +467,9 @@ orbital PackageRegistryOrbital {
       }
         @description "Internal: a yank request, parsed."
         @tier "secondary"
-      REGISTRY_FOUND -> internal {
-        data : PackageVersion!
-      }
-        @description "Internal: a store result."
-        @tier "secondary"
-      REGISTRY_MISSING -> internal {
-        error : string
-        code : string
-      }
-        @description "Internal: a store result."
-        @tier "secondary"
-      REGISTRY_LISTED -> internal {
-        data : [PackageVersion]!
-        totalCount : number!
-      }
-        @description "Internal: a store result."
-        @tier "secondary"
-      REGISTRY_YANKED -> internal {
-        id : string
-      }
-        @description "Internal: a store result."
-        @tier "secondary"
       REGISTRY_STORE_REFUSED -> internal {
-        error : string
-        code : string
+        error : string?
+        code : string?
       }
         @description "Internal: a store result."
         @tier "secondary"
@@ -370,6 +488,22 @@ orbital PackageRegistryOrbital {
       ApiKeys.API_KEY_REFUSED -> REG_KEY_REFUSED
       Digest.SHA256_DIGESTED -> REG_DIGESTED
       Digest.SHA256_REFUSED -> REG_HASH_REFUSED
+      REGISTRY_FOUND { data : PackageVersion! }
+        @description "Internal: a store result."
+      REGISTRY_MISSING { error : string?  code : string? }
+        @description "Internal: a store result."
+      REGISTRY_LISTED { data : [PackageVersion]!  totalCount : number! }
+        @description "Internal: a store result."
+      REGISTRY_PUBLISHED { id : string!  integrity : string! }
+        @description "Internal: the version is stored."
+      REGISTRY_YANKED { id : string? }
+        @description "Internal: a store result."
+      PackageStore.ROW_FOUND -> REGISTRY_FOUND
+      PackageStore.ROW_MISSED -> REGISTRY_MISSING
+      PackageStore.ROWS_LISTED -> REGISTRY_LISTED
+      PackageStore.ROW_CREATED -> REGISTRY_PUBLISHED
+      PackageStore.ROW_UPDATED -> REGISTRY_YANKED
+      PackageStore.ROW_REFUSED -> REGISTRY_STORE_REFUSED
       REQUEST_RECEIVED {
         requestId : number!
         method : string!
@@ -382,5 +516,5 @@ orbital PackageRegistryOrbital {
     }
   }
 
-  page boot as PackageRegistryPage -> PackageRegistry, Digest, ApiKeys
+  page boot as PackageRegistryPage -> PackageRegistry, PackageStore, Digest, ApiKeys
 }

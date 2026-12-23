@@ -55,7 +55,7 @@ orbital AuthIssuerOrbital {
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create server "The issuer writes accounts as the program, server side, after it has verified who is signing in."
-    @update none "The issuer writes accounts as the program, server side."
+    @update (= @user.program true)
     @delete none "No visitor deletes an account."
     @index { fields: ["email"] }
     @index { fields: ["googleSub"] }
@@ -71,11 +71,15 @@ orbital AuthIssuerOrbital {
     createdAt : instant @update server "Written only by the issuer's and the import's own program steps." @description "When the account was created."
   }
 
+  entity AccountWrite [runtime] {
+    id : string!
+  }
+
   entity AuthCode [persistent: auth_codes] {
     @read server "A code is found only by the hash of the code, on the server."
     @create server "Only the issuer's own mint trait writes codes."
-    @update none "Only the issuer's own trait writes codes, addressed by the hash of a code only its holder has."
-    @delete none "Only the issuer's own trait spends a code."
+    @update (= @user.program true)
+    @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the code."
     expiresAt : instant @description "When the code stops working."
     email : string @description "The email the code was mailed to." = ""
@@ -90,8 +94,8 @@ orbital AuthIssuerOrbital {
   entity AuthRefresh [persistent: auth_refresh] {
     @read server "A refresh token is found only by the hash of the token, on the server."
     @create server "Only the issuer's own mint trait writes refresh tokens."
-    @update none "Only the issuer's own trait writes refresh tokens, addressed by the hash of a token only its holder has."
-    @delete none "Only the issuer's own trait spends a refresh token."
+    @update (= @user.program true)
+    @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the refresh token."
     expiresAt : instant @description "When the refresh token stops working."
     uid : string @description "The account the token signs in." = ""
@@ -439,7 +443,7 @@ orbital AuthIssuerOrbital {
             (set @entity.uid @row.id)
             (set @entity.name (if (!= (default @row.name "") "") @row.name @entity.name))
             (set @entity.picture (if (!= (default @row.picture "") "") @row.picture @entity.picture))
-            (persist update AuthAccount { id: @row.id, googleSub: @entity.googleSub, emailVerified: true, name: (if (!= (default @row.name "") "") @row.name @entity.name), picture: (if (!= (default @row.picture "") "") @row.picture @entity.picture) } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } })))
+            (emit ACCOUNT_LINK_GOOGLE { key: @entity.id, id: @row.id, googleSub: @entity.googleSub, name: (if (!= (default @row.name "") "") @row.name @entity.name), picture: (if (!= (default @row.picture "") "") @row.picture @entity.picture) })))
       GOOGLE_EMAIL_READ -> busy when (= (array/len @payload.data) 0)
         (random-bytes 24 { emit: { success: UID_DRAWN, failure: UID_FAILED } })
       UID_FAILED -> idle
@@ -451,7 +455,7 @@ orbital AuthIssuerOrbital {
         (set @entity.picture (default @payload.data.picture ""))
         (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @entity.uid }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
       PERSONA_ACCOUNT_ABSENT -> busy
-        (persist create AuthAccount { id: @entity.uid, email: @entity.email, emailVerified: false, name: @entity.name, picture: "", googleSub: "", passwordHash: "", passwordSalt: "", passwordResetRequired: false, createdAt: @now } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } })
+        (emit ACCOUNT_CREATE { key: @entity.id, id: @entity.uid, email: @entity.email, emailVerified: false, name: @entity.name, picture: "", googleSub: "", passwordHash: "", passwordSalt: "" })
       ACCOUNT_SAVED -> busy
         (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @entity.uid }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
       CODE_MINTED -> idle when (= @entity.flow "link-send")
@@ -500,7 +504,7 @@ orbital AuthIssuerOrbital {
             (set @entity.emailVerified true)
             (set @entity.name (default @row.name ""))
             (set @entity.picture (default @row.picture ""))
-            (persist update AuthAccount { id: @row.id, emailVerified: true } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } })))
+            (emit ACCOUNT_VERIFY { key: @entity.id, id: @row.id })))
       LINK_ACCOUNT_READ -> busy when (= (array/len @payload.data) 0)
         (set @entity.emailVerified true)
         (random-bytes 24 { emit: { success: UID_DRAWN, failure: UID_FAILED } })
@@ -565,7 +569,7 @@ orbital AuthIssuerOrbital {
                 (emit RUN_FINISH { status: 500, body: (json/stringify { error: "salt" }) })
                 (do
                   (set @entity.uid @uid)
-                  (persist create AuthAccount { id: @uid, email: @entity.email, emailVerified: @entity.emailVerified, name: @entity.name, picture: @entity.picture, googleSub: @entity.googleSub, passwordHash: @hash, passwordSalt: @salt, passwordResetRequired: false, createdAt: @now } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } }))))))
+                  (emit ACCOUNT_CREATE { key: @entity.id, id: @uid, email: @entity.email, emailVerified: @entity.emailVerified, name: @entity.name, picture: @entity.picture, googleSub: @entity.googleSub, passwordHash: @hash, passwordSalt: @salt }))))))
 
       SIGN_IN_READ -> idle when (= (array/len @payload.data) 0)
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "wrong-credentials" }) })
@@ -604,7 +608,9 @@ orbital AuthIssuerOrbital {
           (let ((hash (default (hash/scrypt (str/concat @entity.email ":" @salt ":" @entity.password) @config.salt) "")))
             (if (= @hash "")
               (emit RUN_FINISH { status: 500, body: (json/stringify { error: "salt" }) })
-              (persist update AuthAccount { id: @entity.uid, passwordHash: @hash, passwordSalt: @salt, passwordResetRequired: false, emailVerified: true } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } }))))
+              (emit ACCOUNT_SET_PASSWORD { key: @entity.id, id: @entity.uid, passwordHash: @hash, passwordSalt: @salt }))))
+      ACCOUNT_REFUSED -> idle
+        (emit RUN_FINISH { status: 500, body: (json/stringify { error: "store" }) })
     }
 
     emits {
@@ -711,9 +717,41 @@ orbital AuthIssuerOrbital {
         code : string
       }
         @tier "internal"
-      ACCOUNT_SAVED {
-        id : string
+      ACCOUNT_CREATE -> external {
+        key : string!
+        id : string!
+        email : string!
+        emailVerified : boolean!
+        name : string!
+        picture : string!
+        googleSub : string!
+        passwordHash : string!
+        passwordSalt : string!
       }
+        @description "Internal: the account writer creates this account."
+        @tier "internal"
+      ACCOUNT_LINK_GOOGLE -> external {
+        key : string!
+        id : string!
+        googleSub : string!
+        name : string!
+        picture : string!
+      }
+        @description "Internal: the account writer links a verified Google sign-in to this account."
+        @tier "internal"
+      ACCOUNT_VERIFY -> external {
+        key : string!
+        id : string!
+      }
+        @description "Internal: the account writer marks this account's email proven."
+        @tier "internal"
+      ACCOUNT_SET_PASSWORD -> external {
+        key : string!
+        id : string!
+        passwordHash : string!
+        passwordSalt : string!
+      }
+        @description "Internal: the account writer sets this account's password."
         @tier "internal"
       ACCOUNT_FAILED {
         error : string
@@ -1052,6 +1090,14 @@ orbital AuthIssuerOrbital {
         status : number!
         body : string!
       }
+      AccountWriter.ACCOUNT_STORED -> ACCOUNT_SAVED per @payload.key
+      ACCOUNT_SAVED {
+        key : string!
+      }
+      AccountWriter.ACCOUNT_NOT_STORED -> ACCOUNT_REFUSED per @payload.key
+      ACCOUNT_REFUSED {
+        key : string!
+      }
     }
 
     config {
@@ -1171,8 +1217,90 @@ orbital AuthIssuerOrbital {
     }
   }
 
+  trait AccountWriter -> AccountWrite {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CREATE -> ready
+        (persist create AuthAccount { id: @payload.id, email: @payload.email, emailVerified: @payload.emailVerified, name: @payload.name, picture: @payload.picture, googleSub: @payload.googleSub, passwordHash: @payload.passwordHash, passwordSalt: @payload.passwordSalt, passwordResetRequired: false, createdAt: @now } { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+      LINK_GOOGLE -> ready
+        (persist update AuthAccount { id: @payload.id, googleSub: @payload.googleSub, emailVerified: true, name: @payload.name, picture: @payload.picture } { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+      VERIFY -> ready
+        (persist update AuthAccount { id: @payload.id, emailVerified: true } { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+      SET_PASSWORD -> ready
+        (persist update AuthAccount { id: @payload.id, passwordHash: @payload.passwordHash, passwordSalt: @payload.passwordSalt, passwordResetRequired: false, emailVerified: true } { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+      WRITTEN -> ready
+        (emit ACCOUNT_STORED { key: @entity.id })
+      WRITE_FAILED -> ready
+        (emit ACCOUNT_NOT_STORED { key: @entity.id })
+    }
+
+    emits {
+      ACCOUNT_STORED -> external {
+        key : string!
+      }
+        @description "Internal: the account row is written."
+        @tier "internal"
+      ACCOUNT_NOT_STORED -> external {
+        key : string!
+      }
+        @description "Internal: the account row could not be written."
+        @tier "internal"
+      WRITTEN {
+        id : string
+      }
+        @tier "internal"
+      WRITE_FAILED {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      AuthIssuer.ACCOUNT_CREATE -> CREATE per @payload.key
+      CREATE {
+        key : string!
+        id : string!
+        email : string!
+        emailVerified : boolean!
+        name : string!
+        picture : string!
+        googleSub : string!
+        passwordHash : string!
+        passwordSalt : string!
+      }
+      AuthIssuer.ACCOUNT_LINK_GOOGLE -> LINK_GOOGLE per @payload.key
+      LINK_GOOGLE {
+        key : string!
+        id : string!
+        googleSub : string!
+        name : string!
+        picture : string!
+      }
+      AuthIssuer.ACCOUNT_VERIFY -> VERIFY per @payload.key
+      VERIFY {
+        key : string!
+        id : string!
+      }
+      AuthIssuer.ACCOUNT_SET_PASSWORD -> SET_PASSWORD per @payload.key
+      SET_PASSWORD {
+        key : string!
+        id : string!
+        passwordHash : string!
+        passwordSalt : string!
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
   trait CodeMint = Opaque.traits.OpaqueTokenMint {
     config {
+      stepOwner: program
       tokenEntity: AuthCode
       expiresAtField: expiresAt
     }
@@ -1183,6 +1311,7 @@ orbital AuthIssuerOrbital {
 
   trait CodeTake = Opaque.traits.OpaqueTokenResolve {
     config {
+      stepOwner: program
       tokenEntity: AuthCode
       expiresAtField: expiresAt
       singleUse: true
@@ -1194,6 +1323,7 @@ orbital AuthIssuerOrbital {
 
   trait RefreshMint = Opaque.traits.OpaqueTokenMint {
     config {
+      stepOwner: program
       tokenEntity: AuthRefresh
       expiresAtField: expiresAt
     }
@@ -1204,6 +1334,7 @@ orbital AuthIssuerOrbital {
 
   trait RefreshTake = Opaque.traits.OpaqueTokenResolve {
     config {
+      stepOwner: program
       tokenEntity: AuthRefresh
       expiresAtField: expiresAt
       singleUse: true
@@ -1269,5 +1400,5 @@ orbital AuthIssuerOrbital {
       @tier "infra"
   }
 
-  page boot as AuthIssuerStart -> AuthIssuer, GoogleBearer, GoogleBearerKeys, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
+  page boot as AuthIssuerStart -> AuthIssuer, AccountWriter, GoogleBearer, GoogleBearerKeys, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
 }
