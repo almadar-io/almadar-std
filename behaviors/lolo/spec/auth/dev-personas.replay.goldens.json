@@ -34,19 +34,34 @@
       "id": "list-filters-rows-without-id",
       "steps": [
         {
-          "event": "PERSONAS_ROWS",
+          "event": "AUTO_ROWS",
           "payload": {
             "data": [
               {
                 "id": "ada",
-                "name": "Ada"
+                "name": "Ada",
+                "email": "ada@example.test",
+                "role": "admin"
               },
               {
                 "id": "",
-                "name": "Ghost"
+                "name": "Ghost",
+                "email": "ghost@example.test",
+                "role": "admin"
               }
             ],
             "totalCount": 2
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            }
           },
           "expect": {
             "emits": [
@@ -59,10 +74,173 @@
                     "personas": [
                       {
                         "id": "ada",
-                        "name": "Ada"
+                        "name": "Ada",
+                        "email": "ada@example.test",
+                        "role": "admin"
                       }
                     ],
                     "source": "identity-entity"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-roster-row-is-the-list-answer",
+      "steps": [
+        {
+          "event": "PERSONAS_ROWS",
+          "payload": {
+            "data": {
+              "id": "roster",
+              "personas": [
+                {
+                  "id": "bob",
+                  "name": "Bob",
+                  "email": "bob@example.test",
+                  "role": "viewer"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "reply": {
+                    "success": true,
+                    "personas": [
+                      {
+                        "id": "bob",
+                        "name": "Bob",
+                        "email": "bob@example.test",
+                        "role": "viewer"
+                      }
+                    ],
+                    "source": "identity-entity"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-start-step-with-the-dev-issuer-writes-the-roster",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "http://auth-dev.localhost:8088"
+              }
+            }
+          ],
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "reply": {
+                    "success": true,
+                    "personas": [],
+                    "source": "none"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-start-step-without-the-dev-issuer-reads-and-writes-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "http://other.example.test"
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "AUTO_ROWS",
+              "ROSTER_WRITTEN"
+            ]
+          }
+        },
+        {
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "reply": {
+                    "success": false,
+                    "error": "the persona roster was not read when the program started"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-list-with-no-roster-row-is-500",
+      "steps": [
+        {
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "reply": {
+                    "success": false,
+                    "error": "the persona roster was not read when the program started"
                   }
                 }
               }
@@ -77,8 +255,10 @@
         {
           "event": "PERSONAS_ROWS",
           "payload": {
-            "data": [],
-            "totalCount": 0
+            "data": {
+              "id": "roster",
+              "personas": []
+            }
           },
           "expect": {
             "emits": [
@@ -102,7 +282,7 @@
       "id": "list-over-the-cap-is-500",
       "steps": [
         {
-          "event": "PERSONAS_ROWS",
+          "event": "AUTO_ROWS",
           "payload": {
             "data": [
               {
@@ -171,19 +351,127 @@
       "id": "sign-in-unknown-id-is-404",
       "steps": [
         {
-          "event": "SIGN_IN_ROW_MISSED",
+          "event": "AUTO_ROWS",
           "payload": {
-            "error": "missing",
-            "code": "not-found"
+            "data": [
+              {
+                "id": "ada",
+                "name": "Ada",
+                "email": "ada@example.test",
+                "role": "admin"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "event": "SIGN_IN_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            },
+            "key": "nobody"
           },
           "expect": {
             "emits": [
               {
                 "event": "PERSONA_SIGN_IN_ANSWERED",
                 "payload": {
-                  "status": 404
+                  "status": 404,
+                  "reply": {
+                    "success": false,
+                    "error": "no persona with that id"
+                  }
                 }
               }
+            ],
+            "neverEmits": [
+              "DP_POST"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-with-a-listed-id-asks-the-dev-issuer",
+      "steps": [
+        {
+          "event": "AUTO_ROWS",
+          "payload": {
+            "data": [
+              {
+                "id": "ada",
+                "name": "Ada",
+                "email": "ada@example.test",
+                "role": "admin"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "event": "SIGN_IN_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            },
+            "key": "ada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DP_POST",
+                "payload": {
+                  "key": "answer\u001f\u001fada",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth-dev/api/hooks/persona-sign-in",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJhcHAiOiJhbG1hZGFyLWRldiIsImlkIjoiYWRhIn0=",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-sign-in-with-no-roster-row-is-500",
+      "steps": [
+        {
+          "event": "SIGN_IN_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            },
+            "key": "ada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "reply": {
+                    "success": false,
+                    "error": "the persona roster was not read when the program started"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "DP_POST"
             ]
           }
         }
@@ -278,10 +566,16 @@
           "event": "SIGN_IN_ROW",
           "payload": {
             "data": {
-              "id": "p1",
-              "name": "Ada",
-              "role": "admin"
-            }
+              "id": "roster",
+              "personas": [
+                {
+                  "id": "p1",
+                  "name": "Ada",
+                  "role": "admin"
+                }
+              ]
+            },
+            "key": "p1"
           },
           "expect": {
             "emits": [

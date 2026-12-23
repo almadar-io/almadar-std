@@ -2,7 +2,7 @@ app std-dev-personas [
   version: "1.0.0",
   inbound: ["personas", "persona-sign-in"],
   env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"],
-  description: "std-dev-personas — sign in as a development persona through the development issuer (a std-auth-issuer with its personas knob on, almadar-auth-dev on the local box). Compose it with linkedEntity set to the app's identity entity: its rows are the personas. POST /api/hooks/personas answers 200 { success, personas, source } (every row with a non-empty id; source identity-entity, or none when there are no rows). POST /api/hooks/persona-sign-in with { id } asks the issuer's persona-sign-in hook for a session of that row (uid = the row id, app = the app knob) and answers 200 { success, idToken, refreshToken, expiresIn, issuer }, a session the page signs in with as with any sign-in of that issuer. A composed client may also ask by event (PERSONAS_REQUESTED, PERSONA_SIGN_IN_REQUESTED { id }) and read the same answers (PERSONAS_ANSWERED, PERSONA_SIGN_IN_ANSWERED); this dev-only path is the one exception to tokens-never-in-payloads. Both answer 404 unless the environment variable ALMADAR_DEV_ISSUER equals the issuer knob, so a deployment, which never sets it, lists and signs in nobody; a body without an id is 400, an unknown id 404, an issuer refusal or an unreachable issuer 500. The issuer calls go through the composed std-http-client trait PersonaHttp (the issuerHost and issuerPort knobs, plain TCP; the orbital grants auth-dev.localhost:8088, and a program that moves the issuer restates its net grant). A persona sign-in (PERSONA_ACT_AS { persona, clientId? }, TOKEN_SIGN_IN_REQUESTED { token, clientId? }, autoSignIn) is one ask to the composed std-identity-binding trait PersonaBinding (docs/Almadar_Orbital_Core.md §11): the binder signs the clientId's session in, or with no clientId the session the step runs in; this atom answers the binder's verify ask, after reading ALMADAR_DEV_ISSUER, through the composed std-bearer-verify trait PersonaBearer, which checks the ES256 signature against the issuer's JWKS (jwksPath, POST) and the issuer and app as iss and aud. The sign-in ask to PersonaBinding is its own keyed row (bind-<requestId>, std-identity-binding), routed by the listens of PersonaBinding with per."
+  description: "std-dev-personas — sign in as a development persona through the development issuer (a std-auth-issuer with its personas knob on, almadar-auth-dev on the local box). Compose it with linkedEntity set to the app's identity entity: its rows are the personas. With ALMADAR_DEV_ISSUER naming the issuer, the program's start step reads those rows as the program and writes one DevPersonaRoster row, which the list and the sign-in by id read; the list is what the identity rows held when the program started (rows added later are listed after a restart or reopen). The roster row is readable by any viewer of the program and exists only with the development issuer; without it the list answers 500. POST /api/hooks/personas answers 200 { success, personas, source } (every row with a non-empty id; source identity-entity, or none when there are no rows). POST /api/hooks/persona-sign-in with { id } asks the issuer's persona-sign-in hook for a session of that row (uid = the row id, app = the app knob) and answers 200 { success, idToken, refreshToken, expiresIn, issuer }, a session the page signs in with as with any sign-in of that issuer. A composed client may also ask by event (PERSONAS_REQUESTED, PERSONA_SIGN_IN_REQUESTED { id }) and read the same answers (PERSONAS_ANSWERED, PERSONA_SIGN_IN_ANSWERED); this dev-only path is the one exception to tokens-never-in-payloads. Both answer 404 unless the environment variable ALMADAR_DEV_ISSUER equals the issuer knob, so a deployment, which never sets it, lists and signs in nobody; a body without an id is 400, an unknown id 404, an issuer refusal or an unreachable issuer 500. The issuer calls go through the composed std-http-client trait PersonaHttp (the issuerHost and issuerPort knobs, plain TCP; the orbital grants auth-dev.localhost:8088, and a program that moves the issuer restates its net grant). A persona sign-in (PERSONA_ACT_AS { persona, clientId? }, TOKEN_SIGN_IN_REQUESTED { token, clientId? }, autoSignIn) is one ask to the composed std-identity-binding trait PersonaBinding (docs/Almadar_Orbital_Core.md §11): the binder signs the clientId's session in, or with no clientId the session the step runs in; this atom answers the binder's verify ask, after reading ALMADAR_DEV_ISSUER, through the composed std-bearer-verify trait PersonaBearer, which checks the ES256 signature against the issuer's JWKS (jwksPath, POST) and the issuer and app as iss and aud. The sign-in ask to PersonaBinding is its own keyed row (bind-<requestId>, std-identity-binding), routed by the listens of PersonaBinding with per."
 ]
 uses Spec from "almadar-std/dev-personas"
 uses Http from "std/behaviors/std-http-client"
@@ -25,6 +25,15 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
     name : string @description "Shown on the persona switcher."
     email : email @description "Shown on the persona switcher; never sent to the issuer."
     role : string @description "What a guard on the viewer's role reads, from the identity row the session binds to."
+  }
+
+  entity DevPersonaRoster [runtime] {
+    @create server "Written only by the program's own start step, after ALMADAR_DEV_ISSUER names the development issuer."
+    @read true
+    @update none "No viewer changes the roster: only the program's own start step writes it (EXEC-FIELD-6)."
+    @delete none "No viewer removes the roster: only the program's own steps do (EXEC-FIELD-6)."
+    id : string!
+    personas : [PersonaListed] @description "The identity rows with a non-empty id as they were when the program started." = []
   }
 
   trait PersonaHttpFrame = Frame.traits.HttpFrame {
@@ -168,21 +177,37 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
     initial: ready
 
     state ready {
-      INIT -> ready when (= @config.autoSignIn "")
-      INIT -> ready when (!= @config.autoSignIn "")
-        (os/getenv "ALMADAR_DEV_ISSUER" { key: "auto" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
+      INIT -> ready
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: "boot" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
       AUTO_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (fetch DevPersona { limit: @config.maxRows emit: { success: AUTO_ROWS failure: AUTO_ROWS_FAILED } })
       AUTO_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
       AUTO_FAILED -> ready
-      AUTO_ROWS -> ready
-        (emit AUTO_RESOLVED { id: (let ((byId (array/find @payload.data (fn r (= (default @r.id "") @config.autoSignIn)))) (byRole (array/find @payload.data (fn r (= (default @r.role "") @config.autoSignIn))))) (default (object/get (default @byId (default @byRole {})) "id") "")) })
+      AUTO_ROWS -> ready when (and (> @payload.totalCount (array/len @payload.data)) (!= @config.autoSignIn ""))
+        (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
+        (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows), kind: "no-persona" })
+      AUTO_ROWS -> ready when (and (> @payload.totalCount (array/len @payload.data)) (= @config.autoSignIn ""))
+        (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
+      AUTO_ROWS -> ready when (<= @payload.totalCount (array/len @payload.data))
+        (persist upsert DevPersonaRoster { id: "roster", personas: (array/map (array/filter @payload.data (fn r (!= (default @r.id "") ""))) (fn r { id: @r.id, name: (default @r.name ""), email: (str/concat (default @r.email "")), role: (default @r.role "") })) } { emit: { success: ROSTER_WRITTEN, failure: ROSTER_WRITE_FAILED } })
+      ROSTER_WRITTEN -> ready when (!= @config.autoSignIn "")
+        (fetch DevPersonaRoster { id: "roster" emit: { success: ROSTER_AUTO_ROW failure: AUTO_ROWS_FAILED } })
+      ROSTER_WRITTEN -> ready when (= @config.autoSignIn "")
+      ROSTER_WRITE_FAILED -> ready when (!= @config.autoSignIn "")
+        (emit PERSONAS_FAILED { error: (str/concat "the persona roster could not be written: " (default @payload.error "")) })
+        (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: the persona roster could not be written: " (default @payload.error "")), kind: "no-persona" })
+      ROSTER_WRITE_FAILED -> ready when (= @config.autoSignIn "")
+        (emit PERSONAS_FAILED { error: (str/concat "the persona roster could not be written: " (default @payload.error "")) })
+      ROSTER_AUTO_ROW -> ready
+        (emit AUTO_RESOLVED { id: (let ((byId (array/find @payload.data.personas (fn p (= @p.id @config.autoSignIn)))) (byRole (array/find @payload.data.personas (fn p (= (default @p.role "") @config.autoSignIn))))) (default (object/get (default @byId (default @byRole {})) "id") "")) })
       AUTO_RESOLVED -> ready when (!= @payload.id "")
         (emit DP_POST { key: (str/concat "act" @config.keySeparator "" @config.keySeparator @payload.id), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.id })), stream: "none" })
       AUTO_RESOLVED -> ready when (= @payload.id "")
         (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: no identity row has the id or the role " @config.autoSignIn), kind: "no-persona" })
-      AUTO_ROWS_FAILED -> ready
+      AUTO_ROWS_FAILED -> ready when (!= @config.autoSignIn "")
         (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: the identity rows could not be read to resolve " @config.autoSignIn ": " (default @payload.error "")), kind: "no-persona" })
+      AUTO_ROWS_FAILED -> ready when (= @config.autoSignIn "")
+        (emit PERSONAS_FAILED { error: (default @payload.error "") })
 
       PERSONA_ACT_AS -> ready
         (os/getenv "ALMADAR_DEV_ISSUER" { key: (str/concat "act" @config.keySeparator (default @payload.clientId "") @config.keySeparator @payload.persona) emit: { success: ACT_HOST failure: ACT_HOST_FAILED } })
@@ -221,12 +246,14 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
       PERSONAS_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONAS_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }), reply: (as { success: false, error: "no dev personas: no development issuer is configured" } PersonasReply) })
       PERSONAS_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
-        (fetch DevPersona { limit: @config.maxRows emit: { success: PERSONAS_ROWS failure: PERSONAS_FAILED } })
-      PERSONAS_ROWS -> ready when (> @payload.totalCount (array/len @payload.data))
-        (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
+        (fetch DevPersonaRoster { id: "roster" emit: { success: PERSONAS_ROWS failure: ROSTER_MISSED } })
       PERSONAS_ROWS -> ready
-        (let ((rows (array/filter @payload.data (fn r (!= (default @r.id "") "")))))
+        (let ((rows @payload.data.personas))
           (emit PERSONAS_ANSWERED { status: 200, body: (json/stringify { success: true, personas: @rows, source: (if (> (array/len @rows) 0) "identity-entity" "none") }), reply: (as { success: true, personas: @rows, source: (if (> (array/len @rows) 0) "identity-entity" "none") } PersonasReply) }))
+      ROSTER_MISSED -> ready when (= (default @payload.code "") "not-found")
+        (emit PERSONAS_ANSWERED { status: 500, body: (json/stringify { success: false, error: "the persona roster was not read when the program started" }), reply: (as { success: false, error: "the persona roster was not read when the program started" } PersonasReply) })
+      ROSTER_MISSED -> ready when (!= (default @payload.code "") "not-found")
+        (emit PERSONAS_FAILED { error: (default @payload.error "") })
       PERSONAS_FAILED -> ready
         (emit PERSONAS_ANSWERED { status: 500, body: (json/stringify { success: false, error: (default @payload.error "") }), reply: (as { success: false, error: (default @payload.error "") } PersonasReply) })
 
@@ -239,11 +266,13 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
       SIGN_IN_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }), reply: (as { success: false, error: "no dev personas: no development issuer is configured" } PersonaSignInReply) })
       SIGN_IN_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
-        (fetch DevPersona { id: @payload.key emit: { success: SIGN_IN_ROW failure: SIGN_IN_ROW_MISSED } })
-      SIGN_IN_ROW -> ready
-        (emit DP_POST { key: (str/concat "answer" @config.keySeparator "" @config.keySeparator @payload.data.id), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.data.id })), stream: "none" })
-      SIGN_IN_ROW_MISSED -> ready when (= @payload.code "not-found")
+        (fetch DevPersonaRoster { id: "roster" key: @payload.key emit: { success: SIGN_IN_ROW failure: SIGN_IN_ROW_MISSED } })
+      SIGN_IN_ROW -> ready when (array/includes (array/map @payload.data.personas (fn p @p.id)) @payload.key)
+        (emit DP_POST { key: (str/concat "answer" @config.keySeparator "" @config.keySeparator @payload.key), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.key })), stream: "none" })
+      SIGN_IN_ROW -> ready when (not (array/includes (array/map @payload.data.personas (fn p @p.id)) @payload.key))
         (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no persona with that id" }), reply: (as { success: false, error: "no persona with that id" } PersonaSignInReply) })
+      SIGN_IN_ROW_MISSED -> ready when (= @payload.code "not-found")
+        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: "the persona roster was not read when the program started" }), reply: (as { success: false, error: "the persona roster was not read when the program started" } PersonaSignInReply) })
       SIGN_IN_ROW_MISSED -> ready when (!= @payload.code "not-found")
         (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: @payload.error }), reply: (as { success: false, error: @payload.error } PersonaSignInReply) })
       SIGN_IN_FAILED -> ready
@@ -297,15 +326,35 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on a list."
         @tier "internal"
       PERSONAS_ROWS -> internal {
-        data : [DevPersona]!
-        totalCount : number!
+        data : DevPersonaRoster!
       }
-        @description "Internal: the identity rows."
+        @description "Internal: the roster row read for a list."
         @tier "internal"
       PERSONAS_FAILED -> internal {
         error : string
       }
-        @description "Internal: reading the environment or the rows failed."
+        @description "Internal: reading the environment, the identity rows or the roster, or writing the roster, failed."
+        @tier "internal"
+      ROSTER_MISSED -> internal {
+        error : string
+        code : string
+      }
+        @description "Internal: the roster row could not be read; code not-found when the start step never wrote it."
+        @tier "internal"
+      ROSTER_WRITTEN -> internal {
+      }
+        @description "Internal: the start step wrote the roster row."
+        @tier "internal"
+      ROSTER_WRITE_FAILED -> internal {
+        error : string
+        code : string
+      }
+        @description "Internal: the start step could not write the roster row."
+        @tier "internal"
+      ROSTER_AUTO_ROW -> internal {
+        data : DevPersonaRoster!
+      }
+        @description "Internal: the written roster row, read to resolve autoSignIn."
         @tier "internal"
       SIGN_IN_HOST -> internal {
         value : { value : string }!
@@ -324,15 +373,17 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: one call to the development issuer's persona-sign-in hook, for the HTTP client; its key is the purpose, the clientId and the persona id joined by the keySeparator knob."
         @tier "internal"
       SIGN_IN_ROW -> internal {
-        data : DevPersona!
+        data : DevPersonaRoster!
+        key : string!
       }
-        @description "Internal: the persona row to sign in as."
+        @description "Internal: the roster row read for a sign-in, keyed by the persona id."
         @tier "internal"
       SIGN_IN_ROW_MISSED -> internal {
         error : string!
         code : string
+        key : string
       }
-        @description "Internal: the persona row could not be read; code not-found when no row has that id."
+        @description "Internal: the roster row could not be read; code not-found when the start step wrote none."
         @tier "internal"
       ISSUER_REPLIED -> internal {
         purpose : string!
@@ -347,25 +398,25 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         value : { value : string }!
         key : string
       }
-        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER at a session's start (autoSignIn)."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER at the program's start."
         @tier "internal"
       AUTO_FAILED -> internal {
         error : string
         kind : string
       }
-        @description "Internal: the environment could not be read at a session's start; the session stays as it is."
+        @description "Internal: the environment could not be read at the start; no roster is written and the session stays as it is."
         @tier "internal"
       AUTO_ROWS -> internal {
         data : [DevPersona]!
         totalCount : number!
       }
-        @description "Internal: the identity rows read to resolve autoSignIn at a session's start."
+        @description "Internal: the identity rows read at the start, for the roster."
         @tier "internal"
       AUTO_ROWS_FAILED -> internal {
         error : string
         code : string
       }
-        @description "Internal: the identity rows could not be read to resolve autoSignIn."
+        @description "Internal: the identity rows, or the roster to resolve autoSignIn, could not be read."
         @tier "internal"
       AUTO_RESOLVED -> internal {
         id : string!
