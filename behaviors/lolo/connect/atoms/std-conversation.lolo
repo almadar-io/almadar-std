@@ -962,8 +962,8 @@ orbital ConversationOrbital {
         (set @entity.threadRootId (if (validate/required (default ?threadRootId "")) ?threadRootId null))
         (set @entity.once ?once)
         (emit TOKEN_POST_RESOLVE { key: "token-post", token: ?token })
-      ;; The write's own success is the announcement, so it reaches every open window as a persist.
-      TOKEN_POST_SAVED -> idle
+      TOKEN_ROW_WRITTEN -> idle
+        (emit TOKEN_POST_SAVED { id: ?id, channel: ?channel, sender: ?sender, senderName: ?senderName, content: ?content, threadRootId: (default ?threadRootId "") })
       TOKEN_POST_NOT_SAVED -> idle
         (emit TOKEN_POST_REFUSED { code: (if (= (default ?code "") "duplicate-id") "repeat" "store"), message: (default ?error "") })
     }
@@ -972,16 +972,13 @@ orbital ConversationOrbital {
       INIT -> idle
       POST_BY_TOKEN -> resolving
         (emit TOKEN_POST_REFUSED { code: "busy", message: "a post is already being resolved" })
-      TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") @entity.once)
+      TOKEN_ROW_WRITTEN -> resolving
+        (emit TOKEN_POST_SAVED { id: ?id, channel: ?channel, sender: ?sender, senderName: ?senderName, content: ?content, threadRootId: (default ?threadRootId "") })
+      TOKEN_POST_NOT_SAVED -> resolving
+        (emit TOKEN_POST_REFUSED { code: (if (= (default ?code "") "duplicate-id") "repeat" "store"), message: (default ?error "") })
+      TOKEN_POST_HOLDER -> idle when (= ?key "token-post")
         (set @entity.token "")
-        (persist create @config.messageEntity (object/merge { id: (str/concat (default @entity.threadRootId "") ":" ?id), content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
-          emit: { failure: TOKEN_POST_NOT_SAVED, success: TOKEN_POST_SAVED }
-        })
-      TOKEN_POST_HOLDER -> idle when (and (= ?key "token-post") (not @entity.once))
-        (set @entity.token "")
-        (persist create @config.messageEntity (object/merge { content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") } (if @config.stampTime { timestamp: @now } {})) {
-          emit: { failure: TOKEN_POST_NOT_SAVED, success: TOKEN_POST_SAVED }
-        })
+        (emit TOKEN_POST_WRITE { once: @entity.once, stampTime: @config.stampTime, content: @entity.content, channel: @entity.channel, threadRootId: @entity.threadRootId, sender: ?id, senderName: (default (object/get ?row @config.holderNameField) "") })
       TOKEN_POST_HOLDER -> resolving when (!= ?key "token-post")
       TOKEN_POST_NO_HOLDER -> idle when (= ?key "token-post")
         (set @entity.token "")
@@ -1014,14 +1011,22 @@ orbital ConversationOrbital {
       }
         @description "Ask the composed std-opaque-token resolver for the holder of this token; wire it to RESOLVE_TOKEN."
         @tier "internal"
-      TOKEN_POST_NOT_SAVED {
-        error : string
-        code : string
+      TOKEN_POST_WRITE -> external {
+        once : boolean!
+        stampTime : boolean!
+        content : string!
+        channel : string!
+        threadRootId : string?
+        sender : string!
+        senderName : string!
       }
+        @description "Ask TokenMessageWriter to write the post of a resolved holder."
         @tier "internal"
     }
 
     listens {
+      TokenMessageWriter.TOKEN_ROW_WRITTEN -> TOKEN_ROW_WRITTEN
+      TokenMessageWriter.TOKEN_ROW_REFUSED -> TOKEN_POST_NOT_SAVED
       POST_BY_TOKEN -> input {
         token : string!
         content : string!
@@ -1051,13 +1056,13 @@ orbital ConversationOrbital {
         code : string
       }
         @tier "internal"
-      TOKEN_POST_SAVED {
+      TOKEN_ROW_WRITTEN {
         id : string
         channel : string
         sender : string
         senderName : string
         content : string
-        threadRootId : string
+        threadRootId : string?
       }
         @tier "internal"
     }
@@ -1082,5 +1087,63 @@ orbital ConversationOrbital {
     }
   }
 
-  page "/conversation-messages" as ConversationMessagesPage -> MessagePersistor, MessageOutbox, ReadMarker, DirectMessageOpener, MemberAdder, MemberRemover, ThreadRollup, ReactionToggle, TokenMessagePersistor
+  entity ConversationTokenWrite [runtime] {
+    id : string!
+  }
+
+  trait TokenMessageWriter -> ConversationTokenWrite {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TOKEN_POST_WRITE -> idle when ?once
+        (persist create @config.messageEntity (object/merge { id: (str/concat (default ?threadRootId "") ":" ?sender), content: ?content, channel: ?channel, threadRootId: ?threadRootId, sender: ?sender, senderName: ?senderName } (if ?stampTime { timestamp: @now } {})) {
+          emit: { failure: TOKEN_ROW_REFUSED, success: TOKEN_ROW_WRITTEN }
+        })
+      TOKEN_POST_WRITE -> idle when (not ?once)
+        (persist create @config.messageEntity (object/merge { content: ?content, channel: ?channel, threadRootId: ?threadRootId, sender: ?sender, senderName: ?senderName } (if ?stampTime { timestamp: @now } {})) {
+          emit: { failure: TOKEN_ROW_REFUSED, success: TOKEN_ROW_WRITTEN }
+        })
+    }
+
+    emits {
+      TOKEN_ROW_WRITTEN -> external {
+        id : string
+        channel : string
+        sender : string
+        senderName : string
+        content : string
+        threadRootId : string?
+      }
+        @tier "internal"
+      TOKEN_ROW_REFUSED -> external {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      TokenMessagePersistor.TOKEN_POST_WRITE -> TOKEN_POST_WRITE
+      TOKEN_POST_WRITE {
+        once : boolean!
+        stampTime : boolean!
+        content : string!
+        channel : string!
+        threadRootId : string?
+        sender : string!
+        senderName : string!
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+      messageEntity : entity = ConversationMessage
+        @label "Message rows"
+        @description "The entity a post is written to; set it to the same entity as TokenMessagePersistor's."
+        @tier "infra"
+    }
+  }
+
+  page "/conversation-messages" as ConversationMessagesPage -> MessagePersistor, MessageOutbox, ReadMarker, DirectMessageOpener, MemberAdder, MemberRemover, ThreadRollup, ReactionToggle, TokenMessagePersistor, TokenMessageWriter
 }

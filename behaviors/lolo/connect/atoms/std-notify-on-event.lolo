@@ -626,6 +626,7 @@ orbital NotifyOnEventOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       coalesce : "none" | "perDispatch" | "perKey" = none
         @label "Collapse repeat notifications from one action?"
         @description "When one action raises the subscribed event several times (a bulk import, a batch save), send one notification for the whole action (`perDispatch`) or one per distinct value of `coalesceKey` (`perKey`) instead of one per event. `none` (default) notifies on every event. Scoped to a single action: the next action notifies again."
@@ -1021,6 +1022,10 @@ orbital NotifyOnEventOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = viewer
+        @label "Step owner"
+        @description "Who this trait's steps act as. Set program only where no event a client can send reaches the sender."
+        @tier "infra"
       personEntity : entity = NotificationRecord
         @label "Entity holding people's email addresses"
         @description "The entity whose rows hold each person's address, matched on id = the recipient; read only by a gated email delivery (CHANNEL_DELIVER). Set it to the app's person entity."

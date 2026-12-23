@@ -1175,7 +1175,7 @@ orbital ReviewPinsOrbital {
         (fetch ReviewPin { filter: (array/includes ?subjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: LINK_PINS_READ, failure: LINK_PINS_UNREAD } })
       LINK_PIN_ADD -> ready when (and (validate/required ?subject) (validate/required ?tokenId) (validate/required ?authorName) (validate/required ?body))
         (set @entity.askedSubjects [?subject])
-        (persist create ReviewPin { subject: ?subject, route: "", x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), kind: feedback, body: (str/trim ?body), authorKind: link, authorId: ?tokenId, tokenId: ?tokenId, authorName: (str/trim ?authorName), status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: LINK_PIN_WRITTEN, failure: LINK_PIN_NOT_WRITTEN } })
+        (emit LINK_PIN_WRITE_WANTED { subject: ?subject, x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), body: (str/trim ?body), tokenId: ?tokenId, authorName: (str/trim ?authorName) })
       LINK_PIN_ADD -> ready
         (emit LINK_PIN_REFUSED { subject: (default ?subject ""), message: @config.refusedText })
       LINK_PIN_WRITTEN -> ready
@@ -1214,9 +1214,21 @@ orbital ReviewPinsOrbital {
         error : string
       }
         @tier "internal"
+      LINK_PIN_WRITE_WANTED -> internal {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        tokenId : string!
+        authorName : string!
+      }
+        @tier "internal"
     }
 
     listens {
+      ReviewLinkPinWriter.LINK_PIN_STORED -> LINK_PIN_WRITTEN
+      ReviewLinkPinWriter.LINK_PIN_UNSTORED -> LINK_PIN_NOT_WRITTEN
       LINK_PINS_ASK {
         subjects : [string]!
       }
@@ -1263,6 +1275,46 @@ orbital ReviewPinsOrbital {
     }
   }
 
+  ;; The program's write for ReviewLinkPins; no browser event reaches it.
+  trait ReviewLinkPinWriter -> ReviewPin [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINK_PIN_WRITE_WANTED -> ready
+        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: link, authorId: ?tokenId, tokenId: ?tokenId, authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: LINK_PIN_STORED, failure: LINK_PIN_UNSTORED } })
+    }
+
+    emits {
+      LINK_PIN_STORED -> internal {
+        id : string!
+      }
+        @tier "internal"
+      LINK_PIN_UNSTORED -> internal {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      ReviewLinkPins.LINK_PIN_WRITE_WANTED -> LINK_PIN_WRITE_WANTED
+      LINK_PIN_WRITE_WANTED {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        tokenId : string!
+        authorName : string!
+      }
+        @tier "internal"
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
   ;; Pins of a signed-in staff member: the same ReviewPin rows ReviewLinkPins writes, authored as a user, read back in the LINK_PINS shape the guest view draws. The subject is targetId, or targetId:fileId for one file (version) of it.
   trait ReviewStaffPins -> ReviewPin [server] {
     initial: ready
@@ -1272,15 +1324,15 @@ orbital ReviewPinsOrbital {
       STAFF_PINS_ASK -> ready when (validate/required ?targetId)
         (set @entity.askedSubjects [(if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId)])
         (fetch ReviewPin { filter: (array/includes @entity.askedSubjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: STAFF_PINS_READ, failure: STAFF_PINS_UNREAD } })
-      STAFF_PIN_ADD -> ready when (and (validate/required ?targetId) (validate/required ?body))
+      STAFF_PIN_ADD -> ready when (and (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous")) (validate/required ?targetId) (validate/required ?body))
         (set @entity.askedSubjects [(if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId)])
-        (persist create ReviewPin { subject: (if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId), route: "", x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), kind: feedback, body: (str/trim ?body), authorKind: user, authorId: @user.id, tokenId: "", authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
+        (emit STAFF_PIN_CREATE_WANTED { subject: (if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId), x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), body: (str/trim ?body), authorId: @user.id, authorName: (default @user.name "") })
       STAFF_PIN_ADD -> ready
         (emit STAFF_PIN_REFUSED { targetId: (default ?targetId ""), message: @config.refusedText })
-      STAFF_PIN_RESOLVE -> ready when (validate/required ?id)
-        (persist update ReviewPin { id: ?id, status: resolved, resolvedBy: (default @user.name "") } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
-      STAFF_PIN_REOPEN -> ready when (validate/required ?id)
-        (persist update ReviewPin { id: ?id, status: open, resolvedBy: "" } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
+      STAFF_PIN_RESOLVE -> ready when (and (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous")) (validate/required ?id))
+        (emit STAFF_PIN_STATUS_WANTED { id: ?id, status: "resolved", resolvedBy: (default @user.name "") })
+      STAFF_PIN_REOPEN -> ready when (and (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous")) (validate/required ?id))
+        (emit STAFF_PIN_STATUS_WANTED { id: ?id, status: "open", resolvedBy: "" })
       STAFF_PIN_WRITTEN -> ready
         (fetch ReviewPin { filter: (array/includes @entity.askedSubjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: STAFF_PINS_READ, failure: STAFF_PINS_UNREAD } })
       STAFF_PINS_READ -> ready
@@ -1317,9 +1369,28 @@ orbital ReviewPinsOrbital {
         error : string
       }
         @tier "internal"
+      STAFF_PIN_CREATE_WANTED -> internal {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        authorId : string!
+        authorName : string!
+      }
+        @tier "internal"
+      STAFF_PIN_STATUS_WANTED -> internal {
+        id : string!
+        status : "open" | "resolved"!
+        resolvedBy : string!
+      }
+        @tier "internal"
     }
 
     listens {
+      ReviewStaffPinWriter.STAFF_PIN_CREATED -> STAFF_PIN_WRITTEN
+      ReviewStaffPinWriter.STAFF_PIN_MARKED -> STAFF_PIN_WRITTEN
+      ReviewStaffPinWriter.STAFF_PIN_UNSTORED -> STAFF_PIN_NOT_WRITTEN
       STAFF_PINS_ASK {
         targetId : string!
         fileId : string?
@@ -1363,7 +1434,7 @@ orbital ReviewPinsOrbital {
     }
 
     config {
-      stepOwner : "viewer" | "program" | "row" = program
+      stepOwner : "viewer" | "program" | "row" = viewer
       pinLimit : number = 500
         @label "Pins read"
         @description "The most pins one read returns."
@@ -1374,6 +1445,57 @@ orbital ReviewPinsOrbital {
         @tier "presentation"
       unwrittenText : string = "The comment could not be saved."
         @tier "presentation"
+    }
+  }
+
+  ;; The program's writes for ReviewStaffPins, which decides who may ask; no browser event reaches it.
+  trait ReviewStaffPinWriter -> ReviewPin [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STAFF_PIN_CREATE_WANTED -> ready
+        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: user, authorId: ?authorId, tokenId: "", authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: STAFF_PIN_CREATED, failure: STAFF_PIN_UNSTORED } })
+      STAFF_PIN_STATUS_WANTED -> ready
+        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: ?resolvedBy } { emit: { success: STAFF_PIN_MARKED, failure: STAFF_PIN_UNSTORED } })
+    }
+
+    emits {
+      STAFF_PIN_CREATED -> internal {
+        id : string!
+      }
+        @tier "internal"
+      STAFF_PIN_MARKED -> internal { }
+        @tier "internal"
+      STAFF_PIN_UNSTORED -> internal {
+        error : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      ReviewStaffPins.STAFF_PIN_CREATE_WANTED -> STAFF_PIN_CREATE_WANTED
+      ReviewStaffPins.STAFF_PIN_STATUS_WANTED -> STAFF_PIN_STATUS_WANTED
+      STAFF_PIN_CREATE_WANTED {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        authorId : string!
+        authorName : string!
+      }
+        @tier "internal"
+      STAFF_PIN_STATUS_WANTED {
+        id : string!
+        status : "open" | "resolved"!
+        resolvedBy : string!
+      }
+        @tier "internal"
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
     }
   }
 
@@ -1625,6 +1747,6 @@ orbital ReviewPinsOrbital {
   }
 
   page "/review/:name/:version" as ReviewPage -> ReviewOpener, ReviewPinsBoard, ReviewPinsStore, ReviewPinWriter, ReviewProgramFile, ReviewPinsRefresh
-  page boot as ReviewPinStatesBoot -> ReviewPinStateStore, ReviewLinkPins, ReviewStaffPins
+  page boot as ReviewPinStatesBoot -> ReviewPinStateStore, ReviewLinkPins, ReviewLinkPinWriter, ReviewStaffPins, ReviewStaffPinWriter
   page "/review" as ReviewIndexPage -> ReviewIndex
 }

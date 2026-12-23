@@ -6,7 +6,8 @@ type StrikeFact = "always" | "higher" | "lower" | "far" | "pressed" | "between" 
 type StrikeRule = { id : string!, fact : StrikeFact!, percent : number!, mine : string, theirs : string, near : string, ground : string, under : string, per : "one" | "level", crit : boolean }
 type StrikeFighter = { id : string!, team : string!, x : number!, y : number!, count : number!, power : number!, reach : number!, tags : [string]!, health : number!, maxHealth : number!, level : number! }
 type StrikeCell = { x : number!, y : number!, height : number!, tags : [string]! }
-type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, theirs : [string] }
+type StrikeSpot = { x : number!, y : number! }
+type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, theirs : [string], targetAt : StrikeSpot, times : number }
 type StrikeLine = { id : string!, percent : number! }
 type StrikeCount = { attackerId : string!, targetId : string!, x : number!, y : number!, base : number!, percent : number!, amount : number!, least : number!, most : number!, crit : boolean!, lines : [StrikeLine]! }
 
@@ -34,7 +35,7 @@ orbital StrikeRulesOrbital {
               (luck (if (= ?face null) 1 (default (array/nth @config.rollFactors (- (default ?face 1) 1)) 1))))
           (emit STRIKES_COUNTED { askId: ?askId, strikes: (array/flatten (array/map ?asks (fn q
             (let ((mes (array/filter @living (fn f (= @f.id @q.attackerId))))
-                  (foes (array/filter @living (fn f (= @f.id @q.targetId)))))
+                  (foes (array/map (array/filter @living (fn f (= @f.id @q.targetId))) (fn f (let ((to : StrikeSpot (default @q.targetAt { x: @f.x, y: @f.y }))) (object/merge @f { x: @to.x, y: @to.y }))))))
               (array/flatten (array/map @mes (fn me (array/map @foes (fn foe
                 (let ((from (array/filter ?ground (fn g (and (= @g.x @q.x) (= @g.y @q.y)))))
                       (at (array/filter ?ground (fn g (and (= @g.x @foe.x) (= @g.y @foe.y)))))
@@ -60,7 +61,7 @@ orbital StrikeRulesOrbital {
                             (and (= @r.fact "wounded") (< (* 2 @foe.health) @foe.maxHealth))
                             (and (= @r.fact "alone") (not (array/some @others (fn f (and (= @f.team @foe.team) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @foe.x, y: @foe.y }) 1))))))))))
                           (fn r { id: @r.id, percent: (* @r.percent (if (= (default @r.per "one") "level") (- @me.level 1) 1)) }))))
-                    (let ((base (math/round (* @me.count @me.power)))
+                    (let ((base (math/round (* (* @me.count @me.power) (default @q.times 1))))
                           (percent (math/max @config.minPercent (+ 100 (array/sum (array/map @lines (fn l @l.percent)))))))
                       (let ((exact (default (/ (* @base @percent) 100) 0)))
                         { attackerId: @me.id, targetId: @foe.id, x: @q.x, y: @q.y, base: @base, percent: @percent,
@@ -80,7 +81,7 @@ orbital StrikeRulesOrbital {
 
     listens {
       STRIKES_ASK { askId : string!, fighters : [StrikeFighter]!, ground : [StrikeCell]!, asks : [StrikeAsk]!, face : number }
-        @description "Counts each asked strike as if the attacker stood on x, y. walked says it already walked this turn; theirs replaces the target's tags, for a strike that lands later; face is the die's result, counted from 1"
+        @description "Counts each asked strike as if the attacker stood on x, y. walked says it already walked this turn; theirs replaces the target's tags and targetAt its cell, for a strike that lands later; times multiplies the attacker's power, for a stronger or weaker move; face is the die's result, counted from 1"
       SET_RULES { rules : [StrikeRule]! }
         @description "Replaces the rules while playing"
     }

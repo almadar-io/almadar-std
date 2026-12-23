@@ -176,11 +176,121 @@ orbital QueueOrbital {
     renewAt : instant? @description "The instant the next renew is due; null while nothing is held." = null
   }
 
+  entity QueueGateCursor [runtime] {
+    id : string!
+  }
+
   entity QueueInspectorCursor [runtime] {
     id : string!
     wantId : string = ""
     wantQueue : string = ""
     wantPending : number = 0
+  }
+
+  trait QueueGate -> QueueGateCursor {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ENQUEUE -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit ENQUEUE_SENT { queue: ?queue, job: ?job, delay: ?delay, priority: ?priority })
+      CANCEL -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit CANCEL_SENT { jobId: ?jobId })
+      DEQUEUE -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit DEQUEUE_SENT { queue: ?queue })
+      COMPLETE -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit COMPLETE_SENT { jobId: ?jobId, attempt: ?attempt, result: ?result })
+      FAIL -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit FAIL_SENT { jobId: ?jobId, attempt: ?attempt, error: ?error })
+      RENEW -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit RENEW_SENT { jobId: ?jobId, attempt: ?attempt, leaseMs: ?leaseMs })
+    }
+
+    emits {
+      ENQUEUE_SENT -> external {
+        queue : string!
+        job : @entity @config.jobEntity!
+        delay : number?
+        priority : number?
+      }
+        @tier "internal"
+      CANCEL_SENT -> external {
+        jobId : string!
+      }
+        @tier "internal"
+      DEQUEUE_SENT -> external {
+        queue : string!
+      }
+        @tier "internal"
+      COMPLETE_SENT -> external {
+        jobId : string!
+        attempt : number!
+        result : string?
+      }
+        @tier "internal"
+      FAIL_SENT -> external {
+        jobId : string!
+        attempt : number!
+        error : string?
+      }
+        @tier "internal"
+      RENEW_SENT -> external {
+        jobId : string!
+        attempt : number!
+        leaseMs : number?
+      }
+        @tier "internal"
+    }
+
+    listens {
+      ENQUEUE -> input {
+        queue : string!
+        job : @entity @config.jobEntity!
+        delay : number?
+        priority : number?
+      }
+        @description "Add a job to a queue, optionally delayed or prioritised."
+        @tier "domain"
+      CANCEL -> input {
+        jobId : string!
+      }
+        @description "Cancel a job that nobody has claimed."
+        @tier "domain"
+      DEQUEUE -> input {
+        queue : string!
+      }
+        @description "Lease the next eligible job: highest priority, then oldest; an expired lease makes a job eligible again."
+        @tier "domain"
+      COMPLETE -> input {
+        jobId : string!
+        attempt : number!
+        result : string?
+      }
+        @description "Settle a leased job as completed."
+        @tier "domain"
+      FAIL -> input {
+        jobId : string!
+        attempt : number!
+        error : string?
+      }
+        @description "Settle a leased job as failed."
+        @tier "domain"
+      RENEW -> input {
+        jobId : string!
+        attempt : number!
+        leaseMs : number?
+      }
+        @description "Extend the lease of the caller's attempt before it expires."
+        @tier "domain"
+    }
+
+    config {
+      jobEntity : entity = QueueJob
+        @label "Job entity"
+        @description "The persisted job record. It must supply queue, priority, status (pending | processing | completed | failed), enqueuedAt, availableAt, attempts, leaseExpiresAt, result and error; its own fields (the payload) are whatever the app declares."
+        @synonyms "job record, task entity"
+        @tier "domain"
+    }
   }
 
   trait QueueProducer -> QueueProducerCursor {
@@ -281,7 +391,7 @@ orbital QueueOrbital {
     }
 
     listens {
-      ENQUEUE -> input {
+      ENQUEUE {
         queue : string!
         job : @entity @config.jobEntity!
         delay : number?
@@ -289,11 +399,13 @@ orbital QueueOrbital {
       }
         @description "Add a job to a queue, optionally delayed or prioritised."
         @tier "domain"
-      CANCEL -> input {
+      CANCEL {
         jobId : string!
       }
         @description "Cancel a job that nobody has claimed."
         @tier "domain"
+      QueueGate.ENQUEUE_SENT -> ENQUEUE
+      QueueGate.CANCEL_SENT -> CANCEL
       EnqCreated {
         id : string!
       }
@@ -510,11 +622,12 @@ orbital QueueOrbital {
     }
 
     listens {
-      DEQUEUE -> input {
+      DEQUEUE {
         queue : string!
       }
         @description "Lease the next eligible job: highest priority, then oldest; an expired lease makes a job eligible again."
         @tier "domain"
+      QueueGate.DEQUEUE_SENT -> DEQUEUE
       DeqTopLoaded {
         data : [@entity @config.jobEntity]!
       }
@@ -668,20 +781,22 @@ orbital QueueOrbital {
     }
 
     listens {
-      COMPLETE -> input {
+      COMPLETE {
         jobId : string!
         attempt : number!
         result : string?
       }
         @description "Settle a leased job as completed."
         @tier "domain"
-      FAIL -> input {
+      FAIL {
         jobId : string!
         attempt : number!
         error : string?
       }
         @description "Settle a leased job as failed."
         @tier "domain"
+      QueueGate.COMPLETE_SENT -> COMPLETE
+      QueueGate.FAIL_SENT -> FAIL
       FinJobLoaded {
         data : [@entity @config.jobEntity]!
       }
@@ -769,13 +884,14 @@ orbital QueueOrbital {
     }
 
     listens {
-      RENEW -> input {
+      RENEW {
         jobId : string!
         attempt : number!
         leaseMs : number?
       }
         @description "Extend the lease of the caller's attempt before it expires."
         @tier "domain"
+      QueueGate.RENEW_SENT -> RENEW
       RenewJobLoaded {
         data : [@entity @config.jobEntity]!
       }
@@ -999,5 +1115,5 @@ orbital QueueOrbital {
     }
   }
 
-  page boot as QueuePage -> QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueLeaseKeeper, QueueInspector
+  page boot as QueuePage -> QueueGate, QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueLeaseKeeper, QueueInspector
 }

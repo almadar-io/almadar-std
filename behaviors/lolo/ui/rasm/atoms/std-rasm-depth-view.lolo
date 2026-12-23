@@ -1,12 +1,14 @@
 app std-rasm-depth-view [
   version: "0.3.0",
-  description: "std-rasm-depth-view — shows a flat grid game with depth without touching its rules. It sits between the rules and the board: takes RASM_BOARD, RASM_BOARD_GROUND, CAMERA_FOCUS and the board's press in flat board units (y up) and passes them on projected. `mode` depth foreshortens the floor by `squash`, lays `floorArt` kinds flat (ground tiles and live actors alike), stands every other actor on it, raises `blockArt` walls by `rise` and paints back row first by the feet; `wallsStand` sorts the walls among the actors and `seeThroughFor` marks what covers the kinds that must stay visible. `mode` solid lays the same actors on a std-rasm-board-3d ground floor and follows the focus with RASM_BOARD_CAMERA using `camera3d`. In depth mode `yawArt` draws a kind from a sheet of headings instead of turning its picture, and `shadows` lays a contact shadow under a kind; both are off by default. It also projects a VIEW_FX effect cue and the board's press."
+  description: "std-rasm-depth-view — shows a flat grid game with depth without touching its rules. It sits between the rules and the board: takes RASM_BOARD, RASM_BOARD_GROUND, CAMERA_FOCUS and the board's press in flat board units (y up) and passes them on projected. `mode` depth foreshortens the floor by `squash`, lays `floorArt` kinds flat (ground tiles and live actors alike), stands every other actor on it, raises `blockArt` walls by `rise` and paints back row first by the feet; `wallsStand` sorts the walls among the actors and `seeThroughFor` marks what covers the kinds that must stay visible. `mode` solid lays the same actors on a std-rasm-board-3d ground floor and follows the focus with RASM_BOARD_CAMERA using `camera3d`. In depth mode `yawArt` draws a kind from a sheet of headings instead of turning its picture, and `shadows` lays a contact shadow under a kind; both are off by default. With `perspective` above 0, depth mode also shrinks the floor toward the horizon about the board's view (VIEW_VIEWED) and draws `quadArt` kinds as trapezoids. It also projects a VIEW_FX effect cue and the board's press."
 ]
 ;; @capabilities "2.5D view, 3D view of a flat grid game, depth projection, painter order, inverse press"
 
 type DepthActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number, hp : number, cut : "square" | "diamond" | "hex", groundX : number, groundY : number, groundSize : number }
 type DepthCamera = { mode : "board" | "top" | "chase" | "down" | "isometric" | "shoulder" | "first" | "orbit"!, follow : string!, x : number!, y : number!, distance : number!, height : number!, lead : number!, turn : number, tilt : number, side : number, span : number, roll : number, zoom : number, fov : number }
-type DepthPlaced = { a : DepthActor!, feet : number!, flat : boolean! }
+type DepthPlaced = { a : DepthActor!, feet : number!, flat : boolean!, still : boolean?, ground : number? }
+type DepthSeen = { a : DepthActor!, still : boolean! }
+type DepthPoint = { x : number!, y : number! }
 type DepthFxSprite = Map string string
 
 orbital RasmDepthViewOrbital {
@@ -15,6 +17,10 @@ orbital RasmDepthViewOrbital {
     live : [DepthPlaced] @description "The last VIEW_BOARD actors, projected (depth mode)." = []
     walls : [DepthPlaced] @description "With `wallsStand` on, the blocks of the last VIEW_GROUND, projected." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    flatLive : [DepthActor] @description "With `perspective`, the last VIEW_BOARD actors in flat units, art renamed and headings chosen." = []
+    flatGround : [DepthActor] @description "With `perspective`, the last VIEW_GROUND actors in flat units, art renamed." = []
+    focus : DepthPoint @description "With `perspective`, the flat point at the centre of the board's view." = { x: 0, y: 0 }
+    cleared : boolean @description "With `perspective`, whether the board's ground layer has been emptied." = false
   }
 
   trait RasmDepthView -> RasmDepthViewRun [client] {
@@ -23,38 +29,105 @@ orbital RasmDepthViewOrbital {
     state ready {
       INIT -> ready
       VIEW_BOARD -> ready when (= @config.mode "depth")
-        (let ((out : [DepthPlaced] (array/map ?actors (fn a (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))) (base (* (- @a.y (default (/ @a.h 2) 0)) @config.squash)))
-                (if (and (array/includes @config.floorArt @art) (not (object/has @config.yawArt @art)))
-                  (let ((y (* @a.y @config.squash)) (h (* @a.h @config.squash)))
-                    (if (= @a.rotate null)
-                      { a: (object/merge @a { art: @art, y: @y, h: @h }), feet: @y, flat: true }
-                      (let ((c (math/cos (default @a.rotate 0))) (n (* @config.squash (math/sin (default @a.rotate 0)))))
-                        (let ((k (math/sqrt (+ (* @c @c) (* @n @n)))))
-                          { a: (object/merge @a { art: @art, y: @y, w: (* @a.w @k), h: (default (/ @h @k) 0), rotate: (math/atan2 @n @c) }), feet: @y, flat: true }))))
-                  (if (object/has @config.yawArt @art)
-                    (let ((count (default (object/get @config.yawArt @art 1) 1)))
-                      (let ((steps (math/floor (+ (default (/ (- 0 (default @a.rotate 0)) (default (/ 6.283185307179586 @count) 1)) 0) 0.5))))
-                        { a: (object/merge @a { art: @art, y: (* @a.y @config.squash), state: (str/concat "yaw-" (- @steps (* @count (math/floor (default (/ @steps @count) 0))))), rotate: 0, face: 1 }), feet: @base, flat: false }))
-                    { a: (object/merge @a { art: @art, y: (+ @base (default (/ @a.h 2) 0)) }), feet: @base, flat: false })))))))
-          (do (set @entity.live @out)
-              (set @entity.paints (+ @entity.paints 1))
-              (emit DEPTH_PAINT { n: @entity.paints, id: ?id })))
+        (let ((turned : [DepthActor] (array/map ?actors (fn a (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))))
+                (if (object/has @config.yawArt @art)
+                  (let ((count (default (object/get @config.yawArt @art 1) 1)))
+                    (let ((steps (math/floor (+ (default (/ (- 0 (default @a.rotate 0)) (default (/ 6.283185307179586 @count) 1)) 0) 0.5))))
+                      (object/merge @a { art: @art, state: (str/concat "yaw-" (- @steps (* @count (math/floor (default (/ @steps @count) 0))))), rotate: 0, face: 1 })))
+                  (object/merge @a { art: @art })))))))
+          (do (when (> @config.perspective 0)
+                (do (set @entity.flatLive @turned)
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit DEPTH_PAINT { n: @entity.paints, id: ?id })))
+              (when (<= @config.perspective 0)
+                (do (set @entity.live (array/map @turned (fn a (let ((art (default @a.art "")) (base (* (- @a.y (default (/ @a.h 2) 0)) @config.squash)))
+                      (if (object/has @config.yawArt @art)
+                        { a: (object/merge @a { y: (* @a.y @config.squash) }), feet: @base, flat: false }
+                        (if (array/includes @config.floorArt @art)
+                          (let ((y (* @a.y @config.squash)) (h (* @a.h @config.squash)))
+                            (if (= @a.rotate null)
+                              { a: (object/merge @a { y: @y, h: @h }), feet: @y, flat: true }
+                              (let ((c (math/cos (default @a.rotate 0))) (n (* @config.squash (math/sin (default @a.rotate 0)))))
+                                (let ((k (math/sqrt (+ (* @c @c) (* @n @n)))))
+                                  { a: (object/merge @a { y: @y, w: (* @a.w @k), h: (default (/ @h @k) 0), rotate: (math/atan2 @n @c) }), feet: @y, flat: true }))))
+                          { a: (object/merge @a { y: (+ @base (default (/ @a.h 2) 0)) }), feet: @base, flat: false }))))))
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit DEPTH_PAINT { n: @entity.paints, id: ?id })))))
+      VIEW_VIEWED -> ready when (and (= ?id @config.id) (= @config.mode "depth") (> @config.perspective 0))
+        (set @entity.focus { x: (default (/ (- (default (/ @config.boardWidth 2) 0) ?x) ?zoom) 0), y: (default (/ (default (/ (- (default (/ @config.boardHeight 2) 0) ?y) ?zoom) 0) @config.squash) 0) })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DEPTH_PAINT { n: @entity.paints, id: ?id })
+      VIEW_VIEWED -> ready
       DEPTH_PAINT -> ready
-        (let ((flats : [DepthPlaced] (array/sort (array/filter @entity.live (fn p @p.flat)) feet desc))
-              (standing : [DepthPlaced] (array/sort (array/concat @entity.walls (array/filter @entity.live (fn p (not @p.flat)))) feet desc))
-              (shades : [DepthActor] (array/map (array/sort (array/filter @entity.live (fn p (object/has @config.shadows (default @p.a.art "")))) feet desc) (fn p { id: (str/concat @p.a.id ":shadow"), x: @p.a.x, y: (if (object/has @config.yawArt (default @p.a.art "")) @p.a.y @p.feet), w: @p.a.w, h: (* (* @p.a.w @config.squash) 0.5), tone: @p.a.tone, art: (default (object/get @config.shadows (default @p.a.art "") "") "") }))))
-          (emit RASM_BOARD { id: ?id, actors: (array/concat
-            (array/map @flats (fn p @p.a))
-            @shades
-            (array/map (array/range 0 (array/len @standing)) (fn i (let ((c (array/nth @standing @i)))
-              (if (and (!= @config.seeThroughState "")
-                       (array/some (array/take @standing @i) (fn b (and (array/includes @config.seeThroughFor (default @b.a.art ""))
-                         (and (< (math/abs (- @b.a.x @c.a.x)) (default (/ (+ @b.a.w @c.a.w) 2) 0))
-                              (< (math/abs (- @b.a.y @c.a.y)) (default (/ (+ @b.a.h @c.a.h) 2) 0)))))))
-                (object/merge @c.a { state: @config.seeThroughState })
-                @c.a))))) }))
+        (let ((persp (> @config.perspective 0))
+              (seen : [DepthSeen] (array/concat
+                (array/map @entity.flatGround (fn a { a: @a, still: true }))
+                (array/map @entity.flatLive (fn a { a: @a, still: false })))))
+          (let ((all : [DepthPlaced] (if @persp
+                  (array/flatten (array/map @seen (fn it
+                    (let ((a @it.a) (still @it.still) (art (default @it.a.art "")) (hw (default (/ @it.a.w 2) 0)) (hh (default (/ @it.a.h 2) 0))
+                          (fx @entity.focus.x) (fy @entity.focus.y) (kp @config.perspective) (sq @config.squash))
+                      (if (array/includes @config.quadArt @art)
+                        (let ((m (default (object/get @config.floorMargin @art 0) 0)))
+                          (let ((x0 (- (- @a.x @hw) @m)) (x1 (+ (+ @a.x @hw) @m)) (y1 (+ @a.y @hh))
+                                (y0 (math/max (- (- @a.y @hh) @m) (- @fy (default (/ 0.8 @kp) 0)))))
+                            (if (<= @y1 @y0)
+                              []
+                              (let ((s0 (default (/ 1 (+ 1 (* @kp (- @y0 @fy)))) 0)) (s1 (default (/ 1 (+ 1 (* @kp (- @y1 @fy)))) 0)))
+                                (let ((bl (+ @fx (* (- @x0 @fx) @s0))) (br (+ @fx (* (- @x1 @fx) @s0)))
+                                      (tl (+ @fx (* (- @x0 @fx) @s1))) (tr (+ @fx (* (- @x1 @fx) @s1)))
+                                      (low (* @sq (+ @fy (* (- @y0 @fy) @s0)))) (high (* @sq (+ @fy (* (- @y1 @fy) @s1)))))
+                                  (let ((left (math/min @bl @tl)) (right (math/max @br @tr)))
+                                    (let ((span (- @right @left)))
+                                      [{ a: (object/merge @a { x: (default (/ (+ @left @right) 2) 0), y: (default (/ (+ @low @high) 2) 0), w: @span, h: (- @high @low),
+                                              face: (default (/ (- @tl @left) @span) 0), turn: (default (/ (- @tr @left) @span) 0),
+                                              groundX: (default (/ (- @bl @left) @span) 0), groundY: (default (/ (- @br @left) @span) 0),
+                                              rotate: (+ (* (math/round (* (- @x1 @x0) 10)) 1024) (math/round (* (- @y1 @y0) 10))) }),
+                                         feet: @y0, flat: true, still: @still }])))))))
+                        (let ((yaw (and (not @still) (object/has @config.yawArt @art))))
+                          (let ((lies (and (not @yaw) (array/includes @config.floorArt @art))))
+                            (let ((gy (if (or @yaw @lies) @a.y (- @a.y @hh))))
+                              (let ((den (+ 1 (* @kp (- @gy @fy)))))
+                                (if (< @den 0.2)
+                                  []
+                                  (let ((s (default (/ 1 @den) 0)))
+                                    (let ((px (+ @fx (* (- @a.x @fx) @s))) (py (* @sq (+ @fy (* (- @gy @fy) @s)))))
+                                      (if @yaw
+                                        [{ a: (object/merge @a { x: @px, y: @py, w: (* @a.w @s), h: (* @a.h @s) }), feet: (- @a.y @hh), flat: false, still: @still, ground: @py }]
+                                        (if @lies
+                                          (if (= @a.rotate null)
+                                            [{ a: (object/merge @a { x: @px, y: @py, w: (* @a.w @s), h: (* (* @a.h @sq) @s) }), feet: @gy, flat: true, still: @still, ground: @py }]
+                                            (let ((c (math/cos (default @a.rotate 0))) (n (math/sin (default @a.rotate 0))))
+                                              (let ((dx (- (* @s @c) (* (* (* @kp (* @s @s)) (- @a.x @fx)) @n))) (dy (* (* @sq (* @s @s)) @n)))
+                                                (let ((len (math/sqrt (+ (* @dx @dx) (* @dy @dy)))))
+                                                  [{ a: (object/merge @a { x: @px, y: @py, w: (* @a.w @len), h: (default (/ (* (* @a.h @sq) (* @s @s)) @len) 0), rotate: (math/atan2 @dy @dx) }), feet: @gy, flat: true, still: @still, ground: @py }]))))
+                                          (let ((tall (* (if (array/includes @config.blockArt @art) (+ (* @a.h @sq) @config.rise) @a.h) @s)))
+                                            [{ a: (object/merge (if @still (object/merge @a { face: 1, turn: 0 }) @a) { x: @px, y: (+ @py (default (/ @tall 2) 0)), w: (* @a.w @s), h: @tall }), feet: @gy, flat: false, still: @still, ground: @py }])))))))))))))))
+                  (array/concat @entity.walls @entity.live))))
+            (let ((flats : [DepthPlaced] (array/sort (array/filter @all (fn p @p.flat)) feet desc))
+                  (standing : [DepthPlaced] (array/sort (array/filter @all (fn p (not @p.flat))) feet desc))
+                  (casters : [DepthPlaced] (if @persp (array/filter @all (fn p (!= @p.still true))) @entity.live)))
+              (let ((quads : [DepthPlaced] (array/filter @all (fn p (and @persp (array/includes @config.quadArt (default @p.a.art ""))))))
+                    (small : [DepthPlaced] (array/filter @flats (fn p (not (and @persp (array/includes @config.quadArt (default @p.a.art "")))))))
+                    (shades : [DepthActor] (array/map (array/sort (array/filter @casters (fn p (object/has @config.shadows (default @p.a.art "")))) feet desc) (fn p { id: (str/concat @p.a.id ":shadow"), x: @p.a.x, y: (if (object/has @config.yawArt (default @p.a.art "")) @p.a.y (default @p.ground @p.feet)), w: @p.a.w, h: (* (* @p.a.w @config.squash) 0.5), tone: @p.a.tone, art: (default (object/get @config.shadows (default @p.a.art "") "") "") }))))
+                (emit RASM_BOARD { id: ?id, actors: (array/concat
+                  (array/map @quads (fn p @p.a))
+                  (array/map @small (fn p @p.a))
+                  @shades
+                  (array/map (array/range 0 (array/len @standing)) (fn i (let ((c (array/nth @standing @i)))
+                    (if (and (!= @config.seeThroughState "")
+                             (array/some (array/take @standing @i) (fn b (and (array/includes @config.seeThroughFor (default @b.a.art ""))
+                               (and (< (math/abs (- @b.a.x @c.a.x)) (default (/ (+ @b.a.w @c.a.w) 2) 0))
+                                    (< (math/abs (- @b.a.y @c.a.y)) (default (/ (+ @b.a.h @c.a.h) 2) 0)))))))
+                      (object/merge @c.a { state: @config.seeThroughState })
+                      @c.a))))) })))))
       VIEW_BOARD -> ready
         (emit RASM_BOARD { id: ?id, actors: (array/map ?actors (fn a (object/merge @a { art: (default (object/get @config.art (default @a.art "") null) (default @a.art "")), groundX: @a.x, groundY: (- 0 @a.y), groundSize: (math/min @a.w @a.h) }))) })
+      VIEW_GROUND -> ready when (and (= @config.mode "depth") (> @config.perspective 0))
+        (set @entity.flatGround (array/map ?actors (fn a (object/merge @a { art: (default (object/get @config.art (default @a.art "") null) (default @a.art "")) }))))
+        (when (not @entity.cleared)
+          (do (set @entity.cleared true)
+              (emit RASM_BOARD_GROUND { id: ?id, actors: [] })))
       VIEW_GROUND -> ready when (= @config.mode "depth")
         (let ((out : [DepthPlaced] (array/map ?actors (fn a (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))) (base (* (- @a.y (default (/ @a.h 2) 0)) @config.squash)))
                 (let ((tall (if (array/includes @config.floorArt @art) (* @a.h @config.squash) (if (array/includes @config.blockArt @art) (+ (* @a.h @config.squash) @config.rise) @a.h))))
@@ -81,10 +154,18 @@ orbital RasmDepthViewOrbital {
         (emit CAMERA_FOCUS { x: ?x, y: (* ?y @config.squash), width: ?width, height: (* ?height @config.squash) })
       VIEW_FOCUS -> ready
         (emit RASM_BOARD_CAMERA { id: @config.id, camera: (object/merge @config.camera3d { x: ?x, y: (- 0 ?y), distance: @config.distance }) })
+      VIEW_FX -> ready when (and (= @config.mode "depth") (> @config.perspective 0))
+        (let ((fx @entity.focus.x) (fy @entity.focus.y) (s (default (/ 1 (math/max 0.2 (+ 1 (* @config.perspective (- (- 0 ?y) @entity.focus.y))))) 0)))
+          (emit FX_PLAY { preset: ?preset, x: (+ @fx (* (- ?x @fx) @s)), y: (- 0 (* @config.squash (+ @fy (* (- (- 0 ?y) @fy) @s)))), at: ?at, text: ?text, textColor: ?textColor, size: ?size, lifetime: ?lifetime, color: ?color, color2: ?color2, sprite: ?sprite }))
       VIEW_FX -> ready when (= @config.mode "depth")
         (emit FX_PLAY { preset: ?preset, x: ?x, y: (* ?y @config.squash), at: ?at, text: ?text, textColor: ?textColor, size: ?size, lifetime: ?lifetime, color: ?color, color2: ?color2, sprite: ?sprite })
       VIEW_FX -> ready
         (emit FX_PLAY { preset: ?preset, x: ?x, y: ?y, at: ?at, text: ?text, textColor: ?textColor, size: ?size, lifetime: ?lifetime, color: ?color, color2: ?color2, sprite: ?sprite })
+      VIEW_PRESSED -> ready when (and (= @config.mode "depth") (> @config.perspective 0) (> (- 1 (* @config.perspective (default (/ (- ?y (* @config.squash @entity.focus.y)) @config.squash) 0))) 0))
+        (let ((fx @entity.focus.x) (fy @entity.focus.y) (w (default (/ (- ?y (* @config.squash @entity.focus.y)) @config.squash) 0)))
+          (let ((s (- 1 (* @config.perspective @w))))
+            (emit STAGE_BOARD_PRESSED { id: ?id, x: (+ @fx (default (/ (- ?x @fx) @s) 0)), y: (+ @fy (default (/ @w @s) 0)), cx: ?cx, cy: ?cy, actor: ?actor, top: ?top })))
+      VIEW_PRESSED -> ready when (and (= @config.mode "depth") (> @config.perspective 0))
       VIEW_PRESSED -> ready
         (emit STAGE_BOARD_PRESSED { id: ?id, x: ?x, y: (default (/ ?y @config.squash) ?y), cx: ?cx, cy: ?cy, actor: ?actor, top: ?top })
       BOARD3D_PRESSED -> ready
@@ -115,6 +196,8 @@ orbital RasmDepthViewOrbital {
         @description "The rules' live actors in flat board units."
       VIEW_GROUND { id : string!  actors : [DepthActor]! }
         @description "The rules' ground actors in flat board units."
+      VIEW_VIEWED { id : string!  x : number!  y : number!  zoom : number! }
+        @description "The board's view after a move (its RASM_BOARD_VIEWED); with `perspective`, what paints."
       VIEW_FOCUS { x : number!  y : number!  width : number!  height : number! }
         @description "The point the rules want in view."
       VIEW_FX { preset : string!  x : number!  y : number!  at : number  text : string  textColor : string  size : number  lifetime : number  color : string  color2 : string  sprite : DepthFxSprite }
@@ -144,6 +227,26 @@ orbital RasmDepthViewOrbital {
         @tier "presentation"
       blockArt : [string] = ["wall"]
         @label "Block kinds"
+        @tier "presentation"
+      perspective : number = 0
+        @label "Perspective"
+        @description "Depth mode. Above 0, a floor point shrinks by 1 / (1 + perspective * (y - centre y)) about the centre of the board's view. VIEW_BOARD and VIEW_GROUND are then only stored, VIEW_VIEWED paints everything in RASM_BOARD (flats, shadows, then standing by the feet, scenery blocks included) and the board's ground layer is emptied. 0 is off."
+        @tier "presentation"
+      boardWidth : number = 16
+        @label "Board width"
+        @description "With `perspective`: the board's own width knob, to find the centre of its view."
+        @tier "presentation"
+      boardHeight : number = 6
+        @label "Board height"
+        @description "With `perspective`: the board's own height knob, to find the centre of its view."
+        @tier "presentation"
+      quadArt : [string] = []
+        @label "Trapezoid kinds"
+        @description "With `perspective`, the floor kinds (after `art`) sent as one trapezoid each, painted before other flat actors: x, y, w, h its bounding box; face and turn the far corners and groundX and groundY the near corners as fractions of the width; rotate the flat width in tenths of a unit times 1024 plus the flat height in tenths."
+        @tier "presentation"
+      floorMargin : Map string number = {}
+        @label "Trapezoid margins"
+        @description "With `perspective`, a `quadArt` kind to the flat units its trapezoid is widened by on the left, the right and the near side."
         @tier "presentation"
       art : Map string string = {}
         @label "Art renames"

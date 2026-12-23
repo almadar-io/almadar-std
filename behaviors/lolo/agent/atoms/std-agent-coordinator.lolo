@@ -157,9 +157,9 @@ orbital AgentCoordinatorOrbital {
   }
 
   entity AgentTask [persistent: agentTasks] {
-    @read none "A binding stub: the app that binds its own entity here states the @read policy, and scopes it by ownerId (the member who started the task) when many members share one program; this atom is headless and reads and writes these rows as the program, because a background job has no signed-in viewer."
-    @create none "A binding stub: the app that binds its own entity here states the @create policy; this headless atom writes these rows as the program."
-    @update none "A binding stub: the app that binds its own entity here states the @update policy; this headless atom writes these rows as the program."
+    @read (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
+    @create (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
+    @update (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
     id : string! @description "The task id the caller chose (TASK_START taskId)." @synonyms "task id, job id"
     ownerId : string! @description "Who started the task (the real @user of the TASK_START that stored it). The binding organism scopes @read to it." @synonyms "user, owner, account"
     task : string @description "What was asked." @synonyms "prompt, request" = ""
@@ -169,9 +169,9 @@ orbital AgentCoordinatorOrbital {
   }
 
   entity AgentTaskStep [persistent: agentTaskSteps] {
-    @read none "A binding stub: the app that binds its own entity here states the @read policy, and scopes it by ownerId (the member who started the task) when many members share one program; this atom is headless and reads and writes these rows as the program, because a background job has no signed-in viewer."
-    @create none "A binding stub: the app that binds its own entity here states the @create policy; this headless atom writes these rows as the program."
-    @update none "A binding stub: the app that binds its own entity here states the @update policy; this headless atom writes these rows as the program."
+    @read (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
+    @create (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
+    @update (or (= @user.program true) (and (or (= @user.roster false) (!= @user.role "anonymous")) (= (object/get @entity ownerId) @user.id)))
     @index { fields: ["taskId"], orderBy: "index:asc" }
     id : string! @description "The task id, a colon and the step's index." @synonyms "step id"
     ownerId : string! @description "Who started the task this step belongs to (the starter, carried from the run, not whoever answered last). The binding organism scopes @read to it." @synonyms "user, owner, account"

@@ -68,7 +68,7 @@ orbital ShareLinkReviewOrbital {
   entity ReviewLink [persistent: review_links] {
     @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
     @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
-    @create (!= @user.role "anonymous")
+    @create (or (= @user.program true) (!= @user.role "anonymous"))
     @update anyone
     @delete (!= @user.role "anonymous")
     id : string!
@@ -92,7 +92,7 @@ orbital ShareLinkReviewOrbital {
   entity ReviewRequest [persistent: review_requests] {
     @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
     @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
-    @create (!= @user.role "anonymous")
+    @create (or (= @user.program true) (!= @user.role "anonymous"))
     @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (!= @user.role "anonymous")
     id : string!
@@ -602,9 +602,7 @@ orbital ShareLinkReviewOrbital {
       SUGGEST_TYPED -> open
         (set @entity.suggestDraft (default ?value ""))
       SUGGEST_SAVE -> open when (and @config.suggestEdits @entity.viewOpen (validate/required @entity.curId) (validate/required @entity.draftName) (validate/required @entity.suggestDraft))
-        (persist update ReviewRequest { id: @entity.curId, suggestedBody: @entity.suggestDraft, suggestedBy: @entity.draftName, suggestionStatus: "pending" } {
-          emit: { failure: SuggestionFailed, success: SuggestionSaved }
-        })
+        (emit LINK_SUGGEST_ASK { requestId: @entity.curId, suggestedBody: @entity.suggestDraft, suggestedBy: @entity.draftName })
       SUGGEST_SAVE -> open
         (notify warning (i18n/t "nameAndSuggestionRequired"))
       SuggestionSaved -> open
@@ -707,28 +705,13 @@ orbital ShareLinkReviewOrbital {
       APPROVE_CONFIRM -> deciding when (and @entity.confirming (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
         (set @entity.confirming false)
         (set @entity.pendingDecision "approved")
-        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "approved" } {
-          emit: { failure: DecisionFailed, success: DecisionSaved }
-        })
-        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
-          emit: { failure: DecisionFailed }
-        })
+        (emit LINK_DECISION_ASK { requestId: @entity.curId, scopeId: @entity.scopeId, itemId: @entity.wantedItem, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash })
       APPROVE -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName))
         (set @entity.pendingDecision "approved")
-        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "approved" } {
-          emit: { failure: DecisionFailed, success: DecisionSaved }
-        })
-        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
-          emit: { failure: DecisionFailed }
-        })
+        (emit LINK_DECISION_ASK { requestId: @entity.curId, scopeId: @entity.scopeId, itemId: @entity.wantedItem, version: @entity.viewVersion, decision: "approved", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash })
       REQUEST_CHANGES -> deciding when (and (= @entity.linkKind "hub") @entity.viewOpen (validate/required @entity.openHash) (validate/required @entity.draftName) (or (not @config.changesNoteRequired) (validate/required @entity.draftNote)))
         (set @entity.pendingDecision "changes-requested")
-        (persist update ReviewRequest { id: @entity.curId, status: "done", decision: "changes-requested" } {
-          emit: { failure: DecisionFailed, success: DecisionSaved }
-        })
-        (persist create ReviewDecision { scopeId: @entity.scopeId, itemId: @entity.wantedItem, requestId: @entity.curId, version: @entity.viewVersion, decision: "changes-requested", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash, decidedAt: @now } {
-          emit: { failure: DecisionFailed }
-        })
+        (emit LINK_DECISION_ASK { requestId: @entity.curId, scopeId: @entity.scopeId, itemId: @entity.wantedItem, version: @entity.viewVersion, decision: "changes-requested", reviewerName: @entity.draftName, note: @entity.draftNote, tokenId: @entity.openHash })
       REQUEST_CHANGES -> open when (and (not @config.changesNoteRequired) @entity.viewOpen (not (validate/required @entity.draftName)))
         (notify warning (i18n/t "nameRequired"))
       APPROVE -> open when (not @entity.viewOpen)
@@ -838,6 +821,23 @@ orbital ShareLinkReviewOrbital {
         subjects : [string]!
       }
         @description "Internal: asks ReviewLinkPins for the pins of the shown versions."
+        @tier "internal"
+      LINK_DECISION_ASK -> external {
+        requestId : string!
+        scopeId : string!
+        itemId : string!
+        version : number!
+        decision : "approved" | "changes-requested"!
+        reviewerName : string!
+        note : string!
+        tokenId : string!
+      }
+        @tier "internal"
+      LINK_SUGGEST_ASK -> external {
+        requestId : string!
+        suggestedBody : string!
+        suggestedBy : string!
+      }
         @tier "internal"
       LINK_PIN_ADD -> external {
         subject : string!
@@ -1058,6 +1058,10 @@ orbital ShareLinkReviewOrbital {
         @tier "internal"
       LinkPins.LINK_PINS -> LINK_PINS
       LinkPins.LINK_PIN_REFUSED -> LINK_PIN_REFUSED
+      LinkWriter.LINK_DECISION_STORED -> DecisionSaved
+      LinkWriter.LINK_DECISION_UNSTORED -> DecisionFailed
+      LinkWriter.LINK_SUGGESTION_STORED -> SuggestionSaved
+      LinkWriter.LINK_SUGGESTION_UNSTORED -> SuggestionFailed
       PAINT {
       }
         @tier "internal"
@@ -1336,6 +1340,7 @@ orbital ShareLinkReviewOrbital {
     config {
       tokenEntity: ReviewLink
       expiresAtField: expiresAt
+      stepOwner: program
     }
     listens {
       MINT_TOKEN {
@@ -1897,10 +1902,136 @@ orbital ShareLinkReviewOrbital {
     listens {
       ReviewLinkGuest.LINK_PINS_ASK -> LINK_PINS_ASK
       ReviewLinkGuest.LINK_PIN_ADD -> LINK_PIN_ADD
+      LinkPinWriter.LINK_PIN_STORED -> LINK_PIN_WRITTEN
+      LinkPinWriter.LINK_PIN_UNSTORED -> LINK_PIN_NOT_WRITTEN
     }
   }
 
-  page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk, ReviewStaffVersions
+  trait LinkPinWriter = Pins.traits.ReviewLinkPinWriter -> ReviewPin {
+    listens {
+      LinkPins.LINK_PIN_WRITE_WANTED -> LINK_PIN_WRITE_WANTED
+    }
+  }
+
+  entity ReviewLinkWrite [runtime] {
+    id : string!
+  }
+
+  ;; The holder's decision and suggested text, written after ReviewLinkGuest checked the link and the open version.
+  trait LinkWriter -> ReviewLinkWrite {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      LINK_DECISION_ASK -> idle
+        (persist update ReviewRequest { id: ?requestId, status: "done", decision: ?decision } {
+          emit: { failure: DecisionNotStored, success: DecisionStored }
+        })
+        (persist create ReviewDecision { scopeId: ?scopeId, itemId: ?itemId, requestId: ?requestId, version: ?version, decision: ?decision, reviewerName: ?reviewerName, note: ?note, tokenId: ?tokenId, decidedAt: @now } {
+          emit: { failure: DecisionNotStored }
+        })
+      LINK_SUGGEST_ASK -> idle
+        (persist update ReviewRequest { id: ?requestId, suggestedBody: ?suggestedBody, suggestedBy: ?suggestedBy, suggestionStatus: "pending" } {
+          emit: { failure: SuggestionNotStored, success: SuggestionStored }
+        })
+      DecisionStored -> idle
+        (emit LINK_DECISION_STORED { id: ?id, status: ?status })
+      DecisionNotStored -> idle
+        (emit LINK_DECISION_UNSTORED { error: ?error, code: ?code })
+      SuggestionStored -> idle
+        (emit LINK_SUGGESTION_STORED { id: ?id })
+      SuggestionNotStored -> idle
+        (emit LINK_SUGGESTION_UNSTORED { error: ?error, code: ?code })
+    }
+
+    emits {
+      LINK_DECISION_STORED -> external {
+        id : string
+        status : string
+      }
+        @tier "internal"
+      LINK_DECISION_UNSTORED -> external {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      LINK_SUGGESTION_STORED -> external {
+        id : string
+      }
+        @tier "internal"
+      LINK_SUGGESTION_UNSTORED -> external {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      DecisionStored {
+        id : string
+        status : string
+      }
+        @tier "internal"
+      DecisionNotStored {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      SuggestionStored {
+        id : string
+      }
+        @tier "internal"
+      SuggestionNotStored {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      LINK_DECISION_ASK {
+        requestId : string!
+        scopeId : string!
+        itemId : string!
+        version : number!
+        decision : "approved" | "changes-requested"!
+        reviewerName : string!
+        note : string!
+        tokenId : string!
+      }
+        @tier "internal"
+      LINK_SUGGEST_ASK {
+        requestId : string!
+        suggestedBody : string!
+        suggestedBy : string!
+      }
+        @tier "internal"
+      ReviewLinkGuest.LINK_DECISION_ASK -> LINK_DECISION_ASK
+      ReviewLinkGuest.LINK_SUGGEST_ASK -> LINK_SUGGEST_ASK
+      DecisionStored {
+        id : string
+        status : string
+      }
+        @tier "internal"
+      DecisionNotStored {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      SuggestionStored {
+        id : string
+      }
+        @tier "internal"
+      SuggestionNotStored {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
+  page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk, ReviewStaffVersions, LinkWriter, LinkPinWriter
   page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
   page "/review-link/:token/:itemId" as ReviewLinkItemPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
 }

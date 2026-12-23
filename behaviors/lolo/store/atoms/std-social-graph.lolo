@@ -942,6 +942,36 @@ orbital SocialGraphOrbital {
     }
   }
 
+  trait SocialInviteGate -> Contact {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SOCIAL_ACCEPT_INVITE -> idle when (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+        (emit SOCIAL_ACCEPT_INVITE_SENT { memberId: ?memberId, inviteToken: ?inviteToken, key: ?key })
+    }
+
+    emits {
+      SOCIAL_ACCEPT_INVITE_SENT -> external {
+        memberId : string!
+        inviteToken : string!
+        key : string!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SOCIAL_ACCEPT_INVITE -> input {
+        memberId : string!
+        inviteToken : string!
+        key : string!
+      }
+        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
+        @synonyms "accept invite, join contact"
+        @tier "domain"
+    }
+  }
+
   trait SocialInviteAccept -> Contact {
     initial: idle
 
@@ -1004,7 +1034,7 @@ orbital SocialGraphOrbital {
     }
 
     listens {
-      SOCIAL_ACCEPT_INVITE -> input {
+      SOCIAL_ACCEPT_INVITE {
         memberId : string!
         inviteToken : string!
         key : string!
@@ -1012,6 +1042,7 @@ orbital SocialGraphOrbital {
         @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
         @synonyms "accept invite, join contact"
         @tier "domain"
+      SocialInviteGate.SOCIAL_ACCEPT_INVITE_SENT -> SOCIAL_ACCEPT_INVITE
       InviteLoaded {
         data : [Contact]!
       }
@@ -1381,5 +1412,5 @@ orbital SocialGraphOrbital {
     }
   }
 
-  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople, SocialInviteAccept
+  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople, SocialInviteGate, SocialInviteAccept
 }
