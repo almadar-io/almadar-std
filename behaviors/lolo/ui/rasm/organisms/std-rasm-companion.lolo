@@ -18,6 +18,9 @@ uses BufAtom from "std/behaviors/std-text-buffer"
 uses OverlayAtom from "std/behaviors/std-rasm-overlay"
 uses RecordDrawer from "std/behaviors/std-record-drawer"
 uses AgentSession from "std/behaviors/std-agent-session"
+uses NavAtom from "std/behaviors/std-rasm-navigation"
+uses Language from "std/behaviors/std-language-picker"
+uses AppLayout from "std/behaviors/std-app-layout"
 uses NotFound from "std/behaviors/std-not-found"
 
 type AgentChatRow = { id : string!, title : string, lastActiveAt : instant }
@@ -37,6 +40,12 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     switcher: false
     sections: [{ id: "stage", size: "measure" }]
     controls: ["stage"]
+    looks: {
+      "scroll/drawer/body": { fill: "rgba(0,0,0,0)", strokeWidth: 0 }
+      "scroll/drawer/track": { fill: "rgba(0,0,0,0)" }
+      "scroll/drawer/thumb": { fill: "border", corners: { radius: [3, 3, 3, 3], kind: "round" } }
+      "scroll/drawer/thumb-dragging": { fill: "foreground", corners: { radius: [3, 3, 3, 3], kind: "round" } }
+    }
   }
   extend {
     open : boolean = false
@@ -79,6 +88,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   trait DrawerView = RecordDrawer.traits.RecordDrawerRasm {
     config {
       overlay: "drawer"
+      backNamed: false
     }
     listens {
       DrawerModel.DRAWER_SCENE -> DRAWER_SCENE
@@ -95,6 +105,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         @label "Ask control"
         @description "The id of the drawn thing that opens the conversation."
         @tier "domain"
+      settingsId : string = "stage:settings"
+        @label "Settings control"
+        @description "The id of the drawn thing that opens the settings page."
+        @tier "domain"
+      settingsPath : string = "/settings"
+        @label "Settings address"
+        @description "The address the app gives the settings page."
+        @tier "domain"
       about : string = ""
         @label "Place"
         @description "One sentence for the assistant that says what this app shows; it is stated with every question asked here."
@@ -110,7 +128,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         (emit COMPANION_SYNC { n: @entity.syncs })
       STAGE_PRESSED -> ready when (= ?id @config.askId)
         (emit TALK_OPEN_REQUESTED { id: "chat", kind: "assistant", label: "" })
-      STAGE_PRESSED -> ready when (!= ?id @config.askId)
+      STAGE_PRESSED -> ready when (= ?id @config.settingsId)
+        (navigate @config.settingsPath)
+      STAGE_PRESSED -> ready when (and (!= ?id @config.askId) (!= ?id @config.settingsId))
       ASK_TAPPED -> ready when (= @entity.kind "assistant")
       ASK_TAPPED -> ready when (!= @entity.kind "assistant")
         (emit ASSISTANT_PAGE_CONTEXT { context: (str/join (array/filter [@config.about, (str/concat "The person is looking at the " @entity.kind " \"" @entity.label "\" (id " @entity.recordId ").")] (fn t (!= @t ""))) " "), label: @entity.label })
@@ -276,6 +296,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait DrawerBack = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "drawer:back"
       label: "drawer.back"
       intent: "secondary"
@@ -301,10 +322,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     config {
       id: "drawer:title"
       text: "drawer.assistant"
-      intent: "card"
+      intent: "title"
       valign: middle
       fit: shrink
-      minSize: 14
+      minSize: 18
       headingLevel: 2
       z: 43
     }
@@ -318,6 +339,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait DrawerClose = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "drawer:close"
       label: "drawer.close"
       intent: "secondary"
@@ -339,7 +361,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
   trait RecordScroll = ScrollAtom.traits.RasmScroll {
-    config { id: "recordScroll", axis: "vertical", items: [{ id: "record", size: 640 }], edge: "partial", contentFrom: "record", barSize: 6, panParts: true, z: 41 }
+    config { id: "recordScroll", intent: "drawer", axis: "vertical", items: [{ id: "record", size: 640 }], edge: "partial", contentFrom: "record", barSize: 6, panParts: true, z: 41 }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
       Surface.RASM_DIRECTION -> RASM_DIRECTION
@@ -379,12 +401,14 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait DrawerAsk = PressAtom.traits.RasmPressable {
     config {
+      family: "ask"
       id: "drawerAsk"
       label: "drawer.ask"
       intent: "primary"
       action: DRAWER_ASK_TAPPED
       order: 58
       z: 43
+      maxW: 0
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -511,6 +535,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait TalkNew = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "talkNew"
       label: "talk.new"
       intent: "secondary"
@@ -533,6 +558,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait TalkChatsBtn = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "talkChatsBtn"
       label: "talk.chats"
       intent: "secondary"
@@ -555,6 +581,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait TalkMemoryBtn = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "talkMemoryBtn"
       label: "talk.memory"
       intent: "secondary"
@@ -690,6 +717,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait TalkYes = PressAtom.traits.RasmPressable {
     config {
+      family: "ask"
       id: "talkYes"
       label: "talk.yes"
       intent: "primary"
@@ -712,6 +740,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
 
   trait TalkNo = PressAtom.traits.RasmPressable {
     config {
+      family: "drawer-tab"
       id: "talkNo"
       label: "talk.no"
       intent: "secondary"
@@ -777,6 +806,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
   listens {
+    Stage.RASM_ORIGIN -> Surface.RASM_ORIGIN
     Stage.RASM_PAINT -> Surface.RASM_PAINT
     Stage.RASM_EXTENT -> Page.RASM_EXTENT
     Stage.RASM_FOCUS_GROUP -> Focus.RASM_FOCUS_GROUP
@@ -823,7 +853,160 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     TalkComposer.RASM_PAINT -> Surface.RASM_PAINT
   }
 
-  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Stage, DrawerModel, DrawerView, Companion, Drawer, DrawerBody, DrawerHead, DrawerBack, DrawerTitle, DrawerClose, RecordScroll, Record, DrawerAsk, AgentConversationModel, AgentSessionRasm, Talk, TalkTools, TalkNew, TalkChatsBtn, TalkMemoryBtn, TalkChat, TalkChatsList, TalkChatsFling, TalkMemoryList, TalkMemoryFling, TalkConfirm, TalkYes, TalkNo, TalkComposer, TalkComposerBuf, SoundPin, SoundToggle, Sound }
+  pages {
+    "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Stage, DrawerModel, DrawerView, Companion, Drawer, DrawerBody, DrawerHead, DrawerBack, DrawerTitle, DrawerClose, RecordScroll, Record, DrawerAsk, AgentConversationModel, AgentSessionRasm, Talk, TalkTools, TalkNew, TalkChatsBtn, TalkMemoryBtn, TalkChat, TalkChatsList, TalkChatsFling, TalkMemoryList, TalkMemoryFling, TalkConfirm, TalkYes, TalkNo, TalkComposer, TalkComposerBuf, SoundPin, SoundToggle, Sound
+  }
+}
+
+orbital RasmSettings = Shell.orbitals.RasmPage {
+  omit { Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, ModePin, ModeToggle }
+  entity RasmSettingsView
+  config {
+    switcher: false
+    sections: [{ id: "settings", size: "measure" }]
+  }
+
+  trait Settings = StackAtom.traits.RasmStack {
+    config {
+      id: "settings"
+      axis: "vertical"
+      look: "settings/card/idle"
+      gap: 16
+      padding: 24
+      z: 2
+      collapseHidden: true
+      children: [{ id: "settingsBack", size: "fixed", main: 52 }, { id: "settingsTitle", size: "measure" }, { id: "settingsLanguage", size: "measure" }, { id: "settingsLanguages", size: "fixed", main: 168 }, { id: "settingsSignOut", size: "fixed", main: 52 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      Page.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsBack = PressAtom.traits.RasmPressable {
+    config {
+      family: "drawer-tab"
+      maxW: 120
+      id: "settingsBack"
+      label: "settings.back"
+      intent: "secondary"
+      action: SETTINGS_BACK_TAPPED
+      order: 10
+      z: 3
+      link: true
+      href: "/"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsTitle = TextAtom.traits.RasmText {
+    config {
+      id: "settingsTitle"
+      text: "settings.title"
+      intent: "display"
+      headingLevel: 1
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsLanguage = TextAtom.traits.RasmText {
+    config {
+      id: "settingsLanguage"
+      text: "settings.language"
+      intent: "body"
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SettingsLanguages = NavAtom.traits.RasmNavigation {
+    config {
+      itemLook: "pressable/settings-row/idle"
+      id: "settingsLanguages"
+      orientation: "vertical"
+      labelAlign: "start"
+      itemRole: "button"
+      items: [{ id: "en", label: "settings.en" }, { id: "ar", label: "settings.ar" }, { id: "sl", label: "settings.sl" }]
+      itemEvent: SETTINGS_LANGUAGE_PICKED
+      order: 20
+      z: 3
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait LanguageSwitch = Language.traits.LanguageSwitch {
+    listens { SettingsLanguages.SETTINGS_LANGUAGE_PICKED -> LANGUAGE_PICKED }
+  }
+
+  trait SettingsSignOut = PressAtom.traits.RasmPressable {
+    config {
+      family: "settings-exit"
+      id: "settingsSignOut"
+      label: "settings.signOut"
+      intent: "secondary"
+      action: SIGN_OUT_TAPPED
+      order: 30
+      z: 3
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Settings.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait SignOut = AppLayout.traits.AppLayoutSignOut {
+    listens { SettingsSignOut.SIGN_OUT_TAPPED -> END_SESSION }
+  }
+
+  listens {
+    Settings.RASM_PLACE -> Surface.RASM_PLACE
+    Settings.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Settings.RASM_PAINT -> Surface.RASM_PAINT
+    Settings.RASM_EXTENT -> Page.RASM_EXTENT
+    SettingsBack.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsTitle.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsLanguage.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsLanguages.RASM_PAINT -> Surface.RASM_PAINT
+    SettingsSignOut.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/page": "/settings" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Settings, SettingsBack, SettingsTitle, SettingsLanguage, SettingsLanguages, LanguageSwitch, SettingsSignOut, SignOut }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

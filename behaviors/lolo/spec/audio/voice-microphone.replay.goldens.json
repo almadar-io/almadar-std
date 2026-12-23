@@ -1,0 +1,102 @@
+{
+  "atom": "audio/atoms/std-voice-recorder.lolo",
+  "trait": "VoiceMicrophone",
+  "note": "The recorder's control trait: what it asks of the microphone and hands the composed std-wav, and what it answers. The frame AEAAwABAAMA= is four 16-bit samples of +16384 and -16384, so its loudness is exactly 0.5 of full scale. The composed VoiceWav is listed in defaults so its frames are not part of the check.",
+  "cases": [
+    {
+      "id": "checking opens only the named microphone",
+      "config": {
+        "sampleRate": 48000,
+        "channels": 1,
+        "device": "fifine Microphone"
+      },
+      "steps": [
+        {
+          "event": "MICROPHONE_CHECK",
+          "from": "idle",
+          "payload": {},
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "state": "checking",
+            "effects": [
+              {
+                "type": "os/audio-in"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a microphone that is there is reported ready",
+      "config": {
+        "sampleRate": 48000,
+        "channels": 1,
+        "device": "fifine Microphone"
+      },
+      "steps": [
+        {
+          "event": "MIC_FOUND",
+          "from": "checking",
+          "payload": {
+            "rate": 48000,
+            "channels": 1,
+            "key": "microphone-check"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "MICROPHONE_CHECKED",
+                "payload": {
+                  "device": "fifine Microphone",
+                  "ready": true,
+                  "error": ""
+                }
+              }
+            ],
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a microphone that is missing is reported with the reason",
+      "config": {
+        "sampleRate": 48000,
+        "channels": 1,
+        "device": "fifine Microphone"
+      },
+      "steps": [
+        {
+          "event": "MIC_MISSING",
+          "from": "checking",
+          "payload": {
+            "error": "fifine Microphone is not connected",
+            "kind": "not-found"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "MICROPHONE_CHECKED",
+                "payload": {
+                  "device": "fifine Microphone",
+                  "ready": false,
+                  "error": "fifine Microphone is not connected"
+                }
+              }
+            ],
+            "state": "idle"
+          }
+        }
+      ]
+    }
+  ]
+}

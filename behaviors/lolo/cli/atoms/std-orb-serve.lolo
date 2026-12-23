@@ -38,7 +38,7 @@ orbital OrbServeOrbital {
     seed : boolean @description "--seed: plan and write the whole mock dataset before serving, and compose the dev personas." = false
     out : string = ""
     flagged : boolean = false
-    rateLimit : boolean @description "Whether the served server counts /api requests per client; std-orb-launchpad turns it off on a loopback host." = true
+    rateLimit : boolean @description "Whether the served server counts /api requests per client; off on a loopback host, which only this machine can reach." = true
     serverName : string = ""
     serverPath : string = ""
     serverOrbitals : [ServeOrbital] = []
@@ -107,7 +107,7 @@ orbital OrbServeOrbital {
           noEmulators: (object/has @payload.flags "no-emulators")
           clean: (object/has @payload.flags "clean")
           flagged: (or (object/has @payload.flags "port") (object/has @payload.flags "host") (object/has @payload.flags "client-dir"))
-          rateLimit: true
+          rateLimit: (not (array/includes ["127.0.0.1", "localhost", "::1"] (default (array/first (default (object/get @payload.flags "host") ["127.0.0.1"])) "")))
         })
     }
 

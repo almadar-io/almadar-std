@@ -94,6 +94,7 @@ orbital RasmStageOrbital {
         (set @entity.changes (+ @entity.changes 1))
         (emit STAGE_CHANGED { n: @entity.changes })
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (when (!= @mine null) (emit RASM_ORIGIN { id: @config.id, x: @mine.rect.x, y: @mine.rect.y, origin: (default @mine.origin "") })))
         (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })))
           (do
             (set @entity.rect @mine.rect)
@@ -136,7 +137,7 @@ orbital RasmStageOrbital {
       STAGE_DRAWN -> ready
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
           (do
-            (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [{ type: draw-group, id: (str/concat @config.id ":paint"), x: @r.x, y: @r.y, children: ?nodes }], texts: (array/map ?texts (fn t (object/merge @t { x: (+ @t.x @r.x), y: (+ @t.y @r.y) }))) })
+            (emit RASM_PAINT { id: @config.id, z: @config.z, origin: @config.id, nodes: ?nodes, texts: ?texts })
             (when (!= ?height @entity.height)
               (do
                 (set @entity.height ?height)
@@ -174,7 +175,10 @@ orbital RasmStageOrbital {
       STAGE_PRESSED -> external { id : string! }
         @description "A drawn thing was pressed or activated."
         @tier "domain"
-      RASM_PAINT -> external { id : string!  z : number!  nodes : [node]!  texts : [RasmText]! }
+      RASM_ORIGIN -> external { id : string!  x : number!  y : number!  origin : string }
+        @description "Where the stage sits; the surface draws the stage's paint there, so a stage that moves is not painted again."
+        @tier "internal"
+      RASM_PAINT -> external { id : string!  z : number!  nodes : [node]!  texts : [RasmText]!  origin : string }
         @description "The painter's drawing at the stage's rect."
         @tier "presentation"
       RASM_EXTENT -> external { id : string!  w : number!  h : number! }

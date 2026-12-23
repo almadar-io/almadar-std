@@ -4,11 +4,16 @@
   "cases": [
     {
       "id": "with an oidc issuer in the environment the server names the issuer's key set",
-      "defaults": ["ServeHandoff"],
+      "defaults": [
+        "ServeHandoff"
+      ],
       "entity": {
         "host": "0.0.0.0",
         "port": 4100,
-        "app": { "name": "app", "orbitals": [] },
+        "app": {
+          "name": "app",
+          "orbitals": []
+        },
         "appName": "app"
       },
       "steps": [
@@ -16,34 +21,76 @@
           "trait": "ServeEngine",
           "from": "writing",
           "event": "SERVE_SEED_DECIDED",
-          "payload": { "seed": "" },
-          "expect": { "state": "issuing", "effects": [{ "type": "os/getenv", "key": "authProvider", "optionsAt": 1 }] }
+          "payload": {
+            "seed": ""
+          },
+          "expect": {
+            "state": "issuing",
+            "effects": [
+              {
+                "type": "os/getenv",
+                "key": "authProvider",
+                "optionsAt": 1
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "issuing",
           "event": "SERVE_PROVIDER",
-          "payload": { "value": { "value": "oidc" } },
-          "expect": { "state": "issuing", "effects": [{ "type": "os/getenv", "key": "issuerUrl", "optionsAt": 1 }] }
+          "payload": {
+            "value": {
+              "value": "oidc"
+            }
+          },
+          "expect": {
+            "state": "issuing",
+            "effects": [
+              {
+                "type": "os/getenv",
+                "key": "issuerUrl",
+                "optionsAt": 1
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "issuing",
           "event": "SERVE_ISSUER",
-          "payload": { "value": { "value": "http://auth-dev.localhost:8088" } },
-          "expect": { "state": "issuing", "emits": [{ "event": "SERVE_KEYS_DECIDED", "payload": { "issuer": "http://auth-dev.localhost:8088" } }] }
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            }
+          },
+          "expect": {
+            "state": "issuing",
+            "emits": [
+              {
+                "event": "SERVE_KEYS_DECIDED",
+                "payload": {
+                  "issuer": "http://auth-dev.localhost:8088"
+                }
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "issuing",
           "event": "SERVE_KEYS_DECIDED",
-          "payload": { "issuer": "http://auth-dev.localhost:8088" },
+          "payload": {
+            "issuer": "http://auth-dev.localhost:8088"
+          },
           "expect": {
             "state": "resolving",
             "emits": [
               {
                 "event": "SERVE_SERVER_TEXT",
-                "payload": { "text": "app orb-served-server [version: \"1.0.0\"]\nuses Server from \"std/behaviors/std-http-server\"\norbital HttpServerOrbital = Server.orbitals.HttpServerOrbital {\n  config {\n    host: \"0.0.0.0\"\n    port: 4100\n    portFromEnv: false\n    rateLimit: true\n    authDeclaration: false\n    keysHost: \"auth-dev.localhost\"\n    keysPort: 8088\n    keysTls: false\n    keysPath: \"/.well-known/jwks.json\"\n    keysMethod: \"GET\"\n  }\n}\n" }
+                "payload": {
+                  "text": "app orb-served-server [version: \"1.0.0\"]\nuses Server from \"std/behaviors/std-http-server\"\norbital HttpServerOrbital = Server.orbitals.HttpServerOrbital {\n  config {\n    host: \"0.0.0.0\"\n    port: 4100\n    portFromEnv: false\n    rateLimit: true\n    authDeclaration: false\n    keysHost: \"auth-dev.localhost\"\n    keysPort: 8088\n    keysTls: false\n    keysPath: \"/.well-known/jwks.json\"\n    keysMethod: \"GET\"\n  }\n}\n"
+                }
               }
             ]
           }
@@ -52,25 +99,54 @@
           "trait": "ServeEngine",
           "from": "resolving",
           "event": "SERVE_SERVER_TEXT",
-          "payload": { "text": "app x [version: \"1.0.0\"]\n" },
-          "expect": { "state": "resolving", "effects": [{ "type": "os/write-file" }] }
+          "payload": {
+            "text": "app x [version: \"1.0.0\"]\n"
+          },
+          "expect": {
+            "state": "resolving",
+            "effects": [
+              {
+                "type": "os/write-file"
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "resolving",
           "event": "SERVE_SERVER_RESOLVED",
-          "payload": { "value": { "name": "std-http-server", "orbitals": [] } },
-          "expect": { "state": "idle", "emits": [{ "event": "SERVE_COMPOSE_READY", "payload": { "keysTarget": "auth-dev.localhost:8088" } }] }
+          "payload": {
+            "value": {
+              "name": "std-http-server",
+              "orbitals": []
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SERVE_COMPOSE_READY",
+                "payload": {
+                  "keysTarget": "auth-dev.localhost:8088"
+                }
+              }
+            ]
+          }
         }
       ]
     },
     {
       "id": "with no oidc provider the server text names no key set",
-      "defaults": ["ServeHandoff"],
+      "defaults": [
+        "ServeHandoff"
+      ],
       "entity": {
         "host": "0.0.0.0",
         "port": 4100,
-        "app": { "name": "app", "orbitals": [] },
+        "app": {
+          "name": "app",
+          "orbitals": []
+        },
         "appName": "app"
       },
       "steps": [
@@ -78,27 +154,54 @@
           "trait": "ServeEngine",
           "from": "writing",
           "event": "SERVE_SEED_DECIDED",
-          "payload": { "seed": "" },
-          "expect": { "state": "issuing", "effects": [{ "type": "os/getenv", "key": "authProvider", "optionsAt": 1 }] }
+          "payload": {
+            "seed": ""
+          },
+          "expect": {
+            "state": "issuing",
+            "effects": [
+              {
+                "type": "os/getenv",
+                "key": "authProvider",
+                "optionsAt": 1
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "issuing",
           "event": "SERVE_PROVIDER",
-          "payload": { "value": {} },
-          "expect": { "state": "issuing", "emits": [{ "event": "SERVE_KEYS_DECIDED", "payload": { "issuer": "" } }] }
+          "payload": {
+            "value": {}
+          },
+          "expect": {
+            "state": "issuing",
+            "emits": [
+              {
+                "event": "SERVE_KEYS_DECIDED",
+                "payload": {
+                  "issuer": ""
+                }
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "issuing",
           "event": "SERVE_KEYS_DECIDED",
-          "payload": { "issuer": "" },
+          "payload": {
+            "issuer": ""
+          },
           "expect": {
             "state": "resolving",
             "emits": [
               {
                 "event": "SERVE_SERVER_TEXT",
-                "payload": { "text": "app orb-served-server [version: \"1.0.0\"]\nuses Server from \"std/behaviors/std-http-server\"\norbital HttpServerOrbital = Server.orbitals.HttpServerOrbital {\n  config {\n    host: \"0.0.0.0\"\n    port: 4100\n    portFromEnv: false\n    rateLimit: true\n    authDeclaration: false\n  }\n}\n" }
+                "payload": {
+                  "text": "app orb-served-server [version: \"1.0.0\"]\nuses Server from \"std/behaviors/std-http-server\"\norbital HttpServerOrbital = Server.orbitals.HttpServerOrbital {\n  config {\n    host: \"0.0.0.0\"\n    port: 4100\n    portFromEnv: false\n    rateLimit: true\n    authDeclaration: false\n  }\n}\n"
+                }
               }
             ]
           }
@@ -107,15 +210,39 @@
           "trait": "ServeEngine",
           "from": "resolving",
           "event": "SERVE_SERVER_TEXT",
-          "payload": { "text": "app x [version: \"1.0.0\"]\n" },
-          "expect": { "state": "resolving", "effects": [{ "type": "os/write-file" }] }
+          "payload": {
+            "text": "app x [version: \"1.0.0\"]\n"
+          },
+          "expect": {
+            "state": "resolving",
+            "effects": [
+              {
+                "type": "os/write-file"
+              }
+            ]
+          }
         },
         {
           "trait": "ServeEngine",
           "from": "resolving",
           "event": "SERVE_SERVER_RESOLVED",
-          "payload": { "value": { "name": "std-http-server", "orbitals": [] } },
-          "expect": { "state": "idle", "emits": [{ "event": "SERVE_COMPOSE_READY", "payload": { "keysTarget": "" } }] }
+          "payload": {
+            "value": {
+              "name": "std-http-server",
+              "orbitals": []
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SERVE_COMPOSE_READY",
+                "payload": {
+                  "keysTarget": ""
+                }
+              }
+            ]
+          }
         }
       ]
     },
@@ -296,7 +423,7 @@
                   "open": false,
                   "noEmulators": false,
                   "flagged": false,
-                  "rateLimit": true,
+                  "rateLimit": false,
                   "clean": false,
                   "seed": false
                 }
@@ -2573,7 +2700,7 @@
                   "noEmulators": false,
                   "clean": false,
                   "flagged": false,
-                  "rateLimit": true
+                  "rateLimit": false
                 }
               }
             ]
@@ -2620,7 +2747,7 @@
                   "noEmulators": false,
                   "clean": false,
                   "flagged": false,
-                  "rateLimit": true
+                  "rateLimit": false
                 }
               }
             ]
@@ -2949,6 +3076,108 @@
           }
         }
       ]
+    },
+    {
+      "id": "control: a host others can reach keeps the request limit",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {
+              "host": [
+                "0.0.0.0"
+              ]
+            },
+            "positionals": [
+              "a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SERVE_START",
+                "payload": {
+                  "cwd": "/w",
+                  "path": "/w/a.lolo",
+                  "portText": "3030",
+                  "portOk": true,
+                  "host": "0.0.0.0",
+                  "hasClient": false,
+                  "clientDir": "",
+                  "clientGiven": "",
+                  "clientInside": true,
+                  "open": false,
+                  "noEmulators": false,
+                  "flagged": true,
+                  "rateLimit": true,
+                  "clean": false,
+                  "seed": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "path": "/w"
+      }
+    },
+    {
+      "id": "localhost is served without the request limit",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {
+              "host": [
+                "localhost"
+              ]
+            },
+            "positionals": [
+              "a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SERVE_START",
+                "payload": {
+                  "cwd": "/w",
+                  "path": "/w/a.lolo",
+                  "portText": "3030",
+                  "portOk": true,
+                  "host": "localhost",
+                  "hasClient": false,
+                  "clientDir": "",
+                  "clientGiven": "",
+                  "clientInside": true,
+                  "open": false,
+                  "noEmulators": false,
+                  "flagged": true,
+                  "rateLimit": false,
+                  "clean": false,
+                  "seed": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "path": "/w"
+      }
     }
   ]
 }

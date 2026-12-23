@@ -321,7 +321,7 @@
       ]
     },
     {
-      "id": "a-drawing-is-painted-at-the-rect-and-its-height-and-things-are-registered-once",
+      "id": "a-drawing-is-painted-in-the-stages-own-space-and-its-height-and-things-are-registered-once",
       "entity": {
         "id": "x",
         "rect": {
@@ -358,7 +358,39 @@
           "from": "ready",
           "event": "STAGE_DRAWN",
           "payload": {
-            "nodes": [],
+            "nodes": [
+              {
+                "type": "draw-shape",
+                "id": "stage:a",
+                "shape": "rect",
+                "anchor": "top-left",
+                "position": {
+                  "x": 4,
+                  "y": 6,
+                  "z": 2
+                },
+                "width": 80,
+                "height": 40,
+                "fill": "card",
+                "hit": true
+              },
+              {
+                "type": "draw-shape",
+                "id": "stage:line",
+                "shape": "path",
+                "anchor": "top-left",
+                "position": {
+                  "x": 0,
+                  "y": 0,
+                  "z": 5
+                },
+                "width": 80,
+                "height": 40,
+                "fill": "card",
+                "hit": true,
+                "d": "M 0 0 L 10 10"
+              }
+            ],
             "texts": [
               {
                 "id": "t",
@@ -391,24 +423,49 @@
                   "z": 0,
                   "nodes": [
                     {
-                      "type": "draw-group",
-                      "id": "stage:paint",
-                      "x": 16,
-                      "y": 100,
-                      "children": []
+                      "type": "draw-shape",
+                      "id": "stage:a",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 4,
+                        "y": 6,
+                        "z": 2
+                      },
+                      "width": 80,
+                      "height": 40,
+                      "fill": "card",
+                      "hit": true
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "stage:line",
+                      "shape": "path",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 5
+                      },
+                      "width": 80,
+                      "height": 40,
+                      "fill": "card",
+                      "hit": true,
+                      "d": "M 0 0 L 10 10"
                     }
                   ],
                   "texts": [
                     {
                       "id": "t",
                       "text": "Hi",
-                      "x": 20,
-                      "y": 106,
+                      "x": 4,
+                      "y": 6,
                       "z": 1,
                       "align": "left",
                       "baseline": "top"
                     }
-                  ]
+                  ],
+                  "origin": "stage"
                 }
               },
               {
@@ -809,6 +866,70 @@
                   }
                 }
               }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-placed-stage-says-where-it-sits-and-another-things-place-does-not",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "stage",
+                "rect": {
+                  "x": 16,
+                  "y": 100,
+                  "w": 358,
+                  "h": 400
+                },
+                "origin": "page"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_ORIGIN",
+                "payload": {
+                  "id": "stage",
+                  "x": 16,
+                  "y": 100,
+                  "origin": "page"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "other",
+                "rect": {
+                  "x": 16,
+                  "y": 100,
+                  "w": 358,
+                  "h": 400
+                },
+                "origin": "page"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_ORIGIN"
             ]
           }
         }

@@ -28,6 +28,10 @@ orbital VoiceRecorderOrbital {
     started : boolean = false
   }
 
+  entity VoiceMicrophoneRun [runtime] {
+    id : string!
+  }
+
   trait VoiceWav = Wav.traits.WavEncoder -> VoiceTake {
     listens {
       VoiceRecorderControl.WAV_START -> WAV_START
@@ -54,7 +58,7 @@ orbital VoiceRecorderOrbital {
         (set @entity.bucketSamples 0)
         (set @entity.take "")
         (set @entity.takeMs 0)
-        (os/audio-in { sampleRate: @config.sampleRate, channels: @config.channels } { key: "recorder", emit: { success: MIC_OPEN, failure: MIC_FAILED, onMessage: MIC_FRAME } })
+        (os/audio-in (if (= @config.device "") { sampleRate: @config.sampleRate, channels: @config.channels } { sampleRate: @config.sampleRate, channels: @config.channels, device: @config.device }) { key: "recorder", emit: { success: MIC_OPEN, failure: MIC_FAILED, onMessage: MIC_FRAME } })
         (emit RECORDER_STATE { phase: "opening", elapsedMs: 0, levels: [], take: "", takeMs: 0 })
       RECORDER_CLEAR -> idle
         (set @entity.phase "idle")
@@ -167,7 +171,7 @@ orbital VoiceRecorderOrbital {
         (emit WAV_CANCEL {})
       RECORDER_RESUME -> opening
         (set @entity.phase "opening")
-        (os/audio-in { sampleRate: @config.sampleRate, channels: @config.channels } { key: "recorder", emit: { success: MIC_OPEN, failure: MIC_FAILED, onMessage: MIC_FRAME } })
+        (os/audio-in (if (= @config.device "") { sampleRate: @config.sampleRate, channels: @config.channels } { sampleRate: @config.sampleRate, channels: @config.channels, device: @config.device }) { key: "recorder", emit: { success: MIC_OPEN, failure: MIC_FAILED, onMessage: MIC_FRAME } })
         (emit RECORDER_STATE { phase: "opening", elapsedMs: (math/round (default (/ (* @entity.samples 1000) @entity.rate) 0)), levels: @entity.levels, take: @entity.take, takeMs: @entity.takeMs })
       RECORDER_SEND -> finishing
         (set @entity.phase "finishing")
@@ -276,6 +280,9 @@ orbital VoiceRecorderOrbital {
       channels : number = 1
         @label "Channels"
         @description "The channel count asked of the microphone."
+      device : string = ""
+        @label "Microphone"
+        @description "The name of the one microphone recorded from, as the system shows it; a missing one fails instead of another being used. Empty records from the system's default input."
       levelMs : number = 100
         @label "Level step (ms)"
         @description "How much sound each loudness value covers."
@@ -289,5 +296,61 @@ orbital VoiceRecorderOrbital {
     }
   }
 
-  page boot as VoiceRecorderPage -> VoiceRecorderControl, VoiceWav
+  trait VoiceMicrophone -> VoiceMicrophoneRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MICROPHONE_CHECK -> checking
+        (os/audio-in (if (= @config.device "") { sampleRate: @config.sampleRate, channels: @config.channels } { sampleRate: @config.sampleRate, channels: @config.channels, device: @config.device }) { key: "microphone-check", emit: { success: MIC_FOUND, failure: MIC_MISSING, onMessage: MIC_CHECK_FRAME } })
+      MIC_CHECK_FRAME -> idle
+    }
+
+    state checking {
+      INIT -> idle
+        (cancel-call "microphone-check")
+      MIC_FOUND -> idle
+        (cancel-call "microphone-check")
+        (emit MICROPHONE_CHECKED { device: @config.device, ready: true, error: "" })
+      MIC_MISSING -> idle
+        (emit MICROPHONE_CHECKED { device: @config.device, ready: false, error: (default ?error "") })
+      MIC_CHECK_FRAME -> checking
+    }
+
+    emits {
+      MICROPHONE_CHECKED -> external { device : string!, ready : boolean!, error : string! }
+        @description "What the check found: the microphone's name (empty for the system default), whether it can be recorded from, and why not."
+        @synonyms "microphone ready, microphone missing"
+        @tier "primary"
+    }
+
+    listens {
+      MICROPHONE_CHECK { }
+        @description "Open the microphone and close it at once, to learn whether it is there and allowed."
+        @synonyms "check microphone"
+      MIC_FOUND { rate : number!, channels : number!, key : string }
+        @description "Internal: the microphone opened."
+        @tier "internal"
+      MIC_MISSING { error : string, kind : string }
+        @description "Internal: the microphone could not be opened."
+        @tier "internal"
+      MIC_CHECK_FRAME { data : bytes!, key : string }
+        @description "Internal: sound heard during the check, dropped."
+        @tier "internal"
+    }
+
+    config {
+      sampleRate : number = 16000
+        @label "Sample rate"
+        @description "The sample rate asked of the microphone."
+      channels : number = 1
+        @label "Channels"
+        @description "The channel count asked of the microphone."
+      device : string = ""
+        @label "Microphone"
+        @description "The name of the microphone looked for, as the system shows it; empty checks the system's default input."
+    }
+  }
+
+  page boot as VoiceRecorderPage -> VoiceRecorderControl, VoiceWav, VoiceMicrophone
 }

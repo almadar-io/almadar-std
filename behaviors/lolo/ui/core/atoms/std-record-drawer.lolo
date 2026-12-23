@@ -463,6 +463,10 @@ orbital RecordDrawerOrbital {
         @label "Back button prefix"
         @description "Words before the list's name on the Back button: Back to Blocked; a literal, since a key cannot carry the name."
         @tier "presentation"
+      backNamed : boolean = true
+        @label "Name what Back returns to"
+        @description "Off, the Back button says only its own label, for a header too narrow for a record's name."
+        @tier "presentation"
       backLabel : MessageKey = "back"
         @label "Back button label without a name"
         @description "The Back button's words when the record or list it returns to has no name."
@@ -485,8 +489,8 @@ orbital RecordDrawerOrbital {
         (set @entity.scene ?scene)
         (emit RASM_OVERLAY_OPEN { id: @config.overlay })
         (emit RASM_TEXT_SET { id: @config.titleText, text: (let ((shown (default (object/get (default (array/last ?scene.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown)) })
-        (when (= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, labelKey: @config.backLabel }))
-        (when (!= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, label: (str/concat @config.backPrefix " " (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList)) }))
+        (when (or (not @config.backNamed) (= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "")) (emit RASM_PRESS_SET { id: @config.backButton, labelKey: @config.backLabel }))
+        (when (and @config.backNamed (!= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "")) (emit RASM_PRESS_SET { id: @config.backButton, label: (str/concat @config.backPrefix " " (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList)) }))
         (emit RASM_PRESS_KEY { id: @config.expandButton, key: (if ?scene.expanded @config.collapseKey @config.expandKey) })
         (let ((parts (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k @k.parts)))) (page (and ?scene.openPage (array/every (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k (default @k.openPage true))))))
           (emit RASM_VISIBLE { owner: @config.overlay, shown: (array/concat [@config.closeButton] (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [@config.backButton] []) (if @page [@config.openPageButton] []) @parts), hidden: (array/concat (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [] [@config.backButton]) (if @page [] [@config.openPageButton]) (array/filter (array/unique (array/flatten (array/map @config.kinds (fn k @k.parts)))) (fn p (not (array/includes @parts @p))))) }))

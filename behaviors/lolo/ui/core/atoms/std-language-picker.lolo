@@ -50,5 +50,37 @@ orbital LanguagePickerOrbital {
     }
   }
 
-  page "/language-picker" as LanguagePickerPage -> LanguagePickerRender
+  trait LanguageSwitch -> LanguagePickerView [client] {
+    @description "Switches this viewer's session to a picked language in place, for an app whose addresses do not carry the language; any view that lists the languages (web, Rasm) names the picked code. The page is entered again in the new language."
+    initial: ready
+
+    state ready {
+      LANGUAGE_PICKED -> ready when (!= ?id "")
+        (locale/set ?id { emit: { success: LANGUAGE_BOUND, failure: LANGUAGE_REFUSED } })
+      LANGUAGE_PICKED -> ready when (= ?id "")
+      LANGUAGE_BOUND -> ready
+      LANGUAGE_REFUSED -> ready
+        (emit LANGUAGE_NOT_CHANGED { error: ?error })
+    }
+
+    emits {
+      LANGUAGE_NOT_CHANGED -> external { error : string! }
+        @description "The language was not switched, and why."
+        @tier "presentation"
+    }
+
+    listens {
+      LANGUAGE_PICKED { id : string! }
+        @description "A language was picked, by its code."
+        @tier "presentation"
+      LANGUAGE_BOUND { locale : string! }
+        @description "The session is in the picked language."
+        @tier "internal"
+      LANGUAGE_REFUSED { error : string!, kind : string! }
+        @description "The app does not declare the picked language."
+        @tier "internal"
+    }
+  }
+
+  page "/language-picker" as LanguagePickerPage -> LanguagePickerRender, LanguageSwitch
 }

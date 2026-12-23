@@ -1,0 +1,83 @@
+{
+  "atom": "../ui/core/atoms/std-language-picker.lolo",
+  "trait": "LanguageSwitch",
+  "cases": [
+    {
+      "id": "a-pick-is-asked-of-the-session-and-an-undeclared-language-is-announced",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LANGUAGE_PICKED",
+          "payload": {
+            "id": "ar"
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "locale/set",
+                "arg0": "@payload.id"
+              }
+            ],
+            "emits": [
+              {
+                "event": "LANGUAGE_NOT_CHANGED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-language-is-announced-with-its-reason",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LANGUAGE_REFUSED",
+          "payload": {
+            "error": "undeclared",
+            "kind": "undeclared-locale"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LANGUAGE_NOT_CHANGED",
+                "payload": {
+                  "error": "undeclared"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-pick-binds-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LANGUAGE_PICKED",
+          "payload": {
+            "id": ""
+          },
+          "expect": {
+            "state": "ready",
+            "neverEffects": [
+              "locale/set"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
