@@ -1,6 +1,7 @@
 app std-kernel-tick [
   version: "0.1.0",
   clock: { "introspect": [read], "deadline": [arm, cancel, take] },
+  proc: { "mailbox": [post] },
   description: "std-kernel-tick — ticks on the real floor (P-092 Phase 8), driven over the clock/ operators. TICK_READ reads the kernel's one clock table and TICK_PLAN answers TICK_NEXT { at, key } for the earliest row, or TICK_IDLE when nothing is armed. TICK_ENTERED { trait, state, at } arms the deadline of a bounded state from config (EXEC-TICK-9: the state is exited by its event after seconds) and answers TICK_ARMED { key, at }; a state with no bound arms nothing. TICK_LEFT { trait, state } cancels that key and answers TICK_CANCELLED { key }. A refused arm or cancel answers TICK_REFUSED { reason }, a missing key included, and the caller decides. TICK_DUE / TICK_GUEST { now, session? } take the ticks due at now off the floor (clock/submit take, the one function a native tick pass also uses: interval phases advance, deadline rows and armed events leave the table) and answer TICK_DUE_LIST { ticks, next }; an armed event's entry carries its event. Declared interval, cron and background ticks stay on the floor: this atom never re-arms them, so there is one timer.",
 ]
 ;; @capabilities "kernel clock table, next wake instant, bounded state deadlines"

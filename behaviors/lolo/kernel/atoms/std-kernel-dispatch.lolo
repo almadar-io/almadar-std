@@ -1204,9 +1204,9 @@ orbital KernelDispatchOrbital {
     state ready {
       INIT -> ready
       KERNEL_OPEN_ASK -> ready when (= ?route null)
-        (program/open ?program {} { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
+        (program/open ?program { integrations: "live" } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
       KERNEL_OPEN_ASK -> ready when (!= ?route null)
-        (program/open ?program { route: ?route } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
+        (program/open ?program { route: ?route, integrations: "live" } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
       KERNEL_OPENER_OPENED -> ready
         (emit KERNEL_OPENER_GUEST { result: ?value })
       KERNEL_OPENER_REFUSED -> ready
@@ -1304,11 +1304,11 @@ orbital KernelDispatchOrbital {
          (emit PARITY_OPEN_LOLO { })
          (if (= (default ?stepBudget 0) 0)
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
+            (program/open ?program { drawSeed: "parity", serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))))
+            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))))
     }
 
     state opening {
@@ -1328,11 +1328,11 @@ orbital KernelDispatchOrbital {
       PARITY_OPEN_LOLO -> opening
         (if (= @entity.budget 0)
           (if (= @entity.route "")
-            (program/open @entity.program { mount: false, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
+            (program/open @entity.program { mount: false, drawSeed: "parity", integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
           (if (= @entity.route "")
-            (program/open @entity.program { mount: false, drawSeed: "parity", stepBudget: @entity.budget } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", stepBudget: @entity.budget } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })))
+            (program/open @entity.program { mount: false, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })))
       PARITY_LOLO_OPENED -> opening
         (set @entity.loloSeeds ?value.seeds)
         (set @entity.loloRoute (default ?value.route ""))

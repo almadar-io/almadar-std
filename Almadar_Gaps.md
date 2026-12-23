@@ -497,13 +497,14 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-829** A panel stays painted after it is given an empty rect (std, `ui/rasm/atoms/std-rasm-stack`) [mechanical]. `STACK_PAINT` paints only when the rect has a height, and nothing clears the last paint, so a stack with a look that is placed at 0 by 0 leaves its old panel on screen, moved to the page corner. Reproduction: hide a `std-rasm-cell-pin` whose child is a stack with a look. Trait Wars' enemy card showed it 2026-12-23; the pin places a hidden child far off the page meanwhile. Severity: low. Root cause: one-off. Pillar: none. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-830`
+Next code: `G-STD-832`
 
-- **G-STD-828** [architectural] — On orb-erlang (v20) an in-app assistant's final reply is dropped: the signed-in viewer is missing from the chain that carries it. `almadar-behaviors/osama/organisms/osama-recipes` on the erlang box, 2026-12-23, traced with `orbital_core_runtime::kernel::dispatch*=trace`: the model's last answer arrives (`LLM_CALL_TOOLS_RESULT`), `AssistantLoop` takes `ToolsReplied` and goes idle, then `AssistantChatKeeper REPLIED` and `AssistantTrace REPLIED` both log "Event not processed (guard blocked or no matching transition)" with `ephemeral: false`. Both traits have one state and their remaining guard is `(!= @user.role "anonymous")`, so `@user` reads anonymous there, although `SEND` passed the same check at the start of the turn (inferred from the guard; the viewer itself is not logged). Effect: no message, no run record, no steps, the panel stays on "Thinking…" and no further request can be sent; no warning is logged at default levels. The same program on the 19.7 box answers. Reproduce: `osama-recipes-e2e.lolo`, stops at `see "Changed:"`. Owner: `orbital-core` (the viewer of a session's chain resumed by a host answer, here the model's HTTP read), not the std atoms. Prevention rung: (3) a kernel twin test that a reply arriving through a socket read keeps the asking viewer.
-  Pillar: none. Severity: high.
+- **G-STD-831** [mechanical] — `orb serve` with the documented development issuer (`OIDC_ISSUER_URL=http://auth-dev.localhost:8088`) can never verify a signed-in request: std-orb-serve writes `keysHost` as that name, and `os/tcp-connect` refuses a name that resolves to loopback, so each request answers `keys-unavailable` and the page says "The server refused this page: Unauthorized". Owner: std-orb-serve with std-http-client (an address to dial apart from the host header). Reproduce: serve an app with `signIn`, sign in as a persona. Workaround: the app declares its own `Server.orbitals.HttpServerOrbital` with a literal issuer host. Seen 2026-12-23. Prevention rung: (3) an e2e that signs in on a plain local serve.
+  Pillar: none. Severity: medium.
   Root cause: one-off.
   Evidence: observed.
   Validate-preventable: no.
+
 - **G-STD-804** [mechanical] — The release gates T4 and T7 both play every replay goldens file, one new `orb` process per file, one after another (`scripts/gates/t4.sh` with `orb goldens`, `t7.sh` with `orb goldens --parity`, which runs the native kernel as well as the `.lolo` one). About 1,470 files each. Read in the scripts 2026-12-22; G-CROSS-898 has the gates at 957 s and 1,862 s. Whether `--parity` reports a case that fails its own expectation on both kernels is not checked, and until it is, T4 can't be dropped for those files. Fix shape: one pass per file that reports both the expectation and the parity, each to its own ratchet. Running the gates or files side by side is G-CROSS-898, not this. Prevention rung: none.
   Pillar: none. Severity: medium.
   Root cause: periphery.
@@ -1255,3 +1256,8 @@ Next code: `G-STD-830`
   Root cause: periphery.
   Evidence: observed.
   Validate-preventable: yes (type system).
+- **G-STD-830** [architectural] — Phase 8 lint rules written 2026-12-23 are held outside the tree until their sweeps exist: ORB_OS_ENV_UNSTATED, ORB_P_ACCESS_UNDECLARED (about 2,375 page declarations fire), ORB_ENTITY_READ/WRITE_UNDECLARED for non-persistent entities, ORB_INBOUND_UNVERIFIED_UNGUARDED, ORB_RUI_DYNAMIC_EVENT (needs the literal-after-config design), ORB_T_EMIT_SCOPE_UNDECLARED and ORB_S_IDENTITY_UNDECLARED; the unmounted atoms std-orb-lint-session-authority and std-orb-lint-unread-sent-field need a lint-index fact. Owner: almadar-std (`std-orb-lint-*`). Symptom: until they are mounted, silence in a program is still decided by kernel defaults. Reproduce: validate a program that omits one of these declarations; no finding. Prevention rung: (2) `orb validate`, these rules.
+  Pillar: 3. Severity: medium.
+  Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).

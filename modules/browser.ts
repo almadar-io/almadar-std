@@ -162,7 +162,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 2,
     maxArity: 3,
     description:
-      'The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.',
+      'The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise, except that a `url`-typed ask field must be an http, https, mailto, tel or sms address. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.',
     hasSideEffects: true,
     runsOn: 'client',
     returnType: tv('R'),

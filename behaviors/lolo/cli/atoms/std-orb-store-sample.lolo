@@ -77,7 +77,7 @@ orbital OrbStoreSampleOrbital {
       INIT -> reading
       SAMPLE_PROGRAM -> opening
         (set @entity.migrated (array/flatten (array/map (array/filter (array/flatten (array/map (default (object/get (default @payload.value.program { orbitals: [] }) "orbitals") []) (fn o (default (object/get @o "traits") [])))) (fn t (and (= (object/get (default (object/get @t "sourceBehavior") { behavior: "", originalName: "" }) "behavior") "std/behaviors/std-store-migration") (= (object/get (default (object/get @t "sourceBehavior") { behavior: "", originalName: "" }) "originalName") "StoreMigration")))) (fn t (array/filter [{ entity: (default (object/get @t "linkedEntity") ""), field: (default (object/get (default (object/get (default (object/get @t "config") {}) "field") {}) "default") "") } { entity: (default (object/get @t "linkedEntity") ""), field: (default (object/get (default (object/get (default (object/get @t "config") {}) "renameTo") {}) "default") "") }] (fn m (and (!= @m.entity "") (!= @m.field ""))))))))
-        (program/open @payload.value.program { declared: true, env: @entity.env, mount: false } { emit: { success: SAMPLE_OPENED, failure: SAMPLE_FAILED } })
+        (program/open @payload.value.program { declared: true, env: @entity.env, mount: false, integrations: "live" } { emit: { success: SAMPLE_OPENED, failure: SAMPLE_FAILED } })
       SAMPLE_FAILED -> ready
         (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
     }

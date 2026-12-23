@@ -4,6 +4,8 @@ app std-mcp-connect [
   description: "std-mcp-connect — the panel body that connects a person's coding agent to this app over MCP, for a composer to place (embed it as @trait.McpConnectPanel in a drawer or page; it draws into main and owns no drawer). It asks PRESENCE_ASKED on INIT and every 10 seconds (presence on) and draws the answer PRESENCE { state, agent, since, waitCommand } of std-agent-mcp's AgentDesk. never: Not connected, the first command (the connectCommand knob, where the app names its agent; the plain MCP address when it is left alone) with a copy button, what happens next, and Connected before? to show the short start command. gone: the agent has not answered since a time, the changes so far are kept, the start command, and Set it up again to show the first command. waiting and working: one status line and no command. The start command is the startCommand knob with the server name, the startText (a template puts it in double quotes) and, when PRESENCE carried a waitCommand, the waitRule knob allowing exactly that command; the server origin comes from ORIGIN_KNOWN { origin }. A startText with a double quote, backtick, dollar sign or backslash, or a waitCommand with a single quote, is refused with a visible error and no command is drawn. CONNECT_STATE { state } tells the composer whenever the state changes. No token is ever shown. With presence off there is no status line and no polling: the person sees the commands only.",
 ]
 
+type ConnectAgent = { name : string!, command : string!, note : string! }
+
 orbital McpConnectOrbital {
   entity McpConnectView [runtime] {
     id : string!
@@ -14,6 +16,7 @@ orbital McpConnectOrbital {
     origin : string @description "Where the app is served, from the origin knob or ORIGIN_KNOWN." = ""
     askId : string @description "The id of the person the panel last asked about; an answer with another is about someone else." = ""
     mode : "auto" | "first" | "short" @description "Which command the person asked to see: auto follows the state." = auto
+    agentAt : number @description "Which of the agents knob's agents is shown." = 0
   }
 
   trait McpConnectPanel -> McpConnectView [client] {
@@ -51,8 +54,13 @@ orbital McpConnectOrbital {
       SHOW_SHORT -> ready
         (set @entity.mode "short")
         (emit DRAW)
+      SHOW_AGENT -> ready
+        (set @entity.agentAt ?at)
+        (emit DRAW)
       DRAW -> ready
-        (let ((st : string (if @config.presence @entity.state "never"))
+        (let ((many : boolean (> (array/len @config.agents) 0))
+              (chosen : ConnectAgent (default (array/nth @config.agents @entity.agentAt) { name: "", command: "", note: "" }))
+              (st : string (if @config.presence @entity.state "never"))
               (wc : string (if @config.presence @entity.waitCommand ""))
               (who : string (default @user.name ""))
               (eff : string (if (= @entity.mode "first") "first" (if (= @entity.mode "short") "short" (if (= @st "never") "first" "short"))))
@@ -64,7 +72,7 @@ orbital McpConnectOrbital {
             direction: vertical
             gap: md
             children: (let ((start : string (str/replace (str/replace (str/join (str/split @config.startCommand "{name}") @config.serverName) "{wait}" (if (= @wc "") "" (str/replace @config.waitRule "{command}" @wc))) "{text}" @config.startText))
-                            (first : string (str/replace (str/replace (str/join (str/split @config.connectCommand "{name}") @config.serverName) "{url}" (str/concat @entity.origin @config.mcpPath)) "{start}" @start))
+                            (first : string (str/replace (str/replace (str/join (str/split (if @many @chosen.command @config.connectCommand) "{name}") @config.serverName) "{url}" (str/concat @entity.origin @config.mcpPath)) "{start}" @start))
                             (bad : boolean (or (str/includes @config.startText "\"") (str/includes @config.startText "`") (str/includes @config.startText "$") (str/includes @config.startText "\\") (str/includes @wc "'")))
                             (asks : boolean (and (not @wait) (not @bad) (or (= @st "never") (= @st "gone"))))
                             (lead : string (if (= @st "gone") @config.keptText @config.introText))
@@ -74,9 +82,10 @@ orbital McpConnectOrbital {
               (if (and (not @wait) @config.presence) [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: icon, name: @icon, size: sm, color: @tone }, { type: typography, weight: bold, content: @status }, { type: typography, size: sm, color: muted, content: @entity.agent }] }] [])
               (if (and (not @wait) @bad) [{ type: alert, variant: error, message: @config.badCommandText }] [])
               (if @asks [{ type: typography, size: sm, color: muted, content: @lead }] [])
+              (if (and @asks @many) [{ type: stack, direction: horizontal, gap: sm, wrap: true, children: (array/map (array/range 0 (array/len @config.agents)) (fn i (let ((one : ConnectAgent (default (array/nth @config.agents @i) { name: "", command: "", note: "" }))) { type: button, size: sm, variant: (if (= @i @entity.agentAt) "primary" "ghost"), label: @one.name, action: SHOW_AGENT, actionPayload: { at: @i } }))) }] [])
               (if @asks [{ type: code-block, language: "bash", showCopyButton: true, code: (if (or (= @eff "first") (= @start "")) @first @start) }] [])
-              (if (and @asks (= @eff "first")) [{ type: typography, size: sm, color: muted, content: @config.nextText }] [])
-              (if (and @asks (= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.connectedBeforeLabel, action: SHOW_SHORT }] [])
+              (if (and @asks (= @eff "first")) [{ type: typography, size: sm, color: muted, content: (if @many @chosen.note @config.nextText) }] [])
+              (if (and @asks (= @eff "first") (not @many)) [{ type: button, variant: ghost, size: sm, label: @config.connectedBeforeLabel, action: SHOW_SHORT }] [])
               (if (and @asks (!= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.setUpAgainLabel, action: SHOW_FIRST }] [])))
           }))
     }
@@ -115,6 +124,9 @@ orbital McpConnectOrbital {
       SHOW_SHORT { }
         @description "Show the short start command."
         @tier "internal"
+      SHOW_AGENT { at : number! }
+        @description "Show another agent's command, by its place in the agents knob."
+        @tier "internal"
       CONNECT_ASK { }
         @description "Internal: ask about this person's agent."
         @tier "internal"
@@ -124,6 +136,10 @@ orbital McpConnectOrbital {
     }
 
     config {
+      agents : [ConnectAgent] = []
+        @label "Agents"
+        @description "The coding agents to choose from, each with its own first command ({name} and {url} as in the first command) and the line under it. Empty shows the first command alone."
+        @tier "domain"
       serverName : string = "app"
         @label "Server name"
         @description "The name the agent's MCP client knows this app by: {name} in both commands."

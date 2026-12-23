@@ -1,7 +1,7 @@
 {
   "atom": "cli/atoms/std-orb-lint-session-authority.lolo",
   "trait": "OrbLintSessionAuthority",
-  "note": "ORB_SESSION_ACT_UNGRANTED. The grant kernel session act is a placeholder until the grant vocabulary has it.",
+  "note": "ORB_SESSION_ACT_UNGRANTED: a call naming a session needs proc mailbox post (to act) or proc introspect read (to read).",
   "cases": [
     {
       "id": "another-session-ungranted-fires",
@@ -41,10 +41,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],
@@ -109,8 +111,8 @@
                     {
                       "code": "ORB_SESSION_ACT_UNGRANTED",
                       "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
-                      "message": "`program/resolve-rows` names a session, and neither its orbital nor the app grants acting for another session",
-                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "message": "`program/resolve-rows` names a session, and neither its orbital nor the app grants reading as another session",
+                      "suggestion": "Declare `proc: { \"introspect\": [read] }` in the app header or the orbital's bracket, or drop the named session so the call reads its own",
                       "severity": "error"
                     }
                   ]
@@ -141,11 +143,11 @@
                 }
               ],
               "osGrants": {
-                "kernel": [
+                "proc": [
                   {
-                    "target": "session",
+                    "target": "introspect",
                     "kinds": [
-                      "act"
+                      "read"
                     ]
                   }
                 ]
@@ -169,10 +171,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],
@@ -279,10 +283,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],
@@ -388,10 +394,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],
@@ -467,7 +475,7 @@
                       "code": "ORB_SESSION_ACT_UNGRANTED",
                       "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
                       "message": "`clock/submit` names a session, and neither its orbital nor the app grants acting for another session",
-                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "suggestion": "Declare `proc: { \"mailbox\": [post] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
                       "severity": "error"
                     }
                   ]
@@ -479,7 +487,7 @@
       ]
     },
     {
-      "id": "session-process-id-fires",
+      "id": "read-named-session-fires",
       "steps": [
         {
           "trait": "OrbLintSessionAuthority",
@@ -516,10 +524,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],
@@ -539,21 +549,14 @@
             "unread": false,
             "calls": [
               {
-                "head": "proc/submit",
+                "head": "persist/read-named",
                 "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
                 "call": [
-                  "proc/submit",
-                  [
-                    {
-                      "take": {
-                        "id": [
-                          "str/concat",
-                          "session:",
-                          "@payload.s"
-                        ]
-                      }
-                    }
-                  ]
+                  "persist/read-named",
+                  "E",
+                  {
+                    "session": "@payload.s"
+                  }
                 ],
                 "tname": "T",
                 "tick": "",
@@ -587,8 +590,8 @@
                     {
                       "code": "ORB_SESSION_ACT_UNGRANTED",
                       "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
-                      "message": "`proc/submit` names a session, and neither its orbital nor the app grants acting for another session",
-                      "suggestion": "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own",
+                      "message": "`persist/read-named` names a session, and neither its orbital nor the app grants reading as another session",
+                      "suggestion": "Declare `proc: { \"introspect\": [read] }` in the app header or the orbital's bracket, or drop the named session so the call reads its own",
                       "severity": "error"
                     }
                   ]
@@ -637,10 +640,12 @@
                     "program/dispatch",
                     "program/tick",
                     "program/inputs",
+                    "persist/read-named",
                     "program/resolve-rows",
                     "program/live",
+                    "kernel/step",
+                    "kernel/submit",
                     "clock/submit",
-                    "proc/submit",
                     "identity/sign-in",
                     "identity/sign-out"
                   ],

@@ -93,7 +93,7 @@ orbital OrbLintWorkersOrbital {
         (emit LW_OPEN_NEXT { i: (+ @payload.i 1) })
       LW_OPEN_NEXT -> running when (>= @payload.i (array/len @config.workers))
       LW_RESOLVED -> running
-        (program/open @payload.value { grants: @config.grants, program: true } { key: (str/concat "open-" (default @payload.key "")) emit: { success: LW_OPENED, failure: LW_FAILED } })
+        (program/open @payload.value { grants: @config.grants, program: true, integrations: "live" } { key: (str/concat "open-" (default @payload.key "")) emit: { success: LW_OPENED, failure: LW_FAILED } })
       LW_OPENED -> running
         (set @entity.guests (array/append @entity.guests @payload.value.guest))
         (program/live { kind: "guest", guest: @payload.value.guest } { key: (str/concat "lint-worker-live-" @payload.value.guest) emit: { onMessage: LW_GUEST_EVENT, failure: LW_FAILED } })

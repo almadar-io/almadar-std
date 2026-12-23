@@ -114,7 +114,7 @@ orbital LogSearchOrbital {
       LS_NEXT_JOB -> ready when (not (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued")))))
 
       LS_QUERY_READ -> ready
-        (program/open ?value {} { emit: { success: LS_QUERY_OPENED, failure: LS_QUERY_REFUSED } })
+        (program/open ?value { integrations: "live" }{ emit: { success: LS_QUERY_OPENED, failure: LS_QUERY_REFUSED } })
       LS_QUERY_REFUSED -> ready
         (emit LS_JOB_END { status: "failed", error: (str/concat "the query is not a lolo expression over @line: " (default ?error "")) })
       LS_QUERY_OPENED -> ready

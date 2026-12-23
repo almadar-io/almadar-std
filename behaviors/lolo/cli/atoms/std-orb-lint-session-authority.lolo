@@ -4,7 +4,7 @@ app std-orb-lint-session-authority [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-session-authority — the `orb lint session-authority <file>` command. A call whose arguments name a session (`session` or `clientId` in the options of program/dispatch, program/tick, program/inputs, program/resolve-rows, program/live or a clock/submit command; a `session:` process id in proc/submit; the session argument of identity/sign-in and identity/sign-out) acts for that session, so its orbital or the app must declare the grant for it (ORB_SESSION_ACT_UNGRANTED, status 500, exit 1). PLACEHOLDER GRANT (GRANT-KEY-MISSING): `kernel: { \"session\": [act] }` is not yet in the grant vocabulary. Options held in a binding are not read. Clean answers `lint session-authority: clean` (status 200, exit 0)."
+  description: "std-orb-lint-session-authority — the `orb lint session-authority <file>` command. A call whose arguments name a session needs the grant on its orbital or the app (ORB_SESSION_ACT_UNGRANTED, status 500, exit 1): `proc: { \"mailbox\": [post] }` to act for it (program/dispatch, program/tick, kernel/step, a kernel/submit mount, a clock/submit take, identity/sign-in, identity/sign-out), `proc: { \"introspect\": [read] }` to read as it (program/inputs, persist/read-named, program/resolve-rows, program/live). Options held in a binding are not read. Clean answers `lint session-authority: clean` (status 200, exit 0)."
 ]
 uses Spec from "almadar-std/lint-session-authority"
 type HcVal = string | number | boolean | [HcVal?] | Map string HcVal?
@@ -22,11 +22,11 @@ type OrbFinding = { code : string!, path : string!, message : string!, suggestio
 type SaVal = string | number | boolean | [SaVal?] | Map string SaVal?
 type SaMap = Map string SaVal?
 type SaEntry = { target : string!, kinds : [string]! }
-type SaHeld = { kernel : [SaEntry]? }
+type SaHeld = { proc : [SaEntry]? }
 type SaOrbital = { name : string, traits : [SaVal], osGrants : SaHeld? }
 type SaProgram = { orbitals : [SaOrbital], osGrants : SaHeld? }
 type SaCall = { head : string!, path : string!, call : [SaVal?]!, tname : string!, tick : string!, bg : boolean!, declared : [string]!, config : Map string SaVal?, inGuard : boolean? }
-type SaRule = { from : number!, keys : [string]! }
+type SaRule = { at : [number]!, keys : [string]!, under : string!, read : boolean! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintSessionAuthorityCodes = { lintOperatorShapesUnread : LintCodeDecl, sessionActUngranted : LintCodeDecl }
@@ -39,7 +39,8 @@ orbital OrbLintSessionAuthorityOrbital {
     id : string!
     scope : string = ""
     findings : [OrbFinding] = []
-    granted : [string] = []
+    grantedPost : [string] = []
+    grantedRead : [string] = []
   }
 
   trait OrbLintSessionAuthority -> OrbLintSessionAuthorityRun {
@@ -49,7 +50,8 @@ orbital OrbLintSessionAuthorityOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.granted (let ((orbitals (object/get @payload.program "orbitals" [])) (app (array/some (object/get (object/get @payload.program "osGrants" {}) "kernel" []) (fn e (and (= (object/get @e "target") "session") (array/includes (object/get @e "kinds" []) "act")))))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn i (if (or @app (array/some (object/get (object/get (default (array/nth @orbitals @i) { name: "", traits: [] }) "osGrants" {}) "kernel" []) (fn e (and (= (object/get @e "target") "session") (array/includes (object/get @e "kinds" []) "act"))))) [(str/concat "orbitals[" @i " ")] []))))))
+        (set @entity.grantedPost (let ((orbitals (object/get @payload.program "orbitals" [])) (app (array/some (object/get (object/get @payload.program "osGrants" {}) "proc" []) (fn e (and (= (object/get @e "target") "mailbox") (array/includes (object/get @e "kinds" []) "post")))))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn i (if (or @app (array/some (object/get (object/get (default (array/nth @orbitals @i) { name: "", traits: [] }) "osGrants" {}) "proc" []) (fn e (and (= (object/get @e "target") "mailbox") (array/includes (object/get @e "kinds" []) "post"))))) [(str/concat "orbitals[" @i " ")] []))))))
+        (set @entity.grantedRead (let ((orbitals (object/get @payload.program "orbitals" [])) (app (array/some (object/get (object/get @payload.program "osGrants" {}) "proc" []) (fn e (and (= (object/get @e "target") "introspect") (array/includes (object/get @e "kinds" []) "read")))))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn i (if (or @app (array/some (object/get (object/get (default (array/nth @orbitals @i) { name: "", traits: [] }) "osGrants" {}) "proc" []) (fn e (and (= (object/get @e "target") "introspect") (array/includes (object/get @e "kinds" []) "read"))))) [(str/concat "orbitals[" @i " ")] []))))))
         (emit HOST_CALLS_COLLECT { requestId: (str/concat "session-authority:" @payload.scope), orbitals: (object/get @payload.program "orbitals" []), heads: @config.heads, operators: [], fields: [] })
       HOST_CALLS_HEARD -> ready when (and (str/startsWith @payload.requestId "session-authority:") @payload.unread)
         (set @entity.findings [{ code: @config.codes.lintOperatorShapesUnread.code, path: "operators", message: "the installed @almadar/std operator table could not be read, so the calls that name a session are unknown", suggestion: "Reinstall @almadar/std so its operator table declares the params of every operator", severity: "error" }])
@@ -57,23 +59,22 @@ orbital OrbLintSessionAuthorityOrbital {
       HOST_CALLS_HEARD -> ready when (and (str/startsWith @payload.requestId "session-authority:") (not @payload.unread))
         (set @entity.findings (array/map (array/filter @payload.calls (fn c (let ((a (object/get @c "call")) (h (object/get @c "head")) (p (object/get @c "path")))
           (and
-            (not (array/some @entity.granted (fn g (str/startsWith @p @g))))
+            (not (array/some (if (object/get (object/get @config.rules @h { at: [], keys: [], under: "", read: false }) "read" false) @entity.grantedRead @entity.grantedPost) (fn g (str/startsWith @p @g))))
             (if (or (= @h "identity/sign-in") (= @h "identity/sign-out"))
               (let ((at (if (= @h "identity/sign-in") 2 1)))
                 (and (> (array/len @a) @at) (not (and (validate/object (array/nth @a @at)) (object/has (default (as (array/nth @a @at) SaMap) {}) "emit")))))
               (let ((rule (object/get @config.rules @h null)))
                 (if (= @rule null) false
-                  (array/some (array/slice @a (object/get @rule "from") (array/len @a)) (fn x
+                  (array/some (array/range 0 (array/len @a)) (fn i (and (array/includes (object/get @rule "at") @i) (array/some (array/slice @a @i (+ @i 1)) (fn x
                     (default (as (tree/fold @x (fn (n k)
-                      (if (validate/string @n)
-                        (and (= @h "proc/submit") (str/startsWith (default (as @n string) "") "session:"))
-                        (if (validate/object @n)
-                          (or (array/some (object/get @rule "keys") (fn key (object/has (default (as @n SaMap) {}) @key)))
-                              (array/some (object/keys @n) (fn key (= (object/get @k @key false) true))))
-                          (if (validate/array @n)
-                            (array/some (default (as @k [SaVal]) []) (fn e (= @e true)))
-                            false))))) boolean) false))))))))))
-          (fn c { code: @config.codes.sessionActUngranted.code, path: (object/get @c "path"), message: (str/concat "`" (object/get @c "head") "` names a session, and neither its orbital nor the app grants acting for another session"), suggestion: @config.suggestion, severity: "error" })))
+                      (if (validate/object @n)
+                        (or (array/some (object/get @rule "keys") (fn key (object/has (default (as @n SaMap) {}) @key)))
+                            (and (!= (object/get @rule "under") "") (object/has (default (as (object/get (default (as @n SaMap) {}) (object/get @rule "under")) SaMap) {}) "session"))
+                            (array/some (object/keys @n) (fn key (= (object/get @k @key false) true))))
+                        (if (validate/array @n)
+                          (array/some (default (as @k [SaVal]) []) (fn e (= @e true)))
+                          false)))) boolean) false))))))))))))
+          (fn c (let ((read (object/get (object/get @config.rules (object/get @c "head") { at: [], keys: [], under: "", read: false }) "read" false))) { code: @config.codes.sessionActUngranted.code, path: (object/get @c "path"), message: (str/concat "`" (object/get @c "head") "` names a session, and neither its orbital nor the app grants " (if @read "reading as another session" "acting for another session")), suggestion: (if @read @config.suggestionRead @config.suggestionPost), severity: "error" }))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "session-authority", scope: @entity.scope, findings: @entity.findings })
@@ -103,15 +104,18 @@ orbital OrbLintSessionAuthorityOrbital {
       codes : LintSessionAuthorityCodes = { lintOperatorShapesUnread: { code: "ORB_LINT_OPERATOR_SHAPES_UNREAD", category: "effect", description: "The installed operator table could not be read" }, sessionActUngranted: { code: "ORB_SESSION_ACT_UNGRANTED", category: "os", description: "A call names a session and no grant for acting for another session covers it" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
-      heads : [string] = ["program/dispatch", "program/tick", "program/inputs", "program/resolve-rows", "program/live", "clock/submit", "proc/submit", "identity/sign-in", "identity/sign-out"]
+      heads : [string] = ["program/dispatch", "program/tick", "program/inputs", "persist/read-named", "program/resolve-rows", "program/live", "kernel/step", "kernel/submit", "clock/submit", "identity/sign-in", "identity/sign-out"]
         @label "Operators"
         @description "The operators whose arguments can name a session."
-      rules : Map string SaRule = { "program/dispatch": { from: 3, keys: ["session", "clientId"] }, "program/tick": { from: 1, keys: ["session"] }, "program/inputs": { from: 1, keys: ["session"] }, "program/resolve-rows": { from: 2, keys: ["clientId"] }, "program/live": { from: 1, keys: ["clientId"] }, "clock/submit": { from: 1, keys: ["session"] }, "proc/submit": { from: 1, keys: [] } }
+      rules : Map string SaRule = { "program/dispatch": { at: [1, 3, 4], keys: ["session", "clientId"], under: "", read: false }, "program/tick": { at: [1], keys: ["session"], under: "", read: false }, "program/inputs": { at: [1], keys: ["session"], under: "", read: true }, "persist/read-named": { at: [2], keys: ["session"], under: "", read: true }, "program/resolve-rows": { at: [2], keys: ["clientId"], under: "", read: true }, "program/live": { at: [1], keys: ["clientId"], under: "", read: true }, "kernel/step": { at: [2], keys: ["session"], under: "", read: false }, "kernel/submit": { at: [2], keys: [], under: "mount", read: false }, "clock/submit": { at: [1], keys: ["session"], under: "", read: false } }
         @label "Session arguments"
-        @description "For each operator, the first argument that can name a session and the keys that name one."
-      suggestion : string = "Declare `kernel: { \"session\": [act] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own"
-        @label "Suggestion"
-        @description "What to write to silence the finding."
+        @description "For each operator: the argument positions that can name a session, the keys that name one (or the command that holds it), and whether naming it reads."
+      suggestionPost : string = "Declare `proc: { \"mailbox\": [post] }` in the app header or the orbital's bracket, or drop the named session so the call acts for its own"
+        @label "Suggestion to act"
+        @description "What to write to silence a finding on a call that acts for a session."
+      suggestionRead : string = "Declare `proc: { \"introspect\": [read] }` in the app header or the orbital's bracket, or drop the named session so the call reads its own"
+        @label "Suggestion to read"
+        @description "What to write to silence a finding on a call that reads as a session."
     }
   }
 
