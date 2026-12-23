@@ -58,8 +58,8 @@ orbital RasmPagerOrbital {
         (emit PAGER_PAINT { n: @entity.paints })
       RASM_PAGER_SET -> ready when (!= ?id @config.id)
       RASM_POINTER -> ready
-        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
-          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (win (let ((rw (let ((r0 @entity.rect)) (if (= @r0 null) 0 @r0.w)))) (if (<= @rw 0) @config.window (math/max 1 (math/min @config.window (math/floor (default (/ (- @rw (+ (* 2 @config.edgeW) @config.gap)) (+ @config.btnW @config.gap)) 1))))))))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @win 2))) (+ (- @np @win) 1)))) (count (math/max 0 (math/min @win @np))))
             (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
               (let ((hit (array/find @slots (fn s (= @s.sid ?id)))))
                 (let ((mine (!= @hit null)) (live (and (!= @hit null) (>= @hit.target 1) (<= @hit.target @np) (!= @hit.target @pg))))
@@ -74,8 +74,8 @@ orbital RasmPagerOrbital {
                           (set @entity.paints (+ @entity.paints 1))
                           (emit PAGER_PAINT { n: @entity.paints }))))))))))
       RASM_FOCUS -> ready
-        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
-          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (win (let ((rw (let ((r0 @entity.rect)) (if (= @r0 null) 0 @r0.w)))) (if (<= @rw 0) @config.window (math/max 1 (math/min @config.window (math/floor (default (/ (- @rw (+ (* 2 @config.edgeW) @config.gap)) (+ @config.btnW @config.gap)) 1))))))))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @win 2))) (+ (- @np @win) 1)))) (count (math/max 0 (math/min @win @np))))
             (let ((ids (array/concat [(str/concat @config.id ":prev")] (array/map (array/range @count) (fn k (str/concat @config.id ":p:" (+ @first @k)))) [(str/concat @config.id ":next")])))
               (let ((id (if (array/includes @ids ?id) ?id "")))
                 (when (!= @id @entity.focusId)
@@ -84,8 +84,8 @@ orbital RasmPagerOrbital {
                     (set @entity.paints (+ @entity.paints 1))
                     (emit PAGER_PAINT { n: @entity.paints })))))))
       RASM_ACTIVATE -> ready
-        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
-          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (win (let ((rw (let ((r0 @entity.rect)) (if (= @r0 null) 0 @r0.w)))) (if (<= @rw 0) @config.window (math/max 1 (math/min @config.window (math/floor (default (/ (- @rw (+ (* 2 @config.edgeW) @config.gap)) (+ @config.btnW @config.gap)) 1))))))))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @win 2))) (+ (- @np @win) 1)))) (count (math/max 0 (math/min @win @np))))
             (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
               (let ((hit (array/find @slots (fn s (= @s.sid ?id)))))
                 (when (and (!= @hit null) (>= @hit.target 1) (<= @hit.target @np) (!= @hit.target @pg))
@@ -100,8 +100,8 @@ orbital RasmPagerOrbital {
                 (set @entity.toldH 0)
                 (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 })))))
       PAGER_PAINT -> ready when (and (!= @entity.rect null) (not (and (= @config.single "hidden") (<= (if @entity.live @entity.pages @config.pageCount) 1))))
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (rtl (= @entity.dir "rtl")))
-          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (win (let ((rw (let ((r0 @entity.rect)) (if (= @r0 null) 0 @r0.w)))) (if (<= @rw 0) @config.window (math/max 1 (math/min @config.window (math/floor (default (/ (- @rw (+ (* 2 @config.edgeW) @config.gap)) (+ @config.btnW @config.gap)) 1))))))) (rtl (= @entity.dir "rtl")))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @win 2))) (+ (- @np @win) 1)))) (count (math/max 0 (math/min @win @np))))
             (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
               (let ((laid (array/map (array/range (array/len @slots)) (fn i (let ((s (array/nth @slots @i)) (before (array/reduce (array/filter (array/range (array/len @slots)) (fn j (< @j @i))) 0 (fn acc j (+ @acc (+ @config.gap (let ((sj (array/nth @slots @j))) (if (= @sj null) 0 @sj.w)))))))) (let ((x (if @rtl (- (+ @r.x @r.w) (+ @before @s.w)) (+ @r.x @before))) (cur (and (= @s.kind "page") (= @s.target @pg))) (off (and (not (= @s.kind "page")) (or (< @s.target 1) (> @s.target @np))))) (let ((st (if @off "disabled" (if (= @entity.pressId @s.sid) "pressed" (if (= @entity.focusId @s.sid) "focused" (if (= @entity.hotId @s.sid) "hovered" "idle")))))) (let ((look (if @cur (default (object/get @entity.looks (str/concat "pressable/" (if (= @config.intent "") "secondary" @config.intent) "/selected-" @st) null) (default (object/get @entity.looks (str/concat "pressable/" @config.currentIntent "/" @st) null) {})) (default (object/get @entity.looks (if (= @config.intent "") (str/concat "pager/button/" @st) (str/concat "pressable/" @config.intent "/" @st)) null) (default (object/get @entity.looks (str/concat "pressable/" (if (= @config.intent "") "secondary" @config.intent) "/" @st) null) {})))) (lid (str/concat @s.sid ":label")) (tk : MessageKey? (if (= @s.kind "prev") @config.prevLabel (if (= @s.kind "next") @config.nextLabel null)))) { node: { type: draw-shape, shape: rect, id: @s.sid, anchor: "top-left", position: { x: @x, y: @r.y, z: @config.z }, width: @s.w, height: @r.h, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, spring: @look.spring, hit: true, semantic: { role: "button", labelledBy: @lid, disabled: @off, checked: (if @cur true null), order: (+ @config.order @i), focused: (= @entity.focusId @s.sid) } }, text: { id: @lid, key: @tk, text: (if (= @s.kind "page") (str/concat "" @s.target) null), x: (+ @x (/ @s.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @look.textColor, font: @look.font, maxWidth: (math/max 1 (- @s.w 8)), truncate: (!= @s.kind "page") } }))))))))
                 (do
@@ -218,7 +218,7 @@ orbital RasmPagerOrbital {
         @label "Order"
         @description "Reading order of Previous's semantic node; the k-th button after it takes order + k."
         @tier "domain"
-      single : "shown" | "hidden" = "shown"
+      single : "shown" | "hidden" = "hidden"
         @label "On a single page"
         @description "What the pager paints when there is one page or none: shown paints its buttons (Previous and Next disabled), hidden paints nothing and announces height 0."
         @tier "presentation"

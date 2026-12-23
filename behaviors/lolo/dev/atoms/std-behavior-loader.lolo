@@ -33,15 +33,20 @@ orbital BehaviorLoaderOrbital {
       behaviors : [string] = []
         @description "With listedOnly, the behavior names LOAD_BEHAVIOR may open; any other name or a file path is refused."
         @tier "policy"
+      loadRoles : [string] = []
+        @description "Roles whose LOAD_BEHAVIOR runs; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program load."
+        @tier "policy"
     }
 
     initial: idle
 
     state idle {
       INIT -> idle
-      LOAD_BEHAVIOR -> idle when (and @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+      LOAD_BEHAVIOR -> idle when (not (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))))
+        (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "Your role may not open behaviors." })
+      LOAD_BEHAVIOR -> idle when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
         (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
-      LOAD_BEHAVIOR -> loading when (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior)))
+      LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
         (set @entity.behavior ?behavior)
         (set @entity.program null)
         (set @entity.knobs [])
@@ -53,9 +58,11 @@ orbital BehaviorLoaderOrbital {
 
     state loading {
       INIT -> idle
-      LOAD_BEHAVIOR -> loading when (and @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+      LOAD_BEHAVIOR -> loading when (not (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))))
+        (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "Your role may not open behaviors." })
+      LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
         (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
-      LOAD_BEHAVIOR -> loading when (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior)))
+      LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
         (set @entity.behavior ?behavior)
         (set @entity.traits [])
         (set @entity.waiting 2)

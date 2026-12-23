@@ -12,7 +12,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number?, truncate : boolean? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
 type RasmNavShape = { orientation : "horizontal" | "vertical"!, labelAlign : "start" | "center"!, iconPlace : "start" | "above"! }
@@ -78,7 +78,7 @@ orbital RasmNavigationOrbital {
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
             (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad (if (!= @it.icon "") (+ @config.iconSize 8) 0))) (+ @cx (+ @pad (if (!= @it.icon "") (+ @config.iconSize 8) 0)))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
-            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (if @above (- (+ @cy @ch) 12) (+ @cy (/ @ch 2))), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (+ (* 2 @pad) (if (and (not @ctr) (!= @it.icon "")) (+ @config.iconSize 8) 0)))) }]
+            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (if @above (- (+ @cy @ch) 12) (+ @cy (/ @ch 2))), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, truncate: (not @above), maxWidth: (math/max 1 (- @cw (+ (* 2 (if @above (math/min @pad 2) @pad)) (if (and (not @ctr) (!= @it.icon "")) (+ @config.iconSize 8) 0)))) }]
               []))))) []))) (array/filter @out (fn t (> @r.w 0)))),
             nodes: (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (array/flatten (array/map (array/range @cnt) (fn i
           (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
@@ -210,7 +210,7 @@ orbital RasmNavigationOrbital {
         @tier "presentation"
       iconPlace : "start" | "above" = "start"
         @label "Icon place"
-        @description "Where an item's icon sits: at the reading edge before the label, or centred above a centred label, as a phone tab bar draws it."
+        @description "Where an item's icon sits: at the reading edge before the label, or centred above a centred label, as a phone tab bar draws it; a label under its icon gets smaller to fit its tab instead of being cut."
         @tier "presentation"
       variantBy : "" | "breakpoint" = ""
         @label "Variant by"

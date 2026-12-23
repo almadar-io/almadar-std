@@ -3,6 +3,104 @@
   "trait": "BehaviorLoader",
   "cases": [
     {
+      "id": "load-roles-a-viewer-whose-role-is-not-listed-is-refused-from-idle",
+      "config": { "loadRoles": ["owner"] },
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "identity": { "id": "u2", "role": "reviewer" },
+          "payload": { "behavior": "std/behaviors/std-x", "value": { "behavior": "std/behaviors/std-x" } },
+          "entity": { "id": "b", "behavior": "", "knobs": [], "waiting": 0 },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "BEHAVIOR_FAILED", "payload": { "behavior": "std/behaviors/std-x", "error": "Your role may not open behaviors." } }],
+            "entity": { "behavior": "", "waiting": 0 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "load-roles-a-viewer-whose-role-is-not-listed-is-refused-while-loading",
+      "config": { "loadRoles": ["owner"] },
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "loading",
+          "identity": { "id": "u2", "role": "reviewer" },
+          "payload": { "behavior": "std/behaviors/std-y", "value": { "behavior": "std/behaviors/std-y" } },
+          "entity": { "id": "b", "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2 },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [{ "event": "BEHAVIOR_FAILED", "payload": { "behavior": "std/behaviors/std-y", "error": "Your role may not open behaviors." } }],
+            "entity": { "behavior": "std/behaviors/std-x", "waiting": 2 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "load-roles-a-signed-out-viewer-is-refused",
+      "config": { "loadRoles": ["owner"] },
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "payload": { "behavior": "std/behaviors/std-x", "value": { "behavior": "std/behaviors/std-x" } },
+          "entity": { "id": "b", "behavior": "", "knobs": [], "waiting": 0 },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "BEHAVIOR_FAILED", "payload": { "behavior": "std/behaviors/std-x", "error": "Your role may not open behaviors." } }],
+            "entity": { "behavior": "", "waiting": 0 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-load-roles-a-listed-role-still-loads",
+      "config": { "loadRoles": ["owner"] },
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "identity": { "id": "u1", "role": "owner" },
+          "payload": { "behavior": "std/behaviors/std-x", "value": { "behavior": "std/behaviors/std-x" } },
+          "entity": { "id": "b", "behavior": "", "knobs": [], "waiting": 0 },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
+            "entity": { "behavior": "std/behaviors/std-x", "waiting": 2 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-load-roles-unset-any-viewer-loads",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "identity": { "id": "u2", "role": "reviewer" },
+          "payload": { "behavior": "std/behaviors/std-x", "value": { "behavior": "std/behaviors/std-x" } },
+          "entity": { "id": "b", "behavior": "", "knobs": [], "waiting": 0 },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
+            "entity": { "behavior": "std/behaviors/std-x", "waiting": 2 }
+          }
+        }
+      ]
+    },
+    {
       "id": "listed-only-a-name-that-is-not-listed-is-refused",
       "steps": [
         {

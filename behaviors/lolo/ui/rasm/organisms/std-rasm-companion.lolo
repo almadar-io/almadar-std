@@ -1,0 +1,831 @@
+app std-rasm-companion [
+  version: "0.1.0",
+  locales: [en, ar, sl],
+  description: "std-rasm-companion — the frame of a light Rasm app that accompanies a web app: one page that is a drawing, and one drawer to dig into anything on it. The page holds a std-rasm-stage (id `stage`) the app's painter draws in, and no navigation. A record opens in the drawer (std-record-drawer), a record inside it opens on top, and the conversation with the app's assistant (std-agent-session) opens in the same drawer, on top of the record it is about; one Back returns through all of them. The drawer is a bottom sheet on a phone and a side panel from tablet up. What the assistant prepared (std-agent-suggestions) reaches the painter as the stage's marks, each on the thing its suggestion is about. The app wears its design system as std-rasm-app does (omit Layers, declare `trait Layers = Sys.traits.Layers`, set `system`), declares its painter on Stage.STAGE_SCENE and answers Stage.STAGE_DRAWN, names its record kinds and their parts in DrawerView's `kinds` and lays the parts out in Record's `children`, says what it shows in Companion's `about`, and opens a record with DrawerModel's VIEW and PUSH."
+]
+;; @capabilities "companion app frame, drawn main page, one drawer, assistant in the drawer, agent marks"
+
+uses Shell from "std/behaviors/std-rasm-page"
+uses StageAtom from "std/behaviors/std-rasm-stage"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses ScrollAtom from "std/behaviors/std-rasm-scroll"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses ListAtom from "std/behaviors/std-rasm-list"
+uses ChatAtom from "std/behaviors/std-rasm-chat"
+uses FieldAtom from "std/behaviors/std-rasm-textfield"
+uses BufAtom from "std/behaviors/std-text-buffer"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses RecordDrawer from "std/behaviors/std-record-drawer"
+uses AgentSession from "std/behaviors/std-agent-session"
+uses NotFound from "std/behaviors/std-not-found"
+
+type AgentChatRow = { id : string!, title : string, lastActiveAt : instant }
+type AgentMemoryRow = { id : string!, content : string!, createdAt : instant }
+type CompanionConfirmAsk = { callId : string!, tool : string!, says : string!, arguments : string! }
+type CompanionTalkScene = { view : "chat" | "chats" | "memory"!, confirmAsk : CompanionConfirmAsk? }
+type CompanionSuggestion = { id : string!, kind : string, title : string, subject : string }
+type CompanionSuggestions = { open : boolean!, rows : [CompanionSuggestion]! }
+type CompanionEntry = { kind : string!, id : string!, label : string }
+type CompanionDrawerScene = { open : boolean!, recordId : string!, recordKind : string!, stack : [CompanionEntry]! }
+type StageMark = { id : string!, target : string!, kind : string!, label : string }
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, ModePin, ModeToggle }
+  entity RasmCompanionView
+  config {
+    switcher: false
+    sections: [{ id: "stage", size: "measure" }]
+    controls: ["stage"]
+  }
+  extend {
+    open : boolean = false
+    kind : string = ""
+    recordId : string = ""
+    label : string = ""
+    depth : number = 0
+    talkView : string = "chat"
+    confirm : boolean = false
+    syncs : number = 0
+  }
+
+  trait Stage = StageAtom.traits.RasmStage {
+    config { id: "stage" }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Companion.STAGE_MARKS -> STAGE_MARKS
+    }
+  }
+
+  trait DrawerModel = RecordDrawer.traits.RecordDrawerModel {
+    config { openPage: false }
+    listens {
+      DrawerView.EXPAND_PRESSED -> EXPAND
+      DrawerView.OPEN_PAGE_PRESSED -> OPEN_PAGE
+      DrawerView.BACK_PRESSED -> BACK
+      DrawerView.CLOSE_PRESSED -> CLOSE
+      DrawerView.CANCEL_PRESSED -> CANCEL
+      Companion.TALK_OPEN_REQUESTED -> PUSH
+    }
+  }
+
+  trait DrawerView = RecordDrawer.traits.RecordDrawerRasm {
+    config {
+      overlay: "drawer"
+    }
+    listens {
+      DrawerModel.DRAWER_SCENE -> DRAWER_SCENE
+      Companion.RECORD_BACK_REQUESTED -> DRAWER_BACK_TAP
+      DrawerClose.DRAWER_CLOSE_TAPPED -> DRAWER_CLOSE_TAP
+      Drawer.RASM_OVERLAY_DISMISSED -> RASM_OVERLAY_DISMISSED
+    }
+  }
+
+  trait Companion -> RasmCompanionView [client] {
+    @description "Opens the conversation in the drawer, on top of the record it is about; tells the assistant what the person is looking at; keeps one Back for records and for the conversation's own screens; hides every part of the drawer while it is closed; and hands the prepared suggestions to the stage as marks."
+    config {
+      askId : string = "stage:ask"
+        @label "Ask control"
+        @description "The id of the drawn thing that opens the conversation."
+        @tier "domain"
+      about : string = ""
+        @label "Place"
+        @description "One sentence for the assistant that says what this app shows; it is stated with every question asked here."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (when (!= @config.about "") (emit ASSISTANT_PAGE_CONTEXT { context: @config.about, label: "" }))
+        (emit SUGGESTIONS_OPEN_REQUESTED {})
+        (set @entity.syncs (+ @entity.syncs 1))
+        (emit COMPANION_SYNC { n: @entity.syncs })
+      STAGE_PRESSED -> ready when (= ?id @config.askId)
+        (emit TALK_OPEN_REQUESTED { id: "chat", kind: "assistant", label: "" })
+      STAGE_PRESSED -> ready when (!= ?id @config.askId)
+      ASK_TAPPED -> ready when (= @entity.kind "assistant")
+      ASK_TAPPED -> ready when (!= @entity.kind "assistant")
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/join (array/filter [@config.about, (str/concat "The person is looking at the " @entity.kind " \"" @entity.label "\" (id " @entity.recordId ").")] (fn t (!= @t ""))) " "), label: @entity.label })
+        (emit TALK_OPEN_REQUESTED { id: "chat", kind: "assistant", label: "" })
+      BACK_TAPPED -> ready when (and (= @entity.kind "assistant") (!= @entity.talkView "chat"))
+        (emit TALK_BACK_REQUESTED {})
+      BACK_TAPPED -> ready when (not (and (= @entity.kind "assistant") (!= @entity.talkView "chat")))
+        (emit RECORD_BACK_REQUESTED {})
+      DRAWER_SCENE -> ready
+        (set @entity.open ?scene.open)
+        (set @entity.kind (if ?scene.open ?scene.recordKind ""))
+        (set @entity.recordId ?scene.recordId)
+        (set @entity.label (default (object/get (default (array/last ?scene.stack) { kind: "", id: "", label: "" }) label) ""))
+        (set @entity.depth (array/len ?scene.stack))
+        (set @entity.syncs (+ @entity.syncs 1))
+        (emit COMPANION_SYNC { n: @entity.syncs })
+      AGENT_SESSION_SCENE -> ready
+        (set @entity.talkView ?scene.view)
+        (set @entity.confirm (!= ?scene.confirmAsk null))
+        (set @entity.syncs (+ @entity.syncs 1))
+        (emit COMPANION_SYNC { n: @entity.syncs })
+      SUGGESTIONS_SCENE -> ready
+        (emit STAGE_MARKS { marks: (array/map ?scene.rows (fn r { id: @r.id, target: (default @r.subject ""), kind: (default @r.kind ""), label: (default @r.title "") })) })
+      COMPANION_SYNC -> ready when (not @entity.open)
+        (emit RASM_VISIBLE { owner: "companion", shown: [], hidden: (array/unique (array/concat ["drawerHead", "drawer:back", "drawer:title", "drawer:close", "recordScroll", "record", "drawerAsk", "talk"] ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkConfirm", "talkYes", "talkNo", "talkComposer"])) })
+      COMPANION_SYNC -> ready when @entity.open
+        (let ((talk (if (!= @entity.kind "assistant") [] (array/concat ["talk"] (if (= @entity.talkView "chats") ["talkTools", "talkChats"] (if (= @entity.talkView "memory") ["talkTools", "talkMemory"] (array/concat ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkComposer"] (if @entity.confirm ["talkConfirm", "talkYes", "talkNo"] [])))))))
+              (back (or (> @entity.depth 1) (and (= @entity.kind "assistant") (!= @entity.talkView "chat")))))
+          (emit RASM_VISIBLE { owner: "companion", shown: (array/concat ["drawerHead", "drawer:title", "drawer:close"] (if @back ["drawer:back"] []) (if (= @entity.kind "assistant") [] ["recordScroll", "record", "drawerAsk"]) @talk), hidden: (array/concat (if @back [] ["drawer:back"]) (if (= @entity.kind "assistant") ["recordScroll", "record", "drawerAsk"] ["talk"]) (array/filter ["talkTools", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChat", "talkChats", "talkMemory", "talkConfirm", "talkYes", "talkNo", "talkComposer"] (fn i (not (array/includes @talk @i))))) }))
+    }
+
+    emits {
+      COMPANION_SYNC -> internal { n : number! }
+        @description "Show and hide the drawer's parts from the stored state."
+        @tier "internal"
+      RASM_VISIBLE -> external { owner : string!  shown : [string]!  hidden : [string]! }
+        @description "Which parts of the drawer are drawn."
+        @tier "presentation"
+      TALK_OPEN_REQUESTED -> external { id : string!  kind : string!  label : string! }
+        @description "Open the conversation on top of what the drawer shows."
+        @tier "presentation"
+      TALK_BACK_REQUESTED -> external { }
+        @description "Return from past conversations or memory to the thread."
+        @tier "presentation"
+      RECORD_BACK_REQUESTED -> external { }
+        @description "Return to the record beneath."
+        @tier "presentation"
+      ASSISTANT_PAGE_CONTEXT -> external { context : string!  label : string! }
+        @description "What the person is looking at; the assistant reads it with each question."
+        @tier "domain"
+      SUGGESTIONS_OPEN_REQUESTED -> external { }
+        @description "Load what the assistant prepared for this person."
+        @tier "domain"
+      STAGE_MARKS -> external { marks : [StageMark]! }
+        @description "The prepared suggestions as marks, each on the thing it is about."
+        @tier "domain"
+    }
+
+    listens {
+      Stage.STAGE_PRESSED -> STAGE_PRESSED
+      DrawerAsk.DRAWER_ASK_TAPPED -> ASK_TAPPED
+      DrawerBack.DRAWER_BACK_TAPPED -> BACK_TAPPED
+      DrawerModel.DRAWER_SCENE -> DRAWER_SCENE
+      AgentConversationModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+      *.SUGGESTIONS_SCENE -> SUGGESTIONS_SCENE
+      STAGE_PRESSED { id : string! }
+        @description "A drawn thing was pressed; the ask control opens the conversation."
+        @tier "presentation"
+      ASK_TAPPED { }
+        @description "Ask about the record the drawer shows."
+        @tier "presentation"
+      BACK_TAPPED { }
+        @description "The drawer's one Back."
+        @tier "presentation"
+      DRAWER_SCENE { scene : CompanionDrawerScene! }
+        @description "What the drawer shows and how deep."
+        @tier "presentation"
+      AGENT_SESSION_SCENE { scene : CompanionTalkScene! }
+        @description "The conversation's screen, and whether an action waits for a yes."
+        @tier "presentation"
+      SUGGESTIONS_SCENE { scene : CompanionSuggestions! }
+        @description "The suggestions that wait for the person."
+        @tier "presentation"
+    }
+  }
+
+  trait Drawer = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "drawer"
+      labelledBy: "drawer:title"
+      placement: "end"
+      width: 440
+      padding: 16
+      content: "drawerBody"
+      contents: ["drawerBody"]
+      trap: ["drawer:back", "drawer:close", "record", "drawerAsk", "talkNew", "talkChatsBtn", "talkMemoryBtn", "talkChats", "talkMemory", "talkYes", "talkNo", "talkComposer"]
+      variantBy: breakpoint
+      variants: { phone: { placement: "bottom", heightFrac: 0.86 }, tablet: { placement: "end", width: 440 } }
+      maxHeightBy: viewport
+      handle: true
+      swipeClose: true
+      travel: true
+      motionFrom: system
+      z: 40
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_MOTION -> RASM_MOTION
+      DrawerView.RASM_OVERLAY_OPEN -> RASM_OVERLAY_OPEN
+      DrawerView.RASM_OVERLAY_CLOSE -> RASM_OVERLAY_CLOSE
+    }
+  }
+
+  trait DrawerBody = StackAtom.traits.RasmStack {
+    config {
+      id: "drawerBody"
+      axis: "vertical"
+      look: ""
+      gap: 8
+      padding: 0
+      z: 41
+      collapseHidden: true
+      children: [{ id: "drawerHead", size: "fixed", main: 48 }, { id: "recordScroll", size: "fill" }, { id: "drawerAsk", size: "fixed", main: 52 }, { id: "talk", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      Drawer.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait DrawerHead = StackAtom.traits.RasmStack {
+    config {
+      id: "drawerHead"
+      axis: "horizontal"
+      look: ""
+      gap: 8
+      padding: 0
+      z: 42
+      collapseHidden: true
+      children: [{ id: "drawer:back", size: "fixed", main: 92 }, { id: "drawer:title", size: "fill" }, { id: "drawer:close", size: "fixed", main: 92 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      DrawerBody.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait DrawerBack = PressAtom.traits.RasmPressable {
+    config {
+      id: "drawer:back"
+      label: "drawer.back"
+      intent: "secondary"
+      action: DRAWER_BACK_TAPPED
+      order: 50
+      z: 43
+    }
+    listens {
+      DrawerView.RASM_PRESS_SET -> RASM_PRESS_SET
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      DrawerHead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait DrawerTitle = TextAtom.traits.RasmText {
+    config {
+      id: "drawer:title"
+      text: "drawer.assistant"
+      intent: "card"
+      valign: middle
+      fit: shrink
+      minSize: 14
+      headingLevel: 2
+      z: 43
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DrawerHead.RASM_PLACE -> RASM_PLACE
+      DrawerView.RASM_TEXT_SET -> RASM_TEXT_SET
+    }
+  }
+
+  trait DrawerClose = PressAtom.traits.RasmPressable {
+    config {
+      id: "drawer:close"
+      label: "drawer.close"
+      intent: "secondary"
+      action: DRAWER_CLOSE_TAPPED
+      order: 51
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      DrawerHead.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait RecordScroll = ScrollAtom.traits.RasmScroll {
+    config { id: "recordScroll", axis: "vertical", items: [{ id: "record", size: 640 }], edge: "partial", contentFrom: "record", barSize: 6, panParts: true, z: 41 }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      DrawerBody.RASM_PLACE -> RASM_PLACE
+      Record.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_STEP -> RASM_STEP
+      Surface.RASM_WHEEL -> RASM_WHEEL
+    }
+  }
+
+  trait Record = StackAtom.traits.RasmStack {
+    config {
+      id: "record"
+      axis: "vertical"
+      look: ""
+      gap: 12
+      padding: 0
+      z: 42
+      collapseHidden: true
+      children: []
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      RecordScroll.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait DrawerAsk = PressAtom.traits.RasmPressable {
+    config {
+      id: "drawerAsk"
+      label: "drawer.ask"
+      intent: "primary"
+      action: DRAWER_ASK_TAPPED
+      order: 58
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      DrawerBody.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait AgentConversationModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      AgentSessionRasm.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      AgentSessionRasm.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      AgentSessionRasm.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      AgentSessionRasm.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      AgentSessionRasm.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      AgentSessionRasm.SESSION_ASK_PRESSED -> ASK
+      AgentSessionRasm.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      AgentSessionRasm.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      AgentSessionRasm.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+      ASK { message : string! }
+      CHAT_PICKED { id : string!  row : AgentChatRow }
+      MEMORY_PICKED { id : string!  row : AgentMemoryRow! }
+      NEW_CHAT_CLICKED { }
+      OPEN_CHATS_CLICKED { }
+      OPEN_MEMORY_CLICKED { }
+    }
+  }
+
+  trait AgentSessionRasm = AgentSession.traits.AgentSessionRasm {
+    config {
+      chatId: "talkChat"
+      composerId: "talkComposer"
+      chatsListId: "talkChats"
+      memoryListId: "talkMemory"
+      listLead: 1
+    }
+    listens {
+      AgentConversationModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      TalkComposer.TALK_COMPOSER_SUBMITTED -> COMPOSER_SUBMITTED
+      TalkChatsList.TALK_CHAT_ROW -> CHAT_ROW_ACTION
+      TalkMemoryList.TALK_MEMORY_ROW -> MEMORY_ROW_ACTION
+      TalkChatsList.TALK_CHAT_SCROLL -> CHAT_LIST_SCROLL
+      TalkMemoryList.TALK_MEMORY_SCROLL -> MEMORY_LIST_SCROLL
+      TalkNew.TALK_NEW_PRESSED -> NEW_CHAT_TAPPED
+      TalkChatsBtn.TALK_CHATS_PRESSED -> OPEN_CHATS_TAPPED
+      TalkMemoryBtn.TALK_MEMORY_PRESSED -> OPEN_MEMORY_TAPPED
+      Companion.TALK_BACK_REQUESTED -> BACK_TAPPED
+      TalkYes.TALK_YES_PRESSED -> CONFIRM_YES_TAPPED
+      TalkNo.TALK_NO_PRESSED -> CONFIRM_NO_TAPPED
+    }
+  }
+
+  trait Talk = StackAtom.traits.RasmStack {
+    config {
+      id: "talk"
+      axis: "vertical"
+      look: ""
+      gap: 8
+      padding: 0
+      z: 41
+      collapseHidden: true
+      children: [{ id: "talkTools", size: "fixed", main: 48 }, { id: "talkChat", size: "fill" }, { id: "talkChats", size: "fill" }, { id: "talkMemory", size: "fill" }, { id: "talkConfirm", size: "fixed", main: 48 }, { id: "talkComposer", size: "fixed", main: 76 }]
+    }
+    listens {
+      TalkComposer.RASM_EXTENT -> RASM_EXTENT
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DrawerBody.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      TalkChatsList.RASM_EXTENT -> RASM_EXTENT
+      TalkMemoryList.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait TalkTools = StackAtom.traits.RasmStack {
+    config {
+      id: "talkTools"
+      axis: "horizontal"
+      look: ""
+      gap: 6
+      padding: 0
+      z: 42
+      collapseHidden: true
+      children: [{ id: "talkNew", size: "fill" }, { id: "talkChatsBtn", size: "fill" }, { id: "talkMemoryBtn", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+    }
+  }
+
+  trait TalkNew = PressAtom.traits.RasmPressable {
+    config {
+      id: "talkNew"
+      label: "talk.new"
+      intent: "secondary"
+      action: TALK_NEW_PRESSED
+      order: 60
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkTools.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait TalkChatsBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "talkChatsBtn"
+      label: "talk.chats"
+      intent: "secondary"
+      action: TALK_CHATS_PRESSED
+      order: 61
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkTools.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait TalkMemoryBtn = PressAtom.traits.RasmPressable {
+    config {
+      id: "talkMemoryBtn"
+      label: "talk.memory"
+      intent: "secondary"
+      action: TALK_MEMORY_PRESSED
+      order: 62
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkTools.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait TalkChat = ChatAtom.traits.RasmChat {
+    config {
+      id: "talkChat"
+      paintInput: false
+      showSender: false
+      title: "talk.title"
+      placeholder: "talk.placeholder"
+      z: 42
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      AgentSessionRasm.RASM_CHAT_MESSAGES -> RASM_CHAT_MESSAGES
+      AgentSessionRasm.RASM_CHAT_TITLE -> RASM_CHAT_TITLE
+      Surface.RASM_WHEEL -> RASM_WHEEL
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait TalkChatsList = ListAtom.traits.RasmList {
+    config {
+      id: "talkChats"
+      z: 42
+      rowH: 64
+      gap: 8
+      padding: 8
+      action: TALK_CHAT_ROW
+      scrollBy: TALK_CHAT_SCROLL
+      scrollMode: "pixels"
+      order: 65
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      AgentSessionRasm.RASM_LIST_ROWS -> RASM_LIST_ROWS
+      TalkChatsFling.LIST_FLING_NUDGE -> LIST_NUDGE
+    }
+  }
+
+  trait TalkChatsFling = ListAtom.traits.RasmListFling {
+    config {
+      id: "talkChats"
+    }
+    listens {
+      TalkChatsList.LIST_FLING_START -> FLING_START
+      TalkChatsList.LIST_FLING_STOP -> FLING_STOP
+      Surface.RASM_WHEEL -> RASM_WHEEL
+    }
+  }
+
+  trait TalkMemoryList = ListAtom.traits.RasmList {
+    config {
+      id: "talkMemory"
+      z: 42
+      rowH: 64
+      gap: 8
+      padding: 8
+      action: TALK_MEMORY_ROW
+      scrollBy: TALK_MEMORY_SCROLL
+      scrollMode: "pixels"
+      order: 66
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      AgentSessionRasm.RASM_LIST_ROWS -> RASM_LIST_ROWS
+      TalkMemoryFling.LIST_FLING_NUDGE -> LIST_NUDGE
+    }
+  }
+
+  trait TalkMemoryFling = ListAtom.traits.RasmListFling {
+    config {
+      id: "talkMemory"
+    }
+    listens {
+      TalkMemoryList.LIST_FLING_START -> FLING_START
+      TalkMemoryList.LIST_FLING_STOP -> FLING_STOP
+      Surface.RASM_WHEEL -> RASM_WHEEL
+    }
+  }
+
+  trait TalkConfirm = StackAtom.traits.RasmStack {
+    config {
+      id: "talkConfirm"
+      axis: "horizontal"
+      look: ""
+      gap: 8
+      padding: 0
+      z: 42
+      children: [{ id: "talkYes", size: "fill" }, { id: "talkNo", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Talk.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait TalkYes = PressAtom.traits.RasmPressable {
+    config {
+      id: "talkYes"
+      label: "talk.yes"
+      intent: "primary"
+      action: TALK_YES_PRESSED
+      order: 67
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkConfirm.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait TalkNo = PressAtom.traits.RasmPressable {
+    config {
+      id: "talkNo"
+      label: "talk.no"
+      intent: "secondary"
+      action: TALK_NO_PRESSED
+      order: 68
+      z: 43
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkConfirm.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait TalkComposer = FieldAtom.traits.RasmTextField {
+    config {
+      id: "talkComposer"
+      label: "talk.composerLabel"
+      placeholder: "talk.placeholder"
+      changed: TALK_COMPOSER_CHANGED
+      submitted: TALK_COMPOSER_SUBMITTED
+      order: 69
+      z: 42
+    }
+    listens {
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      TalkComposerBuf.KEY -> BUFFER_KEY
+      TalkComposerBuf.EDITOR_HOVER -> BUFFER_HOVER
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_TEXT -> RASM_TEXT
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      TalkComposerBuf.BUFFER_EDITED -> BUFFER_EDITED
+      TalkComposerBuf.CURSOR_MOVED -> CURSOR_MOVED
+      Talk.RASM_PLACE -> RASM_PLACE
+      AgentSessionRasm.RASM_TEXTFIELD_SET -> RASM_TEXTFIELD_SET
+    }
+  }
+
+  trait TalkComposerBuf = BufAtom.traits.Buffer {
+    config {
+      slot: sidebar
+      headless: true
+    }
+    listens {
+      TalkComposer.LOAD_TEXT -> LOAD_TEXT
+      TalkComposer.INSERT_TEXT -> INSERT_TEXT
+      TalkComposer.BACKSPACE -> BACKSPACE
+      TalkComposer.MOTION -> MOTION
+      TalkComposer.OPERATE -> OPERATE
+      TalkComposer.CURSOR_SET -> CURSOR_SET
+    }
+  }
+
+  listens {
+    Stage.RASM_PAINT -> Surface.RASM_PAINT
+    Stage.RASM_EXTENT -> Page.RASM_EXTENT
+    Stage.RASM_FOCUS_GROUP -> Focus.RASM_FOCUS_GROUP
+    DrawerView.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Companion.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Drawer.RASM_PLACE -> Surface.RASM_PLACE
+    Drawer.RASM_PAINT -> Surface.RASM_PAINT
+    Drawer.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    Drawer.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Drawer.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    RecordScroll.RASM_PLACE -> Surface.RASM_PLACE
+    RecordScroll.RASM_PAINT -> Surface.RASM_PAINT
+    RecordScroll.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    DrawerBody.RASM_PLACE -> Surface.RASM_PLACE
+    DrawerBody.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    DrawerBody.RASM_PAINT -> Surface.RASM_PAINT
+    DrawerHead.RASM_PLACE -> Surface.RASM_PLACE
+    DrawerHead.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    DrawerHead.RASM_PAINT -> Surface.RASM_PAINT
+    Record.RASM_PLACE -> Surface.RASM_PLACE
+    Record.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Record.RASM_PAINT -> Surface.RASM_PAINT
+    Talk.RASM_PLACE -> Surface.RASM_PLACE
+    Talk.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Talk.RASM_PAINT -> Surface.RASM_PAINT
+    TalkTools.RASM_PLACE -> Surface.RASM_PLACE
+    TalkTools.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    TalkTools.RASM_PAINT -> Surface.RASM_PAINT
+    TalkConfirm.RASM_PLACE -> Surface.RASM_PLACE
+    TalkConfirm.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    TalkConfirm.RASM_PAINT -> Surface.RASM_PAINT
+    DrawerBack.RASM_PAINT -> Surface.RASM_PAINT
+    DrawerTitle.RASM_PAINT -> Surface.RASM_PAINT
+    DrawerClose.RASM_PAINT -> Surface.RASM_PAINT
+    DrawerAsk.RASM_PAINT -> Surface.RASM_PAINT
+    TalkNew.RASM_PAINT -> Surface.RASM_PAINT
+    TalkChatsBtn.RASM_PAINT -> Surface.RASM_PAINT
+    TalkMemoryBtn.RASM_PAINT -> Surface.RASM_PAINT
+    TalkYes.RASM_PAINT -> Surface.RASM_PAINT
+    TalkNo.RASM_PAINT -> Surface.RASM_PAINT
+    TalkChat.RASM_PAINT -> Surface.RASM_PAINT
+    TalkChatsList.RASM_PAINT -> Surface.RASM_PAINT
+    TalkMemoryList.RASM_PAINT -> Surface.RASM_PAINT
+    TalkComposer.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Stage, DrawerModel, DrawerView, Companion, Drawer, DrawerBody, DrawerHead, DrawerBack, DrawerTitle, DrawerClose, RecordScroll, Record, DrawerAsk, AgentConversationModel, AgentSessionRasm, Talk, TalkTools, TalkNew, TalkChatsBtn, TalkMemoryBtn, TalkChat, TalkChatsList, TalkChatsFling, TalkMemoryList, TalkMemoryFling, TalkConfirm, TalkYes, TalkNo, TalkComposer, TalkComposerBuf, SoundPin, SoundToggle, Sound }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/page" }
+}

@@ -9,6 +9,7 @@ orbital RecordDrawerOrbital {
   type DrawerEntry = { kind : string!, id : string!, label : string, status : string }
   type DrawerAction = { label : string!, event : string!, icon : string, variant : primary | secondary | ghost | danger, roles : [string], statuses : [string] }
   type DrawerKind = { kind : string!, children : [node], openPage : boolean, actions : [DrawerAction] }
+  type DrawerRasmKind = { kind : string!, parts : [string]!, openPage : boolean }
   type RecordDrawerScene = { open : boolean!, expanded : boolean!, recordId : string!, recordKind : string!, fromList : string!, stack : [DrawerEntry]!, openPage : boolean! }
 
   entity RecordDrawerView [runtime] {
@@ -425,6 +426,11 @@ orbital RecordDrawerOrbital {
   trait RecordDrawerRasm -> RecordDrawerRasmView [client] {
     @description "The Rasm view of std-record-drawer: drives the kit's overlay (opened and closed), title text, Back, expand, open-page and close buttons from the scene RecordDrawerModel announces, and hands their presses back as *_PRESSED. It paints nothing itself; the page composes the kit atoms and routes their press actions to the DRAWER_*_TAP events. The record itself is std-record-detail's RecordItemDetailRasm (closeShown off) placed inside the overlay; its RecordItemDetailModel is opened from the drawer's OPEN_RECORD exactly as for the web contentTrait. Title-row actions are not driven here."
     config {
+      kinds : [DrawerRasmKind] = []
+        @label "Which kinds of record does the drawer hold?"
+        @description "Each entry names a kind of record and the ids of the kit parts inside the overlay that show it. The parts of the shown kind are shown and every other kind's are hidden; a part two kinds name stays shown for both. A kind with no page of its own, such as a conversation, sets `openPage` off. Empty: the overlay's parts are left alone."
+        @synonyms "record kinds, drawer contents, cross-linked records, conversation in the drawer"
+        @tier "domain"
       overlay : string = "drawer"
         @label "Overlay id"
         @description "The std-rasm-overlay id that holds the drawer, placed at the end."
@@ -474,6 +480,7 @@ orbital RecordDrawerOrbital {
 
     state idle {
       INIT -> idle
+        (when (> (array/len @config.kinds) 0) (emit RASM_VISIBLE { owner: @config.overlay, shown: [], hidden: (array/unique (array/flatten (array/map @config.kinds (fn k @k.parts)))) }))
       DRAWER_SCENE -> idle when ?scene.open
         (set @entity.scene ?scene)
         (emit RASM_OVERLAY_OPEN { id: @config.overlay })
@@ -481,10 +488,12 @@ orbital RecordDrawerOrbital {
         (when (= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, labelKey: @config.backLabel }))
         (when (!= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, label: (str/concat @config.backPrefix " " (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList)) }))
         (emit RASM_PRESS_KEY { id: @config.expandButton, key: (if ?scene.expanded @config.collapseKey @config.expandKey) })
-        (emit RASM_VISIBLE { owner: @config.overlay, shown: (array/concat [@config.closeButton] (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [@config.backButton] []) (if ?scene.openPage [@config.openPageButton] [])), hidden: (array/concat (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [] [@config.backButton]) (if ?scene.openPage [] [@config.openPageButton])) })
+        (let ((parts (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k @k.parts)))) (page (and ?scene.openPage (array/every (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k (default @k.openPage true))))))
+          (emit RASM_VISIBLE { owner: @config.overlay, shown: (array/concat [@config.closeButton] (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [@config.backButton] []) (if @page [@config.openPageButton] []) @parts), hidden: (array/concat (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [] [@config.backButton]) (if @page [] [@config.openPageButton]) (array/filter (array/unique (array/flatten (array/map @config.kinds (fn k @k.parts)))) (fn p (not (array/includes @parts @p))))) }))
       DRAWER_SCENE -> idle when (not ?scene.open)
         (set @entity.scene ?scene)
         (emit RASM_OVERLAY_CLOSE { id: @config.overlay })
+        (when (> (array/len @config.kinds) 0) (emit RASM_VISIBLE { owner: @config.overlay, shown: [], hidden: (array/unique (array/flatten (array/map @config.kinds (fn k @k.parts)))) }))
       DRAWER_BACK_TAP -> idle
         (emit BACK_PRESSED {})
       DRAWER_EXPAND_TAP -> idle

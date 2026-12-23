@@ -647,7 +647,7 @@ orbital BillableHourOrbital {
   }
 
   trait BillableHourRasm -> BillableHourRasmView [client] {
-    @description "The Rasm view of std-billable-hour: drives the Rasm kit from the scene BillableHourModel announces. Loading, refreshing, invoicing and writing off set the state block to loading; an error sets it to error; the list hides the state block, hands the entries to the row list (worker, date, matter and hours, status mark) and sets the previous and next page buttons; an opened entry sets its title and summary texts and the Invoice and Write Off buttons by role. Taps are handed back as the *_PRESSED events."
+    @description "The Rasm view of std-billable-hour: drives the Rasm kit from the scene BillableHourModel announces. Loading, refreshing, invoicing and writing off set the state block to loading; an error sets it to error; the list hides the state block, hands the entries to the row list (worker, date, matter and hours, status mark) and sets the std-rasm-pager's page and page count; an opened entry sets its title and summary texts and the Invoice and Write Off buttons by role. Taps are handed back as the *_PRESSED events."
     initial: ready
 
     state ready {
@@ -670,10 +670,9 @@ orbital BillableHourOrbital {
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "list")
         (set @entity.scene ?scene)
         (set @entity.rows ?scene.rows)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?scene.rows) 0) "empty" "hidden"), title: "", body: "", action: "", titleKey: @config.emptyKey })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.workerName, subtitle: (str/concat @r.workDate " · " (default @r.matterId "") " · " @r.hours), mark: @r.invoiceStatus, trailing: "", trailKey: @config.writeOffKey, selected: false })) })
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= (* ?scene.page ?scene.pageSize) ?scene.totalCount) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1))) })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "detail")
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
@@ -684,10 +683,9 @@ orbital BillableHourOrbital {
         (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backKey, disabled: false })
       BILLABLE_ROW_TAPPED -> ready
         (emit OPEN_HOURS_PRESSED { id: ?id, row: (array/nth @entity.rows ?index) })
-      PREV_TAPPED -> ready
-        (emit REFETCH_PAGE_PRESSED { page: (- @entity.scene.page 1) })
-      NEXT_TAPPED -> ready
-        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      BILLABLE_PAGE -> ready when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BILLABLE_PAGE -> ready when (!= ?id @config.pagerId)
       INVOICE_TAPPED -> ready
         (emit INVOICE_HOURS_PRESSED { id: @entity.scene.row.id })
       WRITE_OFF_TAPPED -> ready
@@ -709,13 +707,11 @@ orbital BillableHourOrbital {
       }
         @description "An entry row was pressed."
         @tier "presentation"
-      PREV_TAPPED {
+      BILLABLE_PAGE {
+        id : string!
+        page : number!
       }
-        @description "The previous page button was pressed."
-        @tier "presentation"
-      NEXT_TAPPED {
-      }
-        @description "The next page button was pressed."
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
         @tier "presentation"
       INVOICE_TAPPED {
       }
@@ -738,6 +734,7 @@ orbital BillableHourOrbital {
         title : string
         body : string
         action : string
+        titleKey : MessageKey
         bodyKey : MessageKey
       }
         @description "Sets the state block's kind and text; the body key wins over the literal body."
@@ -760,6 +757,13 @@ orbital BillableHourOrbital {
         disabled : boolean
       }
         @description "Sets a button's catalog label and disabled state."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
         @tier "presentation"
       REFETCH_PAGE_PRESSED -> external {
         page : number!
@@ -789,6 +793,10 @@ orbital BillableHourOrbital {
     }
 
     config {
+      emptyKey : MessageKey = "noTimeEntries"
+        @label "Empty list message"
+        @description "Catalog key the state block shows when the list has no entries."
+        @tier "presentation"
       stateId : string = "billable-state"
         @label "State block id"
         @description "The Rasm state block this view drives."
@@ -797,13 +805,9 @@ orbital BillableHourOrbital {
         @label "List id"
         @description "The Rasm row list this view feeds."
         @tier "presentation"
-      prevId : string = "billable-prev"
-        @label "Previous button id"
-        @description "The Rasm button that asks for the previous page."
-        @tier "presentation"
-      nextId : string = "billable-next"
-        @label "Next button id"
-        @description "The Rasm button that asks for the next page."
+      pagerId : string = "billable-pager"
+        @label "Pager id"
+        @description "The id of the std-rasm-pager this view drives."
         @tier "presentation"
       detailTitleId : string = "billable-detail-title"
         @label "Detail title id"

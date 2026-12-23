@@ -944,6 +944,7 @@ orbital SavedSearchOrbital {
         (emit RASM_PRESS_SET { id: @config.saveCurrentId, hidden: true })
         (emit RASM_PRESS_SET { id: @config.saveId, hidden: true })
         (emit RASM_PRESS_SET { id: @config.cancelId, hidden: true })
+        (emit RASM_VISIBLE { owner: @config.saveId, shown: [], hidden: [@config.nameId, @config.frequencyId, @config.saveId, @config.cancelId] })
       SAVED_SEARCH_SCENE -> shown
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= ?scene.phase "error") "error" (if (and (= ?scene.phase "browsing") (= (array/len ?scene.rows) 0)) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "error") ?scene.error ""), action: "" })
@@ -952,6 +953,7 @@ orbital SavedSearchOrbital {
         (emit RASM_PRESS_SET { id: @config.saveCurrentId, hidden: (!= ?scene.phase "browsing") })
         (emit RASM_PRESS_SET { id: @config.saveId, hidden: (!= ?scene.phase "editing") })
         (emit RASM_PRESS_SET { id: @config.cancelId, hidden: (!= ?scene.phase "editing") })
+        (emit RASM_VISIBLE { owner: @config.saveId, shown: (if (= ?scene.phase "editing") [@config.nameId, @config.frequencyId, @config.saveId, @config.cancelId] []), hidden: (if (= ?scene.phase "editing") [] [@config.nameId, @config.frequencyId, @config.saveId, @config.cancelId]) })
         (when (= ?scene.phase "editing")
           (emit RASM_TEXTFIELD_SET { id: @config.nameId, text: ?scene.name }))
         (when (= ?scene.phase "editing")
@@ -1067,6 +1069,13 @@ orbital SavedSearchOrbital {
         hidden : boolean
       }
         @description "Shows save-current while browsing and save and cancel while editing."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the name, frequency, save and cancel controls while a saved search is edited, and hides them otherwise."
         @tier "presentation"
       RASM_TEXTFIELD_SET -> external {
         id : string!

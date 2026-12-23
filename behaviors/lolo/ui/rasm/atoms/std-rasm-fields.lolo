@@ -115,7 +115,14 @@ orbital RasmFieldsOrbital {
                   (emit @config.fieldPress { id: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), index: @plate }))
                 (when (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (= (default @f.kind "text") "link"))
                   (emit @config.linkEvent { key: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), value: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.value) }))))))
-      FIELDS_PAINT -> ready when (!= @entity.rect null)
+      FIELDS_PAINT -> ready when (and (!= @entity.rect null) (and (= (array/len @entity.fields) 0) (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null))))
+        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (pad (object/get @entity.space @config.paddingBy @config.padding)) (rtl (= @entity.dir "rtl")) (look (default (object/get @entity.looks "fields/empty/idle" null) (default (object/get @entity.looks "text/caption/idle" null) {}))) (key : MessageKey? @config.emptyKey))
+          (let ((line : RasmText { id: (str/concat @config.id ":empty"), key: @key, text: null, x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y @pad) (/ @config.rowH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, maxWidth: (math/max 1 (- @r.w (* 2 @pad))) }))
+            (let ((lines : [RasmText] (if (<= @r.w 0) [] [@line])))
+              (do
+                (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @config.rowH (* 2 @pad)) })
+                (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: [], texts: @lines })))))
+      FIELDS_PAINT -> ready when (and (!= @entity.rect null) (not (and (= (array/len @entity.fields) 0) (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null)))))
         (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (n (array/len @entity.fields)) (cols (math/max 1 (math/min 3 (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.columns)) @config.columns)))) (rtl (= @entity.dir "rtl")) (stacked (= @config.layout "stacked")) (pad (object/get @entity.space @config.paddingBy @config.padding)) (g (object/get @entity.space @config.gapBy @config.gap)))
           (let ((rh (if @stacked (* @config.rowH 1.6) @config.rowH)))
             (let ((colW (/ (- (- @r.w (* 2 @pad)) (* @g (- @cols 1))) @cols)))
@@ -245,6 +252,10 @@ orbital RasmFieldsOrbital {
       id : string = "fields"
         @label "Id"
         @description "The list's RASM_PLACE key, paint id and RASM_FIELDS_SET address."
+        @tier "presentation"
+      emptyKey : MessageKey? = null
+        @label "Empty message"
+        @description "The catalog key of the line painted while no fields are set, for a panel beside a list where nothing is picked yet; null paints nothing."
         @tier "presentation"
       z : number = 2
         @label "Z"

@@ -1369,7 +1369,7 @@ orbital BrowseItemOrbital {
   }
 
   trait BrowseItemRasm -> BrowseItemRasmView [client] {
-    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. With `itemActions` each row also carries those actions as buttons (labels by catalog key, shown to the `viewerRole` they name) and a press is handed back as ITEM_ACTION_PRESSED { id, action }. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_ROW_ACTION (the list's rowAction), BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
+    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), and a std-rasm-pager from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. With `itemActions` each row also carries those actions as buttons (labels by catalog key, shown to the `viewerRole` they name) and a press is handed back as ITEM_ACTION_PRESSED { id, action }. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_ROW_ACTION (the list's rowAction), BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
     initial: waiting
 
     state waiting {
@@ -1377,11 +1377,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (when (!= @config.listId "") (emit RASM_LIST_LOADING { id: @config.listId, loading: true }))
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= @config.listId "") (= @config.loadingBy "state")) "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (when (!= @config.listId "") (emit RASM_LIST_LOADING { id: @config.listId, loading: true }))
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= @config.listId "") (= @config.loadingBy "state")) "loading" "hidden") })
       BROWSE_SCENE -> waiting when (= ?phase "reopening")
         (set @entity.browseKeptKey (if ?kept ?keptKey ""))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
@@ -1391,9 +1391,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseRows ?data)
         (when (!= @config.listId "") (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.titleField "") ""))) (let ((ps (str/split (if (= @p "") @config.titleField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) ""))) (if (= @config.titleFormat "text") @raw (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @config.titleFormat "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))))),subtitle: (if (= @config.subtitleField null) "" (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.subtitleField "") ""))) (let ((ps (str/split (if (= @p "") @config.subtitleField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) ""))) (if (= @config.subtitleFormat "text") @raw (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @config.subtitleFormat "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) ""))))))), mark: (if (= @config.markField null) "" (default (let ((fv (object/get @r @config.markField))) (if (= @fv null) "" (str/concat "" @fv))) "")), trailing: (if (= @config.trailField null) "" (let ((p (default (object/get @config.displayPaths @config.trailField "") "")) (src (if (= @p "") @config.trailField @p)) (raw (default (as (let ((ps (str/split @src "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) "")) (v (let ((ps (str/split @src "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) (fmt @config.trailFormat) (cur (if (= @config.currencyField "") "" (default (as (object/get @r @config.currencyField "") string) "")))) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num (if (= @cur "") @config.currency @cur)) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))) @raw)))), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (or (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) (let ((rule : BrowseActionRule (default (object/get @config.actionRules @a.action) {}))) (not (and (or (and (= @rule.roles null) (= @rule.ownerField null)) (and (!= @rule.roles null) (array/includes (default @rule.roles []) (default @user.role ""))) (and (!= @rule.ownerField null) (= (str/concat "" (default (as (object/get @r (default @rule.ownerField "") "") string) "")) @user.id))) (or (= @rule.whenField null) (let ((v (default (as (object/get @r (default @rule.whenField "") "") BrowseRuleValue) ""))) (and (or (= @rule.whenIn null) (array/includes (default @rule.whenIn []) @v)) (or (= @rule.whenNotIn null) (not (array/includes (default @rule.whenNotIn []) @v)))))))))) })) } (if (and (!= (default (object/get @config.displayPaths @config.titleField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.titleField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { titleKey: (default @config.displayFallback "emptyTitle") } {}) (if (= @config.subtitleField null) {} (if (and (!= (default (object/get @config.displayPaths @config.subtitleField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.subtitleField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { subtitleKey: (default @config.displayFallback "emptyTitle") } {})) (if (= @config.trailField null) {} (if (and (!= (default (object/get @config.displayPaths @config.trailField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.trailField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { trailKey: (default @config.displayFallback "emptyTitle") } {})) (if (= @config.trailField null) {} (let ((word (default (as (object/get @r @config.trailField) string) ""))) (let ((tls : [ValueLabel] @config.trailLabels)) (let ((hit (array/find @tls (fn l (= @l.value @word))))) (if (!= @hit null) { trailing: "", trailKey: @hit.labelKey } {}))))) (if (= @config.currencyField "") {} (let ((cur (default (as (object/get @r @config.currencyField "") string) ""))) (if (= @cur "") {} { currency: @cur })))(if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (let ((fv (object/get @r @config.toneField))) (if (= @fv null) "" (str/concat "" @fv))) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (= @config.metaField null) {} { meta: (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.metaField "") ""))) (let ((ps (str/split (if (= @p "") @config.metaField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) "")) (v (let ((p (default (object/get @config.displayPaths @config.metaField "") ""))) (let ((ps (str/split (if (= @p "") @config.metaField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))))) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))) @raw))) }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (= @config.markField null) {} (let ((word (default (let ((fv (object/get @r @config.markField))) (if (= @fv null) "" (str/concat "" @fv))) ""))) (object/merge (let ((mls : [ValueLabel] @config.markLabels)) (let ((hit (array/find @mls (fn l (= @l.value @word))))) (if (!= @hit null) { markKey: @hit.labelKey } {}))) (if (object/has @config.markTones @word) { tone: (default (object/get @config.markTones @word) "") } {}))))))) }))
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
-        (when (!= @config.prevId "") (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) }))
-        (when (!= @config.nextId "") (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) }))
-        (when (!= @config.pagerId "") (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " (math/max 1 ?pageCount)) }))
+        (when (!= @config.pagerId "") (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) }))
       BROWSE_SCENE -> waiting when (= ?phase "failed")
         (set @entity.browseKeptKey "")
         (set @entity.browseRows [])
@@ -1420,11 +1418,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (when (!= @config.listId "") (emit RASM_LIST_LOADING { id: @config.listId, loading: true }))
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= @config.listId "") (= @config.loadingBy "state")) "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (when (!= @config.listId "") (emit RASM_LIST_LOADING { id: @config.listId, loading: true }))
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= @config.listId "") (= @config.loadingBy "state")) "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
       BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
@@ -1434,9 +1432,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseRows ?data)
         (when (!= @config.listId "") (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.titleField "") ""))) (let ((ps (str/split (if (= @p "") @config.titleField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) ""))) (if (= @config.titleFormat "text") @raw (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @config.titleFormat "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))))),subtitle: (if (= @config.subtitleField null) "" (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.subtitleField "") ""))) (let ((ps (str/split (if (= @p "") @config.subtitleField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) ""))) (if (= @config.subtitleFormat "text") @raw (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @config.subtitleFormat "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) ""))))))), mark: (if (= @config.markField null) "" (default (let ((fv (object/get @r @config.markField))) (if (= @fv null) "" (str/concat "" @fv))) "")), trailing: (if (= @config.trailField null) "" (let ((p (default (object/get @config.displayPaths @config.trailField "") "")) (src (if (= @p "") @config.trailField @p)) (raw (default (as (let ((ps (str/split @src "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) "")) (v (let ((ps (str/split @src "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) (fmt @config.trailFormat) (cur (if (= @config.currencyField "") "" (default (as (object/get @r @config.currencyField "") string) "")))) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num (if (= @cur "") @config.currency @cur)) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))) @raw)))), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (or (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) (let ((rule : BrowseActionRule (default (object/get @config.actionRules @a.action) {}))) (not (and (or (and (= @rule.roles null) (= @rule.ownerField null)) (and (!= @rule.roles null) (array/includes (default @rule.roles []) (default @user.role ""))) (and (!= @rule.ownerField null) (= (str/concat "" (default (as (object/get @r (default @rule.ownerField "") "") string) "")) @user.id))) (or (= @rule.whenField null) (let ((v (default (as (object/get @r (default @rule.whenField "") "") BrowseRuleValue) ""))) (and (or (= @rule.whenIn null) (array/includes (default @rule.whenIn []) @v)) (or (= @rule.whenNotIn null) (not (array/includes (default @rule.whenNotIn []) @v)))))))))) })) } (if (and (!= (default (object/get @config.displayPaths @config.titleField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.titleField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { titleKey: (default @config.displayFallback "emptyTitle") } {}) (if (= @config.subtitleField null) {} (if (and (!= (default (object/get @config.displayPaths @config.subtitleField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.subtitleField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { subtitleKey: (default @config.displayFallback "emptyTitle") } {})) (if (= @config.trailField null) {} (if (and (!= (default (object/get @config.displayPaths @config.trailField "") "") "") (!= @config.displayFallback null) (= (let ((ps (str/split (default (object/get @config.displayPaths @config.trailField "") "") "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) null)) { trailKey: (default @config.displayFallback "emptyTitle") } {})) (if (= @config.trailField null) {} (let ((word (default (as (object/get @r @config.trailField) string) ""))) (let ((tls : [ValueLabel] @config.trailLabels)) (let ((hit (array/find @tls (fn l (= @l.value @word))))) (if (!= @hit null) { trailing: "", trailKey: @hit.labelKey } {}))))) (if (= @config.currencyField "") {} (let ((cur (default (as (object/get @r @config.currencyField "") string) ""))) (if (= @cur "") {} { currency: @cur })))(if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (let ((fv (object/get @r @config.toneField))) (if (= @fv null) "" (str/concat "" @fv))) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (= @config.metaField null) {} { meta: (let ((raw (default (as (let ((p (default (object/get @config.displayPaths @config.metaField "") ""))) (let ((ps (str/split (if (= @p "") @config.metaField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null)))) string) "")) (v (let ((p (default (object/get @config.displayPaths @config.metaField "") ""))) (let ((ps (str/split (if (= @p "") @config.metaField @p) "."))) (let ((holder : BrowseRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r BrowseRow) {}) (fn m k (default (as (object/get @m @k) BrowseRow) {}))))) (object/get @holder (default (array/last @ps) "") null))))) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) (if (= @config.dateFormat "") "YYYY-MM-DD" @config.dateFormat)) "") (default (time/format (default @d (time/now)) (if (= @config.dateFormat "") "YYYY-MM-DD HH:mm" @config.dateFormat)) "")))) @raw))) }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (= @config.markField null) {} (let ((word (default (let ((fv (object/get @r @config.markField))) (if (= @fv null) "" (str/concat "" @fv))) ""))) (object/merge (let ((mls : [ValueLabel] @config.markLabels)) (let ((hit (array/find @mls (fn l (= @l.value @word))))) (if (!= @hit null) { markKey: @hit.labelKey } {}))) (if (object/has @config.markTones @word) { tone: (default (object/get @config.markTones @word) "") } {}))))))) }))
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
-        (when (!= @config.prevId "") (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) }))
-        (when (!= @config.nextId "") (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) }))
-        (when (!= @config.pagerId "") (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " (math/max 1 ?pageCount)) }))
+        (when (!= @config.pagerId "") (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) }))
       BROWSE_SCENE -> shown when (= ?phase "failed")
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
       BROWSE_SCENE -> shown when (= ?phase "reshown")
@@ -1447,12 +1443,9 @@ orbital BrowseItemOrbital {
         (emit ROW_ACTION_PRESSED { id: ?id })
       BROWSE_ROW_ACTION -> shown
         (emit ITEM_ACTION_PRESSED { id: ?id, action: ?action, row: (default (array/find @entity.browseRows (fn r (= @r.id ?id))) { id: ?id }) })
-      BROWSE_PREV -> shown when (> @entity.browsePage 1)
-        (emit REFETCH_PAGE_PRESSED { page: (- @entity.browsePage 1) })
-      BROWSE_PREV -> shown when (<= @entity.browsePage 1)
-      BROWSE_NEXT -> shown when (< @entity.browsePage @entity.browsePageCount)
-        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.browsePage 1) })
-      BROWSE_NEXT -> shown when (>= @entity.browsePage @entity.browsePageCount)
+      BROWSE_PAGE -> shown when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> shown when (!= ?id @config.pagerId)
       BROWSE_SEARCH_CHANGED -> shown
         (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
     }
@@ -1478,17 +1471,12 @@ orbital BrowseItemOrbital {
       }
         @description "The state block: loading while the list opens, empty (emptyKey) or hidden once loaded, error (failedKey, the error as its body) when the first load failed."
         @tier "presentation"
-      RASM_PRESS_SET -> external {
+      RASM_PAGER_SET -> external {
         id : string!
-        disabled : boolean
+        page : number!
+        pages : number!
       }
-        @description "Disables the previous and next buttons when there is no page that way."
-        @tier "presentation"
-      RASM_TEXT_SET -> external {
-        id : string!
-        text : string!
-      }
-        @description "The page counter, as page / pages."
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
         @tier "presentation"
       ROW_PRESSED -> external {
         id : string!
@@ -1560,13 +1548,11 @@ orbital BrowseItemOrbital {
       }
         @description "One of a row's actions was pressed; the composing Rasm page routes the std-rasm-list's rowAction here."
         @tier "presentation"
-      BROWSE_PREV {
+      BROWSE_PAGE {
+        id : string!
+        page : number!
       }
-        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
-        @tier "presentation"
-      BROWSE_NEXT {
-      }
-        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
         @tier "presentation"
       BROWSE_SEARCH_CHANGED {
         value : string!
@@ -1576,6 +1562,10 @@ orbital BrowseItemOrbital {
     }
 
     config {
+      loadingBy : "list" | "state" = "list"
+        @label "Loading shown by"
+        @description "list lets the list draw its own loading rows and hides the state; state shows the state's loading, for a target that draws none."
+        @tier "presentation"
       listId : string = "browseList"
         @label "List id"
         @description "The id of the std-rasm-list that paints the rows."
@@ -1584,17 +1574,9 @@ orbital BrowseItemOrbital {
         @label "State id"
         @description "The id of the std-rasm-state block for loading, empty and error."
         @tier "presentation"
-      prevId : string = "browsePrev"
-        @label "Previous id"
-        @description "The id of the previous-page std-rasm-pressable."
-        @tier "presentation"
-      nextId : string = "browseNext"
-        @label "Next id"
-        @description "The id of the next-page std-rasm-pressable."
-        @tier "presentation"
       pagerId : string = "browsePager"
-        @label "Page counter id"
-        @description "The id of the std-rasm-text that paints the page counter."
+        @label "Pager id"
+        @description "The id of the std-rasm-pager; empty for a list with no pager."
         @tier "presentation"
       rowEntity : entity = BrowseItem
         @label "Row entity"
@@ -1716,11 +1698,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (emit RASM_CARDS_LOADING { id: @config.cardsId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.cardsId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (emit RASM_CARDS_LOADING { id: @config.cardsId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.cardsId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (= ?phase "reopening")
         (set @entity.browseKeptKey (if ?kept ?keptKey ""))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
@@ -1760,11 +1742,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (emit RASM_CARDS_LOADING { id: @config.cardsId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.cardsId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (emit RASM_CARDS_LOADING { id: @config.cardsId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.cardsId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
       BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
@@ -2032,11 +2014,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (emit RASM_TABLE_LOADING { id: @config.tableId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.tableId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (emit RASM_TABLE_LOADING { id: @config.tableId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.tableId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (= ?phase "reopening")
         (set @entity.browseKeptKey (if ?kept ?keptKey ""))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
@@ -2074,11 +2056,11 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
         (emit RASM_TABLE_LOADING { id: @config.tableId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.tableId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
         (emit RASM_TABLE_LOADING { id: @config.tableId })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= @config.tableId "") "loading" "hidden") })
       BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
       BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))

@@ -105,10 +105,7 @@ orbital ModQueueItemOrbital {
 
   entity ModQueueRasmView [runtime] {
     id : string!
-    queueRows : [ModQueueItem] @description "The rows the Rasm view last drew, which a row action hands back whole." = []
-    queuePage : number @description "The page the Rasm view last drew." = 1
-    queuePageCount : number @description "The pages the queue fills, as the Rasm view last drew them." = 1
-  }
+    queueRows : [ModQueueItem] @description "The rows the Rasm view last drew, which a row action hands back whole." = []  }
 
   trait ModQueueItemModel -> ModQueueItem {
     @description "The moderation-queue mechanism with no drawing: it loads pending items, auto-escalates those over the threshold, persists each Approve / Reject / Escalate verdict onto the row, and announces every change as MOD_QUEUE_SCENE, which the web view draws."
@@ -572,7 +569,7 @@ orbital ModQueueItemOrbital {
   }
 
   trait ModQueueItemRasm -> ModQueueRasmView [client] {
-    @description "The Rasm view of std-mod-queue: draws the scene ModQueueItemModel announces into a std-rasm-list (title = target type, subtitle = reason, mark = status, trailing = flag count; targetTypeLabels, reasonLabels, statusLabels and statusTones replace the raw stored values) and a std-rasm-state block, each row carrying the Approve / Reject / Escalate buttons the viewer's role allows; a press is handed back to the model as APPROVE, REJECT or ESCALATE { id, row }. It asks the model to open the queue when the page loads."
+    @description "The Rasm view of std-mod-queue: draws the scene ModQueueItemModel announces into a std-rasm-list (title = target type, subtitle = reason, mark = status, trailing = flag count; targetTypeLabels, reasonLabels, statusLabels and statusTones replace the raw stored values) a std-rasm-state block and a std-rasm-pager (a page picked there, handed back as QUEUE_PAGE, asks the model for it), each row carrying the Approve / Reject / Escalate buttons the viewer's role allows; a press is handed back to the model as APPROVE, REJECT or ESCALATE { id, row }. It asks the model to open the queue when the page loads."
     initial: shown
 
     state shown {
@@ -586,19 +583,12 @@ orbital ModQueueItemOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: ?scene.error })
       MOD_QUEUE_SCENE -> shown when (= ?scene.phase "reviewing")
         (set @entity.queueRows ?scene.rows)
-        (set @entity.queuePage ?scene.page)
-        (set @entity.queuePageCount (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize))))
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?scene.page (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
-        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?scene.page " / " (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize))) })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: (default (as @r.targetType string) ""), titleKey: (let ((ls : [ValueLabel] @config.targetTypeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (default (as @r.targetType string) "")))))) (if (= @hit null) null @hit.labelKey))), subtitle: (default (as @r.reason string) ""), subtitleKey: (let ((ls : [ValueLabel] @config.reasonLabels)) (let ((hit (array/find @ls (fn l (= @l.value (default (as @r.reason string) "")))))) (if (= @hit null) null @hit.labelKey))), mark: (default (object/get (default @config.statusTones {}) (default (as @r.status string) "") null) (default (as @r.status string) "")), trailing: (str/concat "" (default @r.flagCount 0)), trailKey: (let ((ls : [ValueLabel] @config.statusLabels)) (let ((hit (array/find @ls (fn l (= @l.value (default (as @r.status string) "")))))) (if (= @hit null) null @hit.labelKey))), trailParams: { count: (str/concat "" (default @r.flagCount 0)) }, selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?scene.rows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
-      QUEUE_PREV -> shown when (> @entity.queuePage 1)
-        (emit REFETCH_PAGE { page: (- @entity.queuePage 1) })
-      QUEUE_PREV -> shown when (<= @entity.queuePage 1)
-      QUEUE_NEXT -> shown when (< @entity.queuePage @entity.queuePageCount)
-        (emit REFETCH_PAGE { page: (+ @entity.queuePage 1) })
-      QUEUE_NEXT -> shown when (>= @entity.queuePage @entity.queuePageCount)
+      QUEUE_PAGE -> shown when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE { page: ?page })
+      QUEUE_PAGE -> shown when (!= ?id @config.pagerId)
       QUEUE_ROW_ACTION -> shown when (= ?action "approve")
         (emit APPROVE { id: ?id, row: (array/find @entity.queueRows (fn r (= @r.id ?id))) })
       QUEUE_ROW_ACTION -> shown when (= ?action "reject")
@@ -626,22 +616,17 @@ orbital ModQueueItemOrbital {
       }
         @description "The state block: loading, empty, hidden once loaded, or the load error."
         @tier "presentation"
-      RASM_PRESS_SET -> external {
+      RASM_PAGER_SET -> external {
         id : string!
-        disabled : boolean
+        page : number!
+        pages : number!
       }
-        @description "Disables the previous and next buttons when there is no page that way."
-        @tier "presentation"
-      RASM_TEXT_SET -> external {
-        id : string!
-        text : string!
-      }
-        @description "The page counter, as page / pages."
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
         @tier "presentation"
       REFETCH_PAGE {
         page : number!
       }
-        @description "The person asked for the previous or next page."
+        @description "The person asked for another page."
         @tier "domain"
       APPROVE {
         id : string!
@@ -670,13 +655,11 @@ orbital ModQueueItemOrbital {
       }
         @description "The scene to draw."
         @tier "presentation"
-      QUEUE_PREV {
+      QUEUE_PAGE {
+        id : string!
+        page : number!
       }
-        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
-        @tier "presentation"
-      QUEUE_NEXT {
-      }
-        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
         @tier "presentation"
       QUEUE_ROW_ACTION {
         index : number!
@@ -696,17 +679,9 @@ orbital ModQueueItemOrbital {
         @label "State id"
         @description "The id of the std-rasm-state block for loading, empty and error."
         @tier "presentation"
-      prevId : string = "modQueuePrev"
-        @label "Previous id"
-        @description "The id of the previous-page std-rasm-pressable."
-        @tier "presentation"
-      nextId : string = "modQueueNext"
-        @label "Next id"
-        @description "The id of the next-page std-rasm-pressable."
-        @tier "presentation"
       pagerId : string = "modQueuePager"
-        @label "Page counter id"
-        @description "The id of the std-rasm-text that paints the page counter."
+        @label "Pager id"
+        @description "The id of the std-rasm-pager."
         @tier "presentation"
       pageSize : number = 50
         @label "Page size"

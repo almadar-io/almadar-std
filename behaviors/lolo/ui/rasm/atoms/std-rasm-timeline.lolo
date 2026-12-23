@@ -102,7 +102,8 @@ orbital RasmTimelineOrbital {
                       (began (if (= @entity.enteredMs 0) (time/epoch-ms @now) @entity.enteredMs))
                       (listH (+ (* @n @rowH) (* (array/len (array/filter @heads (fn h @h))) @groupH)))
                       (hasMore (and (not @entity.loading) (< @n @total))))
-                  (let ((contentH (if @entity.loading (* @config.skeletonRows @rowH) (+ @listH (if @hasMore @rowH 0)))))
+                  (let ((contentH (if @entity.loading (* @config.skeletonRows @rowH) (+ @listH (if @hasMore @rowH 0))))
+                        (emptyTexts : [RasmText] (let ((ek : MessageKey? @config.emptyTitle) (el (default (object/get @entity.looks "text/caption/idle" null) @lk))) (if (and (and (not @entity.loading) (= @n 0)) (and (> @r.h 0) (!= @ek null))) [{ id: (str/concat @config.id ":empty"), key: @ek, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), maxWidth: (math/max 0 (- @r.w (* 2 @pad))), align: "center", baseline: "middle", color: @el.textColor, font: @el.font }] []))))
                   (let ((frame : [node] [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }])
                         (ghost (default (object/get @entity.looks "state/skeleton/idle" null) {})))
                     (let ((laid : [RasmTimelineOut] (if @entity.loading
@@ -160,7 +161,7 @@ orbital RasmTimelineOrbital {
                         (when (and @animOn (= @entity.enteredMs 0))
                           (set @entity.enteredMs @began))
                         (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @contentH })
-                        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: (array/concat (array/flatten (array/map @laid (fn o @o.texts))) @moreTexts), nodes: (let ((out : [node] (array/concat @frame @body))) @out) }))))))))))))
+                        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: (array/concat (array/flatten (array/map @laid (fn o @o.texts))) @moreTexts @emptyTexts), nodes: (let ((out : [node] (array/concat @frame @body))) @out) }))))))))))))
       TIMELINE_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -295,6 +296,10 @@ orbital RasmTimelineOrbital {
       moreLabel : MessageKey = "timeline.more"
         @label "More label"
         @description "The catalog key of the show-more line."
+        @tier "presentation"
+      emptyTitle : MessageKey? = "timeline.empty"
+        @label "Empty title"
+        @description "The catalog key painted, centred, when the timeline holds no item and is not loading; null paints only the plate, for a page whose own state block says it."
         @tier "presentation"
       more : event = "RASM_TIMELINE_MORE"
         @label "More event"

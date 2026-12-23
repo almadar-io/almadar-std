@@ -9,7 +9,7 @@ type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : st
 type RasmTrack = { size : "fixed" | "fill" | "fr" | "measure"!, main : number, min : number, view : number }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type RasmGridShape = { columns : [RasmTrack], rows : [RasmTrack], gap : number, rowGap : number, padding : number, rules : "none" | "columns" | "rows" | "both", border : boolean, children : [RasmGridChild] }
-type RasmGridChild = { id : string!, col : number, row : number, colSpan : number, rowSpan : number, rotate : number, offsetX : number, offsetY : number, align : "stretch" | "start" | "center" | "end", spanBy : Map string number, size : "measure" | "fixed" | "fill", main : number }
+type RasmGridChild = { id : string!, col : number, row : number, colSpan : number, rowSpan : number, rotate : number, offsetX : number, offsetY : number, align : "stretch" | "start" | "center" | "end", spanBy : Map string number, size : "measure" | "fixed" | "fill", main : number, roles : [string], hidden : boolean }
 type RasmGridCell = { id : string!, col : number!, row : number!, colSpan : number!, rowSpan : number!, rotate : number!, offsetX : number!, offsetY : number!, align : "stretch" | "start" | "center" | "end"!, auto : boolean!, size : "measure" | "fixed" | "fill"!, main : number!, split : number!, second : boolean!, pairFrom : number!, pairTo : number! }
 type RasmSafe = { action : number!, title : number! }
 type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
@@ -50,7 +50,11 @@ orbital RasmGridOrbital {
     padX : number @description "The left and right padding of the last layout in px: the padding, widened with contain so the tracks are no wider than the scale's measure." = 0
     padY : number @description "The top and bottom padding of the last layout in px: the paddingBy step of the announced scale, else the shape's padding." = 0
     kids : [RasmGridCell] @description "The active children with their cells resolved, at the last layout." = []
-    emptyRows : [number] @description "The indexes of the measure rows whose children have all announced height 0, at the last layout; they add no row gap." = []
+    emptyRows : [number] @description "The indexes of the measure rows no child sits in, or whose children have all announced height 0, at the last layout; they add no row gap." = []
+    hidden : [string] @description "The ids of the children that take no room because their view or the surface hides them, kept only with collapseHidden." = []
+    pressHidden : [string] @description "The ids of the children a view hid through RASM_PRESS_SET, or that start hidden, kept only with collapseHidden." = []
+    seenHidden : [string] @description "The ids of the children the surface last announced hidden, kept only with collapseHidden." = []
+    goneRows : [number] @description "The indexes of the rows whose children are all left out (by role, or hidden with collapseHidden), at the last layout; they take no height and add no row gap." = []
     colT : [RasmTrack] @description "The column tracks of the last layout." = []
     rowT : [RasmTrack] @description "The row tracks of the last layout." = []
     bp : string @description "The announced breakpoint name, kept with tracksFrom system or flow wrap." = ""
@@ -64,6 +68,24 @@ orbital RasmGridOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.pressHidden (if @config.collapseHidden (array/unique (array/map (array/filter (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (default @c.hidden false))) (fn c @c.id))) []))
+        (set @entity.hidden (array/unique (array/concat @entity.pressHidden @entity.seenHidden)))
+      RASM_HIDDEN -> ready when @config.collapseHidden
+        (set @entity.seenHidden (array/filter (array/unique (default ?ids [])) (fn i (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id @i))))))
+        (let ((next : [string] (array/unique (array/concat @entity.pressHidden @entity.seenHidden))))
+          (when (or (!= (array/len @next) (array/len @entity.hidden)) (array/some @next (fn i (not (array/includes @entity.hidden @i)))))
+            (do
+              (set @entity.hidden @next)
+              (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit GRID_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "GRID_LAYOUT" }]))))))
+      RASM_HIDDEN -> ready when (not @config.collapseHidden)
+      RASM_PRESS_SET -> ready when (and @config.collapseHidden (and (!= ?hidden null) (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id ?id)))))
+        (set @entity.pressHidden (if (default ?hidden false) (array/unique (array/append @entity.pressHidden ?id)) (array/filter @entity.pressHidden (fn i (!= @i ?id)))))
+        (let ((next : [string] (array/unique (array/concat @entity.pressHidden @entity.seenHidden))))
+          (when (or (!= (array/len @next) (array/len @entity.hidden)) (array/some @next (fn i (not (array/includes @entity.hidden @i)))))
+            (do
+              (set @entity.hidden @next)
+              (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit GRID_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "GRID_LAYOUT" }]))))))
+      RASM_PRESS_SET -> ready when (not (and @config.collapseHidden (and (!= ?hidden null) (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id ?id))))))
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
         (set @entity.announced true)
@@ -126,7 +148,11 @@ orbital RasmGridOrbital {
               (let ((n (if (= @hit null) @entity.sysColumns (math/min @entity.sysColumns (object/get @config.systemColumns (default @hit "") @entity.sysColumns)))))
                 (array/map (array/range @n) (fn i { size: "fr", main: 1 }))))
             @own)))
-        (set @entity.kids (let ((own (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.children)) @config.children)) (cols (array/len @entity.colT)))
+        (set @entity.goneRows (let ((all (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.children)) @config.children)))
+          (array/filter (array/range (array/len (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.rows)) @config.rows))) (fn ri
+            (let ((mates (array/filter @all (fn c (and (<= (default @c.row (- 0 1)) @ri) (> (+ (default @c.row (- 0 1)) (default @c.rowSpan 1)) @ri))))))
+              (and (> (array/len @mates) 0) (not (array/some @mates (fn c (and (or (= (array/len (default @c.roles [])) 0) (array/includes (default @c.roles []) @config.viewerRole)) (not (array/includes @entity.hidden @c.id))))))))))))
+        (set @entity.kids (let ((own (array/filter (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.children)) @config.children) (fn c (and (or (= (array/len (default @c.roles [])) 0) (array/includes (default @c.roles []) @config.viewerRole)) (not (array/includes @entity.hidden @c.id)))))) (cols (array/len @entity.colT)))
           (let ((flowed (array/reduce @own { col: 0, row: 0, cells: [] } (fn a c
                   (if (and (= @config.flow "wrap") (and (= @c.col null) (= @c.row null)))
                     (let ((by (default @c.spanBy {})))
@@ -153,7 +179,7 @@ orbital RasmGridOrbital {
           (let ((n (array/reduce @entity.kids (array/len @own) (fn m c (if @c.auto (math/max @m (+ @c.row 1)) @m)))))
             (array/map (array/range @n) (fn ri
               (if (< @ri (array/len @own))
-                (default (array/nth @own @ri) { size: "fixed", main: 0 })
+                (if (array/includes @entity.goneRows @ri) { size: "measure", main: 0 } (default (array/nth @own @ri) { size: "fixed", main: 0 }))
                 (let ((mates (array/filter @entity.kids (fn m (= @m.row @ri)))))
                   (let ((fixed (array/reduce @mates 0 (fn h m (if (= @m.size "fixed") (math/max @h @m.main) @h))))
                         (tallest (array/reduce @mates 0 (fn h m (if (= @m.size "fixed") (math/max @h @m.main) (math/max @h (let ((e (object/get @entity.measured @m.id null))) (if (= @e null) 0 @e.height))))))))
@@ -163,7 +189,7 @@ orbital RasmGridOrbital {
                         { size: "fixed", main: @tallest }
                         { size: "measure", main: 0 }))))))))))
         (set @entity.colW (let((r @entity.rect) (pad @entity.padX) (padV @entity.padY) (cols @entity.colT)) (let ((ext (- @r.w (* 2 @pad))) (fixed (array/reduce @cols 0 (fn a t (+ @a (if (= @t.size "fixed") (+ (default @t.main 0) (* (default @t.view 0) @entity.viewH)) 0))))) (weights (array/reduce @cols 0 (fn a t (+ @a (if (= @t.size "fill") 1 (if (= @t.size "fr") (default @t.main 1) 0))))))) (let ((share (if (> @weights 0) (math/max 0 (/ (- (- @ext @fixed) (* @entity.gapNow (math/max 0 (- (array/len @cols) 1)))) @weights)) 0))) (array/map @cols (fn t (if (= @t.size "fixed") (+ (default @t.main 0) (* (default @t.view 0) @entity.viewH)) (* @share (if (= @t.size "fr") (default @t.main 1) 1)))))))))
-        (set @entity.emptyRows (array/filter (array/range (array/len @entity.rowT)) (fn ri (let ((t (default (array/nth @entity.rowT @ri) { size: "fixed", main: 0 })) (mates (array/filter @entity.kids (fn c (and (<= @c.row @ri) (> (+ @c.row (default @c.rowSpan 1)) @ri)))))) (and (= @t.size "measure") (and (> (array/len @mates) 0) (not (array/some @mates (fn c (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) true (!= @m.height 0))))))))))))
+        (set @entity.emptyRows (array/filter (array/range (array/len @entity.rowT)) (fn ri (let ((t (default (array/nth @entity.rowT @ri) { size: "fixed", main: 0 })) (mates (array/filter @entity.kids (fn c (and (<= @c.row @ri) (> (+ @c.row (default @c.rowSpan 1)) @ri)))))) (or (array/includes @entity.goneRows @ri) (and (= @t.size "measure") (not (array/some @mates (fn c (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) true (!= @m.height 0))))))))))))
         (set @entity.rowH (let ((r @entity.rect) (pad @entity.padX) (padV @entity.padY) (rows @entity.rowT) (leasts (array/map (array/range (array/len @entity.rowT)) (fn ri (array/reduce @entity.kids 0 (fn a c (if (and (= @c.row @ri) (<= (default @c.rowSpan 1) 1)) (math/max @a (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) 0 @m.height))) @a))))))) (let ((ext (- @r.h (* 2 @padV))) (fixed (array/reduce (array/range (array/len @rows)) 0 (fn a ri (let ((t (default (array/nth @rows @ri) { size: "fixed", main: 0 }))) (+ @a (if (= @t.size "fixed") (+ (default @t.main 0) (* (default @t.view 0) @entity.viewH)) (if (= @t.size "measure") (default (array/nth @leasts @ri) 0) 0))))))) (weights (array/reduce @rows 0 (fn a t (+ @a (if (= @t.size "fill") 1 (if (= @t.size "fr") (default @t.main 1) 0)))))))
           (let ((avail (- (- @ext @fixed) (* @entity.rowGapNow (math/max 0 (- (- (array/len @rows) (array/len @entity.emptyRows)) 1)))))) (let ((share (if (> @weights 0) (array/reduce (array/range (array/len @rows)) (math/max 0 (/ @avail @weights)) (fn s k (let ((held (array/reduce (array/range (array/len @rows)) { h: 0, w: 0 } (fn a ri (let ((t (default (array/nth @rows @ri) { size: "fixed", main: 0 }))) (if (and (or (= @t.size "fill") (= @t.size "fr")) (> (math/max (default @t.min 0) (default (array/nth @leasts @ri) 0)) (* @s (if (= @t.size "fill") 1 (if (= @t.size "fr") (default @t.main 1) 0))))) { h: (+ @a.h (math/max (default @t.min 0) (default (array/nth @leasts @ri) 0))), w: (+ @a.w (if (= @t.size "fill") 1 (if (= @t.size "fr") (default @t.main 1) 0))) } @a)))))) (if (> (- @weights @held.w) 0) (math/max 0 (/ (- @avail @held.h) (- @weights @held.w))) @s)))) 0)))
             (array/reduce @entity.kids (array/map (array/range (array/len @rows)) (fn ri (let ((t (default (array/nth @rows @ri) { size: "fixed", main: 0 })) (least (default (array/nth @leasts @ri) 0))) (if (= @t.size "fixed") (+ (default @t.main 0) (* (default @t.view 0) @entity.viewH)) (if (= @t.size "measure") @least (math/max (* @share (if (= @t.size "fr") (default @t.main 1) 1)) (math/max (default @t.min 0) @least))))))) (fn hs c (let ((m (object/get @entity.measured @c.id null)) (sp (default @c.rowSpan 1))) (if (or (<= @sp 1) (= @m null)) @hs (let ((have (+ (* @entity.rowGapNow (math/max 0 (- (array/len (array/filter (array/range @sp) (fn k (not (array/includes @entity.emptyRows (+ @c.row @k)))))) 1))) (array/reduce (array/range @sp) 0 (fn a k (+ @a (default (array/nth @hs (+ @c.row @k)) 0)))))) (gi (array/reduce (array/range @sp) (- 0 1) (fn gg k (let ((t (default (array/nth @entity.rowT (+ @c.row @k)) { size: "fixed", main: 0 }))) (if (or (= @t.size "fr") (or (= @t.size "fill") (= @t.size "measure"))) (+ @c.row @k) @gg)))))) (let ((g (if (< @gi 0) (- (+ @c.row @sp) 1) @gi))) (if (> @m.height @have) (array/map (array/range (array/len @hs)) (fn ri (if (= @ri @g) (+ (default (array/nth @hs @ri) 0) (- @m.height @have)) (default (array/nth @hs @ri) 0)))) @hs))))))))))))
@@ -231,6 +257,10 @@ orbital RasmGridOrbital {
     }
 
     listens {
+      RASM_HIDDEN { ids : [string]! }
+        @description "Every paint id the surface now hides; with collapseHidden, a child whose id is in it is left out and a row left with no child closes."
+      RASM_PRESS_SET { id : string!  hidden : boolean? }
+        @description "With collapseHidden, a control that is a child and that its view hides takes no room until the view shows it again; the layout is redone."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The surface's reading direction; once announced it replaces this atom's direction knob and the layout is redone."
       RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
@@ -342,9 +372,17 @@ orbital RasmGridOrbital {
         @label "Asymmetric"
         @description "On, a flowed row holding exactly two children gives the first an extra half of the system's asymmetry as a share of their width (0.3 turns 50/50 into 65/35), mirrored under rtl."
         @tier "presentation"
+      collapseHidden : boolean = false
+        @label "Collapse hidden"
+        @description "On, a child the surface hides (RASM_HIDDEN), a control its view hides (RASM_PRESS_SET hidden) or a child that starts hidden is left out, and a row left with no child takes no height and no gap, until it is shown again."
+        @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer role"
+        @description "The signed-in viewer's role (viewerRole: @user.role), matched against each child's roles."
+        @tier "presentation"
       children : [RasmGridChild] = []
         @label "Children"
-        @description "Each child's column and row (zero-based), optional colSpan and rowSpan (default 1), rotate (radians) and offsetX and offsetY (px, after the cell is computed). align (stretch, the default, fills the cell; start, center or end give a child that reported a smaller height that height, at the top, middle or bottom of its cell, so a frame hugs its content instead of stretching). Cells may overlap; a child whose cell is outside the tracks is not placed."
+        @description "Each child's column and row (zero-based), optional colSpan and rowSpan (default 1), rotate (radians) and offsetX and offsetY (px, after the cell is computed). align (stretch, the default, fills the cell; start, center or end give a child that reported a smaller height that height, at the top, middle or bottom of its cell, so a frame hugs its content instead of stretching). Cells may overlap; a child whose cell is outside the tracks is not placed. A child with roles is left out for a viewer whose role (viewerRole) is not among them, and a row left with no child takes no height and no gap."
         @tier "presentation"
     }
   }

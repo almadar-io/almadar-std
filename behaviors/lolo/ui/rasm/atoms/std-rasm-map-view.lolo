@@ -11,7 +11,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmText = { id : string!, key : MessageKey?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmMapMarker = { id : string!, lat : number!, lng : number!, label : MessageKey?, text : string?, tone : string?, selected : boolean? }
 type RasmMapPoint = { lat : number!, lng : number! }
@@ -82,7 +82,7 @@ orbital RasmMapViewOrbital {
                   (do
                     (set @entity.fitLng (if @none null (- (* 360 (default (/ (+ @x0 @x1) 2) 0)) 180)))
                     (set @entity.fitLat (if @none null (* (math/atan (/ (- (math/pow 2.718281828459045 (* 3.14159265358979 (- 1 (* 2 @my)))) (math/pow 2.718281828459045 (- 0 (* 3.14159265358979 (- 1 (* 2 @my)))))) 2)) (/ 180 3.14159265358979))))
-                    (set @entity.fitZoom (if @none null (if (and (= @dx 0) (= @dy 0)) @config.zoom (math/clamp (math/min @zx @zy) @config.minZoom @config.maxZoom))))))))))
+                    (set @entity.fitZoom (if @none null (if (and (= @dx 0) (= @dy 0)) @config.zoom (math/clamp (math/min @zx @zy) (math/min @config.maxZoom (math/max @config.minZoom (math/ceil (default (/ (default (math/ln (math/max 1 (/ @r.h 256))) 0) (default (math/ln 2) 1)) 0)))) @config.maxZoom))))))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MAP_VIEW_PAINT { n: @entity.paints })
       MAP_VIEW_FIT -> ready when (= @entity.rect null)
@@ -90,7 +90,7 @@ orbital RasmMapViewOrbital {
         (let ((m (default (array/find (default @entity.liveMarkers @config.markers) (fn q (= (str/concat @config.id ":marker:" @q.id) ?id))) { id: "", lat: 0, lng: 0 })))
           (emit @config.markerEvent { id: @m.id }))
       RASM_POINTER -> ready when (and @config.navigable (= ?kind "up") (or (= ?id (str/concat @config.id ":zoom-in")) (= ?id (str/concat @config.id ":zoom-out"))))
-        (let ((next (math/clamp (+ (default @entity.viewZoom (default @entity.fitZoom @config.zoom)) (if (= ?id (str/concat @config.id ":zoom-in")) 1 -1)) @config.minZoom @config.maxZoom)))
+        (let ((next (math/clamp (+ (default @entity.viewZoom (default @entity.fitZoom @config.zoom)) (if (= ?id (str/concat @config.id ":zoom-in")) 1 -1)) (math/min @config.maxZoom (math/max @config.minZoom (math/ceil (default (/ (default (math/ln (math/max 1 (/ (let ((rc @entity.rect)) (if (= @rc null) 0 @rc.h)) 256))) 0) (default (math/ln 2) 1)) 0)))) @config.maxZoom)))
           (do
             (set @entity.viewLat (default @entity.viewLat (default @entity.fitLat @config.centerLat)))
             (set @entity.viewLng (default @entity.viewLng (default @entity.fitLng @config.centerLng)))
@@ -107,7 +107,7 @@ orbital RasmMapViewOrbital {
       RASM_POINTER -> ready when (and @config.navigable @entity.dragging (= ?kind "move") (= ?id (str/concat @config.id ":tiles")) (or @entity.moved (> (math/hypot (- ?x @entity.downX) (- ?y @entity.downY)) 3)))
         (let ((z (default @entity.viewZoom (default @entity.fitZoom @config.zoom))))
           (let ((n (math/pow 2 @z)))
-            (let ((cx (- (* @n (/ (+ @entity.startLng 180) 360)) (default (/ (- ?x @entity.downX) 256) 0))) (cy (- (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @entity.startLat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) (default (/ (- ?y @entity.downY) 256) 0))))
+            (let ((cx (- (* @n (/ (+ @entity.startLng 180) 360)) (default (/ (- ?x @entity.downX) 256) 0))) (cy (math/clamp (- (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @entity.startLat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) (default (/ (- ?y @entity.downY) 256) 0)) (math/min (/ (let ((rc @entity.rect)) (if (= @rc null) 0 @rc.h)) 512) (/ @n 2)) (math/max (- @n (/ (let ((rc @entity.rect)) (if (= @rc null) 0 @rc.h)) 512)) (/ @n 2)))))
               (do
                 (set @entity.viewZoom @z)
                 (set @entity.viewLng (- (* 360 (default (/ @cx @n) 0)) 180))
@@ -118,13 +118,13 @@ orbital RasmMapViewOrbital {
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":tiles")) (!= @entity.rect null) (not @entity.moved))
         (set @entity.dragging false)
         (let ((n (math/pow 2 (default @entity.viewZoom (default @entity.fitZoom @config.zoom)))) (lat0 (default @entity.viewLat (default @entity.fitLat @config.centerLat))) (lng0 (default @entity.viewLng (default @entity.fitLng @config.centerLng))))
-          (let ((cx (* @n (/ (+ @lng0 180) 360))) (cy (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @lat0 3.14159265358979) 360)))) 0) 3.14159265358979)) 2))))
+          (let ((cx (* @n (/ (+ @lng0 180) 360))) (cy (math/clamp (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @lat0 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) (math/min (/ @entity.rect.h 512) (/ @n 2)) (math/max (- @n (/ @entity.rect.h 512)) (/ @n 2)))))
             (let ((tx (+ @cx (default (/ (- ?x (+ @entity.rect.x (/ @entity.rect.w 2))) 256) 0))) (ty (+ @cy (default (/ (- ?y (+ @entity.rect.y (/ @entity.rect.h 2))) 256) 0))))
               (emit @config.mapEvent { lat: (* (math/atan (/ (- (math/pow 2.718281828459045 (* 3.14159265358979 (- 1 (default (/ (* 2 @ty) @n) 0)))) (math/pow 2.718281828459045 (- 0 (* 3.14159265358979 (- 1 (default (/ (* 2 @ty) @n) 0)))))) 2)) (/ 180 3.14159265358979)), lng: (- (* 360 (default (/ @tx @n) 0)) 180) }))))
       RASM_POINTER -> ready when (and @entity.dragging (or (= ?kind "leave") (and (= ?kind "up") @entity.moved)))
         (set @entity.dragging false)
       RASM_WHEEL -> ready when (and @config.navigable (!= @entity.rect null) (str/startsWith ?target (str/concat @config.id ":")) (>= (math/abs (+ @entity.wheelSum ?dy)) 50))
-        (let ((next (math/clamp (+ (default @entity.viewZoom (default @entity.fitZoom @config.zoom)) (if (< (+ @entity.wheelSum ?dy) 0) 1 -1)) @config.minZoom @config.maxZoom)))
+        (let ((next (math/clamp (+ (default @entity.viewZoom (default @entity.fitZoom @config.zoom)) (if (< (+ @entity.wheelSum ?dy) 0) 1 -1)) (math/min @config.maxZoom (math/max @config.minZoom (math/ceil (default (/ (default (math/ln (math/max 1 (/ (let ((rc @entity.rect)) (if (= @rc null) 0 @rc.h)) 256))) 0) (default (math/ln 2) 1)) 0)))) @config.maxZoom)))
           (do
             (set @entity.viewLat (default @entity.viewLat (default @entity.fitLat @config.centerLat)))
             (set @entity.viewLng (default @entity.viewLng (default @entity.fitLng @config.centerLng)))
@@ -135,10 +135,15 @@ orbital RasmMapViewOrbital {
       RASM_WHEEL -> ready when (and @config.navigable (!= @entity.rect null) (str/startsWith ?target (str/concat @config.id ":")) (< (math/abs (+ @entity.wheelSum ?dy)) 50))
         (set @entity.wheelSum (+ @entity.wheelSum ?dy))
       RASM_WHEEL -> ready when (not (and @config.navigable (!= @entity.rect null) (str/startsWith ?target (str/concat @config.id ":"))))
-      MAP_VIEW_PAINT -> ready when (!= @entity.rect null)
+      MAP_VIEW_PAINT -> ready when (and (!= @entity.rect null) (and (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null)) (and (= @entity.viewLat null) (and (= (array/len (default @entity.liveMarkers @config.markers)) 0) (= (array/len (default @entity.liveRoutes @config.routes)) 0)))))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (look (default (object/get @entity.looks "map/empty/idle" null) {})) (key : MessageKey? @config.emptyKey))
+          (let ((line : RasmText { id: (str/concat @config.id ":empty"), key: @key, x: (- (+ @r.x (/ @r.w 2)) (/ (math/max 0 (- @r.w 32)) 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @r.w 32)), color: (default @look.textColor "muted-foreground"), font: (default @look.font "400 15px body") }) (plate : node { type: draw-shape, id: (str/concat @config.id ":empty-plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (default @look.fill "muted"), stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, hit: false }))
+            (let ((lines : [RasmText] (if (or (= @key null) (<= @r.w 0)) [] [@line])) (plates : [node] (if (<= @r.w 0) [] [@plate])))
+              (emit RASM_PAINT { id: @config.id, z: @config.z, texts: @lines, nodes: @plates }))))
+      MAP_VIEW_PAINT -> ready when (and (!= @entity.rect null) (not (and (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null)) (and (= @entity.viewLat null) (and (= (array/len (default @entity.liveMarkers @config.markers)) 0) (= (array/len (default @entity.liveRoutes @config.routes)) 0))))))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (mk (default (object/get @entity.looks "map-view/marker/idle" null) {})) (bg (default (object/get @entity.looks "map-view/tiles/idle" null) {})) (rt (default (object/get @entity.looks "map/route/idle" null) (default (object/get @entity.looks "map-view/route/idle" null) {}))) (ctl (default (object/get @entity.looks "map/control/idle" null) { fill: "card", stroke: "border", strokeWidth: 1, textColor: "foreground" })) (at : MessageKey? @config.attribution) (zoom (default @entity.viewZoom (default @entity.fitZoom @config.zoom))) (lat0 (default @entity.viewLat (default @entity.fitLat @config.centerLat))) (lng0 (default @entity.viewLng (default @entity.fitLng @config.centerLng))) (ms (default @entity.liveMarkers @config.markers)) (rs (default @entity.liveRoutes @config.routes)))
           (let ((n (math/pow 2 @zoom)) (bx (if (= @entity.dir "rtl") (+ @r.x 8) (- (+ @r.x @r.w) 36))))
-          (let ((cx (* @n (/ (+ @lng0 180) 360))) (cy (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @lat0 3.14159265358979) 360)))) 0) 3.14159265358979)) 2))))
+          (let ((cx (* @n (/ (+ @lng0 180) 360))) (cy (math/clamp (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @lat0 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) (math/min (/ @r.h 512) (/ @n 2)) (math/max (- @n (/ @r.h 512)) (/ @n 2)))))
             (let ((ox (math/floor (- @cx (/ (/ @r.w 2) 256)))) (oy (math/floor (- @cy (/ (/ @r.h 2) 256)))) (nx (+ (math/ceil (/ @r.w 256)) 1)) (ny (+ (math/ceil (/ @r.h 256)) 1)))
               (emit RASM_PAINT {
                 id: @config.id,
@@ -256,6 +261,10 @@ orbital RasmMapViewOrbital {
       tileUrl : string = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         @label "Tile URL"
         @description "The tile address with {z}, {x} and {y} placeholders; the canvas fetches each 256 px tile."
+        @tier "presentation"
+      emptyKey : MessageKey? = null
+        @label "Empty message"
+        @description "The catalog key of the message painted in place of the tiles while there is no marker, no route and no centre set by RASM_MAP_SET or a gesture; null keeps the tiles at the configured centre."
         @tier "presentation"
       attribution : MessageKey? = null
         @label "Attribution"

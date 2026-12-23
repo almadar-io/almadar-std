@@ -78,7 +78,7 @@ orbital RasmQrScannerOrbital {
             (emit RASM_PAINT {
               id: @config.id,
               z: @config.z,
-              texts: (let ((lk : MessageKey? @config.label)) (if (!= @lk null) [{ id: (str/concat @config.id ":label"), key: @lk, x: @tx, y: (+ @r.y @config.padding), z: (+ @config.z 1), align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true }] [])),
+              texts: (let ((lk : MessageKey? @config.label)) (if (!= @lk null) [{ id: (str/concat @config.id ":label"), key: @lk, x: (- @tx (if (= @al "right") (math/max 1 (- @r.w (* 2 @config.padding))) 0)), y: (+ @r.y @config.padding), z: (+ @config.z 1), align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true }] [])),
               nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, spring: @look.spring, hit: (not @config.paused), semantic: { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: @config.paused, focused: false } }] (if (!= @shown "") [{ type: draw-text, id: (str/concat @config.id ":result"), text: @shown, anchor: "top-left", position: { x: @tx, y: (+ (+ @r.y @config.padding) @config.lineHeight), z: (+ @config.z 1) }, align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true, hit: false }] []))
             })))
       QR_PAINT -> ready when (= @entity.rect null)

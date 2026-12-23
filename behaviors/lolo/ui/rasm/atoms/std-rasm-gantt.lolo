@@ -81,7 +81,14 @@ orbital RasmGanttOrbital {
           (do
             (emit @config.barEvent { id: @rid })
             (emit @config.rowEvent { id: @rid })))
-      GANTT_PAINT -> ready when (!= @entity.rect null)
+      GANTT_PAINT -> ready when (and (!= @entity.rect null) (and @entity.live (= (array/len @entity.rows) 0)))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (key : MessageKey? @config.emptyTitle) (look (default (object/get @entity.looks "text/caption/idle" null) (default (object/get @entity.looks "text/body/idle" null) {}))))
+          (let ((h (if (= @key null) 0 96)))
+            (let ((lines : [RasmText] (if (or (<= @r.w 0) (= @key null)) [] [{ id: (str/concat @config.id ":empty"), key: @key, x: @r.x, y: (+ @r.y (/ @h 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: (default @look.textColor "muted-foreground"), font: (default @look.font "400 15px body"), width: @r.w }])))
+              (do
+                (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
+                (emit RASM_PAINT { id: @config.id, z: @config.z, texts: @lines, nodes: [] })))))
+      GANTT_PAINT -> ready when (and (!= @entity.rect null) (not (and @entity.live (= (array/len @entity.rows) 0))))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (fr (default (object/get @entity.looks "panel/surface/idle" null) {})) (hd (default (object/get @entity.looks "chart/label/idle" null) {})) (gh (default (object/get @entity.looks "list/group/idle" null) {})) (tx (default (object/get @entity.looks "text/body/idle" null) {})) (td (default (object/get @entity.looks "gantt/today/idle" null) {})) (gl (default (object/get @entity.looks "gantt/grid/idle" null) {})) (pl (default (object/get @entity.looks "gantt/progress/idle" null) {})) (sh (object/get @config.variants @entity.variant null)) (rows (if @entity.live @entity.rows @config.tasks)) (live @entity.live))
           (let ((n (array/len @rows)) (above (if (= @sh null) @config.labelAbove (default @sh.labelAbove @config.labelAbove))) (baseH (if (= @sh null) @config.rowHeight (default @sh.rowHeight @config.rowHeight))) (lwCfg (if (= @sh null) @config.labelWidth (default @sh.labelWidth @config.labelWidth))) (dwCfg (if (= @sh null) @config.dayWidth (default @sh.dayWidth @config.dayWidth))) (s0 (if @live @entity.from @config.rangeStart)))
             (let ((labelW (if @above 0 @lwCfg)) (rowH (if @above (+ @baseH 18) @baseH)) (span (if @live (math/max 1 (- @entity.to @entity.from)) (math/max 1 (array/reduce @rows 1 (fn a t (math/max (default @a 1) (- (default @t.end 0) @config.rangeStart))))))))
@@ -100,7 +107,7 @@ orbital RasmGanttOrbital {
                         nodes: (array/concat
                           [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @totalH, fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, hit: false }]
                           (array/map @ticks (fn d { type: draw-shape, id: (str/concat @config.id ":grid:" @d), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @x0 (* (- @d @s0) @dw)) (+ @x0 (* (- @d @s0) @dw))), y: (+ @r.y @config.headerHeight), z: @config.z }, width: 1, height: (- @totalH @config.headerHeight), fill: (default @gl.fill (default @gl.stroke @fr.stroke)), hit: false }))
-                          (array/map (if (> @r.w 0) @ticks []) (fn d (let ((tick : node { type: draw-text, maxWidth: (- (* @step @dw) 4), id: (str/concat @config.id ":tick:" @d),text: (if (= @config.tickLabel "date") (time/format (time/add @config.epoch @d "day") (if (= @config.scale "month") "MM" "DD.MM")) (str/concat @d)), anchor: "top-left", position: { x: (if @rtl (- (- @x0 (* (- @d @s0) @dw)) 4) (+ (+ @x0 (* (- @d @s0) @dw)) 4)), y: (+ @r.y (/ @config.headerHeight 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (default @hd.textColor @tx.textColor), font: (default @hd.font @tx.font), hit: false })) @tick)))
+                          (array/map (if (> @r.w 0) @ticks []) (fn d (let ((tick : node { type: draw-text, maxWidth: (math/max 0 (- (math/min (* @step @dw) (- (- @r.w @labelW) (* (- @d @s0) @dw))) 4)), id: (str/concat @config.id ":tick:" @d),text: (if (= @config.tickLabel "date") (time/format (time/add @config.epoch @d "day") (if (= @config.scale "month") "MM" "DD.MM")) (str/concat @d)), anchor: "top-left", position: { x: (if @rtl (- (- @x0 (* (- @d @s0) @dw)) 4) (+ (+ @x0 (* (- @d @s0) @dw)) 4)), y: (+ @r.y (/ @config.headerHeight 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (default @hd.textColor @tx.textColor), font: (default @hd.font @tx.font), hit: false })) @tick)))
                           (array/flatten (array/map (array/range @n) (fn i (let ((t (array/nth @rows @i)) (top (default (array/nth @tops @i) @r.y)) (lx (if @rtl (+ @r.x (- @r.w 8)) (+ @r.x 8))))
                             (let ((tone (default @t.tone "")) (byStatus (default (object/get @entity.looks (str/concat "gantt/bar/" (default @t.status "idle")) null) (default (object/get @entity.looks "gantt/bar/idle" null) {}))) (ms (default @t.milestone false)) (bs (if @live (math/max @t.start @s0) @t.start)) (be (if @live (math/min @t.end @s1) @t.end)) (y (+ @top @barOff)))
                               (let ((bl (if (= @tone "") @byStatus (default (object/get @entity.looks (str/concat "gantt/bar-" @tone "/idle") null) @byStatus))) (bx (* (- @bs @s0) @dw)) (bw (* (math/max 2 (* (- @be @bs) @dw)) @grow)) (shown (if @ms (or (not @live) (and (>= @t.start @s0) (<= @t.start @s1))) (or (not @live) (> @be @bs)))) (prog (math/clamp (default @t.progress 0) 0 1)))
@@ -218,6 +225,10 @@ orbital RasmGanttOrbital {
       labelAbove : boolean = false
         @label "Label above"
         @description "Put each title above its bar, with no left column; a row grows by 18 px."
+        @tier "presentation"
+      emptyTitle : MessageKey? = null
+        @label "Empty line"
+        @description "The catalog key of the one line shown when RASM_GANTT_SET brought no rows. Null paints nothing and takes no height."
         @tier "presentation"
       headerHeight : number = 28
         @label "Header height"

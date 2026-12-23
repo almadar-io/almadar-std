@@ -396,9 +396,9 @@ orbital PanelLauncherOrbital {
             (hx (if @rtl @config.margin (- @entity.viewW (+ @hw @config.margin))))
             (hy (- @by (+ @hh @config.gap)))
             (al (if @rtl "right" "left"))
-            (hint : [RasmText] (if @hasHint [{ id: (str/concat @hid ":label"), key: null, text: @sc.hint, x: (if @rtl (- (+ @hx @hw) @config.gap) (+ @hx @config.gap)), y: (+ @hy (/ @hh 2)), z: (+ @config.z 1), align: @al, baseline: "middle", width: (math/max 0 (- @hw (* 2 @config.gap))), wrap: false, measure: false, color: @hintL.textColor, font: @hintL.font, spring: @hintL.spring, role: "text" }] []))
+            (hint : [RasmText] (if @hasHint [{ id: (str/concat @hid ":label"), key: null, text: @sc.hint, x: (- (if @rtl (- (+ @hx @hw) @config.gap) (+ @hx @config.gap)) (if (= @al "right") (math/max 0 (- @hw (* 2 @config.gap))) 0)), y: (+ @hy (/ @hh 2)), z: (+ @config.z 1), align: @al, baseline: "middle", width: (math/max 0 (- @hw (* 2 @config.gap))), wrap: false, measure: false, color: @hintL.textColor, font: @hintL.font, spring: @hintL.spring, role: "text" }] []))
             (tx : [RasmText] (array/concat [
-              { id: (str/concat @bid ":label"), key: @config.labelKey, text: null, x: (+ @bx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 24)), wrap: false, measure: false, color: (default @bL.textColor @base.textColor), font: (default @bL.font @base.font), spring: @bL.spring, role: "text" }
+              { id: (str/concat @bid ":label"), key: @config.labelKey, text: null, x: (- (+ @bx (/ @bw 2)) (/ (math/max 0 (- @bw 24)) 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 24)), wrap: false, measure: false, color: (default @bL.textColor @base.textColor), font: (default @bL.font @base.font), spring: @bL.spring, role: "text" }
             ] @hint))
           )
           (emit RASM_PAINT {
@@ -433,8 +433,8 @@ orbital PanelLauncherOrbital {
             (hwid (math/max 0 (- @b.w (+ @cw @config.gap))))
             (hxs (if @rtl (+ @b.x @b.w) @b.x))
             (tx : [RasmText] [
-              { id: (str/concat @pid ":heading"), key: (if (= @row null) @config.titleKey null), text: (if (= @row null) null (object/get @row title)), x: @hxs, y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", width: @hwid, wrap: false, measure: false, color: @headL.textColor, font: @headL.font, spring: @headL.spring, role: "heading", level: 2 },
-              { id: (str/concat @xid ":label"), key: @config.closeKey, text: null, x: (+ @cx (/ @cw 2)), y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @cw 16)), wrap: false, measure: false, color: (default @xL.textColor @base.textColor), font: (default @xL.font @base.font), spring: @xL.spring, role: "text" }
+              { id: (str/concat @pid ":heading"), key: (if (= @row null) @config.titleKey null), text: (if (= @row null) null (object/get @row title)), x: (- @hxs (if @rtl @hwid 0)), y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", width: @hwid, wrap: false, measure: false, color: @headL.textColor, font: @headL.font, spring: @headL.spring, role: "heading", level: 2 },
+              { id: (str/concat @xid ":label"), key: @config.closeKey, text: null, x: (- (+ @cx (/ @cw 2)) (/ (math/max 0 (- @cw 16)) 2)), y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @cw 16)), wrap: false, measure: false, color: (default @xL.textColor @base.textColor), font: (default @xL.font @base.font), spring: @xL.spring, role: "text" }
             ])
           )
           (emit RASM_PAINT {

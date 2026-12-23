@@ -1,3414 +1,4560 @@
 {
- "atom": "../ui/rasm/atoms/std-rasm-choice.lolo",
- "trait": "RasmChoice",
- "cases": [
-  {
-   "id": "multiple-pressing-an-option-toggles-it-on-and-stays-open",
-   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "values": ["a"], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
-   "steps": [
+  "atom": "../ui/rasm/atoms/std-rasm-choice.lolo",
+  "trait": "RasmChoice",
+  "cases": [
     {
-     "from": "open",
-     "event": "RASM_POINTER",
-     "payload": { "kind": "down", "id": "crew:option:1", "x": 0, "y": 0 },
-     "expect": {
-      "state": "open",
-      "entity": { "values": ["a", "b"] },
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "b", "values": ["a", "b"] } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "multiple-enter-on-a-chosen-option-toggles-it-off",
-   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "values": ["a", "b"], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "crew", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "open",
-      "entity": { "values": ["b"] },
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "a", "values": ["b"] } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "multiple-set-from-outside-takes-the-values-without-a-changed-event",
-   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "values": [], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": { "id": "crew", "value": "", "values": ["b", "a"] },
-     "expect": { "state": "idle", "entity": { "values": ["b", "a"] } }
-    }
-   ]
-  },
-  {
-   "id": "control-single-mode-pressing-an-option-closes-and-sends-no-values",
-   "config": { "id": "crew", "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "a" },
-   "entity": { "id": "c", "selected": 0, "active": 0, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_POINTER",
-     "payload": { "kind": "down", "id": "crew:option:1", "x": 0, "y": 0 },
-     "expect": {
-      "state": "focused",
-      "entity": { "selected": 1, "values": [] },
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "b" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "enter-on-the-focused-choice-opens-it-and-arrows-then-enter-pick",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "focused",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "season",
-      "key": "Enter",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_ANCHOR",
-        "payload": {
-         "id": "season:popup",
-         "anchor": "season",
-         "side": "below"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "season",
-      "key": "ArrowDown",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "open"
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "season",
-      "key": "Enter",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "focused",
-      "emits": [
-       {
-        "event": "RASM_CHOICE_CHANGED",
-        "payload": {
-         "id": "season",
-         "value": "Summer"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "arrow-down-on-the-focused-choice-opens-it",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "focused",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "season",
-      "key": "ArrowDown",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_ANCHOR",
-        "payload": {
-         "id": "season:popup",
-         "anchor": "season",
-         "side": "below"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-key-for-another-target-leaves-the-choice-closed",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "focused",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "name",
-      "key": "Enter",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "focused"
-     }
-    },
-    {
-     "from": "focused",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "season",
-      "key": "Tab",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "focused"
-     }
-    }
-   ]
-  },
-  {
-   "id": "rtl-aligns-the-label-and-value-to-the-right-edge",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "rtl"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
+      "id": "multiple-pressing-an-option-toggles-it-on-and-stays-open",
+      "config": {
+        "id": "crew",
+        "multiple": true,
+        "options": [
           {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 308,
-           "y": 30,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
+            "value": "a",
+            "label": "spring"
           },
           {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 296,
-           "y": 61,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
+            "value": "b",
+            "label": "summer"
           }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-ltr-aligns-the-label-left",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "ltr"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
-          {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 12,
-           "y": 30,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
-          },
-          {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 24,
-           "y": 61,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
-          }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "edge-with-nothing-selected-it-still-paints-its-label",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": -1,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "rtl"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
-          {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 308,
-           "y": 30,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
-          }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "entry-choice-sets-entered-ms-and-puts-it-in-the-animation",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "rtl"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
-          {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 308,
-           "y": 30,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
-          },
-          {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 296,
-           "y": 61,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
-          }
-         ]
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "idle",
-     "event": "RASM_ENTER",
-     "payload": {
-      "order": [
-       "season"
-      ],
-      "staggerMs": 70
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "id": "season",
-         "z": 0,
-         "texts": [
-          {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 308,
-           "y": 30,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
-          },
-          {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 296,
-           "y": 61,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": {
-            "durationMs": 520,
-            "startMs": 1700000000000,
-            "loop": false,
-            "keyframes": [
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 1,
-              "opacity": 1,
-              "offsetY": 0
-             }
-            ]
-           }
-          }
-         ],
-         "nodes": [
-          {
-           "type": "draw-shape",
-           "id": "season",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 42,
-            "z": 0
-           },
-           "width": 300,
-           "height": 38,
-           "fill": "#000",
-           "animation": {
-            "durationMs": 520,
-            "startMs": 1700000000000,
-            "loop": false,
-            "keyframes": [
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 1,
-              "opacity": 1,
-              "offsetY": 0
-             }
-            ]
-           },
-           "hit": true,
-           "semantic": {
-            "role": "combobox",
-            "labelledBy": "season:label",
-            "valueFrom": "season:value",
-            "focused": false,
-            "order": null,
-            "expanded": false
-           }
-          },
-          {
-           "type": "draw-text",
-           "id": "season:chevron",
-           "text": "▾",
-           "anchor": "top-left",
-           "position": {
-            "x": 28,
-            "y": 61,
-            "z": 0
-           },
-           "align": "center",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": {
-            "durationMs": 520,
-            "startMs": 1700000000000,
-            "loop": false,
-            "keyframes": [
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 0,
-              "opacity": 0,
-              "offsetY": 14
-             },
-             {
-              "at": 1,
-              "opacity": 1,
-              "offsetY": 0
-             }
-            ]
-           }
-          }
-         ]
-        }
-       }
-      ],
+        ],
+        "value": ""
+      },
       "entity": {
-       "enteredMs": 1700000000000
-      }
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "control-entry-choice-for-another-id-leaves-entered-ms-zero",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "rtl"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "values": [
+          "a"
+        ],
+        "options": [
           {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 308,
-           "y": 30,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
+            "value": "a",
+            "label": "spring"
           },
           {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 296,
-           "y": 61,
-           "z": 0,
-           "align": "right",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
+            "value": "b",
+            "label": "summer"
           }
-         ]
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "crew:option:1",
+            "x": 0,
+            "y": 0
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "values": [
+                "a",
+                "b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "crew",
+                  "value": "b",
+                  "values": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
     },
     {
-     "from": "idle",
-     "event": "RASM_ENTER",
-     "payload": {
-      "order": [
-       "other"
-      ],
-      "staggerMs": 70
-     },
-     "expect": {
-      "fired": false
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "an-open-choice-says-it-is-expanded-and-its-options-name-it",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "active": 0,
-    "hasPopup": true,
-    "popupRect": {
-     "x": 10,
-     "y": 80,
-     "w": 300,
-     "h": 110
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "ltr"
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "nodes": [
+      "id": "multiple-enter-on-a-chosen-option-toggles-it-off",
+      "config": {
+        "id": "crew",
+        "multiple": true,
+        "options": [
           {
-           "type": "draw-shape",
-           "id": "season",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 42,
-            "z": 0
-           },
-           "width": 300,
-           "height": 38,
-           "fill": null,
-           "backdrop": null,
-           "stroke": null,
-           "strokeWidth": null,
-           "corners": null,
-           "spring": null,
-           "animation": null,
-           "hit": true,
-           "semantic": {
-            "role": "combobox",
-            "labelledBy": "season:label",
-            "valueFrom": "season:value",
-            "focused": true,
-            "order": null,
-            "expanded": true
-           }
+            "value": "a",
+            "label": "spring"
           },
           {
-           "type": "draw-text",
-           "id": "season:chevron",
-           "text": "▾",
-           "anchor": "top-left",
-           "position": {
-            "x": 292,
-            "y": 61,
-            "z": 0
-           },
-           "align": "center",
-           "baseline": "middle",
-           "color": null,
-           "font": null,
-           "animation": null
-          },
-          {
-           "type": "draw-shape",
-           "id": "season:popup",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 80,
-            "z": 10
-           },
-           "width": 300,
-           "height": 110,
-           "fill": null,
-           "backdrop": null,
-           "stroke": null,
-           "strokeWidth": null,
-           "corners": null,
-           "shadow": null,
-           "spring": null,
-           "hit": true
-          },
-          {
-           "type": "draw-shape",
-           "id": "season:option:0",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 14,
-            "y": 84,
-            "z": 11
-           },
-           "width": 292,
-           "height": 34,
-           "fill": null,
-           "corners": null,
-           "spring": null,
-           "hit": true,
-           "semantic": {
-            "role": "option",
-            "labelledBy": "season:option:0:label",
-            "checked": true,
-            "focused": true,
-            "order": null,
-            "owner": "season"
-           }
-          },
-          {
-           "type": "draw-shape",
-           "id": "season:option:1",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 14,
-            "y": 118,
-            "z": 11
-           },
-           "width": 292,
-           "height": 34,
-           "fill": null,
-           "corners": null,
-           "spring": null,
-           "hit": true,
-           "semantic": {
-            "role": "option",
-            "labelledBy": "season:option:1:label",
-            "checked": false,
-            "focused": false,
-            "order": null,
-            "owner": "season"
-           }
-          },
-          {
-           "type": "draw-shape",
-           "id": "season:option:2",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 14,
-            "y": 152,
-            "z": 11
-           },
-           "width": 292,
-           "height": 34,
-           "fill": null,
-           "corners": null,
-           "spring": null,
-           "hit": true,
-           "semantic": {
-            "role": "option",
-            "labelledBy": "season:option:2:label",
-            "checked": false,
-            "focused": false,
-            "order": null,
-            "owner": "season"
-           }
+            "value": "b",
+            "label": "summer"
           }
-         ]
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "values": [
+          "a",
+          "b"
+        ],
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          },
+          {
+            "value": "b",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "crew",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "values": [
+                "b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "crew",
+                  "value": "a",
+                  "values": [
+                    "b"
+                  ]
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "control-a-closed-choice-says-it-is-not-expanded",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
     },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
     {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "ltr"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "nodes": [
+      "id": "multiple-set-from-outside-takes-the-values-without-a-changed-event",
+      "config": {
+        "id": "crew",
+        "multiple": true,
+        "options": [
           {
-           "type": "draw-shape",
-           "id": "season",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 42,
-            "z": 0
-           },
-           "width": 300,
-           "height": 38,
-           "fill": "#000",
-           "backdrop": null,
-           "stroke": null,
-           "strokeWidth": null,
-           "corners": null,
-           "spring": null,
-           "animation": null,
-           "hit": true,
-           "semantic": {
-            "role": "combobox",
-            "labelledBy": "season:label",
-            "valueFrom": "season:value",
-            "focused": false,
-            "order": null,
-            "expanded": false
-           }
+            "value": "a",
+            "label": "spring"
           },
           {
-           "type": "draw-text",
-           "id": "season:chevron",
-           "text": "▾",
-           "anchor": "top-left",
-           "position": {
-            "x": 292,
-            "y": 61,
-            "z": 0
-           },
-           "align": "center",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
+            "value": "b",
+            "label": "summer"
           }
-         ]
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "values": [],
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          },
+          {
+            "value": "b",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "crew",
+            "value": "",
+            "values": [
+              "b",
+              "a"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "values": [
+                "b",
+                "a"
+              ]
+            }
+          }
         }
-       }
       ]
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "show-label-off-hides-the-label-and-the-box-takes-the-whole-rect",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0,
-    "showLabel": false
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
     },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
     {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "ltr"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
+      "id": "control-single-mode-pressing-an-option-closes-and-sends-no-values",
+      "config": {
+        "id": "crew",
+        "options": [
           {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 12,
-           "y": 30,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "transparent",
-           "font": "400 1px body"
+            "value": "a",
+            "label": "spring"
           },
           {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 24,
-           "y": 50,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
+            "value": "b",
+            "label": "summer"
           }
-         ],
-         "nodes": [
+        ],
+        "value": "a"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
           {
-           "type": "draw-shape",
-           "id": "season",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 20,
-            "z": 0
-           },
-           "width": 300,
-           "height": 60,
-           "fill": "#000",
-           "backdrop": null,
-           "stroke": null,
-           "strokeWidth": null,
-           "corners": null,
-           "spring": null,
-           "animation": null,
-           "hit": true,
-           "semantic": {
-            "role": "combobox",
-            "labelledBy": "season:label",
-            "valueFrom": "season:value",
-            "focused": false,
-            "order": null,
-            "expanded": false
-           }
+            "value": "a",
+            "label": "spring"
           },
           {
-           "type": "draw-text",
-           "id": "season:chevron",
-           "text": "▾",
-           "anchor": "top-left",
-           "position": {
-            "x": 292,
-            "y": 50,
-            "z": 0
-           },
-           "align": "center",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
+            "value": "b",
+            "label": "summer"
           }
-         ]
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "crew:option:1",
+            "x": 0,
+            "y": 0
+          },
+          "expect": {
+            "state": "focused",
+            "entity": {
+              "selected": 1,
+              "values": []
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "crew",
+                  "value": "b"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "control-show-label-on-paints-the-label-above-a-shorter-box",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0,
-    "showLabel": true
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_DIRECTION",
-     "payload": {
-      "direction": "ltr"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
-          {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 12,
-           "y": 30,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
-          },
-          {
-           "id": "season:value",
-           "key": "spring",
-            "maxWidth": 258,
-           "x": 24,
-           "y": 61,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
-          }
-         ],
-         "nodes": [
-          {
-           "type": "draw-shape",
-           "id": "season",
-           "shape": "rect",
-           "anchor": "top-left",
-           "position": {
-            "x": 10,
-            "y": 42,
-            "z": 0
-           },
-           "width": 300,
-           "height": 38,
-           "fill": "#000",
-           "backdrop": null,
-           "stroke": null,
-           "strokeWidth": null,
-           "corners": null,
-           "spring": null,
-           "animation": null,
-           "hit": true,
-           "semantic": {
-            "role": "combobox",
-            "labelledBy": "season:label",
-            "valueFrom": "season:value",
-            "focused": false,
-            "order": null,
-            "expanded": false
-           }
-          },
-          {
-           "type": "draw-text",
-           "id": "season:chevron",
-           "text": "▾",
-           "anchor": "top-left",
-           "position": {
-            "x": 292,
-            "y": 61,
-            "z": 0
-           },
-           "align": "center",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body",
-           "animation": null
-          }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "now": 1700000000000
-  },
-  {
-   "id": "a-popup-placed-on-the-page-is-painted-in-the-origin-the-control-lives-in",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_PAGE_ORIGINS",
-     "payload": {
-      "offsets": {
-       "menuList": {
-        "x": 237,
-        "y": 84
-       }
-      }
-     },
-     "expect": {
-      "state": "open"
-     }
     },
     {
-     "from": "open",
-     "event": "RASM_PLACE",
-     "payload": {
-      "placed": [
-       {
+      "id": "enter-on-the-focused-choice-opens-it-and-arrows-then-enter-pick",
+      "config": {
         "id": "season",
-        "rect": {
-         "x": 0,
-         "y": 28,
-         "w": 212,
-         "h": 64
-        },
-        "origin": "menuList"
-       }
-      ]
-     },
-     "expect": {
-      "state": "open"
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_PLACE",
-     "payload": {
-      "placed": [
-       {
-        "id": "season:popup",
-        "rect": {
-         "x": 237,
-         "y": 180,
-         "w": 212,
-         "h": 110
-        },
-        "origin": ""
-       }
-      ]
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "popupRect": {
-        "x": 0,
-        "y": 96,
-        "w": 212,
-        "h": 110
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-control-on-the-page-keeps-the-popup-rect-as-placed",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_PAGE_ORIGINS",
-     "payload": {
-      "offsets": {
-       "menuList": {
-        "x": 237,
-        "y": 84
-       }
-      }
-     },
-     "expect": {
-      "state": "open"
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_PLACE",
-     "payload": {
-      "placed": [
-       {
-        "id": "season",
-        "rect": {
-         "x": 0,
-         "y": 28,
-         "w": 212,
-         "h": 64
-        },
-        "origin": ""
-       }
-      ]
-     },
-     "expect": {
-      "state": "open"
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_PLACE",
-     "payload": {
-      "placed": [
-       {
-        "id": "season:popup",
-        "rect": {
-         "x": 237,
-         "y": 180,
-         "w": 212,
-         "h": 110
-        },
-        "origin": ""
-       }
-      ]
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "popupRect": {
-        "x": 237,
-        "y": 180,
-        "w": 212,
-        "h": 110
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "data-sets-the-selection-without-reporting-a-change",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "season",
-      "value": "Summer"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "REPAINT",
-        "payload": {
-         "n": 1
-        }
-       }
-      ],
-      "entity": {
-       "selected": 1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "data-sets-it-while-open",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "season",
-      "value": "Summer"
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "selected": 1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-row-with-a-label-key-paints-by-key",
-   "config": { "id": "season", "label": "season", "value": "" },
-   "entity": { "id": "c", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 200, "h": 62 } },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": { "id": "season", "value": "open", "options": [{ "value": "open", "label": "Open", "labelKey": "statusOpen" }] },
-     "expect": { "state": "idle", "entity": { "selected": 0, "options": [{ "value": "open", "label": "statusOpen" }] } }
-    },
-    {
-     "from": "idle",
-     "event": "REPAINT",
-     "payload": { "n": 1 },
-     "expect": {
-      "state": "idle",
-      "emits": [{ "event": "RASM_PAINT", "payload": { "texts": [{ "id": "season:label", "key": "season", "x": 2, "y": 10, "z": 0, "align": "left", "baseline": "middle", "maxWidth": 196 }, { "id": "season:value", "key": "statusOpen", "x": 14, "y": 42, "z": 0, "align": "left", "baseline": "middle", "maxWidth": 158 }] } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "data-with-no-matching-value-selects-none",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "focused",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "season",
-      "value": "Winter"
-     },
-     "expect": {
-      "state": "focused",
-      "entity": {
-       "selected": -1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-data-set-for-another-id-is-ignored",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "other",
-      "value": "Summer"
-     },
-     "expect": {
-      "state": "idle"
-     }
-    }
-   ]
-  },
-  {
-   "id": "options-at-runtime-replace-the-list-and-keep-the-chosen-value",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "season",
-      "options": [
-       {
-        "value": "Winter",
-        "label": "winter"
-       },
-       {
-        "value": "Summer",
-        "label": "summer"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "REPAINT",
-        "payload": {
-         "n": 1
-        }
-       }
-      ],
-      "entity": {
-       "selected": 1,
-       "options": [
-        {
-         "value": "Winter",
-         "text": "winter"
-        },
-        {
-         "value": "Summer",
-         "text": "summer"
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "options-at-runtime-without-the-chosen-value-select-none",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "season",
-      "options": [
-       {
-        "value": "Winter",
-        "label": "winter"
-       },
-       {
-        "value": "Spring",
-        "label": "spring"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "entity": {
-       "selected": -1,
-       "options": [
-        {
-         "value": "Winter",
-         "text": "winter"
-        },
-        {
-         "value": "Spring",
-         "text": "spring"
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "options-at-runtime-while-open-size-the-popup-to-the-new-count",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "season",
-      "options": [
-       {
-        "value": "A",
-        "label": "a"
-       },
-       {
-        "value": "B",
-        "label": "b"
-       },
-       {
-        "value": "C",
-        "label": "c"
-       },
-       {
-        "value": "D",
-        "label": "d"
-       },
-       {
-        "value": "Summer",
-        "label": "summer"
-       }
-      ]
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_ANCHOR",
-        "payload": {
-         "id": "season:popup",
-         "anchor": "season",
-         "side": "below",
-         "width": 200,
-         "height": 178
-        }
-       }
-      ],
-      "entity": {
-       "selected": 4
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "options-at-runtime-then-set-selects-among-the-new-options",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "season",
-      "options": [
-       {
-        "value": "Winter",
-        "label": "winter"
-       },
-       {
-        "value": "Summer",
-        "label": "summer"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle"
-     }
-    },
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "season",
-      "value": "Winter"
-     },
-     "expect": {
-      "state": "idle",
-      "entity": {
-       "selected": 0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-options-for-another-id-change-nothing",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "other",
-      "options": [
-       {
-        "value": "Winter",
-        "label": "winter"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "entity": {
-       "selected": 1,
-       "options": [
-        {
-         "value": "Spring",
-         "label": "spring"
-        },
-        {
-         "value": "Summer",
-         "label": "summer"
-        },
-        {
-         "value": "Autumn",
-         "label": "autumn"
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-config-options-only-init-takes-them",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": -1,
-    "active": 1,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": []
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "state": "idle",
-      "entity": {
-       "selected": 0,
-       "options": [
-        {
-         "value": "Spring",
-         "label": "spring"
-        },
-        {
-         "value": "Summer",
-         "label": "summer"
-        },
-        {
-         "value": "Autumn",
-         "label": "autumn"
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "options-at-runtime-paint-the-new-rows-in-the-popup",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/idle": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     },
-     "choice/default/label": {
-      "fill": "#000",
-      "textColor": "#fff",
-      "font": "body"
-     }
-    },
-    "hasLooks": true,
-    "rect": {
-     "x": 10,
-     "y": 20,
-     "w": 300,
-     "h": 60
-    },
-    "hasRect": true,
-    "selected": 0,
-    "active": 0,
-    "hasPopup": true,
-    "popupRect": {
-     "x": 10,
-     "y": 80,
-     "w": 300,
-     "h": 110
-    },
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     },
-     {
-      "value": "Autumn",
-      "label": "autumn"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_CHOICE_OPTIONS",
-     "payload": {
-      "id": "season",
-      "options": [
-       {
-        "value": "Winter",
-        "label": "Winter 2027"
-       },
-       {
-        "value": "Spring",
-        "label": "Spring 2027"
-       }
-      ]
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "selected": 1
-      }
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_PLACE",
-     "payload": {
-      "placed": [
-       {
-        "id": "season:popup",
-        "rect": {
-         "x": 10,
-         "y": 80,
-         "w": 300,
-         "h": 76
-        }
-       }
-      ],
-      "n": 9
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "REPAINT",
-        "payload": {
-         "n": 2
-        }
-       },
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "id": "season",
-         "z": 10,
-         "texts": [
+        "options": [
           {
-           "id": "season:label",
-           "key": "season",
-            "maxWidth": 296,
-           "x": 12,
-           "y": 30,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": "#fff",
-           "font": "body"
+            "value": "Spring",
+            "label": "spring"
           },
           {
-           "id": "season:value",
-           "key": null,
-           "text": "Spring 2027",
-           "maxWidth": 258,
-           "x": 24,
-           "y": 61,
-           "z": 0,
-           "align": "left",
-           "baseline": "middle",
-           "color": null,
-           "font": null,
-           "animation": null
+            "value": "Summer",
+            "label": "summer"
           },
           {
-           "id": "season:option:0:label",
-           "key": null,
-           "text": "Winter 2027",
-           "maxWidth": 268,
-           "x": 26,
-           "y": 101,
-           "z": 12,
-           "align": "left",
-           "baseline": "middle",
-           "color": null,
-           "font": null
-          },
-          {
-           "id": "season:option:1:label",
-           "key": null,
-           "text": "Spring 2027",
-           "maxWidth": 268,
-           "x": 26,
-           "y": 135,
-           "z": 12,
-           "align": "left",
-           "baseline": "middle",
-           "color": null,
-           "font": null
+            "value": "Autumn",
+            "label": "autumn"
           }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "data-with-rows-replaces-the-options-and-selects-among-them",
-   "config": {
-    "id": "assignee",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     }
-    ],
-    "value": ""
-   },
-   "entity": {
-    "id": "c",
-    "selected": -1,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "assignee",
-      "value": "p2",
-      "options": [
-       {
-        "value": "p1",
-        "label": "Ada Lovelace"
-       },
-       {
-        "value": "p2",
-        "label": "Alan Turing"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "REPAINT",
-        "payload": {
-         "n": 1
-        }
-       }
-      ],
+        ],
+        "value": "Spring"
+      },
       "entity": {
-       "selected": 1,
-       "active": 1,
-       "options": [
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
         {
-         "value": "p1",
-         "text": "Ada Lovelace"
+          "from": "focused",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "season:popup",
+                  "anchor": "season",
+                  "side": "below"
+                }
+              }
+            ]
+          }
         },
         {
-         "value": "p2",
-         "text": "Alan Turing"
-        }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-data-without-rows-keeps-the-options",
-   "config": {
-    "id": "season",
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     {
-      "value": "Spring",
-      "label": "spring"
-     },
-     {
-      "value": "Summer",
-      "label": "summer"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "season",
-      "value": "Summer"
-     },
-     "expect": {
-      "state": "idle",
-      "entity": {
-       "selected": 1,
-       "options": [
-        {
-         "value": "Spring",
-         "label": "spring"
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "ArrowDown",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open"
+          }
         },
         {
-         "value": "Summer",
-         "label": "summer"
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused",
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "season",
+                  "value": "Summer"
+                }
+              }
+            ]
+          }
         }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "data-with-rows-while-open-re-anchors-the-popup-for-the-new-count",
-   "config": {
-    "id": "assignee",
-    "options": [],
-    "value": ""
-   },
-   "entity": {
-    "id": "c",
-    "selected": -1,
-    "active": 0,
-    "rect": {
-     "x": 0,
-     "y": 0,
-     "w": 200,
-     "h": 40
-    },
-    "options": []
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_CHOICE_SET",
-     "payload": {
-      "id": "assignee",
-      "value": "p3",
-      "options": [
-       {
-        "value": "p1",
-        "label": "Ada Lovelace"
-       },
-       {
-        "value": "p2",
-        "label": "Alan Turing"
-       },
-       {
-        "value": "p3",
-        "label": "Grace Hopper"
-       }
       ]
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_ANCHOR",
-        "payload": {
-         "id": "assignee:popup",
-         "anchor": "assignee",
-         "side": "below",
-         "width": 200,
-         "height": 110
+    },
+    {
+      "id": "arrow-down-on-the-focused-choice-opens-it",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "focused",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "ArrowDown",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "season:popup",
+                  "anchor": "season",
+                  "side": "below"
+                }
+              }
+            ]
+          }
         }
-       }
+      ]
+    },
+    {
+      "id": "a-key-for-another-target-leaves-the-choice-closed",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "focused",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "name",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused"
+          }
+        },
+        {
+          "from": "focused",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Tab",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rtl-aligns-the-label-and-value-to-the-right-edge",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 308,
+                      "y": 30,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 296,
+                      "y": 61,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-ltr-aligns-the-label-left",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 12,
+                      "y": 30,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 24,
+                      "y": 61,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-with-nothing-selected-it-still-paints-its-label",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": -1,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 308,
+                      "y": 30,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "entry-choice-sets-entered-ms-and-puts-it-in-the-animation",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 308,
+                      "y": 30,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 296,
+                      "y": 61,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RASM_ENTER",
+          "payload": {
+            "order": [
+              "season"
+            ],
+            "staggerMs": 70
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "season",
+                  "z": 0,
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 308,
+                      "y": 30,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 296,
+                      "y": 61,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": {
+                        "durationMs": 520,
+                        "startMs": 1700000000000,
+                        "loop": false,
+                        "keyframes": [
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 1,
+                            "opacity": 1,
+                            "offsetY": 0
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "season",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 42,
+                        "z": 0
+                      },
+                      "width": 300,
+                      "height": 38,
+                      "fill": "#000",
+                      "animation": {
+                        "durationMs": 520,
+                        "startMs": 1700000000000,
+                        "loop": false,
+                        "keyframes": [
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 1,
+                            "opacity": 1,
+                            "offsetY": 0
+                          }
+                        ]
+                      },
+                      "hit": true,
+                      "semantic": {
+                        "role": "combobox",
+                        "labelledBy": "season:label",
+                        "valueFrom": "season:value",
+                        "focused": false,
+                        "order": null,
+                        "expanded": false
+                      }
+                    },
+                    {
+                      "type": "draw-text",
+                      "id": "season:chevron",
+                      "text": "▾",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 28,
+                        "y": 61,
+                        "z": 0
+                      },
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": {
+                        "durationMs": 520,
+                        "startMs": 1700000000000,
+                        "loop": false,
+                        "keyframes": [
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 0,
+                            "opacity": 0,
+                            "offsetY": 14
+                          },
+                          {
+                            "at": 1,
+                            "opacity": 1,
+                            "offsetY": 0
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "enteredMs": 1700000000000
+            }
+          }
+        }
       ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-entry-choice-for-another-id-leaves-entered-ms-zero",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
       "entity": {
-       "selected": 2,
-       "hasPopup": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "type-ahead-on-rows-matches-the-label-first-letter",
-   "config": {
-    "id": "assignee",
-    "options": [],
-    "value": ""
-   },
-   "entity": {
-    "id": "c",
-    "selected": -1,
-    "active": 0,
-    "options": [
-     {
-      "value": "p1",
-      "text": "Ada Lovelace"
-     },
-     {
-      "value": "p2",
-      "text": "Alan Turing"
-     },
-     {
-      "value": "p3",
-      "text": "Grace Hopper"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "assignee",
-      "key": "g",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "active": 2
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "searchable-typing-filters-backspace-edits-and-escape-clears-then-closes",
-   "config": {
-    "id": "season",
-    "searchable": true,
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Summer", "label": "summer" },
-     { "value": "Autumn", "label": "autumn" }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "rect": { "x": 0, "y": 0, "w": 200, "h": 40 },
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Summer", "label": "summer" },
-     { "value": "Autumn", "label": "autumn" }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "U", "shift": true, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "open",
-      "entity": { "query": "U", "active": 1 },
-      "emits": [
-       { "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "U" } },
-       { "event": "RASM_ANCHOR", "payload": { "id": "season:popup", "anchor": "season", "side": "below", "width": 200, "height": 110 } }
-      ]
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "ArrowDown", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "state": "open", "entity": { "active": 2 } }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Backspace", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "open",
-      "entity": { "query": "", "active": 0 },
-      "emits": [{ "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "" } }]
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "a", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "state": "open", "entity": { "query": "a", "active": 2 } }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "open",
-      "entity": { "query": "" },
-      "emits": [{ "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "" } }]
-     }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "state": "focused" }
-    }
-   ]
-  },
-  {
-   "id": "searchable-with-no-match-paints-the-query-and-the-no-match-text",
-   "config": {
-    "id": "season",
-    "searchable": true,
-    "options": [{ "value": "Spring", "label": "spring" }],
-    "value": "Spring",
-    "label": "season",
-    "z": 0
-   },
-   "entity": {
-    "id": "season",
-    "looks": {
-     "choice/default/label": { "fill": "#000", "textColor": "#fff", "font": "body" },
-     "choice/default/open": { "fill": "#000", "textColor": "#fff", "font": "body" },
-     "choice/option/idle": { "fill": "#000", "textColor": "#fff", "font": "body" }
-    },
-    "hasLooks": true,
-    "rect": { "x": 10, "y": 20, "w": 300, "h": 60 },
-    "hasRect": true,
-    "selected": -1,
-    "active": 0,
-    "query": "zz",
-    "hasPopup": true,
-    "popupRect": { "x": 10, "y": 80, "w": 300, "h": 76 },
-    "options": [{ "value": "Spring", "label": "spring" }]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_DIRECTION",
-     "payload": { "direction": "ltr" },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "RASM_PAINT",
-        "payload": {
-         "texts": [
-          { "id": "season:label", "key": "season", "x": 12, "y": 30, "z": 0, "align": "left", "baseline": "middle", "color": "#fff", "font": "body", "maxWidth": 296 },
-          { "id": "season:query", "text": "zz", "x": 26, "y": 101, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body", "maxWidth": 268, "truncate": false },
-          { "id": "season:no-match", "key": "std-rasm-choice:choice.noMatch", "x": 26, "y": 135, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body", "maxWidth": 268 }
-         ]
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 308,
+                      "y": 30,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 296,
+                      "y": 61,
+                      "z": 0,
+                      "align": "right",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RASM_ENTER",
+          "payload": {
+            "order": [
+              "other"
+            ],
+            "staggerMs": 70
+          },
+          "expect": {
+            "fired": false
+          }
         }
-       }
-      ]
-     }
+      ],
+      "now": 1700000000000
     },
     {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "fired": false }
-    }
-   ]
-  },
-  {
-   "id": "searchable-remote-filtering-leaves-every-option",
-   "config": {
-    "id": "season",
-    "searchable": true,
-    "filter": "remote",
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Summer", "label": "summer" }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "rect": { "x": 0, "y": 0, "w": 200, "h": 40 },
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Summer", "label": "summer" }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "z", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "open",
-      "entity": { "query": "z", "active": 0 },
-      "emits": [
-       { "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "z" } },
-       { "event": "RASM_ANCHOR", "payload": { "id": "season:popup", "anchor": "season", "side": "below", "width": 200, "height": 110 } }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-not-searchable-a-letter-still-jumps-and-builds-no-query",
-   "config": {
-    "id": "season",
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Autumn", "label": "autumn" }
-    ],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [
-     { "value": "Spring", "label": "spring" },
-     { "value": "Autumn", "label": "autumn" }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "a", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "state": "open", "entity": { "active": 1, "query": "" } }
-    }
-   ]
-  },
-  {
-   "id": "control-searchable-a-key-for-another-id-is-ignored",
-   "config": {
-    "id": "season",
-    "searchable": true,
-    "options": [{ "value": "Spring", "label": "spring" }],
-    "value": "Spring"
-   },
-   "entity": {
-    "id": "c",
-    "selected": 0,
-    "active": 0,
-    "options": [{ "value": "Spring", "label": "spring" }]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "other", "key": "s", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "fired": false }
-    }
-   ]
-  },
-  {
-   "id": "allow-custom-enter-commits-the-unmatched-text",
-   "config": { "id": "season", "searchable": true, "allowCustom": true, "options": [{ "value": "Spring", "label": "spring" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "query": "zz", "options": [{ "value": "Spring", "label": "spring" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "focused",
-      "entity": { "typed": "zz", "selected": -1, "query": "" },
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "season", "value": "zz", "custom": true } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "allow-custom-pressing-the-use-row-commits-the-text",
-   "config": { "id": "season", "searchable": true, "allowCustom": true, "options": [{ "value": "Spring", "label": "spring" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "query": "zz", "options": [{ "value": "Spring", "label": "spring" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_POINTER",
-     "payload": { "kind": "down", "id": "season:custom", "x": 0, "y": 0 },
-     "expect": {
-      "state": "focused",
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "season", "value": "zz", "custom": true } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "allow-custom-offers-the-use-row-below-a-partial-match",
-   "config": { "id": "season", "searchable": true, "allowCustom": true, "options": [{ "value": "Spring", "label": "spring" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "query": "Spr", "options": [{ "value": "Spring", "label": "spring" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "ArrowDown", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "state": "open", "entity": { "active": -1 } }
-    },
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": {
-      "state": "focused",
-      "entity": { "typed": "Spr", "selected": -1, "query": "" },
-      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "season", "value": "Spr", "custom": true } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-allow-custom-enter-on-unmatched-text-does-nothing",
-   "config": { "id": "season", "searchable": true, "options": [{ "value": "Spring", "label": "spring" }], "value": "" },
-   "entity": { "id": "c", "selected": -1, "active": 0, "query": "zz", "options": [{ "value": "Spring", "label": "spring" }] },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": { "target": "season", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
-     "expect": { "fired": false }
-    }
-   ]
-  },
-  {
-   "id": "control-type-ahead-on-rows-does-not-match-the-row-value",
-   "config": {
-    "id": "assignee",
-    "options": [],
-    "value": ""
-   },
-   "entity": {
-    "id": "c",
-    "selected": -1,
-    "active": 0,
-    "options": [
-     {
-      "value": "p1",
-      "text": "Ada Lovelace"
-     },
-     {
-      "value": "p2",
-      "text": "Alan Turing"
-     },
-     {
-      "value": "p3",
-      "text": "Grace Hopper"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "RASM_KEYPRESS",
-     "payload": {
-      "target": "assignee",
-      "key": "p",
-      "shift": false,
-      "alt": false,
-      "ctrl": false,
-      "meta": false
-     },
-     "expect": {
-      "state": "open",
+      "id": "an-open-choice-says-it-is-expanded-and-its-options-name-it",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
       "entity": {
-       "active": 0
-      }
-     }
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "active": 0,
+        "hasPopup": true,
+        "popupRect": {
+          "x": 10,
+          "y": 80,
+          "w": 300,
+          "h": 110
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "season",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 42,
+                        "z": 0
+                      },
+                      "width": 300,
+                      "height": 38,
+                      "fill": null,
+                      "backdrop": null,
+                      "stroke": null,
+                      "strokeWidth": null,
+                      "corners": null,
+                      "spring": null,
+                      "animation": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "combobox",
+                        "labelledBy": "season:label",
+                        "valueFrom": "season:value",
+                        "focused": true,
+                        "order": null,
+                        "expanded": true
+                      }
+                    },
+                    {
+                      "type": "draw-text",
+                      "id": "season:chevron",
+                      "text": "▾",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 292,
+                        "y": 61,
+                        "z": 0
+                      },
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "animation": null
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "season:popup",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 80,
+                        "z": 10
+                      },
+                      "width": 300,
+                      "height": 110,
+                      "fill": null,
+                      "backdrop": null,
+                      "stroke": null,
+                      "strokeWidth": null,
+                      "corners": null,
+                      "shadow": null,
+                      "spring": null,
+                      "hit": true
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "season:option:0",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 14,
+                        "y": 84,
+                        "z": 11
+                      },
+                      "width": 292,
+                      "height": 34,
+                      "fill": null,
+                      "corners": null,
+                      "spring": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "option",
+                        "labelledBy": "season:option:0:label",
+                        "checked": true,
+                        "focused": true,
+                        "order": null,
+                        "owner": "season"
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "season:option:1",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 14,
+                        "y": 118,
+                        "z": 11
+                      },
+                      "width": 292,
+                      "height": 34,
+                      "fill": null,
+                      "corners": null,
+                      "spring": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "option",
+                        "labelledBy": "season:option:1:label",
+                        "checked": false,
+                        "focused": false,
+                        "order": null,
+                        "owner": "season"
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "season:option:2",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 14,
+                        "y": 152,
+                        "z": 11
+                      },
+                      "width": 292,
+                      "height": 34,
+                      "fill": null,
+                      "corners": null,
+                      "spring": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "option",
+                        "labelledBy": "season:option:2:label",
+                        "checked": false,
+                        "focused": false,
+                        "order": null,
+                        "owner": "season"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-closed-choice-says-it-is-not-expanded",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "season",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 42,
+                        "z": 0
+                      },
+                      "width": 300,
+                      "height": 38,
+                      "fill": "#000",
+                      "backdrop": null,
+                      "stroke": null,
+                      "strokeWidth": null,
+                      "corners": null,
+                      "spring": null,
+                      "animation": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "combobox",
+                        "labelledBy": "season:label",
+                        "valueFrom": "season:value",
+                        "focused": false,
+                        "order": null,
+                        "expanded": false
+                      }
+                    },
+                    {
+                      "type": "draw-text",
+                      "id": "season:chevron",
+                      "text": "▾",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 292,
+                        "y": 61,
+                        "z": 0
+                      },
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "show-label-off-hides-the-label-and-the-box-takes-the-whole-rect",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0,
+        "showLabel": false
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 12,
+                      "y": 30,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "transparent",
+                      "font": "400 1px body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 24,
+                      "y": 50,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "season",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 20,
+                        "z": 0
+                      },
+                      "width": 300,
+                      "height": 60,
+                      "fill": "#000",
+                      "backdrop": null,
+                      "stroke": null,
+                      "strokeWidth": null,
+                      "corners": null,
+                      "spring": null,
+                      "animation": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "combobox",
+                        "labelledBy": "season:label",
+                        "valueFrom": "season:value",
+                        "focused": false,
+                        "order": null,
+                        "expanded": false
+                      }
+                    },
+                    {
+                      "type": "draw-text",
+                      "id": "season:chevron",
+                      "text": "▾",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 292,
+                        "y": 50,
+                        "z": 0
+                      },
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-show-label-on-paints-the-label-above-a-shorter-box",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0,
+        "showLabel": true
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 12,
+                      "y": 30,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "maxWidth": 258,
+                      "x": 24,
+                      "y": 61,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "season",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 10,
+                        "y": 42,
+                        "z": 0
+                      },
+                      "width": 300,
+                      "height": 38,
+                      "fill": "#000",
+                      "backdrop": null,
+                      "stroke": null,
+                      "strokeWidth": null,
+                      "corners": null,
+                      "spring": null,
+                      "animation": null,
+                      "hit": true,
+                      "semantic": {
+                        "role": "combobox",
+                        "labelledBy": "season:label",
+                        "valueFrom": "season:value",
+                        "focused": false,
+                        "order": null,
+                        "expanded": false
+                      }
+                    },
+                    {
+                      "type": "draw-text",
+                      "id": "season:chevron",
+                      "text": "▾",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 292,
+                        "y": 61,
+                        "z": 0
+                      },
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "animation": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-popup-placed-on-the-page-is-painted-in-the-origin-the-control-lives-in",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_PAGE_ORIGINS",
+          "payload": {
+            "offsets": {
+              "menuList": {
+                "x": 237,
+                "y": 84
+              }
+            }
+          },
+          "expect": {
+            "state": "open"
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "season",
+                "rect": {
+                  "x": 0,
+                  "y": 28,
+                  "w": 212,
+                  "h": 64
+                },
+                "origin": "menuList"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open"
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "season:popup",
+                "rect": {
+                  "x": 237,
+                  "y": 180,
+                  "w": 212,
+                  "h": 110
+                },
+                "origin": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "popupRect": {
+                "x": 0,
+                "y": 96,
+                "w": 212,
+                "h": 110
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-control-on-the-page-keeps-the-popup-rect-as-placed",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_PAGE_ORIGINS",
+          "payload": {
+            "offsets": {
+              "menuList": {
+                "x": 237,
+                "y": 84
+              }
+            }
+          },
+          "expect": {
+            "state": "open"
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "season",
+                "rect": {
+                  "x": 0,
+                  "y": 28,
+                  "w": 212,
+                  "h": 64
+                },
+                "origin": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "open"
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "season:popup",
+                "rect": {
+                  "x": 237,
+                  "y": 180,
+                  "w": 212,
+                  "h": 110
+                },
+                "origin": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "popupRect": {
+                "x": 237,
+                "y": 180,
+                "w": 212,
+                "h": 110
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-sets-the-selection-without-reporting-a-change",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "Summer"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ],
+            "entity": {
+              "selected": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-sets-it-while-open",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "Summer"
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "selected": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-row-with-a-label-key-paints-by-key",
+      "config": {
+        "id": "season",
+        "label": "season",
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "hasLooks": true,
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 62
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "open",
+            "options": [
+              {
+                "value": "open",
+                "label": "Open",
+                "labelKey": "statusOpen"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 0,
+              "options": [
+                {
+                  "value": "open",
+                  "label": "statusOpen"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "REPAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "x": 2,
+                      "y": 10,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "maxWidth": 196
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "statusOpen",
+                      "x": 14,
+                      "y": 42,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "maxWidth": 158
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-with-no-matching-value-selects-none",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "focused",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "Winter"
+          },
+          "expect": {
+            "state": "focused",
+            "entity": {
+              "selected": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-data-set-for-another-id-is-ignored",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "other",
+            "value": "Summer"
+          },
+          "expect": {
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "options-at-runtime-replace-the-list-and-keep-the-chosen-value",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "season",
+            "options": [
+              {
+                "value": "Winter",
+                "label": "winter"
+              },
+              {
+                "value": "Summer",
+                "label": "summer"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ],
+            "entity": {
+              "selected": 1,
+              "options": [
+                {
+                  "value": "Winter",
+                  "text": "winter"
+                },
+                {
+                  "value": "Summer",
+                  "text": "summer"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "options-at-runtime-without-the-chosen-value-select-none",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "season",
+            "options": [
+              {
+                "value": "Winter",
+                "label": "winter"
+              },
+              {
+                "value": "Spring",
+                "label": "spring"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": -1,
+              "options": [
+                {
+                  "value": "Winter",
+                  "text": "winter"
+                },
+                {
+                  "value": "Spring",
+                  "text": "spring"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "options-at-runtime-while-open-size-the-popup-to-the-new-count",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "season",
+            "options": [
+              {
+                "value": "A",
+                "label": "a"
+              },
+              {
+                "value": "B",
+                "label": "b"
+              },
+              {
+                "value": "C",
+                "label": "c"
+              },
+              {
+                "value": "D",
+                "label": "d"
+              },
+              {
+                "value": "Summer",
+                "label": "summer"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "season:popup",
+                  "anchor": "season",
+                  "side": "below",
+                  "width": 200,
+                  "height": 178
+                }
+              }
+            ],
+            "entity": {
+              "selected": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "options-at-runtime-then-set-selects-among-the-new-options",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "season",
+            "options": [
+              {
+                "value": "Winter",
+                "label": "winter"
+              },
+              {
+                "value": "Summer",
+                "label": "summer"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle"
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "Winter"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-options-for-another-id-change-nothing",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "other",
+            "options": [
+              {
+                "value": "Winter",
+                "label": "winter"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 1,
+              "options": [
+                {
+                  "value": "Spring",
+                  "label": "spring"
+                },
+                {
+                  "value": "Summer",
+                  "label": "summer"
+                },
+                {
+                  "value": "Autumn",
+                  "label": "autumn"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-config-options-only-init-takes-them",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 1,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 0,
+              "options": [
+                {
+                  "value": "Spring",
+                  "label": "spring"
+                },
+                {
+                  "value": "Summer",
+                  "label": "summer"
+                },
+                {
+                  "value": "Autumn",
+                  "label": "autumn"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "options-at-runtime-paint-the-new-rows-in-the-popup",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "active": 0,
+        "hasPopup": true,
+        "popupRect": {
+          "x": 10,
+          "y": 80,
+          "w": 300,
+          "h": 110
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_CHOICE_OPTIONS",
+          "payload": {
+            "id": "season",
+            "options": [
+              {
+                "value": "Winter",
+                "label": "Winter 2027"
+              },
+              {
+                "value": "Spring",
+                "label": "Spring 2027"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "selected": 1
+            }
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "season:popup",
+                "rect": {
+                  "x": 10,
+                  "y": 80,
+                  "w": 300,
+                  "h": 76
+                }
+              }
+            ],
+            "n": 9
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "REPAINT",
+                "payload": {
+                  "n": 2
+                }
+              },
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "season",
+                  "z": 10,
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "maxWidth": 296,
+                      "x": 12,
+                      "y": 30,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": null,
+                      "text": "Spring 2027",
+                      "maxWidth": 258,
+                      "x": 24,
+                      "y": 61,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "animation": null
+                    },
+                    {
+                      "id": "season:option:0:label",
+                      "key": null,
+                      "text": "Winter 2027",
+                      "maxWidth": 268,
+                      "x": 26,
+                      "y": 101,
+                      "z": 12,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null
+                    },
+                    {
+                      "id": "season:option:1:label",
+                      "key": null,
+                      "text": "Spring 2027",
+                      "maxWidth": 268,
+                      "x": 26,
+                      "y": 135,
+                      "z": 12,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-with-rows-replaces-the-options-and-selects-among-them",
+      "config": {
+        "id": "assignee",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "assignee",
+            "value": "p2",
+            "options": [
+              {
+                "value": "p1",
+                "label": "Ada Lovelace"
+              },
+              {
+                "value": "p2",
+                "label": "Alan Turing"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ],
+            "entity": {
+              "selected": 1,
+              "active": 1,
+              "options": [
+                {
+                  "value": "p1",
+                  "text": "Ada Lovelace"
+                },
+                {
+                  "value": "p2",
+                  "text": "Alan Turing"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-data-without-rows-keeps-the-options",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "season",
+            "value": "Summer"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 1,
+              "options": [
+                {
+                  "value": "Spring",
+                  "label": "spring"
+                },
+                {
+                  "value": "Summer",
+                  "label": "summer"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "data-with-rows-while-open-re-anchors-the-popup-for-the-new-count",
+      "config": {
+        "id": "assignee",
+        "options": [],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": []
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "assignee",
+            "value": "p3",
+            "options": [
+              {
+                "value": "p1",
+                "label": "Ada Lovelace"
+              },
+              {
+                "value": "p2",
+                "label": "Alan Turing"
+              },
+              {
+                "value": "p3",
+                "label": "Grace Hopper"
+              }
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "assignee:popup",
+                  "anchor": "assignee",
+                  "side": "below",
+                  "width": 200,
+                  "height": 110
+                }
+              }
+            ],
+            "entity": {
+              "selected": 2,
+              "hasPopup": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "type-ahead-on-rows-matches-the-label-first-letter",
+      "config": {
+        "id": "assignee",
+        "options": [],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "options": [
+          {
+            "value": "p1",
+            "text": "Ada Lovelace"
+          },
+          {
+            "value": "p2",
+            "text": "Alan Turing"
+          },
+          {
+            "value": "p3",
+            "text": "Grace Hopper"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "assignee",
+            "key": "g",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "active": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "searchable-typing-filters-backspace-edits-and-escape-clears-then-closes",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "U",
+            "shift": true,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "query": "U",
+              "active": 1
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_QUERY",
+                "payload": {
+                  "id": "season",
+                  "query": "U"
+                }
+              },
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "season:popup",
+                  "anchor": "season",
+                  "side": "below",
+                  "width": 200,
+                  "height": 110
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "ArrowDown",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "active": 2
+            }
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Backspace",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "query": "",
+              "active": 0
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_QUERY",
+                "payload": {
+                  "id": "season",
+                  "query": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "a",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "query": "a",
+              "active": 2
+            }
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Escape",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "query": ""
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_QUERY",
+                "payload": {
+                  "id": "season",
+                  "query": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Escape",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused"
+          }
+        }
+      ]
+    },
+    {
+      "id": "searchable-with-no-match-paints-the-query-and-the-no-match-text",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "choice/default/label": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/default/open": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          },
+          "choice/option/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": -1,
+        "active": 0,
+        "query": "zz",
+        "hasPopup": true,
+        "popupRect": {
+          "x": 10,
+          "y": 80,
+          "w": 300,
+          "h": 76
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season",
+                      "x": 12,
+                      "y": 30,
+                      "z": 0,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "maxWidth": 296
+                    },
+                    {
+                      "id": "season:query",
+                      "text": "zz",
+                      "x": 26,
+                      "y": 101,
+                      "z": 12,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "maxWidth": 268,
+                      "truncate": false
+                    },
+                    {
+                      "id": "season:no-match",
+                      "key": "std-rasm-choice:choice.noMatch",
+                      "x": 26,
+                      "y": 135,
+                      "z": 12,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": "#fff",
+                      "font": "body",
+                      "maxWidth": 268
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "searchable-remote-filtering-leaves-every-option",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "filter": "remote",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 40
+        },
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "z",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "query": "z",
+              "active": 0
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_QUERY",
+                "payload": {
+                  "id": "season",
+                  "query": "z"
+                }
+              },
+              {
+                "event": "RASM_ANCHOR",
+                "payload": {
+                  "id": "season:popup",
+                  "anchor": "season",
+                  "side": "below",
+                  "width": 200,
+                  "height": 110
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-not-searchable-a-letter-still-jumps-and-builds-no-query",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "a",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "active": 1,
+              "query": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-searchable-a-key-for-another-id-is-ignored",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": "Spring"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "other",
+            "key": "s",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "allow-custom-enter-commits-the-unmatched-text",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "allowCustom": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "query": "zz",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused",
+            "entity": {
+              "typed": "zz",
+              "selected": -1,
+              "query": ""
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "season",
+                  "value": "zz",
+                  "custom": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "allow-custom-pressing-the-use-row-commits-the-text",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "allowCustom": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "query": "zz",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "season:custom",
+            "x": 0,
+            "y": 0
+          },
+          "expect": {
+            "state": "focused",
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "season",
+                  "value": "zz",
+                  "custom": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "allow-custom-offers-the-use-row-below-a-partial-match",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "allowCustom": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "query": "Spr",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "ArrowDown",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "active": -1
+            }
+          }
+        },
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "focused",
+            "entity": {
+              "typed": "Spr",
+              "selected": -1,
+              "query": ""
+            },
+            "emits": [
+              {
+                "event": "RASM_CHOICE_CHANGED",
+                "payload": {
+                  "id": "season",
+                  "value": "Spr",
+                  "custom": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-allow-custom-enter-on-unmatched-text-does-nothing",
+      "config": {
+        "id": "season",
+        "searchable": true,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "query": "zz",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "season",
+            "key": "Enter",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-type-ahead-on-rows-does-not-match-the-row-value",
+      "config": {
+        "id": "assignee",
+        "options": [],
+        "value": ""
+      },
+      "entity": {
+        "id": "c",
+        "selected": -1,
+        "active": 0,
+        "options": [
+          {
+            "value": "p1",
+            "text": "Ada Lovelace"
+          },
+          {
+            "value": "p2",
+            "text": "Alan Turing"
+          },
+          {
+            "value": "p3",
+            "text": "Grace Hopper"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "assignee",
+            "key": "p",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "active": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-mark-repaints-and-keeps-the-value",
+      "config": {
+        "id": "crew",
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          }
+        ],
+        "value": "a"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "crew",
+            "value": "",
+            "errorKey": "std-rasm-form:form.required"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "selected": 0,
+              "errorKey": "std-rasm-form:form.required"
+            },
+            "exactEmits": [
+              {
+                "event": "REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "choosing-an-option-clears-the-mark",
+      "config": {
+        "id": "crew",
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          },
+          {
+            "value": "b",
+            "label": "summer"
+          }
+        ],
+        "value": "a"
+      },
+      "entity": {
+        "id": "c",
+        "selected": 0,
+        "active": 0,
+        "errorText": "Taken",
+        "options": [
+          {
+            "value": "a",
+            "label": "spring"
+          },
+          {
+            "value": "b",
+            "label": "summer"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "crew:option:1",
+            "x": 0,
+            "y": 0
+          },
+          "expect": {
+            "entity": {
+              "selected": 1,
+              "errorText": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-mark-for-another-id-is-ignored",
+      "config": {
+        "id": "crew"
+      },
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_CHOICE_SET",
+          "payload": {
+            "id": "other",
+            "value": "",
+            "error": "Taken"
+          },
+          "expect": {
+            "entity": {
+              "errorText": ""
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tall-error-announces-the-larger-height",
+      "config": {
+        "id": "c",
+        "label": "Name"
+      },
+      "entity": {
+        "id": "c",
+        "hasLooks": true,
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 78
+        },
+        "baseH": 78,
+        "errorText": "A long error that wraps onto three lines"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_MEASURED",
+          "payload": {
+            "items": [
+              {
+                "id": "c:error:0",
+                "width": 190,
+                "height": 48,
+                "lines": 3
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "errorH": 48,
+              "toldH": 110,
+              "grownH": 110
+            },
+            "emits": [
+              {
+                "event": "RASM_EXTENT",
+                "payload": {
+                  "id": "c",
+                  "w": 200,
+                  "h": 110
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "clearing-the-error-announces-the-base-height",
+      "config": {
+        "id": "c",
+        "label": "Name"
+      },
+      "entity": {
+        "id": "c",
+        "hasLooks": true,
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 110
+        },
+        "baseH": 78,
+        "errorH": 48,
+        "toldH": 110,
+        "grownH": 110,
+        "errorText": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REPAINT",
+          "payload": {
+            "n": 3
+          },
+          "expect": {
+            "entity": {
+              "toldH": 78
+            },
+            "emits": [
+              {
+                "event": "RASM_EXTENT",
+                "payload": {
+                  "id": "c",
+                  "w": 200,
+                  "h": 78
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-one-line-error-announces-nothing",
+      "config": {
+        "id": "c",
+        "label": "Name"
+      },
+      "entity": {
+        "id": "c",
+        "hasLooks": true,
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 78
+        },
+        "baseH": 78,
+        "errorH": 16,
+        "errorText": "Required"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REPAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "neverEmits": [
+              "RASM_EXTENT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-control-placed-with-no-width-draws-neither-box-nor-label",
+      "now": 1760531400000,
+      "config": {
+        "id": "name",
+        "label": "Name"
+      },
+      "entity": {
+        "id": "t",
+        "hasLooks": true,
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REPAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "exactEmits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "name",
+                  "texts": [],
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-theme-without-a-dropdown-look-draws-it-as-its-text-field",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "textfield/default/idle": {
+            "fill": "#111",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "color": "#fff",
+                      "font": "body"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-theme-with-a-dropdown-look-keeps-it",
+      "config": {
+        "id": "season",
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ],
+        "value": "Spring",
+        "label": "season",
+        "z": 0
+      },
+      "entity": {
+        "id": "season",
+        "looks": {
+          "textfield/default/idle": {
+            "fill": "#111",
+            "textColor": "#abc",
+            "font": "other"
+          },
+          "choice/default/idle": {
+            "fill": "#000",
+            "textColor": "#fff",
+            "font": "body"
+          }
+        },
+        "hasLooks": true,
+        "rect": {
+          "x": 10,
+          "y": 20,
+          "w": 300,
+          "h": 60
+        },
+        "hasRect": true,
+        "selected": 0,
+        "options": [
+          {
+            "value": "Spring",
+            "label": "spring"
+          },
+          {
+            "value": "Summer",
+            "label": "summer"
+          },
+          {
+            "value": "Autumn",
+            "label": "autumn"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "texts": [
+                    {
+                      "id": "season:label",
+                      "key": "season"
+                    },
+                    {
+                      "id": "season:value",
+                      "key": "spring",
+                      "color": "#fff",
+                      "font": "body"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  },
-  {
-   "id": "a-mark-repaints-and-keeps-the-value",
-   "config": { "id": "crew", "options": [{ "value": "a", "label": "spring" }], "value": "a" },
-   "entity": { "id": "c", "selected": 0, "options": [{ "value": "a", "label": "spring" }] },
-   "steps": [
-    { "from": "idle", "event": "RASM_CHOICE_SET", "payload": { "id": "crew", "value": "", "errorKey": "std-rasm-form:form.required" }, "expect": { "state": "idle", "entity": { "selected": 0, "errorKey": "std-rasm-form:form.required" }, "exactEmits": [{ "event": "REPAINT", "payload": { "n": 1 } }] } }
-   ]
-  },
-  {
-   "id": "choosing-an-option-clears-the-mark",
-   "config": { "id": "crew", "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "a" },
-   "entity": { "id": "c", "selected": 0, "active": 0, "errorText": "Taken", "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
-   "steps": [
-    { "from": "open", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "crew:option:1", "x": 0, "y": 0 }, "expect": { "entity": { "selected": 1, "errorText": "" } } }
-   ]
-  },
-  {
-   "id": "control-a-mark-for-another-id-is-ignored",
-   "config": { "id": "crew" },
-   "entity": { "id": "c" },
-   "steps": [
-    { "from": "idle", "event": "RASM_CHOICE_SET", "payload": { "id": "other", "value": "", "error": "Taken" }, "expect": { "entity": { "errorText": "" }, "exactEmits": [] } }
-   ]
-  },
-{"id":"a-tall-error-announces-the-larger-height","config":{"id":"c","label":"Name"},
- "entity":{"id":"c","hasLooks":true,"hasRect":true,"rect":{"x":0,"y":0,"w":200,"h":78},"baseH":78,"errorText":"A long error that wraps onto three lines"},
- "steps":[
-  {"from":"idle","event":"RASM_MEASURED","payload":{"items":[{"id":"c:error:0","width":190,"height":48,"lines":3}]},"expect":{"state":"idle","entity":{"errorH":48,"toldH":110,"grownH":110},"emits":[{"event":"RASM_EXTENT","payload":{"id":"c","w":200,"h":110}}]}}]},
-{"id":"clearing-the-error-announces-the-base-height","config":{"id":"c","label":"Name"},
- "entity":{"id":"c","hasLooks":true,"hasRect":true,"rect":{"x":0,"y":0,"w":200,"h":110},"baseH":78,"errorH":48,"toldH":110,"grownH":110,"errorText":""},
- "steps":[{"from":"idle","event":"REPAINT","payload":{"n":3},"expect":{"entity":{"toldH":78},"emits":[{"event":"RASM_EXTENT","payload":{"id":"c","w":200,"h":78}}]}}]},
-{"id":"control-a-one-line-error-announces-nothing","config":{"id":"c","label":"Name"},
- "entity":{"id":"c","hasLooks":true,"hasRect":true,"rect":{"x":0,"y":0,"w":200,"h":78},"baseH":78,"errorH":16,"errorText":"Required"},
- "steps":[{"from":"idle","event":"REPAINT","payload":{"n":1},"expect":{"neverEmits":["RASM_EXTENT"]}}]},
-{"id":"a-control-placed-with-no-width-draws-neither-box-nor-label","now":1760531400000,"config":{"id":"name","label":"Name"},"entity":{"id":"t","hasLooks":true,"hasRect":true,"rect":{"x":0,"y":0,"w":0,"h":0}},
- "steps":[{"from":"idle","event":"REPAINT","payload":{"n":1},"expect":{"exactEmits":[{"event":"RASM_PAINT","payload":{"id":"name","texts":[],"nodes":[]}}]}}]}
- ]
+  ]
 }

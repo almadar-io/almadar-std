@@ -53,7 +53,7 @@ orbital RasmCalendarOrbital {
     state ready {
       INIT -> ready
         (set @entity.mode @config.mode)
-        (set @entity.anchor @config.anchor)
+        (set @entity.anchor (let ((first : date? @config.anchor)) (default @first (time/toDate (time/now)))))
         (set @entity.events @config.events)
         (set @entity.withTime @config.withTime)
       RASM_THEME -> ready
@@ -202,7 +202,7 @@ orbital RasmCalendarOrbital {
                                               (wdBack : [node] (if @wk [] (array/map (array/range 7) (fn i { type: draw-shape, shape: "rect", id: (str/concat @config.id ":wdb:" @i), anchor: "top-left", position: { x: (default (array/nth @colX @i) 0), y: @headY, z: @config.z }, width: @cw, height: @hh, fill: @hdrBase.fill, stroke: @hdrBase.stroke, strokeWidth: @hdrBase.strokeWidth, hit: false })))))
                                           (let ((timeOut : [RasmCalOut] (if (and @entity.withTime (not @wk)) (array/map ["hour-dec" "hour-inc" "min-dec" "min-inc"] (fn k (let ((tid (str/concat @config.id ":time:" @k)) (slot (default (array/indexOf ["hour-dec" "hour-inc" "min-dec" "min-inc"] @k) 0))) (let ((off (if (= @slot 0) 0 (if (= @slot 1) (* 2 @hh) (if (= @slot 2) (+ (* 3 @hh) 8) (+ (* 5 @hh) 8))))) (x0 (+ @r.x (/ (- @r.w (+ (* 6 @hh) 8)) 2))) (st(if (= @entity.pressId @tid) "pressed" (if (= @entity.focusId @tid) "focused" (if (= @entity.hotId @tid) "hovered" "idle"))))) (let ((tx (+ @x0 @off)) (ty (+ (+ @r.y (* 2 @hh)) (* 6 @config.dayH))) (lk (default (object/get @entity.looks (str/concat "calendar/control/" @st) null) (default (object/get @entity.looks "calendar/control/idle" null) {})))) (let ((nodeT : node { type: draw-shape, shape: "rect", id: @tid, anchor: "top-left", position: { x: @tx, y: @ty, z: @config.z }, width: @hh, height: @hh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, inset: @lk.inset, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @tid ":label"), disabled: false, order: (+ @config.order (+ 900 @slot)), focused: (= @entity.focusId @tid) } }) (textT : RasmText { id: (str/concat @tid ":label"), text: (if (or (= @slot 0) (= @slot 2)) "−" "+"), x: (+ @tx (/ @hh 2)), y: (+ @ty (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false })) (let ((o : RasmCalOut { nodes: [@nodeT], texts: [@textT] })) @o))))))) []))
                                                 (timeTexts : [RasmText] (if (and @entity.withTime (not @wk)) (array/map [0 1] (fn u { id: (str/concat @config.id ":time:" (if (= @u 0) "hour" "min")), text: (str/padStart (str/concat (if (= @u 0) @entity.hour @entity.minute)) 2 "0"), x: (+ (+ @r.x (/ (- @r.w (+ (* 6 @hh) 8)) 2)) (if (= @u 0) (* 1.5 @hh) (+ (* 4.5 @hh) 8))), y: (+ (+ @r.y (* 2 @hh)) (+ (* 6 @config.dayH) (/ @hh 2))), z: (+ @config.z 1), maxWidth: @hh, truncate: false,align: "center", baseline: "middle", color: @bodyT.textColor, font: @bodyT.font, wrap: false })) [])))
-                                          (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (array/concat [@titleNode] @gutN @wdBack (array/flatten (array/map @ctlOut (fn o @o.nodes))) (array/flatten (array/map @dayOut (fn o @o.nodes))) (array/flatten (array/map @timeOut (fn o @o.nodes)))), texts: (if (> @r.w 0) (array/concat [@titleText] @gutT @wdRow (array/flatten (array/map @ctlOut (fn o @o.texts))) (array/flatten (array/map @dayOut (fn o @o.texts))) (array/flatten (array/map @timeOut (fn o @o.texts))) @timeTexts) []) })))))))))))))))))))
+                                          (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (if (> @r.w 0) (array/concat [@titleNode] @gutN @wdBack (array/flatten (array/map @ctlOut (fn o @o.nodes))) (array/flatten (array/map @dayOut (fn o @o.nodes))) (array/flatten (array/map @timeOut (fn o @o.nodes)))) []), texts: (if (> @r.w 0) (array/concat [@titleText] @gutT @wdRow (array/flatten (array/map @ctlOut (fn o @o.texts))) (array/flatten (array/map @dayOut (fn o @o.texts))) (array/flatten (array/map @timeOut (fn o @o.texts))) @timeTexts) []) })))))))))))))))))))
       CAL_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -294,9 +294,9 @@ orbital RasmCalendarOrbital {
         @label "Mode"
         @description "The initial view."
         @tier "domain"
-      anchor : date = "2026-01-05"
+      anchor : date?
         @label "Anchor"
-        @description "The initial day in the shown week or month."
+        @description "The initial day in the shown week or month; unset, the calendar opens on today."
         @tier "domain"
       events : [RasmCalendarEvent] = []
         @label "Events"

@@ -509,9 +509,9 @@ orbital TagStripOrbital {
       INIT -> ready
       TAG_STRIP_SCENE -> ready when (== ?scene.phase "ready")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
-        (emit RASM_VISIBLE { owner: @config.id, shown: (if ?scene.readOnly [] [@config.chipListId, @config.addFieldId, @config.suggestListId]), hidden: (if ?scene.readOnly [@config.chipListId, @config.addFieldId, @config.suggestListId] []) })
-        (emit RASM_LIST_ROWS { id: @config.chipListId, rows: (if ?scene.readOnly [] (array/map ?scene.attached (fn t { id: @t.id, title: @t.name, subtitle: "", mark: "", trailing: @config.removeMark, selected: false }))) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?scene.attached) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_VISIBLE { owner: @config.id, shown: (if ?scene.readOnly [@config.chipListId] [@config.chipListId, @config.addFieldId, @config.suggestListId]), hidden: (if ?scene.readOnly [@config.addFieldId, @config.suggestListId] []) })
+        (emit RASM_LIST_ROWS { id: @config.chipListId, rows: (array/map ?scene.attached (fn t { id: @t.id, title: @t.name, subtitle: "", mark: "", trailing: (if ?scene.readOnly "" @config.removeMark), selected: false })) })
         (emit RASM_LIST_ROWS { id: @config.suggestListId, rows: (if ?scene.readOnly [] (array/map ?scene.available (fn t { id: @t.id, title: @t.name, subtitle: "", mark: "", trailing: "", selected: false }))) })
       TAG_STRIP_SCENE -> ready when (== ?scene.phase "busy")
         (set @entity.scene ?scene)
@@ -574,6 +574,7 @@ orbital TagStripOrbital {
         id : string!
         kind : "loading" | "empty" | "error" | "notice" | "hidden"
         body : string
+        titleKey : MessageKey
       }
         @description "Put the state block into loading, failed or hidden."
         @tier "presentation"
@@ -614,6 +615,10 @@ orbital TagStripOrbital {
       addFieldId : string = "tagAdd"
         @label "Add field id"
         @description "The id of the std-rasm-textfield a name is typed into; its submitted event is wired to TAG_ADD_SUBMITTED."
+        @tier "presentation"
+      emptyKey : MessageKey = "noTagsYet"
+        @label "Empty list message"
+        @description "Catalog key the state block shows when no tag is attached."
         @tier "presentation"
       stateId : string = "tagState"
         @label "State block id"

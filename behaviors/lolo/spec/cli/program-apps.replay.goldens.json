@@ -6525,6 +6525,134 @@
      }
     }
    ]
+  },
+  {
+   "id": "an app is opened with the host values the appGuestEnv knob names",
+   "note": "EXEC-CONC-7: a guest holds only what its opener granted by name.",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps",
+    "appGuestEnv": [
+     "ORB_BIN",
+     "AUTH_PROVIDER"
+    ]
+   },
+   "steps": [
+    {
+     "event": "APP_ENV_UNREAD",
+     "from": "serving",
+     "payload": {
+      "error": "no such file",
+      "kind": "not-found",
+      "key": "a"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
+      "effects": [
+       {
+        "type": "program/open",
+        "arg1": {
+         "path": ["str/concat", "/apps", "/", ["default", "@payload.key", ""], "/", ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "release"], "current"], "/app.orb"],
+         "split": true,
+         "client": false,
+         "log": {
+          "app": ["default", "@payload.key", ""],
+          "release": ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "release"], "current"]
+         },
+         "declared": true,
+         "program": "declared",
+         "withhold": [
+          "listen",
+          "self-signal"
+         ],
+         "env": ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "env"], {}],
+         "grants": {
+          "env": [
+           "list",
+           "ORB_BIN",
+           "AUTH_PROVIDER"
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: by default an app is granted no host value",
+   "note": "The knob defaults to empty.",
+   "now": 1000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_ENV_UNREAD",
+     "from": "serving",
+     "payload": {
+      "error": "no such file",
+      "kind": "not-found",
+      "key": "a"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
+      "effects": [
+       {
+        "type": "program/open",
+        "arg1": {
+         "path": ["str/concat", "/apps", "/", ["default", "@payload.key", ""], "/", ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "release"], "current"], "/app.orb"],
+         "split": true,
+         "client": false,
+         "log": {
+          "app": ["default", "@payload.key", ""],
+          "release": ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "release"], "current"]
+         },
+         "declared": true,
+         "program": "declared",
+         "withhold": [
+          "listen",
+          "self-signal"
+         ],
+         "env": ["default", ["object/get", ["default", ["array/find", "@entity.apps", ["fn", "a", ["and", ["=", "@a.name", ["default", "@payload.key", ""]], "@a.loading"]]], {"guest": "", "lastUsedMs": ["time/now"], "loading": false, "name": ""}], "env"], {}],
+         "grants": {
+          "env": []
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

@@ -1,95 +1,298 @@
 {
- "atom": "../ui/core/atoms/std-saved-search.lolo",
- "trait": "SavedSearchRasm",
- "cases": [
-  {
-   "id": "a browsing scene fills the list and pager and shows only save-current",
-   "entity": { "id": "v" },
-   "steps": [
+  "atom": "../ui/core/atoms/std-saved-search.lolo",
+  "trait": "SavedSearchRasm",
+  "cases": [
     {
-     "from": "shown",
-     "event": "SAVED_SEARCH_SCENE",
-     "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "a", "name": "Alpha", "query": "red", "alertEnabled": true, "alertFrequency": "weekly" }], "totalCount": 1, "page": 1, "pageSize": 50, "error": "", "name": "", "alertFrequency": "daily", "alertEnabled": false } },
-     "expect": {
-      "fired": true,
-      "state": "shown",
-      "exactEmits": [
-       { "event": "RASM_STATE_SET", "payload": { "id": "savedSearchState", "kind": "hidden", "title": "", "body": "", "action": "" } },
-       { "event": "RASM_LIST_ROWS", "payload": { "id": "savedSearchList", "rows": [{ "id": "a", "title": "Alpha", "subtitle": "red", "mark": "", "trailing": "weekly", "selected": false, "actions": [{ "id": "delete", "label": "Delete", "intent": "danger", "disabled": false, "hidden": false }] }] } },
-       { "event": "RASM_PAGER_SET", "payload": { "id": "savedSearchPager", "page": 1, "pages": 1 } },
-       { "event": "RASM_PRESS_SET", "payload": { "id": "savedSearchSaveCurrent", "hidden": false } },
-       { "event": "RASM_PRESS_SET", "payload": { "id": "savedSearchSave", "hidden": true } },
-       { "event": "RASM_PRESS_SET", "payload": { "id": "savedSearchCancel", "hidden": true } }
+      "id": "a browsing scene fills the list and pager and shows only save-current",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "browsing",
+              "rows": [
+                {
+                  "id": "a",
+                  "name": "Alpha",
+                  "query": "red",
+                  "alertEnabled": true,
+                  "alertFrequency": "weekly"
+                }
+              ],
+              "totalCount": 1,
+              "page": 1,
+              "pageSize": 50,
+              "error": "",
+              "name": "",
+              "alertFrequency": "daily",
+              "alertEnabled": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "exactEmits": [
+              {
+                "event": "RASM_STATE_SET",
+                "payload": {
+                  "id": "savedSearchState",
+                  "kind": "hidden",
+                  "title": "",
+                  "body": "",
+                  "action": ""
+                }
+              },
+              {
+                "event": "RASM_LIST_ROWS",
+                "payload": {
+                  "id": "savedSearchList",
+                  "rows": [
+                    {
+                      "id": "a",
+                      "title": "Alpha",
+                      "subtitle": "red",
+                      "mark": "",
+                      "trailing": "weekly",
+                      "selected": false,
+                      "actions": [
+                        {
+                          "id": "delete",
+                          "label": "Delete",
+                          "intent": "danger",
+                          "disabled": false,
+                          "hidden": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "RASM_PAGER_SET",
+                "payload": {
+                  "id": "savedSearchPager",
+                  "page": 1,
+                  "pages": 1
+                }
+              },
+              {
+                "event": "RASM_PRESS_SET",
+                "payload": {
+                  "id": "savedSearchSaveCurrent",
+                  "hidden": false
+                }
+              },
+              {
+                "event": "RASM_PRESS_SET",
+                "payload": {
+                  "id": "savedSearchSave",
+                  "hidden": true
+                }
+              },
+              {
+                "event": "RASM_PRESS_SET",
+                "payload": {
+                  "id": "savedSearchCancel",
+                  "hidden": true
+                }
+              },
+              {
+                "event": "RASM_VISIBLE",
+                "payload": {
+                  "owner": "savedSearchSave",
+                  "shown": [],
+                  "hidden": [
+                    "savedSearchName",
+                    "savedSearchFrequency",
+                    "savedSearchSave",
+                    "savedSearchCancel"
+                  ]
+                }
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an editing scene loads the name field and the frequency",
-   "entity": { "id": "v" },
-   "steps": [
-    {
-     "from": "shown",
-     "event": "SAVED_SEARCH_SCENE",
-     "payload": { "scene": { "phase": "editing", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "error": "", "name": "Alpha", "alertFrequency": "weekly", "alertEnabled": true } },
-     "expect": {
-      "fired": true,
-      "emits": [
-       { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "savedSearchName", "text": "Alpha" } },
-       { "event": "RASM_CHOICE_SET", "payload": { "id": "savedSearchFrequency", "value": "weekly" } }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: an error scene shows the message",
-   "entity": { "id": "v" },
-   "steps": [
-    {
-     "from": "shown",
-     "event": "SAVED_SEARCH_SCENE",
-     "payload": { "scene": { "phase": "error", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "error": "boom", "name": "", "alertFrequency": "daily", "alertEnabled": false } },
-     "expect": {
-      "fired": true,
-      "emits": [
-       { "event": "RASM_STATE_SET", "payload": { "id": "savedSearchState", "kind": "error", "title": "", "body": "boom", "action": "" } },
-       { "event": "RASM_LIST_ROWS", "payload": { "id": "savedSearchList", "rows": [] } }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the trailing press flips the row's alert and the delete action deletes",
-   "entity": { "id": "v", "scene": { "phase": "browsing", "rows": [{ "id": "a", "name": "Alpha", "alertEnabled": true }], "totalCount": 1, "page": 1, "pageSize": 50, "error": "", "name": "", "alertFrequency": "daily", "alertEnabled": false } },
-   "steps": [
-    {
-     "from": "shown",
-     "event": "SAVED_SEARCH_ROW_TRAIL",
-     "payload": { "index": 0, "id": "a" },
-     "expect": { "fired": true, "exactEmits": [{ "event": "TOGGLE_ALERT_PRESSED", "payload": { "id": "a", "enabled": false } }] }
     },
     {
-     "from": "shown",
-     "event": "SAVED_SEARCH_ROW_ACTION",
-     "payload": { "index": 0, "id": "a", "action": "delete" },
-     "expect": { "fired": true, "exactEmits": [{ "event": "DELETE_PRESSED", "payload": { "id": "a" } }] }
-    }
-   ]
-  },
-  {
-   "id": "wrong action id is ignored",
-   "entity": { "id": "v" },
-   "steps": [
+      "id": "an editing scene loads the name field and the frequency",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "editing",
+              "rows": [],
+              "totalCount": 0,
+              "page": 1,
+              "pageSize": 50,
+              "error": "",
+              "name": "Alpha",
+              "alertFrequency": "weekly",
+              "alertEnabled": true
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_TEXTFIELD_SET",
+                "payload": {
+                  "id": "savedSearchName",
+                  "text": "Alpha"
+                }
+              },
+              {
+                "event": "RASM_CHOICE_SET",
+                "payload": {
+                  "id": "savedSearchFrequency",
+                  "value": "weekly"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "shown",
-     "event": "SAVED_SEARCH_ROW_ACTION",
-     "payload": { "index": 0, "id": "a", "action": "other" },
-     "expect": { "fired": false }
+      "id": "control: an error scene shows the message",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "error",
+              "rows": [],
+              "totalCount": 0,
+              "page": 1,
+              "pageSize": 50,
+              "error": "boom",
+              "name": "",
+              "alertFrequency": "daily",
+              "alertEnabled": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_STATE_SET",
+                "payload": {
+                  "id": "savedSearchState",
+                  "kind": "error",
+                  "title": "",
+                  "body": "boom",
+                  "action": ""
+                }
+              },
+              {
+                "event": "RASM_LIST_ROWS",
+                "payload": {
+                  "id": "savedSearchList",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the trailing press flips the row's alert and the delete action deletes",
+      "entity": {
+        "id": "v",
+        "scene": {
+          "phase": "browsing",
+          "rows": [
+            {
+              "id": "a",
+              "name": "Alpha",
+              "alertEnabled": true
+            }
+          ],
+          "totalCount": 1,
+          "page": 1,
+          "pageSize": 50,
+          "error": "",
+          "name": "",
+          "alertFrequency": "daily",
+          "alertEnabled": false
+        }
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_ROW_TRAIL",
+          "payload": {
+            "index": 0,
+            "id": "a"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "TOGGLE_ALERT_PRESSED",
+                "payload": {
+                  "id": "a",
+                  "enabled": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_ROW_ACTION",
+          "payload": {
+            "index": 0,
+            "id": "a",
+            "action": "delete"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "DELETE_PRESSED",
+                "payload": {
+                  "id": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrong action id is ignored",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "SAVED_SEARCH_ROW_ACTION",
+          "payload": {
+            "index": 0,
+            "id": "a",
+            "action": "other"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

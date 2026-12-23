@@ -3,6 +3,13 @@
  "trait": "BillableHourRasm",
  "cases": [
   {
+   "id": "an-empty-list-says-so",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "list", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "viewerRole": "", "error": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "billable-state", "kind": "empty", "titleKey": "std-billable-hour:noTimeEntries" } }] } }
+   ]
+  },
+  {
    "id": "an invoicing scene shows the invoicing text by key",
    "entity": { "id": "r" },
    "steps": [
@@ -58,6 +65,21 @@
       { "event": "RASM_PRESS_SET", "payload": { "id": "billable-back", "labelKey": "std-billable-hour:back", "disabled": false } }
      ] }
     }
+   ]
+  },
+  {
+   "id": "a list scene sets the pager, and a chosen page asks for it",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "list", "rows": [], "totalCount": 120, "page": 2, "pageSize": 50, "viewerRole": "", "error": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_PAGER_SET", "payload": { "id": "billable-pager", "page": 2, "pages": 3 } }] } },
+    { "from": "ready", "event": "BILLABLE_PAGE", "payload": { "id": "billable-pager", "page": 3 }, "expect": { "fired": true, "exactEmits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 3 } }] } }
+   ]
+  },
+  {
+   "id": "control: a page chosen on another pager id is ignored",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "BILLABLE_PAGE", "payload": { "id": "other", "page": 3 }, "expect": { "neverEmits": ["REFETCH_PAGE_PRESSED"] } }
    ]
   },
   {

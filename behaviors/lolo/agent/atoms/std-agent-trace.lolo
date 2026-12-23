@@ -495,13 +495,10 @@ orbital AgentTraceOrbital {
       BROWSE_SCENE -> ready when (or (= ?phase "opening") (= ?phase "reopening"))
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> ready when (= ?phase "loaded")
-        (set @entity.page ?page)
         (set @entity.counts (array/map ?data (fn r { id: @r.id, stepCount: (default @r.stepCount 0) })))
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.outcomeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (str/concat "" @r.outcome)))))) (if (= @hit null) null @hit.labelKey))), selected: false })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page ?pageCount) })
-        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " ?pageCount) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> ready when (= ?phase "failed")
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
@@ -516,11 +513,9 @@ orbital AgentTraceOrbital {
         (emit RASM_TIMELINE_SET { id: @config.timelineId, items: [] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: ?error })
       RUN_STEPS_SCENE -> ready when (= @config.timelineId "")
-      PREVIOUS_TAPPED -> ready when (> @entity.page 1)
-        (emit REFETCH_PAGE_PRESSED { page: (- @entity.page 1) })
-      PREVIOUS_TAPPED -> ready when (<= @entity.page 1)
-      NEXT_TAPPED -> ready
-        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.page 1) })
+      BROWSE_PAGE -> ready when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> ready when (!= ?id @config.pagerId)
     }
 
     emits {
@@ -538,17 +533,12 @@ orbital AgentTraceOrbital {
       }
         @description "The state block: loading while the list opens, empty with no runs, error when the load failed."
         @tier "presentation"
-      RASM_PRESS_SET -> external {
+      RASM_PAGER_SET -> external {
         id : string!
-        disabled : boolean
+        page : number!
+        pages : number!
       }
-        @description "Disables the previous and next pressables when there is no page that way."
-        @tier "presentation"
-      RASM_TEXT_SET -> external {
-        id : string!
-        text : string!
-      }
-        @description "The page counter, as page / pages."
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
         @tier "presentation"
       RASM_TIMELINE_SET -> external {
         id : string!
@@ -598,11 +588,11 @@ orbital AgentTraceOrbital {
       }
         @description "A run's row was pressed in the std-rasm-list named by listId (wire its action event to this)."
         @tier "presentation"
-      PREVIOUS_TAPPED { }
-        @description "The previous-page pressable was tapped."
-        @tier "presentation"
-      NEXT_TAPPED { }
-        @description "The next-page pressable was tapped."
+      BROWSE_PAGE {
+        id : string!
+        page : number!
+      }
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
         @tier "presentation"
     }
 
@@ -615,17 +605,9 @@ orbital AgentTraceOrbital {
         @label "State id"
         @description "The id of the std-rasm-state block for loading, empty and error."
         @tier "presentation"
-      prevId : string = "runsPrev"
-        @label "Previous id"
-        @description "The id of the previous-page std-rasm-pressable."
-        @tier "presentation"
-      nextId : string = "runsNext"
-        @label "Next id"
-        @description "The id of the next-page std-rasm-pressable."
-        @tier "presentation"
       pagerId : string = "runsPages"
-        @label "Page counter id"
-        @description "The id of the std-rasm-text that paints the page counter."
+        @label "Pager id"
+        @description "The id of the std-rasm-pager; empty for a list with no pager."
         @tier "presentation"
       timelineId : string = ""
         @label "Timeline id"

@@ -1,17 +1,21 @@
 app std-rasm-board-cast [
   version: "0.1.0",
-  description: "std-rasm-board-cast — a game's own subjects for a std-rasm-board, stated once: the `cast` knob lists shader kinds (a snake's head and body, a bird, a wide paddle) in the same shape a terrain kit's kinds have, and RASM_BOOT, then every RASM_BOARD_TERRAIN, sends them as RASM_BOARD_CAST {id, terrain, cast}. Every std-rasm-board-art kit the game composes listens and adds them to its own kinds, so the subject keeps its shape on every terrain and takes each terrain's style through the kit's `style` part."
+  description: "std-rasm-board-cast — a game's own subjects for a std-rasm-board, stated once: the `cast` knob lists shader kinds (a snake's head and body, a bird, a wide paddle) in the same shape a terrain kit's kinds have, and RASM_BOOT, then every RASM_BOARD_TERRAIN, sends them as RASM_BOARD_CAST {id, terrain, cast}. Every std-rasm-board-art kit the game composes listens and adds them to its own kinds, so the subject keeps its shape on every terrain and takes each terrain's style through the kit's `style` part. A baked sheet may carry a `compact` one, drawn instead on the screens `compactOn` names, so a phone neither fetches nor holds a sheet larger than it can show."
 ]
 ;; @capabilities "game cast, game subjects, shader sprites, board pieces"
 
 type RasmFacing = { face : number!, turn : number! }
 type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
-type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]?, wrap : number? }
+type RasmCompactSheet = { sheet : string!, cellW : number!, cellH : number! }
+type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]?, wrap : number?, compact : RasmCompactSheet? }
 
 orbital RasmBoardCastOrbital {
   entity RasmBoardCastRun [runtime] {
     id : string!
     sent : number @description "Counts the casts sent." = 0
+    booted : boolean @description "The game has started." = false
+    screen : string @description "The breakpoint the page last reported." = ""
+    terrain : string @description "The terrain the board is on; empty until it changes." = ""
   }
 
   trait RasmBoardCast -> RasmBoardCastRun [client] {
@@ -19,12 +23,24 @@ orbital RasmBoardCastOrbital {
 
     state ready {
       INIT -> ready
-      RASM_BOOT -> ready
+      RASM_BOOT -> ready when (or (= (array/len @config.compactOn) 0) (!= @entity.screen ""))
+        (set @entity.booted true)
         (set @entity.sent (+ @entity.sent 1))
-        (emit RASM_BOARD_CAST { id: @config.id, terrain: @config.terrain, cast: @config.cast })
-      RASM_BOARD_TERRAIN -> ready when (= ?id @config.id)
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (if (array/includes @config.compactOn @entity.screen) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
+      RASM_BOOT -> ready when (not (or (= (array/len @config.compactOn) 0) (!= @entity.screen "")))
+        (set @entity.booted true)
+      RASM_BREAKPOINT -> ready when (and @entity.booted (and (> (array/len @config.compactOn) 0) (or (= @entity.screen "") (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name)))))
+        (set @entity.screen ?name)
         (set @entity.sent (+ @entity.sent 1))
-        (emit RASM_BOARD_CAST { id: @config.id, terrain: ?terrain, cast: @config.cast })
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (if (array/includes @config.compactOn ?name) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
+      RASM_BREAKPOINT -> ready when (not (and @entity.booted (and (> (array/len @config.compactOn) 0) (or (= @entity.screen "") (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name))))))
+        (set @entity.screen ?name)
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (or (= (array/len @config.compactOn) 0) (!= @entity.screen "")))
+        (set @entity.terrain ?terrain)
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: ?terrain, cast: (if (array/includes @config.compactOn @entity.screen) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (not (or (= (array/len @config.compactOn) 0) (!= @entity.screen ""))))
+        (set @entity.terrain ?terrain)
       RASM_BOARD_TERRAIN -> ready when (!= ?id @config.id)
     }
 
@@ -37,6 +53,8 @@ orbital RasmBoardCastOrbital {
     listens {
       RASM_BOOT { }
         @description "Send the cast for the opening `terrain`."
+      RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
+        @description "Route the page surface here when `compactOn` names a screen: the cast is first sent once the screen size is known, and again when it moves between a compact and a full-size screen."
       RASM_BOARD_TERRAIN { id : string!  terrain : string! }
         @description "The board changed terrain: send the cast again for that terrain."
     }
@@ -50,6 +68,10 @@ orbital RasmBoardCastOrbital {
         @label "Opening terrain"
         @description "The terrain the game opens on: the cast is first sent for it."
         @tier "domain"
+      compactOn : [string] = []
+        @label "Compact screens"
+        @description "The screen sizes (phone, tablet, desktop, wide) on which a kind with a `compact` sheet is drawn from that one. Empty: every screen gets the full sheet, sent on boot."
+        @tier "presentation"
       cast : [RasmArtKind] = []
         @label "Cast"
         @description "The game's own subjects: each a kind name, then either the library parts it composes and its `shade` source, or a `sheet` URL of a baked sprite sheet drawn instead of a shader; with `facings` (the compass order of std-rasm-asset-sheet: N, NE, E, SE, S, SW, W, NW, each a {face, turn}) the sheet holds one block of the kit's state rows per facing, the board picks the block from the actor face and turn, and never mirrors."

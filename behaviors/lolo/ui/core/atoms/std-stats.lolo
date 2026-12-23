@@ -628,7 +628,7 @@ orbital StatsItemOrbital {
                   (lay (default (if (= @sh null) null @sh.layout) @config.layout))
                   (minW (default (if (= @sh null) null @sh.minCardW) @config.minCardW))
                   (ch (default (if (= @sh null) null @sh.cardH) @config.cardH))
-                  (pad (default (if (= @sh null) null @sh.pad) @config.pad))
+                  (pad (math/max (default (if (= @sh null) null @sh.pad) @config.pad) (math/max (if (or (not @config.plate) (= @cardLook.inset null)) 0 (+ (default @cardLook.inset.gap 0) 10)) (if @config.plate (let ((c (default @cardLook.corners { radius: [0], kind: "round" }))) (let ((big (array/reduce @c.radius 0 (fn b q (math/max @b @q))))) (if (= (default @c.kind "round") "round") (math/min 28 (* 0.5 @big)) (+ (math/min 28 @big) 6)))) 0))))
                   (gp (default (if (= @sh null) null @sh.gap) @config.gap))
                   (n (array/len @cards))
                   (top (if (= @config.title "") 0 (+ @config.lineH (default (if (= @sh null) null @sh.gap) @config.gap))))
@@ -663,7 +663,7 @@ orbital StatsItemOrbital {
                         (grow (math/max 0 (math/round (- (* @k @tall) @avail))))
                       )
                     (let (
-                        (chg (+ @ch @grow))
+                        (chg (math/max (+ @ch @grow) (if (array/some @cards (fn c (or (!= @c.trend null) (!= (default @c.caption "") "")))) (+ (+ (* 2 @pad) (* 2 @config.lineH)) (+ @config.valueH @grow)) 0)))
                       )
                     (let (
                         (slots : [RasmRect] (array/map @cards (fn c i (let (
@@ -713,11 +713,11 @@ orbital StatsItemOrbital {
                                         (ty (+ @s.y (+ @pad (+ @config.lineH (if (and (= @lay "hero") (= @i 0)) @config.heroValueH (+ @config.valueH @grow))))))
                                       )
                                       (array/concat
-                                        [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @s.x, y: @s.y, z: @config.z }, width: @s.w, height: @s.h, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: (default @cl.strokeWidth 0), inset: @cl.inset, corners: (default @cl.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cl.shadow, backdrop: @cl.backdrop, spring: @cl.spring, animation: @anim, hit: @config.pressable, semantic: { role: (if @config.pressable "button" "group"), labelledBy: (str/concat @pre ":label"), order: 0 } }]
+                                        [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @s.x, y: @s.y, z: @config.z }, width: @s.w, height: @s.h, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: (default @cl.strokeWidth 0), inset: @cl.inset, corners: (let ((cc : RasmCorners? (default @cl.corners { radius: [10, 10, 10, 10], kind: "round" }))) (if (or (= @cc null) (= (default @cc.kind "round") "round")) @cc { radius: (array/map @cc.radius (fn q (math/min 28 @q))), kind: @cc.kind })), shadow: @cl.shadow, backdrop: @cl.backdrop, spring: @cl.spring, animation: @anim, hit: @config.pressable, semantic: { role: (if @config.pressable "button" "group"), labelledBy: (str/concat @pre ":label"), order: 0 } }]
                                         (array/map (if (= @icon "") [] [0]) (fn k { type: draw-sprite, id: (str/concat @pre ":icon"), asset: { url: (str/concat "https://api.iconify.design/" @iset "/" @iname ".svg") }, anchor: "top-left", position: { x: (if @rtl (+ @s.x @pad) (- (- (+ @s.x @s.w) @pad) @config.iconSize)), y: (+ @s.y @pad), z: @config.z }, width: @config.iconSize, height: @config.iconSize, tint: @labelLook.textColor, animation: @anim }))
                                         (array/map (if (and @config.trendMark (!= @t 0)) [0] []) (fn k { type: draw-shape, id: (str/concat @pre ":mark"), shape: "path", d: (if (> @t 0) "M12 5 L21 19 L3 19 Z" "M3 5 L21 5 L12 19 Z"), anchor: "top-left", position: { x: (if @rtl (- @tx 12) @tx), y: (+ @ty 4), z: @config.z }, scale: 0.5, fill: (default @tl.textColor "foreground"), animation: @anim, hit: false }))
                                         (array/map (if (= @c.pending true) [0] []) (fn k (let ((barW (math/round (* 0.4 (- @s.w (* 2 @pad)))))) { type: draw-shape, id: (str/concat @pre ":pending"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @s.x @s.w) @pad) @barW) (+ @s.x @pad)), y: (+ @s.y (+ @pad @config.lineH)), z: @config.z }, width: @barW, height: (if (and (= @lay "hero") (= @i 0)) @config.heroValueH (+ @config.valueH @grow)), fill: @skLook.fill, corners: (default @skLook.corners { radius: [4, 4, 4, 4], kind: "round" }), animation: (if (!= @anim null) @anim (if @entity.reduced null { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] })), hit: false })))))))))
-                                (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
+                                (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (- (if @rtl (+ @r.x @r.w) @r.x) (if (= @sa "right") @r.w 0)), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
                                 (cardGroups : [[RasmText]] (array/map @cards (fn c i (let (
                                     (s (default (array/nth @slots @i) @r))
                                     (big (and (= @lay "hero") (= @i 0)))
@@ -746,17 +746,17 @@ orbital StatsItemOrbital {
                                       )
                                       (let (
                                           (labelKeys : [ValueLabel] @config.metricLabelKeys)
-                                          (literalLabel : RasmText { id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" })
+                                          (literalLabel : RasmText { id: (str/concat @pre ":label"), text: @labelText, x: (- @tx (if (= @sa "right") @labelW 0)), y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" })
                                         )
                                       (let (
-                                          (labelEntry : RasmText (let ((hit (array/find @labelKeys (fn l (= @l.value @c.label))))) (if (!= @hit null) { id: (str/concat @pre ":label"), key: @hit.labelKey, text: null, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" } @literalLabel)))
+                                          (labelEntry : RasmText (let ((hit (array/find @labelKeys (fn l (= @l.value @c.label))))) (if (!= @hit null) { id: (str/concat @pre ":label"), key: @hit.labelKey, text: null, x: (- @tx (if (= @sa "right") @labelW 0)), y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" } @literalLabel)))
                                         )
                                       (let (
                                           (entries : [RasmText] (array/concat
                                             [@labelEntry]
-                                            (if (= @c.pending true) [] [{ id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, truncate: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }])
-                                            (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: (if @rtl (- @tx @shift) (+ @tx @shift)), y: (+ @s.y (+ @pad (+ @config.lineH @vh))), z: @config.z, align: @sa, baseline: "top", width: (- @innerW @shift), wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
-                                            (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @s.y (+ @pad (+ (* 2 @config.lineH) @vh))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])))
+                                            (if (= @c.pending true) [] [{ id: (str/concat @pre ":value"), text: @valueText, x: (- @tx (if (= @sa "right") @innerW 0)), y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, truncate: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }])
+                                            (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: (- (if @rtl (- @tx @shift) (+ @tx @shift)) (if (= @sa "right") (- @innerW @shift) 0)), y: (+ @s.y (+ @pad (+ @config.lineH @vh))), z: @config.z, align: @sa, baseline: "top", width: (- @innerW @shift), wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
+                                            (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: (- @tx (if (= @sa "right") @innerW 0)), y: (+ @s.y (+ @pad (+ (* 2 @config.lineH) @vh))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])))
                                         )
                                         (let (
                                             (probe : [RasmText] (if (or @big (= @c.pending true)) [] [{ id: (default (array/nth @probeIds @i) ""), text: @valueText, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", wrap: false, measure: true, color: "rgba(0,0,0,0)", font: @vl.font }]))
@@ -870,7 +870,7 @@ orbital StatsItemOrbital {
         @label "Plate"
         @description "Each card paints its own plate (fill, stroke, shadow). False leaves the cards bare, for figures that already sit inside a panel."
         @tier "presentation"
-      minCardW : number = 220
+      minCardW : number = 140
         @label "Narrowest card (px)"
         @description "Cards share a row until each would be narrower than this."
         @tier "presentation"

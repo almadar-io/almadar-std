@@ -2,7 +2,7 @@ app std-orb-gaps [
   version: "1.0.0",
   inbound: ["cli-gaps"],
   fs: { "~/.almadar/gaps-out/**": [write, create], cwd: "**": [read, write], cwd: ".almadar/gaps-sync-state.json": [create] },
-  description: "std-orb-gaps — the `orb gaps` command, (check, sync, rollup). `check` reads docs/Almadar_Gaps.md under the directory the command runs in (the cwd grant anchor) and every repo ledger its generated roll-up names, then reports duplicate gap codes, repo ledgers without a Next code counter, unreadable ledgers and entries without a [mechanical], [architectural] or [owner-decision] tag, one line each (status 500, exit 1); a clean tree answers `gaps: clean` (status 200, exit 0). `sync` and `status` reconcile the master with the repo ledgers by gap code: the owners come from the .gitmodules files and the explicit foldedLedgers paths, fenced code blocks never count, a three-way merge against the baseline knob file (.almadar/gaps-sync-state.json) decides which side wins per entry and refuses divergent edits, a repo's Next code never decreases, and the preview names every change; --write saves the ledger files and the baseline, --out <dir> saves the proposed files and the baseline under the outRoot knob (~/.almadar/gaps-out, the out grant), --check fails while any ledger file would change, --from master|repos makes one side authoritative. `rollup` rebuilds the master's generated roll-up from the repo ledgers. `plans [--write | --check]` aligns docs/Almadar_Plans.md with docs/Almadar_Gaps.md by root cause: every ledger entry carries exactly one `Root cause: <TAG>.` tag, the tag is a cause id of the P-017 section (the bullets under its cause subsections) or one-off or periphery, a cause with no open gaps is marked [closed] and a [closed] cause has none, and the table between the p017-gaps markers is generated (--write replaces only that block; the default and --check refuse with one line per problem, status 500, exit 1; aligned answers `plans: aligned (N open: ...)`). Any unknown command answers the usage (status 400, exit 2)."
+  description: "std-orb-gaps — the `orb gaps` command, (check, sync, rollup). `check` reads docs/Almadar_Gaps.md under the directory the command runs in (the cwd grant anchor) and every repo ledger its generated roll-up names, then reports duplicate gap codes, repo ledgers without a Next code counter, unreadable ledgers and entries without a [mechanical], [architectural] or [owner-decision] tag, one line each (status 500, exit 1); a clean tree answers `gaps: clean` (status 200, exit 0). `sync` and `status` reconcile the master with the repo ledgers by gap code: the owners come from the .gitmodules files and the explicit foldedLedgers paths, fenced code blocks never count, a three-way merge against the baseline knob file (.almadar/gaps-sync-state.json) decides which side wins per entry and refuses divergent edits, a repo's Next code never decreases, and the preview names every change; --write saves the ledger files and the baseline, --out <dir> saves the proposed files and the baseline under the outRoot knob (~/.almadar/gaps-out, the out grant), --check fails while any ledger file would change, --from master|repos makes one side authoritative. `rollup` rebuilds the master's generated roll-up from the repo ledgers. `plans [--write | --check]` aligns docs/Almadar_Plans.md with docs/Almadar_Gaps.md by root cause: every ledger entry carries exactly one `Root cause: <TAG>.` tag, the tag is a cause id of the P-017 section (the bullets under its cause subsections) or one-off or periphery, every entry also carries exactly one `Severity: <level>.` and one `Pillar: <value>.` sentence from the severities and pillars knobs, a cause with no open gaps is marked [closed] and a [closed] cause has none, and the table between the p017-gaps markers is generated (--write replaces only that block; the default and --check refuse with one line per problem, status 500, exit 1; aligned answers `plans: aligned (N open: ...)`). Any unknown command answers the usage (status 400, exit 2)."
 ]
 uses Spec from "almadar-std/orb-gaps"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -20,7 +20,7 @@ type GapDirEntry = { name : string!, kind : string! }
 type GapSortKey = { sort : string!, path : string! }
 type GapSig = { code : string!, side : string!, repo : string!, heading : string!, body : string! }
 type GapRow = { code : string!, side : string!, m : string!, l : string!, p : string!, pRepo : string!, eRepo : string!, eHeading : string!, eBody : string! }
-type GapTag = { code : string!, tags : [string]!, sev : [string]! }
+type GapTag = { code : string!, tags : [string]!, sev : [string]!, pil : [string]! }
 type GapCause = { id : string!, name : string!, closed : boolean!, codes : [string]! }
 type GapBaseline = { version : number!, entries : [[string, { repo : string!, heading : string!, body : string! }]]! }
 
@@ -614,7 +614,8 @@ orbital OrbGapsOrbital {
         (set @entity.pTags (array/map (array/flatten (array/map @entity.scans (fn s (object/get @s "entries")))) (fn e
           { code: (object/get @e "code"),
             tags: (array/map (array/drop (str/split (object/get @e "body") "Root cause: ") 1) (fn p (str/trim (default (array/first (str/split @p ".")) "")))),
-            sev: (array/map (array/drop (str/split (object/get @e "body") "Severity: ") 1) (fn p (str/trim (default (array/first (str/split @p ".")) "")))) })))
+            sev: (array/map (array/drop (str/split (object/get @e "body") "Severity: ") 1) (fn p (str/trim (default (array/first (str/split @p ".")) "")))),
+            pil: (array/map (array/drop (str/split (object/get @e "body") "Pillar: ") 1) (fn p (str/trim (default (array/first (str/split @p ".")) "")))) })))
         (set @entity.pCauses (if (< @entity.pSec 0) (array/take [{ id: "", name: "", closed: false, codes: [""] }] 0)
           (let ((sec (array/slice @entity.pLines @entity.pSec @entity.pEndSec)))
             (let ((flags (array/reduce @sec (array/take [true] 0) (fn acc l
@@ -646,7 +647,11 @@ orbital OrbGapsOrbital {
             (array/map (array/filter @entity.pCauses (fn c (> (array/len (object/get @c "codes")) 0))) (fn c (str/concat (default (array/first (str/split (object/get @c "name") " ")) "") " " (array/len (object/get @c "codes")))))
             (array/map (array/filter @config.freeTags (fn f (> (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "tags")) 1) (= (array/first (object/get @t "tags")) @f))))) 0))) (fn f (str/concat @f " " (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "tags")) 1) (= (array/first (object/get @t "tags")) @f))))))))) ", ")
           "; severity: "
-          (str/join (array/map @config.severities (fn s (str/concat @s " " (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "sev")) 1) (= (array/first (object/get @t "sev")) @s)))))))) ", ")))
+          (str/join (array/map @config.severities (fn s (str/concat @s " " (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "sev")) 1) (= (array/first (object/get @t "sev")) @s)))))))) ", ")
+          "; pillar: "
+          (str/join (array/map @config.pillars (fn pl (str/concat @pl " " (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "pil")) 1) (= (array/first (object/get @t "pil")) @pl)))))))) ", ")
+          "; pillar x severity: "
+          (str/join (array/map @config.pillars (fn pl (str/concat @pl " (" (str/join (array/map @config.severities (fn s (str/concat @s " " (array/len (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "pil")) 1) (= (array/first (object/get @t "pil")) @pl) (= (array/len (object/get @t "sev")) 1) (= (array/first (object/get @t "sev")) @s)))))))) ", ") ")"))) ", ")))
         (set @entity.errs (if (< @entity.pSec 0) (array/append (array/take ["x"] 0) "docs/Almadar_Plans.md has no P-017 section")
           (array/concat
             (if (= (array/len @entity.pCauses) 0) (array/append (array/take ["x"] 0) "docs/Almadar_Plans.md P-017 lists no causes under its cause subsections") (array/take ["x"] 0))
@@ -658,6 +663,9 @@ orbital OrbGapsOrbital {
             (array/map (array/filter @entity.pTags (fn t (= (array/len (object/get @t "sev")) 0))) (fn t (str/concat "unrated: " (object/get @t "code") " has no Severity")))
             (array/map (array/filter @entity.pTags (fn t (> (array/len (object/get @t "sev")) 1))) (fn t (str/concat "double-rated: " (object/get @t "code") " (" (str/join (object/get @t "sev") ", ") ")")))
             (array/map (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "sev")) 1) (not (array/includes @config.severities (array/first (object/get @t "sev"))))))) (fn t (str/concat "unknown severity: " (object/get @t "code") " is rated " (default (array/first (object/get @t "sev")) ""))))
+            (array/map (array/filter @entity.pTags (fn t (= (array/len (object/get @t "pil")) 0))) (fn t (str/concat "unpillared: " (object/get @t "code") " has no Pillar")))
+            (array/map (array/filter @entity.pTags (fn t (> (array/len (object/get @t "pil")) 1))) (fn t (str/concat "double-pillared: " (object/get @t "code") " (" (str/join (object/get @t "pil") ", ") ")")))
+            (array/map (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "pil")) 1) (not (array/includes @config.pillars (array/first (object/get @t "pil"))))))) (fn t (str/concat "unknown pillar: " (object/get @t "code") " is in pillar " (default (array/first (object/get @t "pil")) ""))))
             (array/map (array/filter @entity.pTags (fn t (and (= (array/len (object/get @t "tags")) 1) (not (array/includes (array/concat (array/map @entity.pCauses (fn c (object/get @c "id"))) @config.freeTags) (array/first (object/get @t "tags"))))))) (fn t (str/concat "unknown tag: " (object/get @t "code") " is tagged " (default (array/first (object/get @t "tags")) ""))))
             (array/map (array/filter @entity.pCauses (fn c (and (= (array/len (object/get @c "codes")) 0) (not (object/get @c "closed"))))) (fn c (str/concat "cause " (object/get @c "id") " has no open gaps and is not marked [closed]")))
             (array/map (array/filter @entity.pCauses (fn c (and (> (array/len (object/get @c "codes")) 0) (object/get @c "closed")))) (fn c (str/concat "cause " (object/get @c "id") " is marked [closed] but has open gaps: " (str/join (object/get @c "codes") ", ")))))))
@@ -949,6 +957,9 @@ orbital OrbGapsOrbital {
       severities : [string] = ["critical", "high", "medium", "low"]
         @label "Severities"
         @description "The severity levels an entry's Severity sentence may name, worst first; every entry names exactly one."
+      pillars : [string] = ["1", "2", "3", "none"]
+        @label "Pillars"
+        @description "The values an entry's Pillar sentence may name (1 one process, 2 one scheduler, 3 semantics in the kernel, none not a pillar matter); every entry names exactly one."
       markerBegin : string = "<!-- p017-gaps:begin -->"
         @label "Table begin marker"
         @description "The line that opens the generated gap table in the Plans section."

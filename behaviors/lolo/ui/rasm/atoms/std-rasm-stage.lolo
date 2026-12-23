@@ -1,0 +1,238 @@
+app std-rasm-stage [
+  version: "0.1.0",
+  description: "std-rasm-stage — the base of a screen an app draws by hand on the Rasm canvas. It owns no mechanism of its own: the surface, the layout, the theme, the page scroll, the reading direction and the focus order stay with std-rasm-surface, std-rasm-stack, std-rasm-theme and std-rasm-focus. It gathers what they announce about one placed rect into STAGE_SCENE { scene }, and the app's painter answers STAGE_DRAWN { nodes, texts, height, ids } with paint in the rect's own coordinates. The scene names the band of the rect to draw (from, to), so a long page paints only what is near the view, and it is sent only when something in it changed. A press that starts and ends on one drawn thing, or its keyboard or assistive activation, is STAGE_PRESSED { id }. STAGE_MARKS { marks } carries provisional marks, each on a drawn thing: work that is prepared and not yet real, for the painter to draw as such."
+]
+;; @capabilities "hand drawn screen, custom canvas screen, painter, drawn object, provisional marks, visible band"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string, gone : boolean }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmTextParams = Map string string
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]!, startMs : number }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number!, offsetY : number }
+type RasmClip = { x : number!, y : number!, width : number!, height : number! }
+type RasmTravelKey = { at : number!, opacity : number, offsetX : number, offsetY : number }
+type RasmTravel = { durationMs : number, startMs : number, loop : boolean, clock : "scroll", from : number, to : number, keyframes : [RasmTravelKey]! }
+type RasmHalo = { color : string!, width : number! }
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, truncate : boolean?, maxLines : number?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, clip : RasmClip?, travel : RasmTravel?, locale : string?, maxWidth : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo?, hit : boolean?, selectionStart : number?, selectionEnd : number?, selectionColor : string? }
+type RasmPoint = { x : number!, y : number! }
+type RasmLight = { color : string!, intensity : number! }
+type RasmKeyLight = { color : string!, intensity : number!, position : [number]! }
+type RasmLighting = { ambient : RasmLight!, directional : RasmKeyLight!, hemisphere : RasmLight! }
+type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+type RasmGradientStop = { offset : number!, color : string! }
+type RasmGradient = { kind : "linear" | "radial" | "conic"!, from : RasmPoint, to : RasmPoint, center : RasmPoint, radius : number, angle : number, stops : [RasmGradientStop]! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { lighting : RasmLighting, inset : RasmInset, fill : string, gradient : RasmGradient, stroke : string, strokeWidth : number, strokeDash : [number], corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate", uri : string? }
+type RasmFont = { family : string!, file : string!, italicFile : string?, generic : "serif" | "sans-serif" | "monospace"! }
+type RasmThemeLayer = { palette : Map string string!, fonts : Map string RasmFont! }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type StageMark = { id : string!, target : string!, kind : string!, label : string }
+type StageScene = { id : string!, w : number!, viewH : number!, from : number!, to : number!, looks : Map string RasmLook!, layer : RasmThemeLayer!, space : Map string number!, breakpoint : string!, motion : RasmMotion?, layout : RasmLayout?, reduced : boolean!, dir : "ltr" | "rtl"!, marks : [StageMark]!, pressed : string! }
+
+orbital RasmStageOrbital {
+  entity RasmStageRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The rect RASM_PLACE gave the stage, null until placed." = null
+    origin : string @description "The origin the rect is placed in." = ""
+    top : number @description "The rect's top on the page: its y plus its origin's page offset." = 0
+    originY : number @description "The page offset of the rect's origin." = 0
+    viewH : number @description "The canvas height from RASM_RESIZE." = 0
+    offset : number @description "The page scroll from RASM_PAGE_SCROLLED." = 0
+    from : number @description "The top of the band to draw, in the rect." = 0
+    to : number @description "The bottom of the band to draw, in the rect." = 0
+    looks : Map string RasmLook @description "The announced look table." = {}
+    layer : RasmThemeLayer @description "The announced palette and fonts." = { palette: {}, fonts: {} }
+    space : Map string number @description "The announced spacing scale." = {}
+    breakpoint : string @description "The announced breakpoint." = ""
+    motion : RasmMotion? @description "The announced motion layer." = null
+    layout : RasmLayout? @description "The announced layout layer." = null
+    reduced : boolean @description "Whether the viewer asked for less motion." = false
+    dir : "ltr" | "rtl" @description "The reading direction." = "ltr"
+    marks : [StageMark] @description "The provisional marks last set." = []
+    pressed : string @description "The drawn thing a pointer is held on, empty when none." = ""
+    ids : [string] @description "The drawn things Tab visits, as last registered." = []
+    height : number @description "The height last reported." = -1
+    sent : StageScene? @description "The scene last sent, so an unchanged one is not sent again." = null
+    changes : number @description "Counts changes, so each in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmStage -> RasmStageRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.layer ?layer)
+        (set @entity.space ?space)
+        (set @entity.breakpoint ?breakpoint)
+        (set @entity.motion ?motion)
+        (set @entity.layout ?layout)
+        (set @entity.reduced ?reduced)
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_RESIZE -> ready when (= ?height @entity.viewH)
+      RASM_RESIZE -> ready when (!= ?height @entity.viewH)
+        (set @entity.viewH ?height)
+        (set @entity.from (math/max 0 (- (- @entity.offset @entity.top) (* @entity.viewH @config.overscan))))
+        (set @entity.to (+ (- @entity.offset @entity.top) (* @entity.viewH (+ 1 @config.overscan))))
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })))
+          (do
+            (set @entity.rect @mine.rect)
+            (set @entity.origin (default @mine.origin ""))
+            (set @entity.top (+ @mine.rect.y @entity.originY))))
+        (set @entity.from (math/max 0 (- (- @entity.offset @entity.top) (* @entity.viewH @config.overscan))))
+        (set @entity.to (+ (- @entity.offset @entity.top) (* @entity.viewH (+ 1 @config.overscan))))
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PAGE_ORIGINS -> ready when (let ((o (object/get ?offsets @entity.origin { x: 0, y: 0 }))) (= @o.y @entity.originY))
+      RASM_PAGE_ORIGINS -> ready when (let ((o (object/get ?offsets @entity.origin { x: 0, y: 0 }))) (!= @o.y @entity.originY))
+        (let ((o (object/get ?offsets @entity.origin { x: 0, y: 0 })) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (do
+            (set @entity.originY @o.y)
+            (set @entity.top (+ @r.y @o.y))))
+        (set @entity.from (math/max 0 (- (- @entity.offset @entity.top) (* @entity.viewH @config.overscan))))
+        (set @entity.to (+ (- @entity.offset @entity.top) (* @entity.viewH (+ 1 @config.overscan))))
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_PAGE_SCROLLED -> ready when (and (>= (math/max 0 (- ?offset @entity.top)) @entity.from) (<= (+ (- ?offset @entity.top) @entity.viewH) @entity.to))
+        (set @entity.offset ?offset)
+      RASM_PAGE_SCROLLED -> ready when (or (< (math/max 0 (- ?offset @entity.top)) @entity.from) (> (+ (- ?offset @entity.top) @entity.viewH) @entity.to))
+        (set @entity.offset ?offset)
+        (set @entity.from (math/max 0 (- (- ?offset @entity.top) (* @entity.viewH @config.overscan))))
+        (set @entity.to (+ (- ?offset @entity.top) (* @entity.viewH (+ 1 @config.overscan))))
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      STAGE_MARKS -> ready
+        (set @entity.marks ?marks)
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      STAGE_CHANGED -> ready when (or (= @entity.rect null) (= @entity.viewH 0) (= @entity.breakpoint ""))
+      STAGE_CHANGED -> ready when (not (or (= @entity.rect null) (= @entity.viewH 0) (= @entity.breakpoint "")))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (when (!= { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed } @entity.sent)
+            (do
+              (set @entity.sent { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed })
+              (emit STAGE_SCENE { scene: { id: @config.id, w: @r.w, viewH: @entity.viewH, from: @entity.from, to: @entity.to, looks: @entity.looks, layer: @entity.layer, space: @entity.space, breakpoint: @entity.breakpoint, motion: @entity.motion, layout: @entity.layout, reduced: @entity.reduced, dir: @entity.dir, marks: @entity.marks, pressed: @entity.pressed } }))))
+      STAGE_DRAWN -> ready
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (do
+            (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [{ type: draw-group, id: (str/concat @config.id ":paint"), x: @r.x, y: @r.y, children: ?nodes }], texts: (array/map ?texts (fn t (object/merge @t { x: (+ @t.x @r.x), y: (+ @t.y @r.y) }))) })
+            (when (!= ?height @entity.height)
+              (do
+                (set @entity.height ?height)
+                (emit RASM_EXTENT { id: @config.id, w: @r.w, h: ?height })))
+            (when (!= ?ids @entity.ids)
+              (do
+                (set @entity.ids ?ids)
+                (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.id, ids: ?ids })))))
+      RASM_POINTER -> ready when (and (= ?kind "down") (array/includes @entity.ids ?id))
+        (set @entity.pressed ?id)
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (= ?id @entity.pressed))
+        (set @entity.pressed "")
+        (emit STAGE_PRESSED { id: ?id })
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_POINTER -> ready when (and (!= @entity.pressed "") (or (and (= ?kind "up") (!= ?id @entity.pressed)) (and (= ?kind "leave") (= ?id @entity.pressed))))
+        (set @entity.pressed "")
+        (set @entity.changes (+ @entity.changes 1))
+        (emit STAGE_CHANGED { n: @entity.changes })
+      RASM_POINTER -> ready when (not (or (and (= ?kind "down") (array/includes @entity.ids ?id)) (and (!= @entity.pressed "") (or (= ?kind "up") (and (= ?kind "leave") (= ?id @entity.pressed))))))
+      RASM_ACTIVATE -> ready when (array/includes @entity.ids ?id)
+        (emit STAGE_PRESSED { id: ?id })
+      RASM_ACTIVATE -> ready when (not (array/includes @entity.ids ?id))
+    }
+
+    emits {
+      STAGE_CHANGED -> internal { n : number! }
+        @description "Something the scene is made of was heard."
+        @tier "internal"
+      STAGE_SCENE -> external { scene : StageScene! }
+        @description "What the painter draws from: the rect's width, the band to draw, the theme's facts, the marks and the thing held down. Sent only when it changed."
+        @tier "domain"
+      STAGE_PRESSED -> external { id : string! }
+        @description "A drawn thing was pressed or activated."
+        @tier "domain"
+      RASM_PAINT -> external { id : string!  z : number!  nodes : [node]!  texts : [RasmText]! }
+        @description "The painter's drawing at the stage's rect."
+        @tier "presentation"
+      RASM_EXTENT -> external { id : string!  w : number!  h : number! }
+        @description "The height the drawing takes, sent when it changes."
+        @tier "presentation"
+      RASM_FOCUS_GROUP -> external { owner : string!  anchor : string!  ids : [string]! }
+        @description "The drawn things Tab visits after the stage, sent when they change."
+        @tier "presentation"
+    }
+
+    listens {
+      RASM_THEME { name : string  looks : Map string RasmLook!  layer : RasmThemeLayer!  space : Map string number!  breakpoint : string!  motion : RasmMotion?  layout : RasmLayout?  reduced : boolean! }
+        @description "The theme and its facts."
+        @tier "presentation"
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+        @tier "presentation"
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The canvas size."
+        @tier "presentation"
+      RASM_PLACE { placed : [RasmPlaced]! }
+        @description "The placed rects; the stage takes its own."
+        @tier "presentation"
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "The page offset of every origin."
+        @tier "presentation"
+      RASM_PAGE_SCROLLED { offset : number!  max : number }
+        @description "How far the page is scrolled."
+        @tier "presentation"
+      RASM_POINTER { kind : string!  id : string! }
+        @description "A pointer event on a drawn thing."
+        @tier "presentation"
+      RASM_ACTIVATE { id : string! }
+        @description "The keyboard or an assistive technology activated the focused thing."
+        @tier "presentation"
+      STAGE_MARKS { marks : [StageMark]! }
+        @description "The provisional marks to draw, replacing the earlier ones: each names the drawn thing it is on, its kind and its words."
+        @tier "domain"
+      STAGE_DRAWN { nodes : [node]!  texts : [RasmText]!  height : number!  ids : [string]! }
+        @description "The painter's answer to STAGE_SCENE: nodes and texts in the rect's own coordinates, the full height the drawing takes, and the ids of the things that can be pressed, in reading order."
+        @tier "domain"
+    }
+
+    config {
+      id : string = "stage"
+        @label "Id"
+        @description "The placed rect this stage draws in; list it in the page's controls so Tab reaches the drawn things."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      overscan : number = 0.75
+        @label "Overscan"
+        @description "How much beyond the view is drawn, above and below, as a fraction of its height: a scroll inside it draws nothing new."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmStageStart -> RasmStage
+}

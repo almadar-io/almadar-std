@@ -199,7 +199,7 @@ orbital RasmStateOrbital {
             (let ((iw (math/max 0 (- @r.w (* 2 @pad)))) (z @config.z)
                   (mk (default (object/get @entity.looks (str/concat "state/mark-" @k "/idle") null) {}))
                   (narrow (and (> @config.compactBelow 0) (< @r.w @config.compactBelow)))
-                  (tl (default (object/get @entity.looks (if (and @narrow (not @entity.denied)) "text/card/idle" "text/title/idle") null) (default (object/get @entity.looks "text/title/idle" null) {})))
+                  (tl : RasmLook (let ((big : RasmLook (default (object/get @entity.looks "text/title/idle" null) {})) (small : RasmLook? (object/get @entity.looks "text/card/idle" null))) (if (and (and @narrow (not @entity.denied)) (!= @small null)) (object/set @small "textColor" (default @big.textColor @small.textColor)) @big)))
                   (bl (default (object/get @entity.looks (if @narrow "text/caption/idle" "text/body/idle") null) (default (object/get @entity.looks "text/body/idle" null) {})))
                   (ac (default (object/get @entity.looks (if @entity.focused "pressable/primary/focused" "pressable/primary/idle") null) {}))
                   (tk : MessageKey (if (!= @entity.titleKey null) @entity.titleKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle))))
