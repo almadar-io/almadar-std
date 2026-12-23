@@ -4462,6 +4462,88 @@
           }
         }
       ]
+    },
+    {
+      "id": "a step that ends lets its watchdog go",
+      "entity": {
+        "at": 0,
+        "step": 1,
+        "watch": "step-0-1"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_DONE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "watch": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_UNWATCH",
+                "payload": {
+                  "key": "step-0-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no watchdog armed nothing is let go",
+      "entity": {
+        "at": 0,
+        "step": 1,
+        "watch": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_DONE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "E2E_UNWATCH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a run cut short lets the armed watchdog go, so the program can end",
+      "entity": {
+        "at": 0,
+        "step": 1,
+        "watch": "step-0-1"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "CHROME_FAILED",
+          "payload": {
+            "code": "X",
+            "message": "gone"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "emits": [
+              {
+                "event": "E2E_UNWATCH",
+                "payload": {
+                  "key": "step-0-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

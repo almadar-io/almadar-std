@@ -1,0 +1,245 @@
+{
+ "atom": "connect/atoms/std-camera-recorder.lolo",
+ "trait": "CameraFile",
+ "cases": [
+  {
+   "id": "a-used-name-is-never-written-to",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [],
+    "writing": false,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "naming",
+     "event": "FILE_NAME_USED",
+     "payload": {
+      "value": {
+       "size": 10
+      }
+     },
+     "expect": {
+      "state": "naming",
+      "entity": {
+       "file": "part-02.1-2.mp4",
+       "tried": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-free-name-is-taken",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [],
+    "writing": false,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "naming",
+     "event": "FILE_NAME_FREE",
+     "payload": {
+      "error": "no such file",
+      "kind": "not-found"
+     },
+     "expect": {
+      "state": "writing"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-unreadable-folder-is-not-a-free-name",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [],
+    "writing": false,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "naming",
+     "event": "FILE_NAME_FREE",
+     "payload": {
+      "error": "not granted",
+      "kind": "denied"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "FILE_FAILED",
+        "payload": {
+         "message": "The video could not be saved: not granted"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bytes-that-come-before-the-name-wait",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [],
+    "writing": false,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "naming",
+     "event": "FILE_CHUNK",
+     "payload": {
+      "data": "AQ=="
+     },
+     "expect": {
+      "state": "naming",
+      "entity": {
+       "queue": [
+        "AQ=="
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "one-append-runs-at-a-time",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [
+     "AQ==",
+     "Ag=="
+    ],
+    "writing": true,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "writing",
+     "event": "FILE_FLUSH",
+     "payload": {},
+     "expect": {
+      "state": "writing",
+      "entity": {
+       "queue": [
+        "AQ==",
+        "Ag=="
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-oldest-bytes-are-dropped-once-written",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [
+     "AQ==",
+     "Ag=="
+    ],
+    "writing": true,
+    "ended": false
+   },
+   "steps": [
+    {
+     "from": "writing",
+     "event": "FILE_APPENDED",
+     "payload": {
+      "value": {
+       "bytes": 1
+      }
+     },
+     "expect": {
+      "state": "writing",
+      "entity": {
+       "queue": [
+        "Ag=="
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-take-is-saved-once-every-byte-is-written",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [],
+    "writing": false,
+    "ended": true
+   },
+   "steps": [
+    {
+     "from": "writing",
+     "event": "FILE_FLUSH",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "FILE_SAVED",
+        "payload": {
+         "file": "part-02.1.mp4"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-it-is-not-saved-while-bytes-wait",
+   "entity": {
+    "id": "f",
+    "name": "part-02.1",
+    "file": "part-02.1.mp4",
+    "tried": 1,
+    "queue": [
+     "AQ=="
+    ],
+    "writing": false,
+    "ended": true
+   },
+   "steps": [
+    {
+     "from": "writing",
+     "event": "FILE_FLUSH",
+     "payload": {},
+     "expect": {
+      "state": "writing",
+      "neverEmits": [
+       "FILE_SAVED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

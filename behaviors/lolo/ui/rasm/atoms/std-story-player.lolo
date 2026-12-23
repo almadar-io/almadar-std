@@ -7,10 +7,10 @@ app std-story-player [
 type StoryCamera = { zoom : number!, panX : number!, panY : number!, ms : number! }
 type StoryBeat = { frame : number?, camera : StoryCamera?, waitMs : number?, sfx : string?, music : string? }
 type StoryChoice = { text : string!, value : string! }
-type StoryLine = { who : string!, text : string!, beats : StoryBeat?, choices : [StoryChoice]? }
+type StoryLine = { who : string!, text : string!, subKey : MessageKey?, beats : StoryBeat?, choices : [StoryChoice]? }
 type StoryFrame = { start : string!, end : string! }
 type StoryShot = { url : string! }
-type StoryFace = { id : string!, name : string!, uri : string! }
+type StoryFace = { id : string!, name : string!, nameKey : MessageKey?, uri : string! }
 
 orbital StoryPlayerOrbital {
   entity StoryRun [runtime] {
@@ -64,10 +64,11 @@ orbital StoryPlayerOrbital {
           (let ((f : StoryFace (default (array/find @config.faces (fn f (= @f.id @line.who))) { id: "", name: "", uri: "" })))
             (do
               (set @entity.typing true)
-              (emit RASM_TEXT_SET { id: @config.nameId, text: @f.name })
+              (if (= @f.nameKey null) (emit RASM_TEXT_SET { id: @config.nameId, text: @f.name }) (emit RASM_TEXT_SET { id: @config.nameId, key: @f.nameKey }))
               (emit RASM_TEXT_SET { id: @config.bodyId, text: @line.text })
+              (when (!= @config.subId "") (if (= @line.subKey null) (emit RASM_TEXT_SET { id: @config.subId, text: "" }) (emit RASM_TEXT_SET { id: @config.subId, key: @line.subKey })))
               (emit RASM_IMAGE { id: @config.faceId, url: @f.uri })
-              (emit STORY_HIDDEN { ids: (if (= @f.uri "") [@config.faceId, @config.nameId] []) }))))
+              (emit STORY_HIDDEN { ids: (array/concat (if (= @f.uri "") [@config.faceId, @config.nameId] []) (if (and (!= @config.subId "") (= @line.subKey null)) [@config.subId] [])) }))))
       STORY_ADVANCE -> reading when (or @entity.holding @entity.choosing)
       STORY_ADVANCE -> reading when (and (> (array/len @entity.lines) 0) @entity.typing)
         (emit RASM_TEXT_REVEAL_ALL { id: @config.bodyId })
@@ -152,7 +153,7 @@ orbital StoryPlayerOrbital {
         @description "A choice was picked, before the tale goes on."
         @tier "domain"
       STORY_HIDDEN -> external { ids : [string]! }
-        @description "The ids to hide for a line with no portrait: the portrait and the name."
+        @description "The ids to hide for this line: the portrait and the name when it has no portrait, the subtitle when it has none."
         @tier "domain"
       RASM_FRAMES_PLAY -> external { id : string!  frames : [StoryShot]! }
         @description "Start the tale's frame sequence."
@@ -163,8 +164,8 @@ orbital StoryPlayerOrbital {
       RASM_FRAMES_CAMERA -> external { id : string!  zoom : number!  panX : number!  panY : number!  ms : number! }
         @description "A beat's camera move."
         @tier "primary"
-      RASM_TEXT_SET -> external { id : string!  text : string! }
-        @description "Set the name or the body text."
+      RASM_TEXT_SET -> external { id : string!  text : string  key : MessageKey }
+        @description "Set the name, the body or the subtitle text: literal text, or a catalog key."
         @tier "primary"
       RASM_TEXT_REVEAL_ALL -> external { id : string! }
         @description "Show the whole typing line at once."
@@ -210,6 +211,11 @@ orbital StoryPlayerOrbital {
       bodyId : string = "storyBody"
         @label "Body id"
         @description "The id of the typing text that shows the line."
+        @tier "domain"
+      subId : string = ""
+        @label "Subtitle id"
+        @description "The id of the text that shows a line's subtitle beneath it: the line's subKey, in the viewer's language; empty shows no subtitles."
+        @synonyms "subtitles, translation line, captions"
         @tier "domain"
       faceId : string = "storyFace"
         @label "Face id"

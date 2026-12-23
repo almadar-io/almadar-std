@@ -63,6 +63,7 @@ orbital BrowserE2eOrbital {
     listens {
       BrowserE2e.E2E_WAIT -> START
       BrowserE2e.E2E_WATCH -> START
+      BrowserE2e.E2E_UNWATCH -> CANCEL
     }
   }
 
@@ -176,6 +177,7 @@ orbital BrowserE2eOrbital {
         (emit E2E_RUN {})
       E2E_DONE -> running
         (set @entity.stage "")
+        (when (!= @entity.watch "") (emit E2E_UNWATCH { key: @entity.watch }))
         (set @entity.watch "")
         (set @entity.step (+ @entity.step 1))
         (emit E2E_NEXT { at: @entity.at })
@@ -424,9 +426,11 @@ orbital BrowserE2eOrbital {
         (set @entity.stage "wait")
         (emit E2E_WAIT { delayMs: (default (object/get @entity.cur "ms") 0) })
       ELAPSED -> running when (and (!= (default ?key "") "") (= (default ?key "") @entity.watch) (str/startsWith @entity.watch "step-"))
+        (when (!= @entity.watch "") (emit E2E_UNWATCH { key: @entity.watch }))
         (set @entity.watch "")
         (emit E2E_FAIL { message: (str/concat "no answer within " @config.stepTimeoutMs " ms (waiting at " @entity.stage ")") })
       ELAPSED -> running when (and (!= (default ?key "") "") (= (default ?key "") @entity.watch) (str/startsWith @entity.watch "click-"))
+        (when (!= @entity.watch "") (emit E2E_UNWATCH { key: @entity.watch }))
         (set @entity.watch "")
         (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: \"" @entity.label "\" on " @entity.sweepUrl ": no answer within " @config.stepTimeoutMs " ms (waiting at " @entity.stage ")")))
         (set @entity.sweepAt (+ @entity.sweepAt 1))
@@ -455,6 +459,7 @@ orbital BrowserE2eOrbital {
           (do (set @entity.label (object/get @it "text"))
               (set @entity.nth (object/get @it "nth"))))
         (set @entity.stage "sweep-mark")
+        (when (!= @entity.watch "") (emit E2E_UNWATCH { key: @entity.watch }))
         (set @entity.watch (str/concat "click-" @entity.at "-" @entity.step "-" @entity.sweepAt))
         (emit E2E_WATCH { delayMs: @config.stepTimeoutMs, key: (str/concat "click-" @entity.at "-" @entity.step "-" @entity.sweepAt) })
         (log (str/concat "e2e sweep " (+ @entity.sweepAt 1) "/" (array/len @entity.sweepItems) " \"" @entity.label "\" on " @entity.sweepUrl))
@@ -503,6 +508,7 @@ orbital BrowserE2eOrbital {
       PAGE_FAILED -> running
         (emit E2E_FAIL { message: (str/concat ?error " (" ?code ")") })
       CHROME_FAILED -> finishing
+        (when (!= @entity.watch "") (emit E2E_UNWATCH { key: @entity.watch }))
         (set @entity.allOk false)
         (emit E2E_FINISH { error: ?message })
       E2E_FINISH -> finishing
@@ -566,6 +572,8 @@ orbital BrowserE2eOrbital {
         @description "Arm the composed delay."
       E2E_WATCH -> external { delayMs : number!, key : string! }
         @description "Arm the watchdog of one step or sweep click, keyed so a late one is ignored."
+      E2E_UNWATCH -> external { key : string! }
+        @description "Disarm a watchdog whose step or click ended: an armed one keeps the program running until it is due."
       E2E_NEXT { at : number }
       E2E_RUN { }
       E2E_DONE { }

@@ -1,0 +1,399 @@
+app std-camera-recorder [
+  version: "0.1.0",
+  fs: { cwd: "recordings/**": [read, write, create] },
+  description: "std-camera-recorder — films with one named camera and one named microphone, over the camera contracts of the generic host ask (CameraOpen, CameraFrame, CameraRoll, CameraTake, CameraCut, CameraClose). CAMERA_OPEN opens them and answers CAMERA_STATE { phase: viewing }; while it is open each frameMs answers CAMERA_VIEW { image }, the live picture. CAMERA_ROLL starts a take; every takeMs what was encoded since is handed over as CAMERA_BYTES { data }, and after CAMERA_CUT the last bytes come with CAMERA_CUT_DONE, so a take is never held whole in memory. CameraFile is the server half: FILE_BEGIN { name } picks a free file name in the folder (name, then name-2, ...), each FILE_CHUNK is appended in order, and FILE_END answers FILE_SAVED { file } once every byte is on disk. A composer grants the folder it names."
+]
+;; @capabilities "record video, film a person, webcam recording, camera with microphone, save a video take"
+;; @synonyms "webcam recorder, talking head, face recording, camera take"
+
+orbital CameraRecorderOrbital {
+  entity CameraRun [runtime] {
+    id : string!
+    phase : "closed" | "opening" | "viewing" | "rolling" | "cutting" @description "Where the camera is." = "closed"
+    looking : boolean @description "A picture is being read." = false
+    taking : boolean @description "Encoded bytes are being collected." = false
+    leaving : boolean @description "The camera is to be closed once it can be." = false
+  }
+
+  entity CameraFileRun [runtime] {
+    id : string!
+    name : string @description "The take's name as asked." = ""
+    file : string @description "The file the take is written to, without its folder." = ""
+    tried : number @description "How many names were tried." = 0
+    queue : [string] @description "Bytes waiting to be written, base64, oldest first." = []
+    writing : boolean @description "An append is running." = false
+    ended : boolean @description "The take has no more bytes." = false
+  }
+
+  trait CameraRecorder -> @rebindable CameraRun [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      CAMERA_OPEN -> opening
+        (set @entity.phase "opening")
+        (set @entity.leaving false)
+        (host/ask "CameraOpen" { camera: @config.camera, microphone: @config.microphone, width: @config.width, height: @config.height, frameRate: @config.frameRate, voiceProcessing: @config.voiceProcessing } { key: "camera-open", emit: { success: CAMERA_OPENED, failure: CAMERA_REFUSED } })
+        (emit CAMERA_STATE { phase: "opening" })
+      CAMERA_CLOSE -> closed
+      CAMERA_SHUT -> closed
+      CAMERA_LOOKED -> closed
+      CAMERA_UNSEEN -> closed
+    }
+
+    state opening {
+      INIT -> opening
+      CAMERA_OPEN -> opening
+        (set @entity.leaving false)
+      CAMERA_CLOSE -> opening
+        (set @entity.leaving true)
+      CAMERA_OPENED -> viewing
+        (set @entity.phase "viewing")
+        (set @entity.looking false)
+        (set @entity.taking false)
+        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_SETTLE { })
+      CAMERA_REFUSED -> closed
+        (set @entity.phase "closed")
+        (emit CAMERA_STATE { phase: "closed" })
+        (emit CAMERA_FAILED { error: (str/concat "The camera could not be opened: " ?error) })
+    }
+
+    state viewing {
+      INIT -> viewing
+      CAMERA_OPEN -> viewing
+      CAMERA_SETTLE -> viewing when (not @entity.leaving)
+      CAMERA_SETTLE -> closed when @entity.leaving
+        (set @entity.phase "closed")
+        (set @entity.looking false)
+        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (emit CAMERA_STATE { phase: "closed" })
+      CAMERA_LOOK -> viewing when @entity.looking
+      CAMERA_LOOK -> viewing when (not @entity.looking)
+        (set @entity.looking true)
+        (host/ask "CameraFrame" { width: @config.viewWidth, quality: @config.viewQuality } { key: "camera-frame", emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
+      CAMERA_LOOKED -> viewing
+        (set @entity.looking false)
+        (emit CAMERA_VIEW { image: ?image })
+      CAMERA_UNSEEN -> closed
+        (set @entity.phase "closed")
+        (set @entity.looking false)
+        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (emit CAMERA_STATE { phase: "closed" })
+        (emit CAMERA_FAILED { error: (str/concat "The camera stopped: " ?error) })
+      CAMERA_ROLL -> rolling
+        (set @entity.phase "rolling")
+        (set @entity.taking false)
+        (host/ask "CameraRoll" { type: @config.format, bitsPerSecond: @config.bitsPerSecond, chunkMs: @config.takeMs } { key: "camera-roll", emit: { success: CAMERA_ROLLING, failure: CAMERA_TAKE_FAILED } })
+        (emit CAMERA_STATE { phase: "rolling" })
+      CAMERA_CUT -> viewing
+      CAMERA_CLOSE -> closed
+        (set @entity.phase "closed")
+        (set @entity.looking false)
+        (host/ask "CameraClose" { } { key: "camera-close", emit: { success: CAMERA_SHUT, failure: CAMERA_SHUT } })
+        (emit CAMERA_STATE { phase: "closed" })
+    }
+
+    state rolling {
+      INIT -> rolling
+      CAMERA_ROLLING -> rolling
+      CAMERA_LOOK -> rolling when @entity.looking
+      CAMERA_LOOK -> rolling when (not @entity.looking)
+        (set @entity.looking true)
+        (host/ask "CameraFrame" { width: @config.viewWidth, quality: @config.viewQuality } { key: "camera-frame", emit: { success: CAMERA_LOOKED, failure: CAMERA_UNSEEN } })
+      CAMERA_LOOKED -> rolling
+        (set @entity.looking false)
+        (emit CAMERA_VIEW { image: ?image })
+      CAMERA_UNSEEN -> cutting
+        (set @entity.phase "cutting")
+        (set @entity.looking false)
+        (host/ask "CameraCut" { } { key: "camera-cut", emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
+        (emit CAMERA_STATE { phase: "cutting" })
+        (emit CAMERA_FAILED { error: (str/concat "The camera stopped: " ?error) })
+      CAMERA_COLLECT -> rolling when @entity.taking
+      CAMERA_COLLECT -> rolling when (not @entity.taking)
+        (set @entity.taking true)
+        (host/ask "CameraTake" { } { key: "camera-take", emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
+      CAMERA_TAKEN -> rolling
+        (set @entity.taking false)
+        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
+      CAMERA_TAKE_FAILED -> viewing
+        (set @entity.phase "viewing")
+        (set @entity.taking false)
+        (emit CAMERA_CUT_DONE { })
+        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_SETTLE { })
+        (emit CAMERA_FAILED { error: (str/concat "The camera could not record: " ?error) })
+      CAMERA_CUT -> cutting
+        (set @entity.phase "cutting")
+        (host/ask "CameraCut" { } { key: "camera-cut", emit: { success: CAMERA_STOPPING, failure: CAMERA_TAKE_FAILED } })
+        (emit CAMERA_STATE { phase: "cutting" })
+    }
+
+    state cutting {
+      INIT -> cutting
+      CAMERA_OPEN -> cutting
+        (set @entity.leaving false)
+      CAMERA_CLOSE -> cutting
+        (set @entity.leaving true)
+      CAMERA_STOPPING -> cutting
+      CAMERA_ROLLING -> cutting
+      CAMERA_LOOKED -> cutting
+        (set @entity.looking false)
+      CAMERA_UNSEEN -> cutting
+        (set @entity.looking false)
+      CAMERA_COLLECT -> cutting when @entity.taking
+      CAMERA_COLLECT -> cutting when (not @entity.taking)
+        (set @entity.taking true)
+        (host/ask "CameraTake" { } { key: "camera-take", emit: { success: CAMERA_TAKEN, failure: CAMERA_TAKE_FAILED } })
+      CAMERA_TAKEN -> cutting when (not ?ended)
+        (set @entity.taking false)
+        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
+      CAMERA_TAKEN -> viewing when ?ended
+        (set @entity.phase "viewing")
+        (set @entity.taking false)
+        (when (!= ?data "") (emit CAMERA_BYTES { data: ?data }))
+        (emit CAMERA_CUT_DONE { })
+        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_SETTLE { })
+      CAMERA_TAKE_FAILED -> viewing
+        (set @entity.phase "viewing")
+        (set @entity.taking false)
+        (emit CAMERA_CUT_DONE { })
+        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_SETTLE { })
+        (emit CAMERA_FAILED { error: (str/concat "The end of the take was lost: " ?error) })
+    }
+
+    ticks {
+      look every 80ms [visible]
+        when (or (= @entity.phase "viewing") (= @entity.phase "rolling"))
+        (emit CAMERA_LOOK { })
+      collect every 500ms
+        when (or (= @entity.phase "rolling") (= @entity.phase "cutting"))
+        (emit CAMERA_COLLECT { })
+    }
+
+    emits {
+      CAMERA_STATE -> external { phase : string! }
+        @description "Where the camera is: closed, opening, viewing, rolling or cutting."
+        @tier "primary"
+      CAMERA_VIEW -> external { image : string! }
+        @description "The live picture as a JPEG data url."
+        @tier "primary"
+      CAMERA_BYTES -> external { data : string! }
+        @description "The next bytes of the running take, base64."
+        @tier "primary"
+      CAMERA_CUT_DONE -> external { }
+        @description "Every byte of the take was handed over."
+        @tier "primary"
+      CAMERA_FAILED -> external { error : string! }
+        @description "What went wrong, in words."
+        @tier "primary"
+      CAMERA_LOOK -> internal { }
+        @description "Internal: read the next picture."
+        @tier "internal"
+      CAMERA_SETTLE -> internal { }
+        @description "Internal: the camera is idle again; close it if that was asked meanwhile."
+        @tier "internal"
+      CAMERA_COLLECT -> internal { }
+        @description "Internal: collect what was encoded."
+        @tier "internal"
+      CAMERA_OPENED { width : number!, height : number!, frameRate : number! }
+        @description "Internal: the camera is open."
+        @tier "internal"
+      CAMERA_REFUSED { error : string! }
+        @description "Internal: the camera was not opened."
+        @tier "internal"
+      CAMERA_LOOKED { image : string! }
+        @description "Internal: a picture was read."
+        @tier "internal"
+      CAMERA_UNSEEN { error : string! }
+        @description "Internal: no picture could be read."
+        @tier "internal"
+      CAMERA_ROLLING { type : string! }
+        @description "Internal: the take is being encoded."
+        @tier "internal"
+      CAMERA_TAKEN { data : string!, ended : boolean! }
+        @description "Internal: the bytes encoded since the last ask."
+        @tier "internal"
+      CAMERA_TAKE_FAILED { error : string! }
+        @description "Internal: the take could not be recorded or collected."
+        @tier "internal"
+      CAMERA_STOPPING { cut : boolean! }
+        @description "Internal: the recording is ending."
+        @tier "internal"
+      CAMERA_SHUT { }
+        @description "Internal: the camera is closed."
+        @tier "internal"
+    }
+
+    listens {
+      CAMERA_OPEN { }
+        @description "Open the camera and show its picture."
+      CAMERA_CLOSE { }
+        @description "Close the camera; a running take is cut first by the composer."
+      CAMERA_ROLL { }
+        @description "Start a take."
+        @synonyms "record video, start filming"
+      CAMERA_CUT { }
+        @description "End the take."
+        @synonyms "stop filming"
+    }
+
+    config {
+      camera : string = ""
+        @label "Camera"
+        @description "The one camera opened, by the name the system shows; a missing one fails instead of another being used."
+        @tier "domain"
+      microphone : string = ""
+        @label "Microphone"
+        @description "The one microphone recorded with it, by the name the system shows."
+        @tier "domain"
+      width : number = 1920
+        @label "Width"
+        @description "The picture width asked for."
+        @tier "domain"
+      height : number = 1080
+        @label "Height"
+        @description "The picture height asked for."
+        @tier "domain"
+      frameRate : number = 30
+        @label "Frame rate"
+        @description "Pictures a second asked for."
+        @tier "domain"
+      voiceProcessing : boolean = false
+        @label "Voice processing"
+        @description "Echo cancelling, noise suppression and automatic gain on the microphone; off records it as it is."
+        @tier "domain"
+      format : string = "video/mp4;codecs=avc1.640028,mp4a.40.2"
+        @label "Format"
+        @description "The container and codecs of the take."
+        @tier "domain"
+      bitsPerSecond : number = 16000000
+        @label "Picture bit rate"
+        @description "Bits a second for the picture."
+        @tier "domain"
+      takeMs : number = 500
+        @label "Chunk length"
+        @description "How much of the take each encoded chunk covers."
+        @tier "policy"
+      viewWidth : number = 640
+        @label "Live picture width"
+        @description "The width of the live picture."
+        @tier "presentation"
+      viewQuality : number = 0.7
+        @label "Live picture quality"
+        @description "The JPEG quality of the live picture, 0 to 1."
+        @tier "presentation"
+    }
+  }
+
+  trait CameraFile -> @rebindable CameraFileRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FILE_BEGIN -> naming
+        (set @entity.name ?name)
+        (set @entity.tried 1)
+        (set @entity.file (str/concat ?name @config.extension))
+        (set @entity.queue [])
+        (set @entity.writing false)
+        (set @entity.ended false)
+        (os/stat { anchor: "cwd", path: (str/concat @config.folder "/" ?name @config.extension) } { key: "camera-name", emit: { success: FILE_NAME_USED, failure: FILE_NAME_FREE } })
+      FILE_CHUNK -> idle
+      FILE_END -> idle
+      FILE_FLUSH -> idle
+    }
+
+    state naming {
+      INIT -> naming
+      FILE_NAME_USED -> naming
+        (set @entity.tried (+ @entity.tried 1))
+        (set @entity.file (str/concat @entity.name "-" @entity.tried @config.extension))
+        (os/stat { anchor: "cwd", path: (str/concat @config.folder "/" @entity.file) } { key: "camera-name", emit: { success: FILE_NAME_USED, failure: FILE_NAME_FREE } })
+      FILE_NAME_FREE -> writing when (= ?kind "not-found")
+        (emit FILE_FLUSH { })
+      FILE_NAME_FREE -> idle when (!= ?kind "not-found")
+        (emit FILE_FAILED { message: (str/concat "The video could not be saved: " ?error) })
+      FILE_CHUNK -> naming
+        (set @entity.queue (array/append @entity.queue ?data))
+      FILE_END -> naming
+        (set @entity.ended true)
+    }
+
+    state writing {
+      INIT -> writing
+      FILE_CHUNK -> writing
+        (set @entity.queue (array/append @entity.queue ?data))
+        (emit FILE_FLUSH { })
+      FILE_END -> writing
+        (set @entity.ended true)
+        (emit FILE_FLUSH { })
+      FILE_FLUSH -> writing when @entity.writing
+      FILE_FLUSH -> writing when (and (not @entity.writing) (> (array/len @entity.queue) 0))
+        (set @entity.writing true)
+        (os/append-file { anchor: "cwd", path: (str/concat @config.folder "/" @entity.file) } (default (bytes/from-base64 (default (array/first @entity.queue) "")) (bytes/from-string "")) { key: "camera-append", emit: { success: FILE_APPENDED, failure: FILE_UNAPPENDED } })
+      FILE_FLUSH -> writing when (and (not @entity.writing) (= (array/len @entity.queue) 0) (not @entity.ended))
+      FILE_FLUSH -> idle when (and (not @entity.writing) (= (array/len @entity.queue) 0) @entity.ended)
+        (emit FILE_SAVED { file: @entity.file })
+      FILE_APPENDED -> writing
+        (set @entity.writing false)
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit FILE_FLUSH { })
+      FILE_UNAPPENDED -> idle
+        (set @entity.writing false)
+        (set @entity.queue [])
+        (emit FILE_FAILED { message: (str/concat "The video could not be saved: " ?error) })
+    }
+
+    emits {
+      FILE_SAVED -> external { file : string! }
+        @description "The whole take is on disk under this file name."
+        @tier "primary"
+      FILE_FAILED -> external { message : string! }
+        @description "The take could not be written, in words."
+        @tier "primary"
+      FILE_FLUSH -> internal { }
+        @description "Internal: write the next bytes, or finish."
+        @tier "internal"
+      FILE_NAME_USED { value : { size : number! }! }
+        @description "Internal: a file of that name is there."
+        @tier "internal"
+      FILE_NAME_FREE { error : string!, kind : string! }
+        @description "Internal: no file of that name, or the folder could not be read."
+        @tier "internal"
+      FILE_APPENDED { value : { bytes : number! }! }
+        @description "Internal: the bytes are written."
+        @tier "internal"
+      FILE_UNAPPENDED { error : string!, kind : string! }
+        @description "Internal: the bytes were not written."
+        @tier "internal"
+    }
+
+    listens {
+      CameraRecorder.CAMERA_BYTES -> FILE_CHUNK
+      CameraRecorder.CAMERA_CUT_DONE -> FILE_END
+      FILE_BEGIN { name : string! }
+        @description "Start a take under this name."
+      FILE_CHUNK { data : string! }
+        @description "The take's next bytes, base64."
+      FILE_END { }
+        @description "The take has no more bytes."
+    }
+
+    config {
+      folder : string = "recordings"
+        @label "Folder"
+        @description "The folder the takes are written to, under the one the program runs in."
+        @tier "domain"
+      extension : string = ".mp4"
+        @label "Extension"
+        @description "The file name's ending."
+        @tier "domain"
+    }
+  }
+
+  page boot as CameraRecorderStart -> CameraRecorder, CameraFile
+}

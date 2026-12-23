@@ -1,0 +1,271 @@
+{
+ "atom": "connect/atoms/std-camera-recorder.lolo",
+ "trait": "CameraRecorder",
+ "cases": [
+  {
+   "id": "opening-asks-for-the-named-devices-and-then-shows-the-picture",
+   "config": {
+    "camera": "MX Brio",
+    "microphone": "fifine Microphone"
+   },
+   "entity": {
+    "id": "c",
+    "phase": "closed",
+    "looking": false,
+    "taking": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CAMERA_OPEN",
+     "payload": {},
+     "expect": {
+      "state": "opening",
+      "effects": [
+       {
+        "type": "host/ask"
+       }
+      ]
+     }
+    },
+    {
+     "from": "opening",
+     "event": "CAMERA_OPENED",
+     "payload": {
+      "width": 1920,
+      "height": 1080,
+      "frameRate": 30
+     },
+     "expect": {
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "CAMERA_STATE",
+        "payload": {
+         "phase": "viewing"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-camera-is-said-in-words",
+   "entity": {
+    "id": "c",
+    "phase": "opening",
+    "looking": false,
+    "taking": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "opening",
+     "event": "CAMERA_REFUSED",
+     "payload": {
+      "error": "Permission denied"
+     },
+     "expect": {
+      "state": "closed",
+      "emits": [
+       {
+        "event": "CAMERA_FAILED",
+        "payload": {
+         "error": "The camera could not be opened: Permission denied"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-camera-left-while-opening-is-closed-once-it-opens",
+   "entity": {
+    "id": "c",
+    "phase": "opening",
+    "looking": false,
+    "taking": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "opening",
+     "event": "CAMERA_CLOSE",
+     "payload": {},
+     "expect": {
+      "state": "opening",
+      "entity": {
+       "leaving": true
+      }
+     }
+    },
+    {
+     "from": "viewing",
+     "event": "CAMERA_SETTLE",
+     "payload": {},
+     "entity": {
+      "id": "c",
+      "phase": "viewing",
+      "looking": false,
+      "taking": false,
+      "leaving": true
+     },
+     "expect": {
+      "state": "closed",
+      "effects": [
+       {
+        "type": "host/ask"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-camera-still-wanted-stays-open",
+   "entity": {
+    "id": "c",
+    "phase": "viewing",
+    "looking": false,
+    "taking": false,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "viewing",
+     "event": "CAMERA_SETTLE",
+     "payload": {},
+     "expect": {
+      "state": "viewing",
+      "neverEmits": [
+       "CAMERA_STATE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bytes-are-handed-over-while-rolling",
+   "entity": {
+    "id": "c",
+    "phase": "rolling",
+    "looking": false,
+    "taking": true,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "rolling",
+     "event": "CAMERA_TAKEN",
+     "payload": {
+      "data": "AQID",
+      "ended": false
+     },
+     "expect": {
+      "state": "rolling",
+      "entity": {
+       "taking": false
+      },
+      "emits": [
+       {
+        "event": "CAMERA_BYTES",
+        "payload": {
+         "data": "AQID"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-no-bytes-are-not-handed-over",
+   "entity": {
+    "id": "c",
+    "phase": "rolling",
+    "looking": false,
+    "taking": true,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "rolling",
+     "event": "CAMERA_TAKEN",
+     "payload": {
+      "data": "",
+      "ended": false
+     },
+     "expect": {
+      "state": "rolling",
+      "neverEmits": [
+       "CAMERA_BYTES"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-last-bytes-come-before-the-take-is-done",
+   "entity": {
+    "id": "c",
+    "phase": "cutting",
+    "looking": false,
+    "taking": true,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "cutting",
+     "event": "CAMERA_TAKEN",
+     "payload": {
+      "data": "BA==",
+      "ended": true
+     },
+     "expect": {
+      "state": "viewing",
+      "emits": [
+       {
+        "event": "CAMERA_BYTES",
+        "payload": {
+         "data": "BA=="
+        }
+       },
+       {
+        "event": "CAMERA_CUT_DONE"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-take-is-not-done-before-the-recording-ended",
+   "entity": {
+    "id": "c",
+    "phase": "cutting",
+    "looking": false,
+    "taking": true,
+    "leaving": false
+   },
+   "steps": [
+    {
+     "from": "cutting",
+     "event": "CAMERA_TAKEN",
+     "payload": {
+      "data": "BA==",
+      "ended": false
+     },
+     "expect": {
+      "state": "cutting",
+      "neverEmits": [
+       "CAMERA_CUT_DONE"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1897,6 +1897,108 @@
           "session": "s1"
         }
       ]
+    },
+    {
+      "id": "told the run is over it stops",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_STOP",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "stopped",
+            "neverEmits": [
+              "AGENT_ASK",
+              "AGENT_WAIT",
+              "AGENT_SEND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a wait that ends after the run is over asks for nothing",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_WAITED",
+          "from": "stopped",
+          "payload": {
+            "key": "ask"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": false,
+            "state": "stopped",
+            "neverEmits": [
+              "AGENT_ASK"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
