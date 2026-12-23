@@ -31,6 +31,8 @@ orbital GridTacticsOrbital {
     speed : number
     rng : number
     allowed : [string]
+    prey : string
+    halt : boolean
     level : number
     shield : number
     shieldRounds : number
@@ -239,6 +241,9 @@ orbital GridTacticsOrbital {
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId) (object/merge @u { allowed: (default ?allowed []) }) @u))))
         (emit REACH_REFRESH { })
 
+      AI_ORDER -> active when @config.running
+        (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId) (object/merge @u { prey: ?preyId, halt: ?halt }) @u))))
+
       SPAWN -> active when @config.running
         (set @entity.units (if (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0)) (array/append @entity.units { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType }) @entity.units))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
@@ -254,13 +259,13 @@ orbital GridTacticsOrbital {
         (let ((act (array/find @entity.units (fn u (= @u.id @entity.activeId)))))
           (if (= @act null)
             (emit AI_DONE { })
-            (let ((prey (array/find @entity.units (fn p (and (!= @p.team @act.team) (> @p.health 0) (not (= (default @p.barrier false) true)) (= (grid/manhattan-distance @p.position @act.position) (array/min (array/map (array/filter @entity.units (fn q (and (!= @q.team @act.team) (> @q.health 0) (not (= (default @q.barrier false) true))))) (fn q (grid/manhattan-distance @q.position @act.position)))))))))
+            (let ((prey (default (array/find @entity.units (fn p (and (= @p.id (default @act.prey "")) (> @p.health 0)))) (array/find @entity.units (fn p (and (!= @p.team @act.team) (> @p.health 0) (not (= (default @p.barrier false) true)) (= (grid/manhattan-distance @p.position @act.position) (array/min (array/map (array/filter @entity.units (fn q (and (!= @q.team @act.team) (> @q.health 0) (not (= (default @q.barrier false) true))))) (fn q (grid/manhattan-distance @q.position @act.position))))))))))
                   (reach (default @act.rng 1))
                   (sight (if (= @act.team "enemy") (if @entity.gridLoaded @entity.gridSight @config.sightRange) -1)))
               (if (= @prey null)
                 (emit AI_DONE { })
                 (let ((cells : [TacticsCell] (if @entity.gridLoaded (array/flatten (array/map (array/range 0 @entity.gridH) (fn gy (array/map (array/range 0 @entity.gridW) (fn gx { x: @gx, y: @gy }))))) (array/map (array/filter @entity.tiles (fn t (= @t.passable true))) (fn t { x: @t.x, y: @t.y })))))
-                  (let ((dest : TacticsCell (if (and (>= @sight 0) (> (grid/manhattan-distance @prey.position @act.position) @sight))
+                  (let ((walk : TacticsCell (if (or (default @act.halt false) (and (>= @sight 0) (> (grid/manhattan-distance @prey.position @act.position) @sight)))
                                               @act.position
                                               (array/reduce
                                                 (array/filter @cells (fn c (and (<= (grid/manhattan-distance @c @act.position) (default @act.speed 1))
@@ -269,6 +274,7 @@ orbital GridTacticsOrbital {
                                                                                 (or (not @config.pathMoves) (and (= @entity.reachUnit @act.id) (array/some @entity.reach (fn r (and (= @r.x @c.x) (= @r.y @c.y)))))))))
                                                 @act.position
                                                 (fn best c (if (and (> (grid/manhattan-distance @best @prey.position) @reach) (< (grid/manhattan-distance @c @prey.position) (grid/manhattan-distance @best @prey.position))) @c @best))))))
+                    (let ((dest : TacticsCell (default (array/first (array/map (array/filter @entity.intents (fn t (and (= @t.attackerId @act.id) (= @t.from.x @act.position.x) (= @t.from.y @act.position.y) (= @t.target.x @prey.position.x) (= @t.target.y @prey.position.y) (<= (grid/manhattan-distance @t.to @act.position) (default @act.speed 1)) (not (array/some @entity.units (fn o (and (!= @o.id @act.id) (> @o.health 0) (= @o.position.x @t.to.x) (= @o.position.y @t.to.y)))))))) (fn t @t.to))) @walk)))
                     (do
                       (if (or (!= @dest.x @act.position.x) (!= @dest.y @act.position.y)) (emit MOVE { unitId: @act.id, x: @dest.x, y: @dest.y }) null)
                       (if (and @config.aiMoveOrStrike
@@ -277,7 +283,7 @@ orbital GridTacticsOrbital {
                                (or (not @config.moveRange) (and (= @entity.reachUnit @act.id) (array/some @entity.reach (fn r (and (= @r.x @dest.x) (= @r.y @dest.y)))))))
                         (emit ADVANCE { })
                         (emit AI_ATTACK { attackerId: @act.id, targetId: @prey.id }))
-                      (emit AI_DONE { }))))))))
+                      (emit AI_DONE { })))))))))
 
       UNIT_DAMAGE -> active when @config.running
         (let ((hurt (array/find @entity.units (fn u (and (= @u.id ?unitId) (> @u.health 0))))))
@@ -398,16 +404,16 @@ orbital GridTacticsOrbital {
       AI_PLAN -> active when @config.running
         (let ((seed : TacticsPlan { units: @entity.units, intents: [] })
               (sight (if @entity.gridLoaded @entity.gridSight @config.sightRange)))
-          (let ((made : TacticsPlan (array/reduce (array/filter @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0) (or (not @config.initiative) (= @u.id @entity.activeId))))) @seed (fn acc e
+          (let ((made : TacticsPlan (array/reduce (array/filter @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0) (or (not @config.initiative) (= ?all true) (= @u.id @entity.activeId))))) @seed (fn acc e
                   (let ((plan : TacticsPlan (default (as @acc "TacticsPlan") @seed)))
                     (let ((me (default (array/find @plan.units (fn u (= @u.id @e.id))) @e)))
                       (let ((foes (array/filter @plan.units (fn p (and (!= @p.team @me.team) (> @p.health 0) (not (= (default @p.barrier false) true)))))))
                         (let ((near (array/min (array/map @foes (fn p (grid/manhattan-distance @p.position @me.position))))))
-                          (let ((prey (array/find @foes (fn p (= (grid/manhattan-distance @p.position @me.position) @near)))))
+                          (let ((prey (default (array/find @foes (fn p (= @p.id (default @me.prey "")))) (array/find @foes (fn p (= (grid/manhattan-distance @p.position @me.position) @near))))))
                             (if (= @prey null) @plan
                               (let ((reach (default @me.rng 1))
                                     (stay : TacticsNode { x: @me.position.x, y: @me.position.y, d: 0, path: [] }))
-                                (let ((ground : TacticsFlood (if (and (>= @sight 0) (> (default @near 0) @sight)) { seen: [], front: [] } (let ((none : [TacticsNode] []) (start : TacticsFlood { seen: [{ x: @me.position.x, y: @me.position.y, d: 0, path: [] }], front: [{ x: @me.position.x, y: @me.position.y, d: 0, path: [] }] })) (array/reduce (array/range 0 (* (if @entity.gridLoaded @entity.gridW @config.gridWidth) (if @entity.gridLoaded @entity.gridH @config.gridHeight))) @start (fn acc i (let ((walk : TacticsFlood (default (as @acc "TacticsFlood") @start))) (if (= (array/len @walk.front) 0) @walk (let ((near : [TacticsNode] (array/flatten (array/map @walk.front (fn f [{ x: (+ @f.x 1), y: @f.y, d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x (+ @f.x 1)) (= @g.y @f.y)))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: (+ @f.x 1), y: @f.y }) }, { x: (- @f.x 1), y: @f.y, d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x (- @f.x 1)) (= @g.y @f.y)))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: (- @f.x 1), y: @f.y }) }, { x: @f.x, y: (+ @f.y 1), d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x @f.x) (= @g.y (+ @f.y 1))))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: @f.x, y: (+ @f.y 1) }) }, { x: @f.x, y: (- @f.y 1), d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x @f.x) (= @g.y (- @f.y 1))))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: @f.x, y: (- @f.y 1) }) }]))))) (let ((next : [TacticsNode] (array/reduce @near @none (fn got c (if (and (<= @c.d (default @me.speed 1)) (if @entity.gridLoaded (and (grid/in-bounds { x: @c.x, y: @c.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @c.x @b.x) (< @c.x (+ @b.x @b.w)) (>= @c.y @b.y) (< @c.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @c.x, y: @c.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @c.x) (= @t.y @c.y) (= @t.passable true)))))) (not (array/some @plan.units (fn o (and (> @o.health 0) (= @o.position.x @c.x) (= @o.position.y @c.y))))) (not (array/some @walk.seen (fn v (and (= @v.x @c.x) (= @v.y @c.y) (<= @v.d @c.d))))) (not (array/some @got (fn v (and (= @v.x @c.x) (= @v.y @c.y) (<= @v.d @c.d)))))) (array/append (array/filter @got (fn v (or (!= @v.x @c.x) (!= @v.y @c.y)))) @c) @got))))) (let ((grown : TacticsFlood { seen: (array/concat (array/filter @walk.seen (fn v (not (array/some @next (fn c (and (= @c.x @v.x) (= @c.y @v.y))))))) @next), front: @next })) @grown)))))))))))
+                                (let ((ground : TacticsFlood (if (or (default @me.halt false) (and (>= @sight 0) (> (default @near 0) @sight))) { seen: [], front: [] } (let ((none : [TacticsNode] []) (start : TacticsFlood { seen: [{ x: @me.position.x, y: @me.position.y, d: 0, path: [] }], front: [{ x: @me.position.x, y: @me.position.y, d: 0, path: [] }] })) (array/reduce (array/range 0 (* (if @entity.gridLoaded @entity.gridW @config.gridWidth) (if @entity.gridLoaded @entity.gridH @config.gridHeight))) @start (fn acc i (let ((walk : TacticsFlood (default (as @acc "TacticsFlood") @start))) (if (= (array/len @walk.front) 0) @walk (let ((near : [TacticsNode] (array/flatten (array/map @walk.front (fn f [{ x: (+ @f.x 1), y: @f.y, d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x (+ @f.x 1)) (= @g.y @f.y)))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: (+ @f.x 1), y: @f.y }) }, { x: (- @f.x 1), y: @f.y, d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x (- @f.x 1)) (= @g.y @f.y)))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: (- @f.x 1), y: @f.y }) }, { x: @f.x, y: (+ @f.y 1), d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x @f.x) (= @g.y (+ @f.y 1))))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: @f.x, y: (+ @f.y 1) }) }, { x: @f.x, y: (- @f.y 1), d: (+ @f.d (default (array/first (array/map (array/filter @entity.terrain (fn g (and (= @g.x @f.x) (= @g.y (- @f.y 1))))) (fn g @g.cost))) 1)), path: (array/append @f.path { x: @f.x, y: (- @f.y 1) }) }]))))) (let ((next : [TacticsNode] (array/reduce @near @none (fn got c (if (and (<= @c.d (default @me.speed 1)) (if @entity.gridLoaded (and (grid/in-bounds { x: @c.x, y: @c.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @c.x @b.x) (< @c.x (+ @b.x @b.w)) (>= @c.y @b.y) (< @c.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @c.x, y: @c.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @c.x) (= @t.y @c.y) (= @t.passable true)))))) (not (array/some @plan.units (fn o (and (> @o.health 0) (= @o.position.x @c.x) (= @o.position.y @c.y))))) (not (array/some @walk.seen (fn v (and (= @v.x @c.x) (= @v.y @c.y) (<= @v.d @c.d))))) (not (array/some @got (fn v (and (= @v.x @c.x) (= @v.y @c.y) (<= @v.d @c.d)))))) (array/append (array/filter @got (fn v (or (!= @v.x @c.x) (!= @v.y @c.y)))) @c) @got))))) (let ((grown : TacticsFlood { seen: (array/concat (array/filter @walk.seen (fn v (not (array/some @next (fn c (and (= @c.x @v.x) (= @c.y @v.y))))))) @next), front: @next })) @grown)))))))))))
                                   (let ((dest : TacticsNode (array/reduce @ground.seen @stay (fn best c (if (and (> (grid/manhattan-distance @best @prey.position) @reach) (< (grid/manhattan-distance @c @prey.position) (grid/manhattan-distance @best @prey.position))) @c @best)))))
                                     (let ((moves (> (array/len @dest.path) 0)))
                                       (let ((strikes (and (<= (grid/manhattan-distance @dest @prey.position) @reach)
@@ -667,8 +673,10 @@ orbital GridTacticsOrbital {
         @description "The enemies act; with autoPlayers the player units other than hold act too. With initiative only the active unit acts: it marches up to its speed toward the nearest foe, attacks it when within reach (stack damage and retaliation apply) and ends its turn."
       LEVEL_LOAD { units : [Unit]!, blocks : [TacticsBlock]!, width : number!, height : number!, aggro : number!, terrain : [TacticsTerrain] }
         @description "Replace the roster and board with a level: walls block movement, enemies march only within aggro cells (negative is unlimited)."
-      AI_PLAN { }
-        @description "Plans the enemy turn without running it and publishes INTENT_SET; with initiative only the active enemy."
+      AI_PLAN { all : boolean }
+        @description "Plans the enemy turn without running it and publishes INTENT_SET; with initiative only the active enemy, unless `all` asks for every enemy (what each would do from here)."
+      AI_ORDER { unitId : string!, preyId : string!, halt : boolean! }
+        @description "Tells one AI unit whom to go after instead of the nearest foe (empty, or someone gone: the nearest again) and whether it stays where it stands."
       AI_EXECUTE { }
         @description "Runs exactly the planned moves and strikes; a strike lands on its planned cell (or unit, see intentAim) whoever stands there."
       PUSH { unitId : string!, dx : number!, dy : number!, cells : number!, attackerId : string }

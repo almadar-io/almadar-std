@@ -113,9 +113,16 @@ orbital KnowledgeTracingOrbital {
     }
 
     listens {
+      LabelStore.LABEL_NOT_STORED -> LABEL_WRITE_FAILED
       ObservationRelay.CAPTURE_LABEL -> CAPTURE
     }
   }
 
-  page boot as KnowledgeTracingOrbitalStart -> ObservationRelay, PosteriorTracker, Labels
+  trait LabelStore = LabelCap.traits.LabelCaptureWriter -> KnowledgeState {
+    listens {
+      Labels.LABEL_SAMPLED -> LABEL_SAMPLED
+    }
+  }
+
+  page boot as KnowledgeTracingOrbitalStart -> ObservationRelay, PosteriorTracker, Labels, LabelStore
 }

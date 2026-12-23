@@ -1,6 +1,6 @@
 app std-rasm-art-bake [
   version: "0.1.0",
-  description: "std-rasm-art-bake — the page a game's bake step photographs: it takes a std-rasm-board-art kit's RASM_BOARD_ART (every kind's material, each with the `sheet` its bakedBase names) and paints one kind's whole sprite sheet at a time on a transparent canvas the sheet's size, one cell per state row and frame, each cell the kind's shader frozen at its instant (`material.at` = frame / frames of the state's period) with the board's state index, facing 1 and the board's art bleed, exactly as a std-rasm-board actor draws it. It sweeps the declared `terrains` in order: on placement it sends RASM_BOARD_TERRAIN for the first, takes that kit's RASM_BOARD_ART, and a tap moves to the next kind with a sheet in the order the kit's map lists them, then to the next terrain. The painted sheet is one semantic image labelled with its sheet url, read by the bake driver from the accessibility tree; past the last terrain the page paints one image labelled `bake:done`. The bake driver drives it through std-chrome: navigate, read the label, element-shot the canvas, tap, repeat. Last step of converting a game, after the asset run has written the generated cast and the game's theme and art atoms exist: the game composes this page in its own bake page atom (copy the worked example in the platformer family of almadar-behaviors) together with its art kit and the std-art-bake-driver composed in its bake atom (copy the same example) stores each sheet it paints under assets/<game>/art/. The kit's bakedBase then points at that bucket folder."
+  description: "std-rasm-art-bake — the page a game's bake step photographs: it takes a std-rasm-board-art kit's RASM_BOARD_ART (every kind's material, each with the `sheet` its bakedBase names) and paints one kind's whole sprite sheet at a time on a transparent canvas the sheet's size, one cell per state row and frame, each cell the kind's shader frozen at its instant (`material.at` = frame / frames of the state's period) with the board's state index, facing 1 and the board's art bleed, exactly as a std-rasm-board actor draws it. It sweeps the declared `terrains` in order: on placement it sends RASM_BOARD_TERRAIN for the first, takes that kit's RASM_BOARD_ART, and a tap moves to the next kind with a sheet in the order the kit's map lists them, then to the next terrain. The painted sheet is one semantic image labelled with its sheet url, read by the bake driver from the accessibility tree; past the last terrain the page paints one image labelled `bake:done`. The bake driver drives it through std-chrome: navigate, read the label, element-shot the canvas, tap, repeat. Last step of converting a game, after the asset run has written the generated cast and the game's theme and art atoms exist: the game composes this page in its own bake page atom (copy the worked example in the platformer family of almadar-behaviors) together with its art kit and the std-art-bake-driver composed in its bake atom (copy the same example) stores each sheet it paints under assets/<game>/art/. The kit's bakedBase then points at that bucket folder. After the terrains it paints the declared `meshSheets`: each is one orthographic draw-scene3d on a transparent canvas holding every heading of one GLB, heading i turned i * 2 pi / yaws as std-rasm-board-3d turns a ground actor's rotate, laid out row by row, wrap cells a row; the model's origin (its ground point there) is at each cell's centre. The sheet is labelled only once the surface's RASM_ASSETS says the mesh arrived. The kind that draws it declares sheet { url, frames: 1, cellW, cellH, wrap, rows: one { state: yaw-<i>, periodMs, loop } per heading in order }."
 ]
 ;; @capabilities "art bake, sprite sheet, shader to image"
 
@@ -14,6 +14,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet
 type RasmBakeFacing = { face : number!, turn : number! }
 type RasmBakeSampling = { state : string!, mode : string!, motion : [number]! }
 type RasmBakeCamera = { projection : string!, ratio : number!, azimuth : number! }
+type RasmMeshSheet = { url : string!, mesh : string!, width : number!, yaw : number!, yaws : number!, wrap : number!, cellW : number!, cellH : number!, tilt : number!, span : number!, ambient : number!, key : number!, lightColor : string!, light : [number]! }
 
 orbital RasmArtBakeOrbital {
   entity RasmArtBakeRun [runtime] {
@@ -23,6 +24,8 @@ orbital RasmArtBakeOrbital {
     terrainAt : number @description "Which of the declared terrains is being baked." = 0
     started : boolean @description "Whether the first terrain was asked for." = false
     facings : [RasmBakeFacing] @description "The compass facings the sheet's RASM_COMPASS sent, used when the `facings` knob is empty." = []
+    meshAt : number @description "Which of the declared meshSheets is painted, once the terrains are done." = 0
+    loaded : [string] @description "The mesh urls the surface has reported as arrived." = []
     taps : number @description "How many taps the page has taken; every sheet paint shows it in a status node, so a driver knows the page moved." = 0
   }
 
@@ -38,6 +41,9 @@ orbital RasmArtBakeOrbital {
       RASM_BOARD_ART -> ready
       RASM_COMPASS -> ready
         (set @entity.facings ?facings)
+      RASM_PLACE -> ready when (and (not @entity.started) (= (array/len @config.terrains) 0) (> (array/len @config.meshSheets) 0))
+        (set @entity.started true)
+        (emit BAKE_PAINT { n: 0 })
       RASM_PLACE -> ready when (not @entity.started)
         (set @entity.started true)
         (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains 0) "") })
@@ -55,10 +61,23 @@ orbital RasmArtBakeOrbital {
         (if (< @entity.terrainAt (array/len @config.terrains))
           (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains @entity.terrainAt) "") })
           (emit BAKE_PAINT { n: -1 }))
+      RASM_POINTER -> ready when (and (= ?kind "up") (>= @entity.terrainAt (array/len @config.terrains)) (< @entity.meshAt (array/len @config.meshSheets)))
+        (set @entity.taps (+ @entity.taps 1))
+        (set @entity.meshAt (+ @entity.meshAt 1))
+        (emit BAKE_PAINT { n: -1 })
+      RASM_ASSETS -> ready when (and (>= @entity.terrainAt (array/len @config.terrains)) (= ?pending 0) (= ?failed 0) (> ?total 0) (array/some (array/slice @config.meshSheets @entity.meshAt (+ @entity.meshAt 1)) (fn m (not (array/includes @entity.loaded @m.mesh)))))
+        (set @entity.loaded (array/concat @entity.loaded (array/map (array/slice @config.meshSheets @entity.meshAt (+ @entity.meshAt 1)) (fn m @m.mesh))))
+        (emit BAKE_PAINT { n: -1 })
       BAKE_PAINT -> ready
         (let ((baked : [string] (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))
           (if (>= @entity.terrainAt (array/len @config.terrains))
-            (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] })
+            (if (< @entity.meshAt (array/len @config.meshSheets))
+              (let ((ms : RasmMeshSheet (default (array/nth @config.meshSheets @entity.meshAt) { url: "", mesh: "", width: 1, yaw: 0, yaws: 1, wrap: 1, cellW: 1, cellH: 1, tilt: 0, span: 1, ambient: 0, key: 0, lightColor: "#ffffff", light: [0, 0, 1] })))
+              (let ((nr : number (math/ceil (default (/ @ms.yaws @ms.wrap) 1))) (cw : number (default (/ (* @ms.span @ms.cellW) @ms.cellH) @ms.span)) (ct : number (math/cos @ms.tilt)) (st : number (math/sin @ms.tilt)))
+                (let ((w : number (* @ms.wrap @ms.cellW)) (h : number (* @nr @ms.cellH)) (dist : number (* 2 (+ (* @ms.wrap @cw) (* @nr @ms.span)))))
+                  (let ((turns : [node] (if (and (<= (* 2 @w) @config.maxTexture) (<= (* 2 @h) @config.maxTexture)) (array/map (array/range 0 @ms.yaws) (fn i (let ((x : number (* (- (default (math/mod @i @ms.wrap) 0) (default (/ (- @ms.wrap 1) 2) 0)) @cw)) (v : number (* (- (default (/ (- @nr 1) 2) 0) (math/floor (default (/ @i @ms.wrap) 0))) @ms.span))) { type: draw-group, id: (str/concat @config.id ":yaw:" @i), position: { x: @x, y: (- 0 (* @v @st)), z: (* @v @ct) }, rotation: [0, (+ 1.5708 (* @i (default (/ 6.283185307179586 @ms.yaws) 0))), 0], items: [{ type: draw-sprite, id: (str/concat @config.id ":yaw:" @i ":mesh"), position: { x: 0, y: 0, z: 0 }, asset: { url: @ms.mesh, dimension: "3d" }, width: @ms.width, rotation: @ms.yaw }] }))) [])))
+                    (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @w, height: @h, fill: "#00000000", hit: true, semantic: (if (array/includes @entity.loaded @ms.mesh) { role: "img", name: @ms.url } null) }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }, { type: draw-scene3d, id: (str/concat @config.id ":scene"), anchor: "top-left", position: { x: 0, y: 0, z: 1 }, width: @w, height: @h, scene: { backgroundColor: "#00000000", shadows: false, camera: { mode: "perspective", projection: "orthographic", height: (* @nr @ms.span), pos: { x: 0, y: (* @dist @ct), z: (* @dist @st) }, target: { x: 0, y: 0, z: 0 }, controls: false }, lighting: { ambient: { color: "#ffffff", intensity: @ms.ambient }, directional: { color: @ms.lightColor, intensity: @ms.key, position: @ms.light } }, drawables: @turns } }] })))))
+              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] }))
             (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fl : [RasmBakeFacing] (if (> (array/len @config.facings) 0) @config.facings @entity.facings)) (nf : number (array/len @fl)) (cols : number (if (> @nf 0) (+ @nf 1) @sh.frames)) (wp : number (math/max 1 (default @sh.wrap 1))) (nr : number (array/len @sh.rows)) (fits : boolean (and (<= (* @wp (* @cols @sh.cellW)) @config.maxTexture) (<= (* (math/ceil (/ @nr @wp)) @sh.cellH) @config.maxTexture))) (cam : boolean (!= @config.camera.projection "")) (elev : number (if @cam (default (/ (math/round (* (* (default (math/asin @config.camera.ratio) 0) (default (/ 180 3.141592653589793) 0)) 1000000)) 1000000) 0) 0)))
               (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @wp (* @cols @sh.cellW)), height: (* (math/ceil (/ @nr @wp)) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }, { type: draw-shape, id: (str/concat @config.id ":kind"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "kind:" (default (array/nth @baked @entity.index) "")) } }] (array/reduce (array/range 0 (if @fits @nr 0)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true })) (sp : RasmBakeSampling (default (array/find @config.sampling (fn x (and (= @x.state @row.state) (= @x.mode "motion")))) { state: "", mode: "", motion: [] }))) (array/concat @acc (array/map (array/range 0 @cols) (fn f (let ((fr : number (if (> @nf 0) (if (< @f @nf) 0 1) @f)) (fc : RasmBakeFacing (if (> @nf 0) (default (array/nth @fl (if (< @f @nf) @f @config.walkFacing)) { face: 1, turn: 0 }) { face: 1, turn: 0 })) (face : number @fc.face)) { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (+ (* (default (math/mod @r @wp) 0) (* @cols @sh.cellW)) (* @f @sh.cellW)), y: (* (math/floor (/ @r @wp)) @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (if (and (> (array/len @sp.motion) 1) (> @sh.frames 1) (> (default (array/last @sp.motion) 0) 0)) (if (= @fr 0) 0 (if (>= @fr (- @sh.frames 1)) 1 (let ((tg : number (* (default (array/last @sp.motion) 0) (default (/ @fr (- @sh.frames 1)) 0))) (i : number (array/findIndex @sp.motion (fn x (>= @x @tg))))) (let ((a : number (default (array/nth @sp.motion (- @i 1)) 0)) (b : number (default (array/nth @sp.motion @i) 0))) (default (/ (+ (- @i 1) (default (/ (- @tg @a) (- @b @a)) 0)) (- (array/len @sp.motion) 1)) 0))))) (default (/ @fr @sh.frames) 0)) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), @face, @fc.turn, 0, @config.bleed, @elev, (if @cam @config.camera.azimuth 0), (if (and @cam (> @nf 0)) (+ @config.camera.azimuth (* 45 (math/min @f 7))) 0)] } })))))))) }))))
     }
@@ -91,6 +110,8 @@ orbital RasmArtBakeOrbital {
         @description "A tap moves to the next kind."
       BAKE_PAINT { n : number! }
         @description "Paint the current kind's sheet."
+      RASM_ASSETS { total : number!  ready : number!  failed : number!  pending : number! }
+        @description "The surface's image and model counts: a mesh sheet is labelled once nothing is pending or failed."
     }
 
     config {
@@ -129,6 +150,10 @@ orbital RasmArtBakeOrbital {
       bleed : number = 1.5
         @label "Art bleed"
         @description "The board's artBleed: each cell is the whole bled rect an actor's shader paints, passed as px.b.x."
+        @tier "presentation"
+      meshSheets : [RasmMeshSheet] = []
+        @label "Mesh sheets"
+        @description "Heading sheets of 3D meshes, painted after the terrains: url the sheet's, mesh the GLB's, width the model's size in cells (the GLB is normalised to unit size), yaw the degrees turning its forward to +x, yaws the headings, wrap the cells a row, cellW and cellH the cell pixels, tilt the camera's radians above the ground, span the cell's height in cells, ambient, key, lightColor and light (the directional light's position) the lighting. The sheet's scene renders at twice its size, held to maxTexture."
         @tier "presentation"
       maxTexture : number = 8192
         @label "Largest texture side"

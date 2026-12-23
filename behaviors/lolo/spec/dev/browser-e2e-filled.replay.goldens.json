@@ -1,0 +1,651 @@
+{
+  "atom": "dev/atoms/std-browser-e2e.lolo",
+  "trait": "BrowserE2e",
+  "cases": [
+    {
+      "id": "a filled step asks the page for its viewport and density",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "filled-view"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an empty region fails the step",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "w": 0
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a filled step's region has no width or no height"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_MEASURE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the whole viewport is captured once, scaled to 64 pixels wide",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-view"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"x\":0,\"y\":0,\"w\":800,\"h\":600,\"d\":1}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "filled-shot"
+            },
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "e2e",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 800,
+                    "height": 600,
+                    "scale": 0.08
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a region is captured in page coordinates, its density counted",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "x": 0.5,
+          "y": 0,
+          "w": 0.5,
+          "h": 0.5
+        },
+        "stage": "filled-view"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"x\":0,\"y\":100,\"w\":800,\"h\":600,\"d\":2}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "filled-shot"
+            },
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "e2e",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 400,
+                    "y": 100,
+                    "width": 400,
+                    "height": 300,
+                    "scale": 0.08
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a density 3 phone and a declared width",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "shotWidth": 96
+        },
+        "stage": "filled-view"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"x\":0,\"y\":0,\"w\":320,\"h\":640,\"d\":3}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "filled-shot"
+            },
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "e2e",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 320,
+                    "height": 640,
+                    "scale": 0.1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a viewport answer that is not one fails the step",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-view"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "nope"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the page answered nope"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_SCREENSHOT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the screenshot is sent to the decoder, and its pixels are judged",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-shot"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "e2e",
+            "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGMQAAMGAQGBExoaAAe+AakF+gJAAAAAAElFTkSuQmCC"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_PNG",
+                "payload": {
+                  "tag": "filled",
+                  "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGMQAAMGAQGBExoaAAe+AakF+gJAAAAAAElFTkSuQmCC"
+                }
+              },
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "PNG_REFUSED",
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control bytes that are no picture come back refused and fail the step",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-shot"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "e2e",
+            "png": "EBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_PNG",
+                "payload": {
+                  "tag": "filled",
+                  "png": "EBAQ/w=="
+                }
+              },
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the screenshot could not be decoded: signature"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a screenshot that cannot be decoded fails the step with the reason",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_REFUSED",
+          "payload": {
+            "tag": "filled",
+            "reason": "signature"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the screenshot could not be decoded: signature"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a one-colour picture fails",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/EBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the region x 0 y 0 w 1 h 1 is blank or nearly one colour: share 0 of its 4 pixels differs from the most common colour, at least 0.05 required"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a picture with enough variety passes with the defaults",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP/IKCj/EBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a share equal to least passes",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "least": 0.25
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/yCgo/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a share just below least fails",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "least": 0.26
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/yCgo/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the region x 0 y 0 w 1 h 1 is blank or nearly one colour: share 0.25 of its 4 pixels differs from the most common colour, at least 0.26 required"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a colour exactly distance away counts as the same",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/KBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the region x 0 y 0 w 1 h 1 is blank or nearly one colour: share 0 of its 4 pixels differs from the most common colour, at least 0.05 required"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a colour one past distance counts as different",
+      "entity": {
+        "cur": {
+          "do": "filled"
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/KRAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the most common colour is measured from, not the first pixel",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "least": 0.5
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "yCgo/xAQEP8QEBD/EBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the region x 0 y 0 w 1 h 1 is blank or nearly one colour: share 0.25 of its 4 pixels differs from the most common colour, at least 0.5 required"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failure names its region",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "x": 0.1,
+          "y": 0.2,
+          "w": 0.3,
+          "h": 0.4
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 2,
+            "height": 2,
+            "rgba": "EBAQ/xAQEP8QEBD/EBAQ/w=="
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the region x 0.1 y 0.2 w 0.3 h 0.4 is blank or nearly one colour: share 0 of its 4 pixels differs from the most common colour, at least 0.05 required"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a picture with no pixels fails, whatever least is",
+      "entity": {
+        "cur": {
+          "do": "filled",
+          "least": 0
+        },
+        "stage": "filled-decode"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PNG_DECODED",
+          "payload": {
+            "tag": "filled",
+            "width": 0,
+            "height": 0,
+            "rgba": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "filled: the screenshot holds no pixels"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

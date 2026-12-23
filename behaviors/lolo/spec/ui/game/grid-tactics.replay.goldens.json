@@ -21407,6 +21407,998 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-plan-of-all-enemies-shows-who-each-would-strike-on-the-players-turn",
+      "config": {
+        "initiative": true,
+        "stacks": true
+      },
+      "entity": {
+        "gridLoaded": true,
+        "gridW": 6,
+        "gridH": 6,
+        "gridBlocks": [],
+        "gridSight": -1,
+        "units": [
+          {
+            "id": "p",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 10,
+            "maxHealth": 10,
+            "unitHp": 10,
+            "count": 1,
+            "speed": 5
+          },
+          {
+            "id": "e",
+            "position": {
+              "x": 3,
+              "y": 1
+            },
+            "x": 3,
+            "y": 1,
+            "z": 0,
+            "team": "enemy",
+            "health": 20,
+            "maxHealth": 20,
+            "unitHp": 10,
+            "count": 2,
+            "damage": 3,
+            "speed": 2
+          }
+        ],
+        "order": [
+          "p",
+          "e"
+        ],
+        "activeId": "p"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          },
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": [
+                    {
+                      "attackerId": "e",
+                      "from": {
+                        "x": 3,
+                        "y": 1
+                      },
+                      "path": [
+                        {
+                          "x": 2,
+                          "y": 1
+                        }
+                      ],
+                      "to": {
+                        "x": 2,
+                        "y": 1
+                      },
+                      "targetId": "p",
+                      "target": {
+                        "x": 1,
+                        "y": 1
+                      },
+                      "damage": 6,
+                      "strikes": true
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "MOVE",
+              "AI_ATTACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-plan-under-initiative-is-only-the-acting-enemys",
+      "config": {
+        "initiative": true,
+        "stacks": true
+      },
+      "entity": {
+        "gridLoaded": true,
+        "gridW": 6,
+        "gridH": 6,
+        "gridBlocks": [],
+        "gridSight": -1,
+        "units": [
+          {
+            "id": "p",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 10,
+            "maxHealth": 10,
+            "unitHp": 10,
+            "count": 1,
+            "speed": 5
+          },
+          {
+            "id": "e",
+            "position": {
+              "x": 3,
+              "y": 1
+            },
+            "x": 3,
+            "y": 1,
+            "z": 0,
+            "team": "enemy",
+            "health": 20,
+            "maxHealth": 20,
+            "unitHp": 10,
+            "count": 2,
+            "damage": 3,
+            "speed": 2
+          }
+        ],
+        "order": [
+          "p",
+          "e"
+        ],
+        "activeId": "p"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {},
+          "expect": {
+            "state": "active",
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-ai-without-an-order-goes-for-the-nearest",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": [
+                    {
+                      "attackerId": "e",
+                      "from": {
+                        "x": 4,
+                        "y": 4
+                      },
+                      "path": [
+                        {
+                          "x": 4,
+                          "y": 3
+                        }
+                      ],
+                      "to": {
+                        "x": 4,
+                        "y": 3
+                      },
+                      "targetId": "n",
+                      "target": {
+                        "x": 4,
+                        "y": 2
+                      },
+                      "damage": 2,
+                      "strikes": true
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-names-whom-the-unit-goes-after",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "f",
+            "halt": false
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": [
+                    {
+                      "attackerId": "e",
+                      "from": {
+                        "x": 4,
+                        "y": 4
+                      },
+                      "path": [
+                        {
+                          "x": 3,
+                          "y": 4
+                        },
+                        {
+                          "x": 2,
+                          "y": 4
+                        },
+                        {
+                          "x": 1,
+                          "y": 4
+                        }
+                      ],
+                      "to": {
+                        "x": 1,
+                        "y": 4
+                      },
+                      "targetId": "f",
+                      "target": {
+                        "x": 0,
+                        "y": 4
+                      },
+                      "damage": 2,
+                      "strikes": true
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-for-someone-gone-falls-back-to-the-nearest",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "zz",
+            "halt": false
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": [
+                    {
+                      "attackerId": "e",
+                      "from": {
+                        "x": 4,
+                        "y": 4
+                      },
+                      "path": [
+                        {
+                          "x": 4,
+                          "y": 3
+                        }
+                      ],
+                      "to": {
+                        "x": 4,
+                        "y": 3
+                      },
+                      "targetId": "n",
+                      "target": {
+                        "x": 4,
+                        "y": 2
+                      },
+                      "damage": 2,
+                      "strikes": true
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-to-halt-keeps-the-unit-where-it-stands",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "f",
+            "halt": true
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "INTENT_SET",
+                "payload": {
+                  "intents": [
+                    {
+                      "attackerId": "e",
+                      "from": {
+                        "x": 4,
+                        "y": 4
+                      },
+                      "path": [],
+                      "to": {
+                        "x": 4,
+                        "y": 4
+                      },
+                      "targetId": "",
+                      "target": {
+                        "x": 0,
+                        "y": 4
+                      },
+                      "damage": 2,
+                      "strikes": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-guides-the-played-turn",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "f",
+            "halt": false
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_TURN",
+          "payload": {
+            "turn": 1,
+            "hold": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "MOVE",
+                "payload": {
+                  "unitId": "e",
+                  "x": 0,
+                  "y": 3
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-to-halt-plays-no-move",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "f",
+            "halt": true
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_TURN",
+          "payload": {
+            "turn": 1,
+            "hold": ""
+          },
+          "expect": {
+            "neverEmits": [
+              "MOVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ai-order-the-played-turn-follows-the-published-plan",
+      "config": {
+        "initiative": true,
+        "stacks": true,
+        "gateActions": true,
+        "ranged": true,
+        "moveRange": true,
+        "emitReachable": true,
+        "gridWidth": 8,
+        "gridHeight": 8
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [
+              {
+                "id": "e",
+                "position": {
+                  "x": 4,
+                  "y": 4
+                },
+                "x": 4,
+                "y": 4,
+                "team": "enemy",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 9,
+                "rng": 1,
+                "allowed": [
+                  "move",
+                  "wait"
+                ]
+              },
+              {
+                "id": "n",
+                "position": {
+                  "x": 4,
+                  "y": 2
+                },
+                "x": 4,
+                "y": 2,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              },
+              {
+                "id": "f",
+                "position": {
+                  "x": 0,
+                  "y": 4
+                },
+                "x": 0,
+                "y": 4,
+                "team": "player",
+                "health": 10,
+                "maxHealth": 10,
+                "damage": 2,
+                "speed": 1,
+                "rng": 1
+              }
+            ],
+            "blocks": [],
+            "width": 8,
+            "height": 8,
+            "aggro": -1
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_ORDER",
+          "payload": {
+            "unitId": "e",
+            "preyId": "f",
+            "halt": false
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_PLAN",
+          "payload": {
+            "all": true
+          }
+        },
+        {
+          "from": "active",
+          "event": "AI_TURN",
+          "payload": {
+            "turn": 1,
+            "hold": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "MOVE",
+                "payload": {
+                  "unitId": "e",
+                  "x": 1,
+                  "y": 4
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

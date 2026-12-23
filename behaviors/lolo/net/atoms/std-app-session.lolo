@@ -25,9 +25,9 @@ orbital AppSessionOrbital {
   }
 
   entity AppSessionVisitor [persistent: app_session_visitors, browser] {
-    @read none "The row lives in the visitor's own browser; no other viewer can reach it."
-    @create none "The visitor's browser makes its own row; there is no one else to check."
-    @update none "Only the visitor's own browser holds the row."
+    @read (or (= @user.program true) (= (object/get @entity id) "visitor"))
+    @create (or (= @user.program true) (= (object/get @entity id) "visitor"))
+    @update (or (= @user.program true) (= (object/get @entity id) "visitor"))
     @delete none "Only the visitor's own browser holds the row."
     id : string!
     clientId : string @description "The client id this browser uses with the hosted app; it keys the visitor's session there." = ""

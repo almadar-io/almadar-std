@@ -9,7 +9,7 @@ uses CdpAtom from "std/behaviors/std-cdp"
 uses Delay from "std/behaviors/std-delay"
 
 type PageLink = { index : number!, text : string!, href : string!, download : boolean!, kind : "link" | "button"! }
-type PageRect = { x : number!, y : number!, width : number!, height : number! }
+type PageRect = { x : number!, y : number!, width : number!, height : number!, scale : number }
 type ChromeHeld = { op : "navigate" | "pdf"!, key : string!, url : string, html : string, path : string }
 type PageFocus = { tag : string!, role : string!, name : string!, selector : string!, rect : PageRect! }
 type PageAxNode = { id : string!, parent : string?, role : string!, name : string!, ignored : boolean! }
@@ -554,7 +554,7 @@ orbital ChromeOrbital {
       PAGE_SCREENSHOT -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "screenshot") (set @entity.callerKey @payload.key) (set @entity.stage "screenshot")
-        (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: "png" captureBeyondViewport: @payload.fullPage } (if (!= @payload.clip null) { clip: { x: @payload.clip.x y: @payload.clip.y width: @payload.clip.width height: @payload.clip.height scale: 1 } } {}))) })
+        (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: "png" captureBeyondViewport: @payload.fullPage } (if (!= @payload.clip null) { clip: { x: @payload.clip.x y: @payload.clip.y width: @payload.clip.width height: @payload.clip.height scale: (default @payload.clip.scale 1) } } {}))) })
       PAGE_AX_TREE -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "ax") (set @entity.callerKey @payload.key) (set @entity.stage "ax")
@@ -1491,7 +1491,7 @@ orbital ChromeOrbital {
         fullPage : boolean!
         clip : PageRect?
       }
-        @description "Take a PNG of the viewport, of the whole page, or of the optional clip rectangle in page coordinates (CSS pixels); answers PAGE_SCREENSHOT_TAKEN."
+        @description "Take a PNG of the viewport, of the whole page, or of the optional clip rectangle in page coordinates (CSS pixels); the clip's scale (1 when absent) shrinks or enlarges the image, whose size is the clip times the device scale factor times scale; answers PAGE_SCREENSHOT_TAKEN."
         @synonyms "screenshot, capture page"
       PAGE_AX_TREE {
         key : string!

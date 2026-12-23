@@ -86,7 +86,7 @@ orbital OrbStoreSampleOrbital {
       INIT -> opening
       SAMPLE_OPENED -> sampling
         (set @entity.guest @payload.value.guest)
-        (store/sample { guest: @payload.value.guest, entity: (object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+        (emit SAMPLE_WANTED { guest: @payload.value.guest, entity: (object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size })
       SAMPLE_FAILED -> ready
         (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
     }
@@ -97,7 +97,7 @@ orbital OrbStoreSampleOrbital {
         (set @entity.cells (array/concat @entity.cells (default (object/get @payload.value "cells") [])))
         (set @entity.misfits (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])))
         (set @entity.cursor (+ @entity.cursor 1))
-        (store/sample { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+        (emit SAMPLE_WANTED { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size })
       SAMPLE_READ -> ready when (>= (+ @entity.cursor 1) (array/len @entity.targets))
         (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])), migrated: @entity.migrated }) })
       SAMPLE_FAILED -> ready
@@ -105,6 +105,13 @@ orbital OrbStoreSampleOrbital {
     }
 
     emits {
+      SAMPLE_WANTED -> internal {
+        guest : string!
+        entity : string!
+        fields : [string]!
+        limit : number!
+      }
+        @tier "internal"
       SAMPLE_ANSWERED -> internal {
         status : number!
         body : string!
@@ -134,6 +141,8 @@ orbital OrbStoreSampleOrbital {
         @description "The app.env beside the app's program, read."
       SAMPLE_ENV_UNREAD { error : string, kind : string }
         @description "The app.env could not be read: not-found opens the app with no env of its own, anything else fails."
+      OrbStoreSampler.SAMPLE_ROWS -> SAMPLE_READ
+      OrbStoreSampler.SAMPLE_ROWS_FAILED -> SAMPLE_FAILED
       SAMPLE_OPENED { value : { guest : string! } }
         @description "The app opened as a guest."
       SAMPLE_READ { value : SampleCells! }
@@ -143,5 +152,41 @@ orbital OrbStoreSampleOrbital {
     }
   }
 
-  page boot as OrbStoreSampleOrbitalStart -> OrbStoreSample
+  entity OrbStoreSampling [runtime] {
+    id : string!
+  }
+
+  ;; The raw read, as the program; no outside caller reaches it.
+  trait OrbStoreSampler -> OrbStoreSampling {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SAMPLE_WANTED -> ready
+        (store/sample { guest: @payload.guest, entity: @payload.entity, fields: @payload.fields, limit: @payload.limit } { emit: { success: SAMPLE_ROWS, failure: SAMPLE_ROWS_FAILED } })
+    }
+
+    emits {
+      SAMPLE_ROWS -> internal { value : SampleCells! }
+        @tier "internal"
+      SAMPLE_ROWS_FAILED -> internal { error : string }
+        @tier "internal"
+    }
+
+    listens {
+      OrbStoreSample.SAMPLE_WANTED -> SAMPLE_WANTED
+      SAMPLE_WANTED {
+        guest : string!
+        entity : string!
+        fields : [string]!
+        limit : number!
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
+  page boot as OrbStoreSampleOrbitalStart -> OrbStoreSample, OrbStoreSampler
 }

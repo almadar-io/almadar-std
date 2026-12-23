@@ -1,15 +1,17 @@
 app std-rasm-board-3d [
   locales: [en, ar, sl],
   version: "0.1.0",
-  description: "std-rasm-board-3d — a std-rasm-board's actors drawn as real 3D models in one draw-scene3d over the placed board rect. It takes the same RASM_BOARD { id, actors } a std-rasm-board takes (board units, y up from the floor, each actor centred at (x, y) with size w by h) and draws each actor's `art` kind as a model from `models`: primitive parts (box, sphere, cylinder, cone, capsule, torus) in model units, feet at 0, facing +x, each with a `role`. A `groundKinds` actor is drawn as a floor tile tipped up toward the camera by `tileTilt`; every other actor stands on a small base, turned by its face (1 right, -1 left) and turn (1 toward the viewer, -1 away), and moves by its state (idle breathes, walk bobs, jump hops, attack lunges, hit recoils, death topples) as a looping group animation. The look (material kind, lighting, background and a colour per role) comes from RASM_BOARD_LOOK3D, which a std-rasm-board-look3d sends for its art kit; RASM_BOARD_CAMERA picks a named camera (board, top, chase, down, isometric, shoulder, first person, orbit), cut or eased over `moveMs`; a neon look shades every part with its own WGSL, which reads the part's role glow in `a.x`, its ground grid in `a.y`, and a box's half size in `b.xyz` with `b.w` 1 (0 for other shapes)."
+  description: "std-rasm-board-3d — a std-rasm-board's actors drawn as real 3D models in one draw-scene3d over the placed board rect. It takes the same RASM_BOARD { id, actors } a std-rasm-board takes (board units, y up from the floor, each actor centred at (x, y) with size w by h) and draws each actor's `art` kind as a model from `models`: primitive parts (box, sphere, cylinder, cone, capsule, torus) in model units, feet at 0, facing +x, each with a `role`. A `groundKinds` actor is drawn as a floor tile tipped up toward the camera by `tileTilt`; every other actor stands on a small base, turned by its face (1 right, -1 left) and turn (1 toward the viewer, -1 away), and moves by its state (idle breathes, walk bobs, jump hops, attack lunges, hit recoils, death topples) as a looping group animation. The look (material kind, lighting, background and a colour per role) comes from RASM_BOARD_LOOK3D, which a std-rasm-board-look3d sends for its art kit; RASM_BOARD_CAMERA picks a named camera (board, top, chase, down, isometric, shoulder, first person, orbit), cut or eased over `moveMs`. A camera may carry `zoom` (2 is twice as close: it divides a perspective camera's distance and an orthographic camera's shown span; `first` has no distance and ignores it) and `fov`. With the player knobs on, a press and drag on the scene turns and tilts the camera and the wheel or a two-finger pinch zooms it, until RASM_BOARD_CAMERA_RESET: board, top, isometric and orbit turn and tilt, down only spins, chase, shoulder and first take neither, and every mode but first zooms; a press that travels past `dragSlop` is no press. A neon look shades every part with its own WGSL, which reads the part's role glow in `a.x`, its ground grid in `a.y`, and a box's half size in `b.xyz` with `b.w` 1 (0 for other shapes)."
 ]
-;; @capabilities "3d game board, model sheet, 3d art bible, turnaround, primitive models, art kit look, named cameras, top down view, isometric view, over the shoulder, first person, orbit camera, eased camera move"
+;; @capabilities "3d game board, model sheet, 3d art bible, turnaround, primitive models, art kit look, named cameras, top down view, isometric view, over the shoulder, first person, orbit camera, eased camera move, camera zoom, field of view, player camera control, drag to turn, tilt the camera, wheel zoom, pinch zoom, reset view"
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
 type RasmBoardActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number, hp : number, cut : "square" | "diamond" | "hex", groundX : number, groundY : number, groundSize : number }
-type RasmCamera3D = { mode : "board" | "top" | "chase" | "down" | "isometric" | "shoulder" | "first" | "orbit"!, follow : string!, x : number!, y : number!, distance : number!, height : number!, lead : number!, turn : number, tilt : number, side : number, span : number, roll : number }
+type RasmCamera3D = { mode : "board" | "top" | "chase" | "down" | "isometric" | "shoulder" | "first" | "orbit"!, follow : string!, x : number!, y : number!, distance : number!, height : number!, lead : number!, turn : number, tilt : number, side : number, span : number, roll : number, zoom : number, fov : number }
+type RasmXY = { x : number!, y : number! }
+type RasmFinger3D = { pointerId : number!, x : number!, y : number! }
 type RasmVec3 = { x : number!, y : number!, z : number! }
 type RasmView3D = { pos : RasmVec3!, target : RasmVec3! }
 type RasmModelPart = { shape : "box" | "sphere" | "cylinder" | "cone" | "capsule" | "torus"!, role : string!, x : number!, y : number!, z : number!, w : number, h : number, d : number, r : number, t : number, rx : number, ry : number, rz : number, o : number, rig : string, px : number, py : number, pz : number }
@@ -39,6 +41,16 @@ orbital RasmBoard3DOrbital {
     moveAt : instant? @description "When the next frame of the camera move is due; null at rest, so nothing wakes." = null
     moveElapsed : number = 0
     reduced : boolean @description "Whether the page asked for reduced motion; while true the camera cuts." = false
+    viewTurn : number @description "The player's turn, in radians, added to the camera." = 0
+    viewTilt : number @description "The player's tilt, in radians, added to the camera." = 0
+    viewZoom : number @description "The player's zoom, multiplying the camera's." = 1
+    press : RasmXY @description "Where the press went down, in the pointer's px." = { x: 0, y: 0 }
+    pressing : boolean @description "Whether a press that may turn the camera is down." = false
+    dragged : boolean @description "Whether the press has travelled past the slop, so its release presses nothing." = false
+    turnFrom : number @description "The player's turn when the press went down." = 0
+    tiltFrom : number @description "The player's tilt when the press went down." = 0
+    pinchDist : number @description "The distance between the two fingers when the pinch started; 0 without a pinch." = 0
+    pinchFrom : number @description "The player's zoom when the pinch started." = 1
   }
 
   trait RasmBoard3D -> RasmBoard3DRun [client] {
@@ -82,6 +94,15 @@ orbital RasmBoard3DOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_CAMERA -> ready
+      RASM_BOARD_CAMERA_RESET -> ready when (= ?id @config.id)
+        (set @entity.viewTurn 0)
+        (set @entity.viewTilt 0)
+        (set @entity.viewZoom 1)
+        (set @entity.moving false)
+        (set @entity.moveAt null)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD_CAMERA_RESET -> ready
       RASM_BOARD_LOOK3D -> ready when (= ?id @config.id)
         (set @entity.look ?look)
         (set @entity.paints (+ @entity.paints 1))
@@ -141,12 +162,16 @@ orbital RasmBoard3DOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       BOARD3D_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default @entity.look @config.look)) (hh (/ @config.height 2)) (dist (default (/ (* (/ @config.height 2) 1.08) (math/max 0.01 (math/tan (/ (* @config.fov 0.0174533) 2)))) 20)))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default @entity.look @config.look)) (hh (/ @config.height 2)))
           (let ((cm (default @entity.camera @config.camera)))
+          (let ((fv (default @cm.fov @config.fov)) (zm (math/max 0.0001 (* (default @cm.zoom 1) @entity.viewZoom))))
+          (let ((dist (default (/ (* (/ @config.height 2) 1.08) (math/max 0.01 (math/tan (/ (* @fv 0.0174533) 2)))) 20)))
           (let ((fol (default (array/find @entity.actors (fn a (= @a.id @cm.follow))) { id: "", x: 0, y: 0, w: 1, h: 1, tone: "", groundX: @cm.x, groundY: @cm.y, rotate: 0 })))
           (let ((fx (default @fol.groundX @cm.x)) (fy (default @fol.groundY @cm.y)) (fh (+ 1.5708 (default @fol.rotate 0))) (m : string @cm.mode))
-          (let ((back (if (= @m "first") 0 @cm.distance)) (side (if (= @m "shoulder") (default @cm.side 0) 0)) (el (default @cm.tilt (if (= @m "isometric") 0.6154797 @config.tilt))) (az (default @cm.turn (if (= @m "isometric") 0.7853982 0))))
-          (let ((dest : RasmView3D (if (or (= @m "chase") (= @m "shoulder") (= @m "first")) { pos: { x: (+ (- @fx (* (math/cos @fh) @back)) (* (math/sin @fh) @side)), y: (+ (+ @fy (* (math/sin @fh) @back)) (* (math/cos @fh) @side)), z: @cm.height }, target: { x: (+ (+ @fx (* (math/cos @fh) @cm.lead)) (* (math/sin @fh) @side)), y: (+ (- @fy (* (math/sin @fh) @cm.lead)) (* (math/cos @fh) @side)), z: (if (= @m "first") @cm.height 0.3) } } (if (= @m "top") { pos: { x: @cm.x, y: (+ @cm.y (* @cm.distance (math/cos @config.tilt))), z: (* @cm.distance (math/sin @config.tilt)) }, target: { x: @cm.x, y: @cm.y, z: 0 } } (if (= @m "down") { pos: { x: @fx, y: @fy, z: @cm.distance }, target: { x: @fx, y: @fy, z: 0 } } (if (or (= @m "isometric") (= @m "orbit")) { pos: { x: (+ @fx (* @cm.distance (* (math/cos @el) (math/sin @az)))), y: (+ @fy (* @cm.distance (* (math/cos @el) (math/cos @az)))), z: (* @cm.distance (math/sin @el)) }, target: { x: @fx, y: @fy, z: 0 } } { pos: { x: 0, y: (* @dist (math/cos @config.tilt)), z: (+ @hh (* @dist (math/sin @config.tilt))) }, target: { x: 0, y: 0, z: @hh } }))))) (k (if @entity.moving (let ((u (math/clamp (default (/ @entity.moveElapsed @config.moveMs) 1) 0 1))) (* (* @u @u) (- 3 (* 2 @u)))) 1)))
+          (let ((orth (or (= @m "isometric") (and (= @m "down") (!= @cm.span null)))) (orbits (or (= @m "isometric") (= @m "orbit"))))
+          (let ((cd (if @orth @cm.distance (/ @cm.distance @zm))) (base (if @orbits (default @cm.tilt (if (= @m "isometric") 0.6154797 @config.tilt)) @config.tilt)))
+          (let ((back (if (= @m "first") 0 @cd)) (side (if (= @m "shoulder") (default @cm.side 0) 0)) (el (if (= @entity.viewTilt 0) @base (math/clamp (+ @base @entity.viewTilt) @config.tiltMin @config.tiltMax))) (az (+ (if @orbits (default @cm.turn (if (= @m "isometric") 0.7853982 0)) 0) @entity.viewTurn)) (bd (/ @dist @zm)))
+          (let ((dest : RasmView3D (if (or (= @m "chase") (= @m "shoulder") (= @m "first")) { pos: { x: (+ (- @fx (* (math/cos @fh) @back)) (* (math/sin @fh) @side)), y: (+ (+ @fy (* (math/sin @fh) @back)) (* (math/cos @fh) @side)), z: @cm.height }, target: { x: (+ (+ @fx (* (math/cos @fh) @cm.lead)) (* (math/sin @fh) @side)), y: (+ (- @fy (* (math/sin @fh) @cm.lead)) (* (math/cos @fh) @side)), z: (if (= @m "first") @cm.height 0.3) } } (if (= @m "top") { pos: { x: (+ @cm.x (* @cd (* (math/cos @el) (math/sin @az)))), y: (+ @cm.y (* @cd (* (math/cos @el) (math/cos @az)))), z: (* @cd (math/sin @el)) }, target: { x: @cm.x, y: @cm.y, z: 0 } } (if (= @m "down") { pos: { x: @fx, y: @fy, z: @cd }, target: { x: @fx, y: @fy, z: 0 } } (if (or (= @m "isometric") (= @m "orbit")) { pos: { x: (+ @fx (* @cd (* (math/cos @el) (math/sin @az)))), y: (+ @fy (* @cd (* (math/cos @el) (math/cos @az)))), z: (* @cd (math/sin @el)) }, target: { x: @fx, y: @fy, z: 0 } } { pos: { x: (* @bd (* (math/cos @el) (math/sin @az))), y: (* @bd (* (math/cos @el) (math/cos @az))), z: (+ @hh (* @bd (math/sin @el))) }, target: { x: 0, y: 0, z: @hh } }))))) (k (if @entity.moving (let ((u (math/clamp (default (/ @entity.moveElapsed @config.moveMs) 1) 0 1))) (* (* @u @u) (- 3 (* 2 @u)))) 1)))
           (let ((view : RasmView3D (if @entity.moving (let ((p (default @entity.fromPos @dest.pos)) (t (default @entity.fromTarget @dest.target))) { pos: { x: (+ @p.x (* (- @dest.pos.x @p.x) @k)), y: (+ @p.y (* (- @dest.pos.y @p.y) @k)), z: (+ @p.z (* (- @dest.pos.z @p.z) @k)) }, target: { x: (+ @t.x (* (- @dest.target.x @t.x) @k)), y: (+ @t.y (* (- @dest.target.y @t.y) @k)), z: (+ @t.z (* (- @dest.target.z @t.z) @k)) } }) @dest)))
             (do
               (set @entity.viewPos @view.pos)
@@ -156,17 +181,67 @@ orbital RasmBoard3DOrbital {
                 id: @config.paintId,
                 z: @config.z,
                 texts: [],
-                nodes: [{ type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
+                nodes: [(object/merge (object/merge { type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
                   scene: { backgroundColor: @lk.background, shadows: (!= @lk.kind "neon"), post: { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } },
-                    camera: (object/merge (object/merge { mode: "perspective", pos: @view.pos, target: @view.target, controls: false } (if (or (= @m "isometric") (and (= @m "down") (!= @cm.span null))) { projection: "orthographic", height: (default @cm.span @config.height) } { fov: @config.fov })) (if (= @cm.roll null) {} { roll: @cm.roll })),
+                    camera: (object/merge (object/merge { mode: "perspective", pos: @view.pos, target: @view.target, controls: false } (if @orth { projection: "orthographic", height: (/ (default @cm.span @config.height) @zm) } { fov: @fv })) (let ((rl (if (and (= @m "down") (!= @entity.viewTurn 0)) (- (default @cm.roll 0) @entity.viewTurn) @cm.roll))) (if (= @rl null) {} { roll: @rl }))),
                     lighting: { ambient: { color: "#ffffff", intensity: @lk.ambient }, directional: { color: "#fff4e6", intensity: @lk.key, position: [6, 12, 12] } },
-                    drawables: (array/concat @entity.groundNodes (if (= @m "first") (array/flatten (array/map @entity.actorNodes (fn (n i) (let ((none : [node] []) (one : [node] [@n])) (if (= (array/nth @entity.actorIds @i) @cm.follow) @none @one))))) @entity.actorNodes)) } }]
-              })))))))))
+                    drawables: (array/concat @entity.groundNodes (if (= @m "first") (array/flatten (array/map @entity.actorNodes (fn (n i) (let ((none : [node] []) (one : [node] [@n])) (if (= (array/nth @entity.actorIds @i) @cm.follow) @none @one))))) @entity.actorNodes)) } } (if (or @config.playerTurn @config.playerTilt) { drag: true } {})) (if @config.playerZoom { wheel: true } {}))]
+              })))))))))))))
       BOARD3D_PAINT -> ready
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "down") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) (= @entity.pinchDist 0))
+        (set @entity.press { x: ?x, y: ?y })
+        (set @entity.pressing true)
+        (set @entity.dragged false)
+        (set @entity.turnFrom @entity.viewTurn)
+        (set @entity.tiltFrom @entity.viewTilt)
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "move") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) @entity.pressing (= @entity.pinchDist 0) (or @entity.dragged (> (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop)) (let ((cm (default @entity.camera @config.camera))) (or (and (or @config.playerTurn @config.playerTilt) (array/includes ["board", "top", "isometric", "orbit"] @cm.mode)) (and @config.playerTurn (= @cm.mode "down")))))
+        (set @entity.dragged true)
+        (let ((cm (default @entity.camera @config.camera)))
+          (let ((m : string @cm.mode))
+            (let ((base (if (or (= @m "isometric") (= @m "orbit")) (default @cm.tilt (if (= @m "isometric") 0.6154797 @config.tilt)) @config.tilt)))
+              (do
+                (set @entity.viewTurn (if @config.playerTurn (- @entity.turnFrom (* (- ?x @entity.press.x) @config.dragSpeed)) @entity.viewTurn))
+                (set @entity.viewTilt (if (and @config.playerTilt (!= @m "down")) (- (math/clamp (+ (+ @base @entity.tiltFrom) (* (- ?y @entity.press.y) @config.dragSpeed)) @config.tiltMin @config.tiltMax) @base) @entity.viewTilt))))))
+        (set @entity.moving false)
+        (set @entity.moveAt null)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "move") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) @entity.pressing (= @entity.pinchDist 0) (or @entity.dragged (> (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop)))
+        (set @entity.dragged true)
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "leave") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))))
+        (set @entity.pressing false)
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "up") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) (or @entity.dragged (and @entity.pressing (> (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop))))
+        (set @entity.pressing false)
+        (set @entity.dragged false)
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some (array/concat @entity.ground @entity.actors) (fn a (or (= (str/concat @config.paintId ":" @a.id) ?id) (= (str/concat @config.paintId ":" @a.id ":turn") ?id)))))
         (let ((hit (default (array/find (array/concat @entity.ground @entity.actors) (fn a (or (= (str/concat @config.paintId ":" @a.id) ?id) (= (str/concat @config.paintId ":" @a.id ":turn") ?id)))) { id: "", x: 0, y: 0, w: 1, h: 1, tone: "", groundX: 0, groundY: 0 })))
-          (emit @config.pressed { id: @config.id, actor: @hit.id, groundX: (default @hit.groundX 0), groundY: (default @hit.groundY 0) }))
+          (do
+            (set @entity.pressing false)
+            (emit @config.pressed { id: @config.id, actor: @hit.id, groundX: (default @hit.groundX 0), groundY: (default @hit.groundY 0) })))
+      RASM_POINTER -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (= ?kind "up") (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))))
+        (set @entity.pressing false)
       RASM_POINTER -> ready
+      RASM_TOUCHES -> ready when (and (or @config.playerTurn @config.playerTilt @config.playerZoom) (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) (= @entity.pinchDist 0) (>= (array/len ?touches) 2))
+        (set @entity.pinchDist (math/max 1 (let ((a (default (array/nth ?touches 0) { pointerId: 0, x: 0, y: 0 })) (b (default (array/nth ?touches 1) { pointerId: 0, x: 0, y: 0 }))) (math/hypot (- @b.x @a.x) (- @b.y @a.y)))))
+        (set @entity.pinchFrom @entity.viewZoom)
+        (set @entity.pressing false)
+        (set @entity.dragged true)
+      RASM_TOUCHES -> ready when (and @config.playerZoom (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) (> @entity.pinchDist 0) (>= (array/len ?touches) 2))
+        (set @entity.viewZoom (math/clamp (* @entity.pinchFrom (/ (let ((a (default (array/nth ?touches 0) { pointerId: 0, x: 0, y: 0 })) (b (default (array/nth ?touches 1) { pointerId: 0, x: 0, y: 0 }))) (math/hypot (- @b.x @a.x) (- @b.y @a.y))) (math/max 1 @entity.pinchDist))) @config.zoomMin @config.zoomMax))
+        (set @entity.moving false)
+        (set @entity.moveAt null)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_TOUCHES -> ready when (and (or (= ?id @config.paintId) (str/startsWith ?id (str/concat @config.paintId ":"))) (> @entity.pinchDist 0) (< (array/len ?touches) 2))
+        (set @entity.pinchDist 0)
+      RASM_TOUCHES -> ready
+      RASM_WHEEL -> ready when (and @config.playerZoom (= ?target @config.paintId))
+        (set @entity.viewZoom (math/clamp (* @entity.viewZoom (- 1 (* ?dy @config.wheelSpeed))) @config.zoomMin @config.zoomMax))
+        (set @entity.moving false)
+        (set @entity.moveAt null)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_WHEEL -> ready
     }
 
     ticks {
@@ -221,7 +296,11 @@ orbital RasmBoard3DOrbital {
       RASM_BOARD_CAMERA { id : string!  camera : RasmCamera3D! }
         @description "Point the camera: frame the board, look from above or straight down, isometric, orbit, chase, over the shoulder or first person."
         @tier "domain"
-        @synonyms "chase camera, follow camera, overview, top down, isometric, over the shoulder, first person, orbit, change view"
+        @synonyms "chase camera, follow camera, overview, top down, isometric, over the shoulder, first person, orbit, change view, zoom in, zoom out, field of view"
+      RASM_BOARD_CAMERA_RESET { id : string! }
+        @description "Clear the player's turn, tilt and zoom."
+        @tier "domain"
+        @synonyms "reset view, recentre the camera, default view"
       RASM_BOARD_LOOK3D { id : string!  terrain : string!  look : RasmLook3D!  n : number }
         @description "An art kit's 3D look for this board: draw with it from now on."
         @tier "domain"
@@ -234,8 +313,16 @@ orbital RasmBoard3DOrbital {
         @description "The page's reduced-motion signal; true makes the camera cut."
         @tier "domain"
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "A pointer on the surface: a release on an actor's or tile's model emits `pressed`."
+        @description "A pointer on the surface: a release on an actor's or tile's model emits `pressed`; with a player knob on, a drag turns and tilts the camera and presses nothing."
         @tier "domain"
+      RASM_TOUCHES { kind : "down" | "move" | "up"!  id : string!  touches : [RasmFinger3D]! }
+        @description "Two fingers on the scene: with playerZoom the camera zooms by how far they spread."
+        @tier "domain"
+        @synonyms "pinch zoom"
+      RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean }
+        @description "The wheel over the scene: with playerZoom it zooms the camera."
+        @tier "domain"
+        @synonyms "wheel zoom"
     }
 
     config {
@@ -269,7 +356,7 @@ orbital RasmBoard3DOrbital {
         @tier "presentation"
       camera : RasmCamera3D = { mode: "board", follow: "", x: 0, y: 0, distance: 6, height: 3, lead: 2 }
         @label "Camera"
-        @description "The camera before any RASM_BOARD_CAMERA: board frames the upright board; top looks down from `distance` away at tilt onto ground point (x, y); chase sits `distance` behind and `height` above the `follow` actor, looking `lead` ahead of it; shoulder is chase moved `side` cells to the actor's right; first looks from the actor at `height` toward a point `lead` ahead and does not draw it. down, isometric and orbit aim at the `follow` actor, or at (x, y) without one, from `distance` away: down from straight above (orthographic when `span` is given), isometric orthographic showing `span` cells of height (the board height without it), orbit in perspective. `turn` (radians round the target, 0 from the viewer's side) and `tilt` (radians above the ground) set the isometric and orbit angle; `roll` leans any view."
+        @description "The camera before any RASM_BOARD_CAMERA: board frames the upright board; top looks down from `distance` away at tilt onto ground point (x, y); chase sits `distance` behind and `height` above the `follow` actor, looking `lead` ahead of it; shoulder is chase moved `side` cells to the actor's right; first looks from the actor at `height` toward a point `lead` ahead and does not draw it. down, isometric and orbit aim at the `follow` actor, or at (x, y) without one, from `distance` away: down from straight above (orthographic when `span` is given), isometric orthographic showing `span` cells of height (the board height without it), orbit in perspective. `turn` (radians round the target, 0 from the viewer's side) and `tilt` (radians above the ground) set the isometric and orbit angle; `roll` leans any view. `zoom` (1 as declared, 2 twice as close) divides `distance` (perspective) or the shown span (orthographic); first has neither and ignores it. `fov` overrides the Field of view knob for this camera, board framing included."
         @tier "presentation"
       fov : number = 32
         @label "Field of view"
@@ -282,6 +369,46 @@ orbital RasmBoard3DOrbital {
       tilt : number = 0.22
         @label "Camera tilt"
         @description "How far, in radians, the camera looks down on the board."
+        @tier "presentation"
+      playerTurn : boolean = false
+        @label "Player turns"
+        @description "A press and drag sideways turns the camera round its target (board, top, isometric, orbit) or spins it (down); chase, shoulder and first do not turn."
+        @tier "presentation"
+      playerTilt : boolean = false
+        @label "Player tilts"
+        @description "A press and drag up or down tilts the camera (board, top, isometric, orbit), between tiltMin and tiltMax; down, chase, shoulder and first do not tilt."
+        @tier "presentation"
+      playerZoom : boolean = false
+        @label "Player zooms"
+        @description "The wheel and a two-finger pinch zoom the camera, between zoomMin and zoomMax; first has no distance and does not change."
+        @tier "presentation"
+      tiltMin : number = 0.1
+        @label "Lowest tilt"
+        @description "The lowest the player can tilt the camera, in radians above the ground."
+        @tier "presentation"
+      tiltMax : number = 1.5
+        @label "Highest tilt"
+        @description "The highest the player can tilt the camera, in radians above the ground."
+        @tier "presentation"
+      zoomMin : number = 0.5
+        @label "Zoom floor"
+        @description "The furthest out the player can zoom, as a multiple of the camera's zoom."
+        @tier "presentation"
+      zoomMax : number = 4
+        @label "Zoom ceiling"
+        @description "The furthest in the player can zoom, as a multiple of the camera's zoom."
+        @tier "presentation"
+      dragSpeed : number = 0.008
+        @label "Drag speed"
+        @description "Radians the camera turns or tilts per px of drag."
+        @tier "presentation"
+      wheelSpeed : number = 0.001
+        @label "Wheel speed"
+        @description "The player's zoom changes by this fraction per px of wheel delta."
+        @tier "presentation"
+      dragSlop : number = 6
+        @label "Drag slop"
+        @description "With a player knob on, how far in px a press travels before it is a drag, whose release presses nothing."
         @tier "presentation"
       yawBias : number = 0.45
         @label "Three-quarter turn"

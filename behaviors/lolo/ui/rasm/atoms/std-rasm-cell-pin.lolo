@@ -48,7 +48,7 @@ orbital RasmCellPinOrbital {
           (let ((w (default (if (= @sh null) null @sh.width) @config.width)) (h (default (if (= @sh null) null @sh.height) @config.height)) (m (default (if (= @sh null) null @sh.margin) @config.margin)))
             (do
               (set @entity.n (+ @entity.n 1))
-              (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @o.origin, rect: { x: (math/max (+ @o.clip.x @m) (math/min (- (+ @o.clip.x @o.clip.width) (+ @w @m)) (- (+ @o.x (* @p.x @o.scale)) (/ @w 2)))), y: (math/max (+ @o.clip.y @m) (math/min (- (+ @o.clip.y @o.clip.height) (+ @h @m)) (- (+ @o.y (* (- @p.y @config.rise) @o.scale)) (+ @h @config.gap)))), w: @w, h: @h } }] }))))
+              (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @o.origin, rect: { x: (math/max (+ @o.clip.x @m) (math/min (- (+ @o.clip.x @o.clip.width) (+ @w @m)) (- (+ @o.x (* @p.x @o.scale)) (/ @w 2)))), y: (math/max (+ @o.clip.y (default @config.marginTop @m)) (math/min (- (+ @o.clip.y @o.clip.height) (+ @h @m)) (- (+ @o.y (* (- @p.y @config.rise) @o.scale)) (+ @h @config.gap)))), w: @w, h: @h } }] }))))
       CELL_PIN_PLACE -> ready
     }
 
@@ -102,6 +102,10 @@ orbital RasmCellPinOrbital {
       margin : number = 8
         @label "Margin"
         @description "The least px between the child and the board's edges."
+        @tier "presentation"
+      marginTop : number?
+        @label "Top margin"
+        @description "The least px between the child and the board's top edge, where a status line runs; unset, the margin counts there too."
         @tier "presentation"
       variantBy : "" | "breakpoint" = ""
         @label "Vary by"

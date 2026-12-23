@@ -132,54 +132,6 @@ orbital DataErasureOrbital {
           gap: md
           type: stack
         })
-      ExecScanLoaded -> execScanning when (and @config.enabled (> (array/len ?data) 0))
-        (set @entity.id (object/get (array/first ?data) id))
-        (set @entity.targetEntity (default (object/get (array/first ?data) targetEntity) @config.targetEntity))
-        (set @entity.subjectId (object/get (array/first ?data) subjectId))
-        (emit ExecuteErasure {
-          requestId: @entity.id
-          subjectId: @entity.subjectId
-          targetEntity: @entity.targetEntity
-        })
-        (persist update ErasureRequest {
-          executed: true
-          executedAt: @now
-          id: @entity.id
-        } {
-          emit: { failure: ExecScanFailed, success: ExecStepped }
-        })
-      ExecScanLoaded -> idle when (= (array/len ?data) 0)
-      ExecScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for erasures to execute — " ?error) "Couldn't scan for erasures to execute"))
-    }
-
-    state execScanning {
-      INIT -> execScanning
-      ExecStepped -> execScanning
-        (fetch ErasureRequest {
-          emit: { failure: ExecScanFailed, success: ExecScanLoaded }
-          limit: @config.batchSize
-          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
-        })
-      ExecScanLoaded -> execScanning when (> (array/len ?data) 0)
-        (set @entity.id (object/get (array/first ?data) id))
-        (set @entity.targetEntity (default (object/get (array/first ?data) targetEntity) @config.targetEntity))
-        (set @entity.subjectId (object/get (array/first ?data) subjectId))
-        (emit ExecuteErasure {
-          requestId: @entity.id
-          subjectId: @entity.subjectId
-          targetEntity: @entity.targetEntity
-        })
-        (persist update ErasureRequest {
-          executed: true
-          executedAt: @now
-          id: @entity.id
-        } {
-          emit: { failure: ExecScanFailed, success: ExecStepped }
-        })
-      ExecScanLoaded -> idle when (= (array/len ?data) 0)
-      ExecScanFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for erasures to execute — " ?error) "Couldn't scan for erasures to execute"))
     }
 
     state loading {
@@ -328,33 +280,6 @@ orbital DataErasureOrbital {
         @description "Indicates that saving the erasure request failed."
         @synonyms "failed, error, unsuccessful"
         @tier "internal"
-      ExecuteErasure -> external {
-        requestId : string
-        targetEntity : string
-        subjectId : string
-      }
-        @description "Instructs the target atom to perform the actual delete or PII scrub for a request whose grace period has elapsed."
-        @synonyms "execute, perform erasure, delete now, scrub, finalize erasure"
-        @tier "domain"
-      ExecScanLoaded {
-        data : [ErasureRequest]!
-      }
-        @description "Internal: grace requests due for execution."
-        @synonyms "scan loaded, due requests"
-        @tier "internal"
-      ExecScanFailed {
-        error : string
-        code : string
-      }
-        @description "Internal: execution scan failed."
-        @synonyms "scan error, scan failed"
-        @tier "internal"
-      ExecStepped {
-        id : string
-      }
-        @description "Internal: one request executed; advances the scan loop."
-        @synonyms "stepped, next"
-        @tier "internal"
     }
 
     listens {
@@ -366,25 +291,6 @@ orbital DataErasureOrbital {
         @description "A data subject has requested erasure of their data."
         @synonyms "right to be forgotten, deletion requested, gdpr erasure"
         @tier "domain"
-      ExecScanLoaded {
-        data : [ErasureRequest]!
-      }
-        @description "Internal: grace requests due for execution."
-        @synonyms "scan loaded, due requests"
-        @tier "internal"
-      ExecScanFailed {
-        error : string
-        code : string
-      }
-        @description "Internal: execution scan failed."
-        @synonyms "scan error, scan failed"
-        @tier "internal"
-      ExecStepped {
-        id : string
-      }
-        @description "Internal: one request executed; advances the scan loop."
-        @synonyms "stepped, next"
-        @tier "internal"
       OPEN
         @description "Summons the erasure-requests queue (host nav/affordance requests it)."
         @synonyms "open, show, review, view queue, erasure requests"
@@ -433,16 +339,6 @@ orbital DataErasureOrbital {
         @tier "presentation"
     }
 
-    ticks {
-      executionScan every "0 * * * *" [background]
-        (fetch ErasureRequest {
-          emit: { failure: ExecScanFailed, success: ExecScanLoaded }
-          limit: @config.batchSize
-          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
-        })
-      
-    }
-
     config {
       rowOpenEvent : event = ERASURE_REQUEST_OPENED
         @label "On row click"
@@ -453,20 +349,11 @@ orbital DataErasureOrbital {
         @description "Let people request that their data be permanently removed. Off by default."
         @synonyms "enable, turn on, enforce, require, activate, apply, switch on, gdpr, erasure, right to be forgotten, data deletion, scheduled deletion, retention purge, account deletion, anonymize user data, scrub PII, delete user data"
         @tier "policy"
-      targetEntity : string = ""
-        @label "Target entity"
-        @description "Entity name whose records erasure requests apply to (e.g. 'CustomerAccount')."
-        @tier "internal"
       pageSize : number = 50
         @label "How many requests per page?"
         @description "Erasure requests fetched per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      batchSize : number = 1
-        @label "Requests per execution read"
-        @description "Rows read per execution scan. Each pass executes the first due request and its completion re-reads the due set, so the loop drains every due request one read at a time; one row is all a pass uses."
-        @synonyms "scan batch, execution batch, drain batch"
-        @tier "infra"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Erasure queue table style"
         @description "Visual treatment for the erasure-requests data table."
@@ -492,5 +379,144 @@ orbital DataErasureOrbital {
     }
   }
 
+  trait ErasureExecutor -> ErasureRequest {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ExecScanLoaded -> execScanning when (and @config.enabled (> (array/len ?data) 0))
+        (set @entity.id (object/get (array/first ?data) id))
+        (set @entity.targetEntity (default (object/get (array/first ?data) targetEntity) @config.targetEntity))
+        (set @entity.subjectId (object/get (array/first ?data) subjectId))
+        (emit ExecuteErasure {
+          requestId: @entity.id
+          subjectId: @entity.subjectId
+          targetEntity: @entity.targetEntity
+        })
+        (persist update ErasureRequest {
+          executed: true
+          executedAt: @now
+          id: @entity.id
+        } {
+          emit: { failure: ExecScanFailed, success: ExecStepped }
+        })
+      ExecScanLoaded -> idle when (= (array/len ?data) 0)
+      ExecScanFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for erasures to execute — " ?error) "Couldn't scan for erasures to execute"))
+    }
+
+    state execScanning {
+      INIT -> execScanning
+      ExecStepped -> execScanning
+        (fetch ErasureRequest {
+          emit: { failure: ExecScanFailed, success: ExecScanLoaded }
+          limit: @config.batchSize
+          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
+        })
+      ExecScanLoaded -> execScanning when (> (array/len ?data) 0)
+        (set @entity.id (object/get (array/first ?data) id))
+        (set @entity.targetEntity (default (object/get (array/first ?data) targetEntity) @config.targetEntity))
+        (set @entity.subjectId (object/get (array/first ?data) subjectId))
+        (emit ExecuteErasure {
+          requestId: @entity.id
+          subjectId: @entity.subjectId
+          targetEntity: @entity.targetEntity
+        })
+        (persist update ErasureRequest {
+          executed: true
+          executedAt: @now
+          id: @entity.id
+        } {
+          emit: { failure: ExecScanFailed, success: ExecStepped }
+        })
+      ExecScanLoaded -> idle when (= (array/len ?data) 0)
+      ExecScanFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't scan for erasures to execute — " ?error) "Couldn't scan for erasures to execute"))
+    }
+
+    emits {
+      ExecuteErasure -> external {
+        requestId : string
+        targetEntity : string
+        subjectId : string
+      }
+        @description "Instructs the target atom to perform the actual delete or PII scrub for a request whose grace period has elapsed."
+        @synonyms "execute, perform erasure, delete now, scrub, finalize erasure"
+        @tier "domain"
+      ExecScanLoaded {
+        data : [ErasureRequest]!
+      }
+        @description "Internal: grace requests due for execution."
+        @synonyms "scan loaded, due requests"
+        @tier "internal"
+      ExecScanFailed {
+        error : string
+        code : string
+      }
+        @description "Internal: execution scan failed."
+        @synonyms "scan error, scan failed"
+        @tier "internal"
+      ExecStepped {
+        id : string
+      }
+        @description "Internal: one request executed; advances the scan loop."
+        @synonyms "stepped, next"
+        @tier "internal"
+    }
+
+    listens {
+      ExecScanLoaded {
+        data : [ErasureRequest]!
+      }
+        @description "Internal: grace requests due for execution."
+        @synonyms "scan loaded, due requests"
+        @tier "internal"
+      ExecScanFailed {
+        error : string
+        code : string
+      }
+        @description "Internal: execution scan failed."
+        @synonyms "scan error, scan failed"
+        @tier "internal"
+      ExecStepped {
+        id : string
+      }
+        @description "Internal: one request executed; advances the scan loop."
+        @synonyms "stepped, next"
+        @tier "internal"
+    }
+
+    ticks {
+      executionScan every "0 * * * *" [background]
+        (fetch ErasureRequest {
+          emit: { failure: ExecScanFailed, success: ExecScanLoaded }
+          limit: @config.batchSize
+          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
+        })
+    }
+
+    config {
+      enabled : boolean = false
+        @label "Allow data erasure (GDPR)"
+        @description "Run due erasure requests once their grace period has passed. Off by default."
+        @tier "policy"
+      targetEntity : string = ""
+        @label "Target entity"
+        @description "Entity name whose records erasure requests apply to (e.g. 'CustomerAccount')."
+        @tier "internal"
+      batchSize : number = 1
+        @label "Requests per execution read"
+        @description "Rows read per execution scan. Each pass executes the first due request and its completion re-reads the due set, so the loop drains every due request one read at a time; one row is all a pass uses."
+        @synonyms "scan batch, execution batch, drain batch"
+        @tier "infra"
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "The scan writes the program-only executed flag, so its steps are the program's."
+        @tier "policy"
+    }
+  }
+
   page "/erasure/queue" as ErasureWorkflowPage -> ErasureWorkflow
+
+  page boot as ErasureExecutorStart -> ErasureExecutor
 }

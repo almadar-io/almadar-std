@@ -130,7 +130,7 @@ orbital SocialGraphOrbital {
     name : string @description "The name the owner gave the contact." @synonyms "contact name" = ""
     email : string @description "Where the invite was sent." @synonyms "contact email" = ""
     inviteToken : string @description "The one-use token that accepts the invite." @synonyms "invite code" = ""
-    status : "invited" | "active" | "removed" @update server "written by the invite accept step, which runs as the program session" = invited
+    status : "invited" | "active" | "removed" @update (or (= @user.program true) (= @user.roster false) (= @entity.ownerId @user.id)) = invited
     createdAt : instant @description "When the contact was added." @synonyms "added time"
     acceptedAt : instant @update server "written by the invite accept step, which runs as the program session" @description "When the invite was accepted; absent until then." @synonyms "accepted time"
     reqOwner : string @intrinsic = ""
@@ -152,9 +152,9 @@ orbital SocialGraphOrbital {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (= @user.program true)
+    @delete (or (= @user.program true) (= @entity.followerId @user.id))
     id : string!
-    followerId : string @description "The member who follows." @synonyms "follower" = ""
+    followerId : Learner @description "The member who follows." @synonyms "follower" = ""
     followedId : string @description "The member being followed." @synonyms "followed, followee" = ""
     createdAt : instant @description "When the follow started." @synonyms "followed since"
   }

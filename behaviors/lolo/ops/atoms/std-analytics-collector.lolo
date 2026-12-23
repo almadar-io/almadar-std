@@ -26,7 +26,7 @@ orbital AnalyticsCollectorOrbital {
 
   entity AnalyticsEvent [persistent: analyticsEvents] {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
@@ -43,7 +43,7 @@ orbital AnalyticsCollectorOrbital {
 
   entity AnalyticsSalt [persistent: analyticsSalt] {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string! @description "The UTC day, YYYY-MM-DD."
@@ -56,60 +56,28 @@ orbital AnalyticsCollectorOrbital {
     saltDay : string @description "The UTC day of the salt held in memory." = ""
     salt : string @description "That day's salt." = ""
     pending : AnalyticsDraft? @description "The beacon waiting for the day's salt; its IP is held in memory only."
+    pendingDay : string @description "The UTC day of the waiting beacon." = ""
   }
 
-  trait AnalyticsIntake -> AnalyticsCollector {
+  trait AnalyticsWriter -> AnalyticsCollector {
     initial: ready
 
     config {
-      epoch : instant = "1970-01-01T00:00:00.000Z"
-        @label "Epoch"
-        @description "The instant an event's ts counts milliseconds from."
-        @tier "infra"
-      statusSlot : slot = system
-        @label "Status slot"
-        @description "Where the intake shows why a beacon could not be stored."
-        @synonyms "status area, slot"
-        @tier "presentation"
-      domains : [string] = []
-        @label "Accepted sites"
-        @description "The sites beacons may be reported under; an empty list accepts every site."
-        @synonyms "allowed domains, sites, hostnames"
-        @tier "domain"
-      countryHeader : string = ""
-        @label "Country header"
-        @description "Lower-case name of the request header a trusted CDN or proxy in front of the collector sets to the visitor's two-letter country code (for example cf-ipcountry); it is stored upper-cased as the event's country. Empty stores no country."
-        @synonyms "geo header, cdn country header"
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as; the salt and event rows are the program's writes, triggered by an outside beacon."
         @tier "infra"
     }
 
     state ready {
       INIT -> ready
 
-      BEACON_RECEIVED -> ready when (not (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "")))
-        (emit BEACON_ANSWERED { status: 400, body: "{\"error\":\"invalid beacon\"}" })
-      BEACON_RECEIVED -> ready when (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "") (> (array/len @config.domains) 0) (not (array/includes @config.domains (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d"))))
-        (emit BEACON_ANSWERED { status: 400, body: "{\"error\":\"site not accepted\"}" })
-      BEACON_RECEIVED -> ready when (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "") (or (= (array/len @config.domains) 0) (array/includes @config.domains (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d"))))
-        (let ((b (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {})))
-          (emit BEACON_ACCEPTED { draft: {
-            ts: (time/diff @now @config.epoch "ms"),
-            name: @b.n,
-            domain: @b.d,
-            path: @b.u,
-            referrer: (if (str/startsWith (json/stringify @b.r) "\"") @b.r null),
-            screenWidth: (if (validate/pattern (json/stringify @b.w) "^-?[0-9]") @b.w null),
-            props: (if (str/startsWith (json/stringify @b.p) "{") @b.p null),
-            ip: (str/trim (default (array/first (str/split (object/get (default @payload.headers {}) "x-forwarded-for" "") ",")) "")),
-            ua: (object/get (default @payload.headers {}) "user-agent" ""),
-            country: (if (and (!= @config.countryHeader "") (validate/pattern (default (object/get (default @payload.headers {}) @config.countryHeader "") "") "^[A-Za-z]{2}$")) (str/upper (object/get (default @payload.headers {}) @config.countryHeader "")) null)
-          } }))
-
-      BEACON_ACCEPTED -> ready when (= @entity.saltDay (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"))
+      BEACON_ACCEPTED -> ready when (= @entity.saltDay @payload.day)
         (persist create AnalyticsEvent { ts: @payload.draft.ts, name: @payload.draft.name, domain: @payload.draft.domain, path: @payload.draft.path, referrer: @payload.draft.referrer, screenWidth: @payload.draft.screenWidth, props: @payload.draft.props, country: @payload.draft.country, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" @payload.draft.ip ":" @payload.draft.ua ":" @payload.draft.domain) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
-      BEACON_ACCEPTED -> ready when (!= @entity.saltDay (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"))
+      BEACON_ACCEPTED -> ready when (!= @entity.saltDay @payload.day)
         (set @entity.pending @payload.draft)
-        (fetch AnalyticsSalt { id: (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"), emit: { success: SALT_LOADED, failure: SALT_ABSENT } })
+        (set @entity.pendingDay @payload.day)
+        (fetch AnalyticsSalt { id: @payload.day, emit: { success: SALT_LOADED, failure: SALT_ABSENT } })
 
       SALT_LOADED -> ready
         (set @entity.saltDay @payload.data.id)
@@ -119,51 +87,43 @@ orbital AnalyticsCollectorOrbital {
         (random-bytes 32 { emit: { success: SALT_DRAWN, failure: SALT_FAILED } })
       SALT_ABSENT -> ready when (!= @payload.code "not-found")
         (set @entity.pending null)
-        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
-        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+        (emit BEACON_UNSTORED { error: @payload.error })
       SALT_DRAWN -> ready
-        (persist create AnalyticsSalt { id: (time/format (time/add @config.epoch (default @entity.pending.ts (time/diff @now @config.epoch "ms")) "ms") "YYYY-MM-DD"), salt: @payload.value, createdAt: (default @entity.pending.ts (time/diff @now @config.epoch "ms")) } { emit: { success: SALT_CREATED, failure: SALT_TAKEN } })
+        (persist create AnalyticsSalt { id: @entity.pendingDay, salt: @payload.value, createdAt: @entity.pending.ts } { emit: { success: SALT_CREATED, failure: SALT_TAKEN } })
       SALT_CREATED -> ready
         (set @entity.saltDay @payload.id)
         (set @entity.salt @payload.salt)
         (emit SALT_READY { })
       SALT_TAKEN -> ready when (= @payload.code "duplicate-id")
-        (fetch AnalyticsSalt { id: (time/format (time/add @config.epoch (default @entity.pending.ts (time/diff @now @config.epoch "ms")) "ms") "YYYY-MM-DD"), emit: { success: SALT_LOADED, failure: SALT_UNREADABLE } })
+        (fetch AnalyticsSalt { id: @entity.pendingDay, emit: { success: SALT_LOADED, failure: SALT_UNREADABLE } })
       SALT_TAKEN -> ready when (!= @payload.code "duplicate-id")
         (set @entity.pending null)
-        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
-        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+        (emit BEACON_UNSTORED { error: @payload.error })
       SALT_UNREADABLE -> ready
         (set @entity.pending null)
-        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
-        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+        (emit BEACON_UNSTORED { error: @payload.error })
       SALT_FAILED -> ready
         (set @entity.pending null)
-        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
-        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+        (emit BEACON_UNSTORED { error: @payload.error })
 
       SALT_READY -> ready
-        (persist create AnalyticsEvent { ts: (default @entity.pending.ts (time/diff @now @config.epoch "ms")), name: @entity.pending.name, domain: @entity.pending.domain, path: @entity.pending.path, referrer: @entity.pending.referrer, screenWidth: @entity.pending.screenWidth, props: @entity.pending.props, country: @entity.pending.country, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" (default @entity.pending.ip "") ":" (default @entity.pending.ua "") ":" (default @entity.pending.domain "")) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
+        (persist create AnalyticsEvent { ts: @entity.pending.ts, name: @entity.pending.name, domain: @entity.pending.domain, path: @entity.pending.path, referrer: @entity.pending.referrer, screenWidth: @entity.pending.screenWidth, props: @entity.pending.props, country: @entity.pending.country, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" (default @entity.pending.ip "") ":" (default @entity.pending.ua "") ":" (default @entity.pending.domain "")) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
         (set @entity.pending null)
 
       EVENT_RECORDED -> ready
-        (emit BEACON_ANSWERED { status: 202, body: "{}" })
+        (emit BEACON_STORED { })
       EVENT_UNRECORDED -> ready
-        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
-        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+        (emit BEACON_UNSTORED { error: @payload.error })
     }
 
     emits {
-      BEACON_ANSWERED -> internal {
-        status : number!
-        body : string!
-      }
-        @description "Internal: the HTTP answer to the beacon, which the inbound hook writes back."
+      BEACON_STORED -> internal { }
+        @description "Internal: the beacon's event is stored."
         @tier "internal"
-      BEACON_ACCEPTED -> internal {
-        draft : AnalyticsDraft!
+      BEACON_UNSTORED -> internal {
+        error : string!
       }
-        @description "Internal: a well-formed beacon, as the event it becomes before the visitor hash."
+        @description "Internal: the beacon could not be stored."
         @tier "internal"
       SALT_READY -> internal { }
         @description "Internal: the day's salt is held; the pending beacon can be stored."
@@ -212,6 +172,93 @@ orbital AnalyticsCollectorOrbital {
     }
 
     listens {
+      AnalyticsIntake.BEACON_ACCEPTED -> BEACON_ACCEPTED
+      BEACON_ACCEPTED {
+        draft : AnalyticsDraft!
+        day : string!
+      }
+        @description "Internal: store a well-formed beacon."
+    }
+  }
+
+  trait AnalyticsIntake -> AnalyticsCollector {
+    initial: ready
+
+    config {
+      epoch : instant = "1970-01-01T00:00:00.000Z"
+        @label "Epoch"
+        @description "The instant an event's ts counts milliseconds from."
+        @tier "infra"
+      statusSlot : slot = system
+        @label "Status slot"
+        @description "Where the intake shows why a beacon could not be stored."
+        @synonyms "status area, slot"
+        @tier "presentation"
+      domains : [string] = []
+        @label "Accepted sites"
+        @description "The sites beacons may be reported under; an empty list accepts every site."
+        @synonyms "allowed domains, sites, hostnames"
+        @tier "domain"
+      countryHeader : string = ""
+        @label "Country header"
+        @description "Lower-case name of the request header a trusted CDN or proxy in front of the collector sets to the visitor's two-letter country code (for example cf-ipcountry); it is stored upper-cased as the event's country. Empty stores no country."
+        @synonyms "geo header, cdn country header"
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+
+      BEACON_RECEIVED -> ready when (not (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "")))
+        (emit BEACON_ANSWERED { status: 400, body: "{\"error\":\"invalid beacon\"}" })
+      BEACON_RECEIVED -> ready when (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "") (> (array/len @config.domains) 0) (not (array/includes @config.domains (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d"))))
+        (emit BEACON_ANSWERED { status: 400, body: "{\"error\":\"site not accepted\"}" })
+      BEACON_RECEIVED -> ready when (and (!= (json/parse (default @payload.rawBody "") AnalyticsBeacon) null) (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d")) "\"") (str/startsWith (json/stringify (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u")) "\"") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "n") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d") "") (!= (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "u") "") (or (= (array/len @config.domains) 0) (array/includes @config.domains (object/get (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {}) "d"))))
+        (let ((b (default (json/parse (default @payload.rawBody "") AnalyticsBeacon) {})))
+          (emit BEACON_ACCEPTED { day: (time/format @now "YYYY-MM-DD"), draft: {
+            ts: (time/diff @now @config.epoch "ms"),
+            name: @b.n,
+            domain: @b.d,
+            path: @b.u,
+            referrer: (if (str/startsWith (json/stringify @b.r) "\"") @b.r null),
+            screenWidth: (if (validate/pattern (json/stringify @b.w) "^-?[0-9]") @b.w null),
+            props: (if (str/startsWith (json/stringify @b.p) "{") @b.p null),
+            ip: (str/trim (default (array/first (str/split (object/get (default @payload.headers {}) "x-forwarded-for" "") ",")) "")),
+            ua: (object/get (default @payload.headers {}) "user-agent" ""),
+            country: (if (and (!= @config.countryHeader "") (validate/pattern (default (object/get (default @payload.headers {}) @config.countryHeader "") "") "^[A-Za-z]{2}$")) (str/upper (object/get (default @payload.headers {}) @config.countryHeader "")) null)
+          } }))
+
+      BEACON_STORED -> ready
+        (emit BEACON_ANSWERED { status: 202, body: "{}" })
+      BEACON_UNSTORED -> ready
+        (emit BEACON_ANSWERED { status: 500, body: (json/stringify { error: @payload.error }) })
+        (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
+    }
+
+    emits {
+      BEACON_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the HTTP answer to the beacon, which the inbound hook writes back."
+        @tier "internal"
+      BEACON_ACCEPTED -> internal {
+        draft : AnalyticsDraft!
+        day : string!
+      }
+        @description "Internal: a well-formed beacon, as the event it becomes before the visitor hash."
+        @tier "internal"
+    }
+
+    listens {
+      AnalyticsWriter.BEACON_STORED -> BEACON_STORED
+      AnalyticsWriter.BEACON_UNSTORED -> BEACON_UNSTORED
+      BEACON_STORED { }
+        @description "Internal: the beacon's event is stored."
+      BEACON_UNSTORED {
+        error : string!
+      }
+        @description "Internal: the beacon could not be stored."
       BEACON_RECEIVED -> inbound "analytics" answers BEACON_ANSWERED {
         headers : Map string string
         rawBody : string
@@ -233,5 +280,5 @@ orbital AnalyticsCollectorOrbital {
     }
   }
 
-  page "/analytics-collector" -> AnalyticsIntake, AnalyticsStats, AnalyticsRetention
+  page "/analytics-collector" -> AnalyticsIntake, AnalyticsWriter, AnalyticsStats, AnalyticsRetention
 }

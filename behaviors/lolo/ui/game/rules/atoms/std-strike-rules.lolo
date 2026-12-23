@@ -1,0 +1,105 @@
+app std-strike-rules [
+  version: "1.0.0",
+  description: "Headless strike arithmetic from a declared list of rules. Every bonus is one row (a fact, the tags it needs, a percent), so a strike comes back with each line that changed it. The same answer serves a forecast of many squares and the strike itself. Subtracts no health and renders nothing."
+]
+type StrikeFact = "always" | "higher" | "lower" | "far" | "pressed" | "between" | "beside" | "still" | "wounded" | "alone"
+type StrikeRule = { id : string!, fact : StrikeFact!, percent : number!, mine : string, theirs : string, near : string, ground : string, under : string, per : "one" | "level", crit : boolean }
+type StrikeFighter = { id : string!, team : string!, x : number!, y : number!, count : number!, power : number!, reach : number!, tags : [string]!, health : number!, maxHealth : number!, level : number! }
+type StrikeCell = { x : number!, y : number!, height : number!, tags : [string]! }
+type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, theirs : [string] }
+type StrikeLine = { id : string!, percent : number! }
+type StrikeCount = { attackerId : string!, targetId : string!, x : number!, y : number!, base : number!, percent : number!, amount : number!, least : number!, most : number!, crit : boolean!, lines : [StrikeLine]! }
+
+orbital StrikeRulesOrbital {
+  entity StrikeRulesData [runtime, shared] {
+    id : string!
+    rules : [StrikeRule] = []
+  }
+
+  trait StrikeRules -> @rebindable StrikeRulesData [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+        (set @entity.rules @config.rules)
+
+      SET_RULES -> active
+        (set @entity.rules ?rules)
+        (emit RULES_CHANGED { rules: ?rules })
+
+      STRIKES_ASK -> active
+        (let ((living (array/filter ?fighters (fn f (> @f.health 0))))
+              (low (default (array/min @config.rollFactors) 1))
+              (top (default (array/max @config.rollFactors) 1))
+              (luck (if (= ?face null) 1 (default (array/nth @config.rollFactors (- (default ?face 1) 1)) 1))))
+          (emit STRIKES_COUNTED { askId: ?askId, strikes: (array/flatten (array/map ?asks (fn q
+            (let ((mes (array/filter @living (fn f (= @f.id @q.attackerId))))
+                  (foes (array/filter @living (fn f (= @f.id @q.targetId)))))
+              (array/flatten (array/map @mes (fn me (array/map @foes (fn foe
+                (let ((from (array/filter ?ground (fn g (and (= @g.x @q.x) (= @g.y @q.y)))))
+                      (at (array/filter ?ground (fn g (and (= @g.x @foe.x) (= @g.y @foe.y)))))
+                      (gap (grid/manhattan-distance { x: @q.x, y: @q.y } { x: @foe.x, y: @foe.y }))
+                      (others (array/filter @living (fn f (and (!= @f.id @me.id) (!= @f.id @foe.id)))))
+                      (foeTags (default @q.theirs @foe.tags)))
+                  (let ((rise (- (array/sum (array/map @from (fn g @g.height))) (array/sum (array/map @at (fn g @g.height))))))
+                    (let ((lines : [StrikeLine] (array/map (array/filter @entity.rules (fn r (and
+                          (or (= (default @r.mine "") "") (array/includes @me.tags (default @r.mine "")))
+                          (or (= (default @r.theirs "") "") (array/includes @foeTags (default @r.theirs "")))
+                          (or (= (default @r.ground "") "") (array/some @from (fn g (array/includes @g.tags (default @r.ground "")))))
+                          (or (= (default @r.under "") "") (array/some @at (fn g (array/includes @g.tags (default @r.under "")))))
+                          (or (!= (default @r.per "one") "level") (> @me.level 1))
+                          (or
+                            (= @r.fact "always")
+                            (and (= @r.fact "higher") (> @rise 0))
+                            (and (= @r.fact "lower") (< @rise 0))
+                            (and (= @r.fact "far") (> @gap 1))
+                            (and (= @r.fact "pressed") (and (> @me.reach 1) (array/some @living (fn f (and (!= @f.team @me.team) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @q.x, y: @q.y }) 1))))))
+                            (and (= @r.fact "between") (and (= @gap 1) (array/some @others (fn f (and (= @f.team @me.team) (= @f.x (- (* 2 @foe.x) @q.x)) (= @f.y (- (* 2 @foe.y) @q.y)))))))
+                            (and (= @r.fact "beside") (array/some @others (fn f (and (= @f.team @me.team) (or (= (default @r.near "") "") (array/includes @f.tags (default @r.near ""))) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @q.x, y: @q.y }) 1)))))
+                            (and (= @r.fact "still") (and (not (default @q.walked false)) (= @q.x @me.x) (= @q.y @me.y)))
+                            (and (= @r.fact "wounded") (< (* 2 @foe.health) @foe.maxHealth))
+                            (and (= @r.fact "alone") (not (array/some @others (fn f (and (= @f.team @foe.team) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @foe.x, y: @foe.y }) 1))))))))))
+                          (fn r { id: @r.id, percent: (* @r.percent (if (= (default @r.per "one") "level") (- @me.level 1) 1)) }))))
+                    (let ((base (math/round (* @me.count @me.power)))
+                          (percent (math/max @config.minPercent (+ 100 (array/sum (array/map @lines (fn l @l.percent)))))))
+                      (let ((exact (default (/ (* @base @percent) 100) 0)))
+                        { attackerId: @me.id, targetId: @foe.id, x: @q.x, y: @q.y, base: @base, percent: @percent,
+                          amount: (math/round (* @exact @luck)), least: (math/round (* @exact @low)), most: (math/round (* @exact @top)),
+                          crit: (array/some @entity.rules (fn r (and (= (default @r.crit false) true) (array/some @lines (fn l (= @l.id @r.id)))))),
+                          lines: @lines })))))))))))))) }))
+    }
+
+    emits {
+      STRIKES_COUNTED -> external { askId : string!  strikes : [StrikeCount]! }
+        @description "One row per ask whose fighters both live, in the order asked: the base, each line that applied, the bounded percent, the amount (with the rolled face when one was given) and the least and most the die allows"
+        @tier "domain"
+      RULES_CHANGED -> external { rules : [StrikeRule]! }
+        @description "The rules in force after SET_RULES, for a page that lists them"
+        @tier "domain"
+    }
+
+    listens {
+      STRIKES_ASK { askId : string!, fighters : [StrikeFighter]!, ground : [StrikeCell]!, asks : [StrikeAsk]!, face : number }
+        @description "Counts each asked strike as if the attacker stood on x, y. walked says it already walked this turn; theirs replaces the target's tags, for a strike that lands later; face is the die's result, counted from 1"
+      SET_RULES { rules : [StrikeRule]! }
+        @description "Replaces the rules while playing"
+    }
+
+    config {
+      rules : [StrikeRule] = []
+        @label "Rules"
+        @description "One row per bonus or penalty, all that apply add up. fact is what must hold on the board; mine and theirs are tags on the attacker and the target, ground and under are tags on the attacker's and the target's cell, near is the tag of the ally for beside. per level counts the levels above the first. crit marks the strike as critical"
+        @tier "domain"
+      minPercent : number = 25
+        @label "Least percent"
+        @description "Penalties never take a strike below this share of its base"
+        @tier "domain"
+      rollFactors : [number] = [1]
+        @label "Die"
+        @description "What each face multiplies the strike by; one entry of 1 means no luck"
+        @tier "domain"
+    }
+  }
+
+  page boot as StrikeRulesOrbitalStart -> StrikeRules
+}

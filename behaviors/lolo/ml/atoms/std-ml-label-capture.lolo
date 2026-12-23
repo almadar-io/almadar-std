@@ -38,14 +38,14 @@ orbital MlLabelCaptureOrbital {
         (set @entity.recordedAt @now)
         (if (prob/flip @config.sampleRate)
             (do
-              (persist create LabeledExample {
+              (emit LABEL_SAMPLED {
                 input: @entity.input
                 verdict: @entity.verdict
                 source: @entity.source
                 outcome: @entity.outcome
                 sink: @entity.sink
-                recordedAt: @entity.recordedAt
-              } { emit: { failure: LABEL_WRITE_FAILED } })
+                recordedAt: @now
+              })
               (emit LABEL_CAPTURED { source: @entity.source, sink: @entity.sink }))
             null)
       LABEL_WRITE_FAILED -> idle
@@ -59,13 +59,13 @@ orbital MlLabelCaptureOrbital {
       LABEL_CAPTURE_REJECTED -> external { error : string }
         @description "A labeled example could not be written to the label store."
         @tier "primary"
-      LABEL_WRITE_FAILED { error : string, code : string }
-        @description "The labeled example's write failed; routed to LABEL_CAPTURE_REJECTED."
-        @synonyms "error, failure, rejected"
+      LABEL_SAMPLED { input : string!, verdict : string!, source : string!, outcome : string!, sink : string!, recordedAt : instant! }
+        @description "A sampled example, handed to LabelCaptureWriter to store."
         @tier "internal"
     }
 
     listens {
+      LabelCaptureWriter.LABEL_NOT_STORED -> LABEL_WRITE_FAILED
       CAPTURE {
         input : i!
         verdict : v!
@@ -86,5 +86,41 @@ orbital MlLabelCaptureOrbital {
     }
   }
 
-  page boot as MlLabelCaptureOrbitalStart -> LabelCaptureListener
+  trait LabelCaptureWriter -> @rebindable LabeledExample {
+    initial: idle
+
+    state idle {
+      LABEL_SAMPLED -> idle
+        (persist create LabeledExample {
+          input: ?input
+          verdict: ?verdict
+          source: ?source
+          outcome: ?outcome
+          sink: ?sink
+          recordedAt: ?recordedAt
+        } { emit: { failure: LABEL_STORE_FAILED } })
+      LABEL_STORE_FAILED -> idle
+        (emit LABEL_NOT_STORED { error: (default ?error "") })
+    }
+
+    emits {
+      LABEL_NOT_STORED { error : string! }
+        @description "The labeled example's write failed."
+        @tier "internal"
+      LABEL_STORE_FAILED { error : string, code : string }
+        @description "The labeled example's write failed; reported as LABEL_NOT_STORED."
+        @synonyms "error, failure, rejected"
+        @tier "internal"
+    }
+
+    listens {
+      LabelCaptureListener.LABEL_SAMPLED -> LABEL_SAMPLED
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
+  page boot as MlLabelCaptureOrbitalStart -> LabelCaptureListener, LabelCaptureWriter
 }
