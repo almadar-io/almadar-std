@@ -59,7 +59,7 @@ orbital GameMenuOrbital {
           (if (= @shown null) null
             (let ((head : GameMenuHead (default (as @shown GameMenuHead) { titleKey: @config.blankKey, bodyKey: @config.blankKey }))
                   (extra : [GameMenuRow] (if (= @shown.list "levels") @levels (if (= @shown.list "difficulties") @diffs (array/filter @levels (fn l false)))))
-                  (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (default (as @r GameMenuRow) @blank)))))
+                  (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (if (and @config.quitLeaves (= @r.command "quit")) { id: "leave", titleKey: @config.leaveKey, command: "leave", target: "" } (default (as @r GameMenuRow) @blank))))))
               (do
                 (set @entity.rows (array/concat @extra @own))
                 (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") @entity.gameTitle @head.titleKey) })
@@ -230,6 +230,13 @@ orbital GameMenuOrbital {
         @label "Start at once"
         @description "On, the page opens straight into play at startLevel with the default difficulty, with no title screen; for a game opened from inside another one."
         @tier "domain"
+      quitLeaves : boolean = false
+        @label "Quit leaves the game"
+        @description "On, every quit row becomes a leave row titled leaveKey: it sends GAME_LEFT instead of returning to the title screen. For a game opened from inside another one."
+        @tier "domain"
+      leaveKey : MessageKey = "menu_leave"
+        @label "Leave row"
+        @tier "presentation"
       startLevel : number = 0
         @label "Start level"
         @description "The index of the level autoStart plays; one past the last plays the last."

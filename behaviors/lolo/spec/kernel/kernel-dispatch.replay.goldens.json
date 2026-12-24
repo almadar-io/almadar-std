@@ -60466,6 +60466,266 @@
       ]
     },
     {
+      "id": "a-visitors-deferred-ask-on-a-program-wide-trait-completes-in-the-programs-process",
+      "note": "EXEC-BOUND-9: Hub is program-wide, so its held ask is owned by the program's process though session s1 asked, and its completion is posted to that mail, still carrying s1.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Hub", "refId": "trt_ANCHOR_3" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "loading",
+                "delivered": true,
+                "emits": [],
+                "effects": [
+                  { "type": "call-service", "service": "svc", "method": "get", "args": {}, "key": "load", "emit": { "success": "LOADED", "failure": "FAILED" } }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "owners": { "Hub": "shared" },
+            "last": {
+              "q": [
+                { "trait": "Hub", "event": "LOAD_IT", "payload": {}, "seen": {}, "at": -1, "seed": true, "row": "", "completion": false, "src": "", "session": "s1", "asker": "u-s1" }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [ "KERNEL_FAILED" ],
+            "entity": {
+              "asks": [
+                { "key": "load", "owner": "program", "trait": "Hub", "row": "", "session": "s1", "asker": "u-s1", "success": "LOADED", "failure": "FAILED", "run": 3, "cancelled": null, "message": null }
+              ]
+            }
+          }
+        },
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_COMPLETE",
+          "payload": { "key": "load", "outcome": "success", "payload": {}, "session": "s1" },
+          "entity": { "scheduling": true },
+          "expect": {
+            "neverEmits": [ "KERNEL_FAILED", "KERNEL_RUN" ],
+            "emits": [
+              { "event": "KERNEL_QUEUED", "payload": { "owner": "program", "kind": "completion", "seq": 0, "key": "load" } }
+            ],
+            "entity": { "asks": [] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-visitors-deferred-ask-on-a-session-trait-is-held-by-that-session",
+      "note": "Control: a session-placed instance's ask is owned by the holding session's process.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Hub", "refId": "trt_ANCHOR_3" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "loading",
+                "delivered": true,
+                "emits": [],
+                "effects": [
+                  { "type": "call-service", "service": "svc", "method": "get", "args": {}, "key": "load", "emit": { "success": "LOADED", "failure": "FAILED" } }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "owners": { "Ticker": "session" },
+            "last": {
+              "q": [
+                { "trait": "Ticker", "event": "LOAD_IT", "payload": {}, "seen": {}, "at": -1, "seed": true, "row": "", "completion": false, "src": "", "session": "s1", "asker": "u-s1" }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [ "KERNEL_FAILED" ],
+            "entity": {
+              "asks": [
+                { "key": "load", "owner": "session:s1", "trait": "Ticker", "row": "", "session": "s1", "asker": "u-s1", "success": "LOADED", "failure": "FAILED", "run": 3, "cancelled": null, "message": null }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-program-wide-instances-state-change-releases-a-visitors-postponed-delivery",
+      "note": "EXEC-QUEUE-12 and EXEC-BOUND-9: s1's delivery postponed on program-wide Hub is re-offered by the state change, still carrying s1.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Hub", "refId": "trt_ANCHOR_3" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": { "step": { "fired": true, "to": "busy", "delivered": true, "emits": [] } }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "unitStop": true,
+            "mailOwner": "program",
+            "mailKind": "dispatch",
+            "runs": 3,
+            "sendsRefused": 0,
+            "postponed": {
+              "Hub": [
+                { "trait": "Hub", "event": "PING", "payload": { "n": 1 }, "seen": { "n": 1 }, "at": 0, "seed": false, "row": "", "completion": false, "src": "Desk", "session": "s1", "asker": "u-s1" }
+              ]
+            },
+            "messagesPostponed": 1,
+            "messagesPostponedDropped": 0,
+            "owners": { "Desk": "session", "Hub": "shared" },
+            "orbitals": { "Desk": "Work", "Hub": "Work" },
+            "initial": { "Desk": "idle", "Hub": "idle" },
+            "states": { "Hub": "idle" },
+            "routes": [
+              { "orbital": "Work", "trait": "Hub", "at": 0, "trigger": "PING", "event": "PING", "sourceKind": "trait", "sourceOrbital": "Work", "sourceTrait": "Desk", "keyed": false, "guarded": false, "mapped": false }
+            ],
+            "last": {
+              "q": [
+                { "trait": "Hub", "event": "GO", "payload": {}, "seen": {}, "at": -1, "seed": true, "row": "", "completion": false, "src": "" }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": [],
+              "kids": null
+            },
+            "rows": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [ "KERNEL_FAILED" ],
+            "entity": {
+              "messagesPostponed": 1,
+              "open": [
+                {
+                  "id": 3,
+                  "owner": "program",
+                  "kind": "dispatch",
+                  "key": null,
+                  "run": {
+                    "q": [
+                      { "trait": "Hub", "event": "PING", "payload": { "n": 1 }, "seen": { "n": 1 }, "at": 0, "seed": false, "row": "", "completion": false, "src": "Desk", "session": "s1", "asker": "u-s1" }
+                    ],
+                    "directives": [],
+                    "later": [],
+                    "scopes": [],
+                    "refused": "",
+                    "next": [],
+                    "nextPending": [],
+                    "held": [],
+                    "states": { "Hub": "busy" },
+                    "frames": {},
+                    "outcomes": [
+                      { "trait": "Hub", "event": "GO", "from": "idle", "to": "busy", "fired": true, "owner": "shared", "ownerId": "Hub", "crossing": false }
+                    ],
+                    "emitted": [],
+                    "paints": [],
+                    "navs": [],
+                    "seen": [ "[s3:Hubs2:GOs4:idle{}{}]", "[s3:Hubs2:GOs4:idle{}s9:!unframed]" ],
+                    "pending": [],
+                    "kids": null
+                  },
+                  "left": 5
+                }
+              ],
+              "postponed": {}
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "control-postponed-deliveries-stay-while-the-instance-keeps-its-state",
       "note": "Control: a step that leaves the instance in the state it was in re-offers nothing.",
       "steps": [

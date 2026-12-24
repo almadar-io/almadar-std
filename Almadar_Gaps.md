@@ -497,12 +497,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-829** A panel stays painted after it is given an empty rect (std, `ui/rasm/atoms/std-rasm-stack`) [mechanical]. `STACK_PAINT` paints only when the rect has a height, and nothing clears the last paint, so a stack with a look that is placed at 0 by 0 leaves its old panel on screen, moved to the page corner. Reproduction: hide a `std-rasm-cell-pin` whose child is a stack with a look. Trait Wars' enemy card showed it 2026-12-23; the pin places a hidden child far off the page meanwhile. Severity: low. Root cause: one-off. Pillar: none. Evidence: observed. Validate-preventable: no.
 
-- **G-STD-833** [mechanical] — `std-rasm-board-3d`'s `floorTaps` can never fire: its arm needs `groundX` and `groundY` on RASM_POINTER, and `ui/rasm/atoms/std-rasm-surface.lolo` does not carry them from the canvas pointer event. A tap on a 3D floor therefore answers only when every cell is an actor of its own, which the 3D game boards do as a workaround. Reproduction: a ground board with one floor actor and `floorTaps: true`; tap it. Found 2026-12-23. Prevention rung: (3), a golden through the surface and the board together.
-  Pillar: none. Severity: medium.
-  Root cause: one-off.
-  Evidence: finding.
-  Validate-preventable: no.
-
 - **G-STD-838** [mechanical] — `std-chrome` can miss a page's load event and answer `navigation-timeout` for a page that loaded. The second `navigate` to the same address in one browser is the case: everything comes from the cache, Chrome's own trace shows the load event 0.1 s after the navigation and the page running at 55 frames a second, yet PAGE_NAVIGATE waits out `navigationTimeoutMs`. Seen 2026-12-24 on four 3D game boards (holiday, arena, tactics, survival) in the phone scenario of a `std-browser-e2e` run, on every try; the steps after it work. The atom does keep a load event that arrives before the `Page.navigate` reply (`loadSeen`), so the event is lost before that arm or in a stage it does not cover; not looked into further. Reproduce: two scenarios that navigate to `/holiday-depth-3d` one after the other. Prevention rung: (3), a golden with the event in every order around the reply.
   Pillar: none. Severity: medium.
   Root cause: one-off.
