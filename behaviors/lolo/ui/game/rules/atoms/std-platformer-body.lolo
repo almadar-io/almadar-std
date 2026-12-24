@@ -185,7 +185,6 @@ orbital PlatformerBodyOrbital {
         (let ((fellNow (if (> @gdir 0) (> @fy @config.killY) (< @fy @config.killY))))
           (do
             (set @entity.body (object/merge @entity.body { x: @nx, y: @fy, vx: (if (or (== @nx @config.xMin) (== @nx @config.xMax)) 0 @vx3), vy: @fvy, grounded: @fgrounded }))
-            (set @entity.skating @skateNow)
             (if (> @config.coyoteTicks 0)
               (set @entity.body (object/merge @entity.body { coyote: (if @fgrounded @config.coyoteTicks (math/max 0 (- (object/get @entity.body "coyote" 0) 1))) }))
               null)
@@ -195,6 +194,7 @@ orbital PlatformerBodyOrbital {
             (if (and (== @skateNow false) (== @entity.skating true))
               (emit BODY_SKATE_END { x: @nx, y: @fy })
               null)
+            (set @entity.skating @skateNow)
             (if (and @landed @wasAir)
               (emit BODY_LANDED { x: @nx, y: @fy, impact: (* @vy1 @gdir) })
               null)
