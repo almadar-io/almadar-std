@@ -130,6 +130,7 @@ orbital KernelDispatchOrbital {
     ended : [string]! @description "Sessions that ended (KERNEL_SESSION_END): a tick or completion naming one is dropped." = []
     live : [string]! @description "Client sessions a request set up (a mount, or a lone INIT, LOAD or $MOUNT): any other request to a session is refused SESSION_ENDED (EXEC-DIST-9)." = []
     ending : [string]! @description "Sessions whose end was asked for while a run was in flight or a run of theirs was open: each ends once no run holds it (EXEC-DIST-9)." = []
+    revived : [string]! @description "Sessions a mount set up while their end was pending: that end runs, then leaves them live (EXEC-DIST-19)." = []
     attached : boolean! = false
     mountRoute : string! @description "The route a mount named whose page the attached guest has not yet recorded; the next commit sends it first as a mount command (native records the page once per route mount, before its deliveries)." = ""
     mountSession : string! = ""
@@ -287,6 +288,7 @@ orbital KernelDispatchOrbital {
         (set @entity.ended [])
         (set @entity.live [])
         (set @entity.ending [])
+        (set @entity.revived [])
         (set @entity.asks [])
         (set @entity.postponed {})
         (set @entity.open [])
@@ -299,6 +301,7 @@ orbital KernelDispatchOrbital {
         (set @entity.ended [])
         (set @entity.live [])
         (set @entity.ending [])
+        (set @entity.revived [])
         (set @entity.asks [])
         (set @entity.postponed {})
         (set @entity.open [])
@@ -336,7 +339,9 @@ orbital KernelDispatchOrbital {
         (when (and @entity.attached (!= @eroute "") (!= @eroute "boot")) (do (set @entity.mountRoute @eroute) (set @entity.mountSession (default ?session ""))))
         (set @entity.runs (+ @entity.runs 1))
         (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
-        (when (and (default ?request false) (!= (default ?session "") "")) (set @entity.live (array/unique (array/append @entity.live (default ?session "")))))
+        (when (and (default ?request false) (!= (default ?session "") "")) (do
+          (set @entity.live (array/unique (array/append @entity.live (default ?session ""))))
+          (when (array/includes @entity.ending (default ?session "")) (set @entity.revived (array/unique (array/append @entity.revived (default ?session "")))))))
         (emit KERNEL_RUN {
           items: (if (= @eroute "") []
                    (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
@@ -391,7 +396,7 @@ orbital KernelDispatchOrbital {
             refused: (str/concat "SESSION_ENDED: session " (default ?session "") (if (or (array/includes @entity.ending (default ?session "")) (array/includes @entity.ended (default ?session ""))) " ended: mount again with the frames the client holds" " was never mounted here: mount first")),
             refusal: @refusal, rendered: [], navigations: [] }))
       KERNEL_DISPATCH -> ready when (not (and (default ?request false) (!= (default ?session "") "") (not (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (or (not (array/includes @entity.live (default ?session ""))) (array/includes @entity.ending (default ?session "")))))
-        (when (and (default ?request false) (!= (default ?session "") "") (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (do (set @entity.live (array/unique (array/append @entity.live (default ?session "")))) (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))))
+        (when (and (default ?request false) (!= (default ?session "") "") (array/includes ["INIT", "LOAD", "$MOUNT"] ?event)) (do (set @entity.live (array/unique (array/append @entity.live (default ?session "")))) (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session ""))))) (when (array/includes @entity.ending (default ?session "")) (set @entity.revived (array/unique (array/append @entity.revived (default ?session "")))))))
         ;; EXEC-BOUND-9: the dispatched instance's process
         (let ((owner : string (if (and (!= (default ?session "") "") (= (object/get @entity.owners ?trait "session") "session")) (str/concat "session:" (default ?session "")) "program"))
               (tbl : [KMailbox] (proc/table { guest: @entity.guest })))
@@ -635,8 +640,11 @@ orbital KernelDispatchOrbital {
                   (set @entity.drainKeep true)
                   (proc/submit (array/map (array/range @waiting) (fn i { take: { id: (str/concat "session:" ?session), guest: @entity.guest } })) { emit: { success: KERNEL_SESSION_DRAINED, failure: KERNEL_POST_FAILED } }))
                 (do
-                  (set @entity.ended (array/unique (array/concat @entity.ended [?session])))
-                  (set @entity.live (array/filter @entity.live (fn e (!= @e ?session)))))))
+                  (when (not (array/includes @entity.revived ?session))
+                    (do
+                      (set @entity.ended (array/unique (array/concat @entity.ended [?session])))
+                      (set @entity.live (array/filter @entity.live (fn e (!= @e ?session))))))
+                  (set @entity.revived (array/filter @entity.revived (fn e (!= @e ?session)))))))
             (set @entity.ending (array/filter @entity.ending (fn e (!= @e ?session))))
             (set @entity.states (object/omit @entity.states @owned))
             (set @entity.frames (object/omit @entity.frames @framed))
@@ -649,6 +657,7 @@ orbital KernelDispatchOrbital {
       ;; EXEC-DIST-9: an end asked for while a run is in flight, or while a run of the session is open, waits for it; the session's mail is dropped and its requests refused from now on
       KERNEL_SESSION_END -> ready when (and (!= ?session "") (not (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" ?session))))))))
         (set @entity.ending (array/unique (array/append @entity.ending ?session)))
+        (set @entity.revived (array/filter @entity.revived (fn e (!= @e ?session))))
         (let ((waiting : number (array/sum (array/map (array/filter (proc/table { guest: @entity.guest }) (fn p (= @p.id (str/concat "session:" ?session)))) (fn p @p.mailbox)))))
           (when (> @waiting 0)
             (do
@@ -662,12 +671,13 @@ orbital KernelDispatchOrbital {
           (let ((mounts : [KTaken] (array/filter @kept (fn k (let ((f : KItem (default (array/first @k.payload.payload.items) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
                                       (and (or (= @k.payload.payload.kind "dispatch") (= @k.payload.payload.kind "sent")) (default @f.request false) (array/includes ["INIT", "LOAD", "$MOUNT"] @k.event)))))))
             (do
-              (when (= (array/len @mounts) 0)
+              (when (and (= (array/len @mounts) 0) (not (array/includes @entity.revived @entity.draining)))
                 (do
                   (set @entity.ended (array/unique (array/concat @entity.ended [@entity.draining])))
                   (set @entity.live (array/filter @entity.live (fn e (!= @e @entity.draining))))))
               (when (> (array/len @mounts) 0)
-                (proc/submit (array/map @mounts (fn k { post: { id: (str/concat "session:" @entity.draining), trait: (object/get (default (array/first @k.payload.payload.items) { trait: "" }) "trait"), message: { event: @k.event, payload: @k.payload }, guest: @entity.guest } })) { emit: { success: KERNEL_POSTED, failure: KERNEL_POST_FAILED } })))))
+                (proc/submit (array/map @mounts (fn k { post: { id: (str/concat "session:" @entity.draining), trait: (object/get (default (array/first @k.payload.payload.items) { trait: "" }) "trait"), message: { event: @k.event, payload: @k.payload }, guest: @entity.guest } })) { emit: { success: KERNEL_POSTED, failure: KERNEL_POST_FAILED } }))
+              (set @entity.revived (array/filter @entity.revived (fn e (!= @e @entity.draining)))))))
       KERNEL_ENDS_DUE -> ready when (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (array/some @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e))))))))
         (emit KERNEL_SESSION_END { session: (default (array/find @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e))))))) "") })
       KERNEL_ENDS_DUE -> ready when (not (and (or (<= @entity.runLeft 0) (and (= (array/len @entity.last.q) 0) (= (array/len @entity.last.next) 0))) (array/some @entity.ending (fn e (not (array/some @entity.open (fn o (= @o.owner (str/concat "session:" @e)))))))))
