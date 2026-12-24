@@ -39,6 +39,7 @@ orbital HttpServerOrbital {
   entity StreamTicket [persistent: stream_tickets] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create server "Minted by the ticket endpoint's step, which the server's own http page mounts; a viewer never writes a ticket."
+    @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the ticket; the ticket itself is never stored."
@@ -49,6 +50,7 @@ orbital HttpServerOrbital {
   entity ViewerRow [persistent: viewer_rows] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create server "The HTTP server program's own traits record a request's viewer, server side, before any viewer exists."
+    @create (= @user.program true)
     @update false
     @delete (= @user.program true)
     id : string! @description "The identity row's key: the verified subject."
@@ -60,6 +62,7 @@ orbital HttpServerOrbital {
   entity ApiKeyRecord [persistent: api_keys] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create server "The API key store writes its records as the program, server side; no viewer creates them."
+    @create (= @user.program true)
     @update none "No viewer changes a key: every field below is written only by the program's own steps, such as a revoke."
     @delete false
     id : string! @description "The key's scrypt hash: what a presented bearer is looked up by."

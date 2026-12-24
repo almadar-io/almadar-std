@@ -50,11 +50,13 @@ orbital AuthIssuerOrbital {
     clientId : string @description "An oauth request: the client id." = ""
     redirectUri : string @description "An oauth request: the redirect URI." = ""
     verifier : string @description "An oauth token request: the PKCE code verifier, held only while its row is in flight." = ""
+    @create anyone
   }
 
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create server "The issuer writes accounts as the program, server side, after it has verified who is signing in."
+    @create (= @user.program true)
     @update (= @user.program true)
     @delete none "No visitor deletes an account."
     @index { fields: ["email"] }
@@ -78,6 +80,7 @@ orbital AuthIssuerOrbital {
   entity AuthCode [persistent: auth_codes] {
     @read server "A code is found only by the hash of the code, on the server."
     @create server "Only the issuer's own mint trait writes codes."
+    @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the code."
@@ -94,6 +97,7 @@ orbital AuthIssuerOrbital {
   entity AuthRefresh [persistent: auth_refresh] {
     @read server "A refresh token is found only by the hash of the token, on the server."
     @create server "Only the issuer's own mint trait writes refresh tokens."
+    @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
     id : string! @description "SHA-256 (hex) of the refresh token."

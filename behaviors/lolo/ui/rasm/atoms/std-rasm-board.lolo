@@ -239,13 +239,15 @@ orbital RasmBoardOrbital {
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")) @entity.dragged)
         (set @entity.dragged false)
         (set @entity.pressing false)
-      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
-        (set @entity.pressing false)
+      RASM_POINTER -> ready when (and (= ?id (str/concat @config.id ":hit")) (or (= ?kind "up") (and @config.hover (or (= ?kind "move") (= ?kind "enter")) (not (default ?touch false)) (not @entity.pressing))))
+        (when (= ?kind "up") (set @entity.pressing false))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
           (let ((px : number (if @config.camera (/ (- (/ (- ?x @bx) (math/max 0.0001 @ux)) @entity.view.x) (math/max 0.0001 @entity.viewZoom)) (/ (- ?x @bx) (math/max 0.0001 @ux)))) (py : number (if @config.camera (/ (- (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)) @entity.view.y) (math/max 0.0001 @entity.viewZoom)) (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)))))
             (let ((cells : [RasmBoardCell] (array/map [3, 2, 1, 0] (fn l (let ((dy : number (+ (- @config.originY @py) (* @l @config.liftPerLevel)))) { l: @l, cx: (math/round (+ (/ (- @px @config.originX) @config.tileW) (/ @dy @config.tileH))), cy: (math/round (- (/ @dy @config.tileH) (/ (- @px @config.originX) @config.tileW))) })))) (top (if (and (> @config.liftPerLevel 0) (> (array/len (object/keys @entity.heights)) 0)) (array/find @cells (fn c (= (object/get @entity.heights (str/concat @c.cx ":" @c.cy) 0) @c.l))) null)) (cell (default @top (array/nth @cells 3))))
               (let ((hits : [RasmBoardActor] (array/filter @entity.actors (fn a (and (or (= (array/len @config.hitKinds) 0) (array/some @config.hitKinds (fn k (= @k (default @a.art ""))))) (let ((f : number (if (!= (object/get @entity.art (default @a.art "") null) null) (* @config.artBleed @config.artScale) 1))) (and (<= (math/abs (- @px @a.x)) (/ (* @a.w @f) 2)) (<= (math/abs (- @py @a.y)) (/ (* @a.h @f) 2)))))))) (top (array/nth @hits (math/max 0 (- (array/len @hits) 1)))) (tiles : [RasmBoardActor] (array/filter @entity.actors (fn a (and (!= @a.cx null) (!= @a.cy null) (array/some @config.tileHitKinds (fn k (= @k (default @a.art ""))))  (if (= @config.projection "iso") (<= (+ (* (math/abs (- @px @a.x)) @config.tileH) (* (math/abs (- @py @a.y)) @config.tileW)) (* 0.5 @config.tileW @config.tileH)) (and (<= (math/abs (- @px @a.x)) 0.5) (<= (math/abs (- @py @a.y)) 0.5))))))) (tile : RasmBoardActor? (array/nth @tiles (math/max 0 (- (array/len @tiles) 1)))))
-                (if (!= @tile null) (emit @config.pressed { id: @config.id, x: @px, y: @py, cx: (default @tile.cx 0), cy: (default @tile.cy 0), actor: @tile.id, top: (if (= @top null) "" @top.id) }) (emit @config.pressed (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: @cell.cx, cy: @cell.cy } {}) (if (= @top null) {} { actor: @top.id }))))))))
+                (if (= ?kind "up")
+                  (if (!= @tile null) (emit @config.pressed { id: @config.id, x: @px, y: @py, cx: (default @tile.cx 0), cy: (default @tile.cy 0), actor: @tile.id, top: (if (= @top null) "" @top.id) }) (emit @config.pressed (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: @cell.cx, cy: @cell.cy } {}) (if (= @top null) {} { actor: @top.id }))))
+                  (if (!= @tile null) (emit @config.hovered { id: @config.id, x: @px, y: @py, cx: (default @tile.cx 0), cy: (default @tile.cy 0), actor: @tile.id, top: (if (= @top null) "" @top.id) }) (emit @config.hovered (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: @cell.cx, cy: @cell.cy } {}) (if (= @top null) {} { actor: @top.id })))))))))
       RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "down") (= ?id (str/concat @config.id ":hit")))
         (set @entity.press { x: ?x, y: ?y })
         (set @entity.pressing true)
@@ -399,6 +401,9 @@ orbital RasmBoardOrbital {
       }
         @description "The carried child's rect in view coordinates, or its home rect when released, shaped as RASM_PLACE: route it to the child's and the surface's RASM_PLACE."
         @tier "primary"
+      @config.hovered -> external { id : string!  x : number!  y : number!  cx : number  cy : number  actor : string  top : string }
+        @description "With `hover` on: the pointer moved over the board with nothing pressed; read exactly as `pressed` reads a press. A finger never hovers."
+        @tier "domain"
       @config.pressed -> external { id : string!  x : number!  y : number!  cx : number  cy : number  actor : string  top : string }
         @description "A press was released on the board, at (x, y) in board units, y up from the floor (floor both for the cell), already read through the view's zoom and pan. With projection iso, (cx, cy) is the cell pressed. `actor` is the id of the topmost actor (last in the sent list, as painted) whose drawn rect holds the press, among the kinds in `hitKinds`; absent when none. When the press lands on a `tileHitKinds` tile, `actor` is that tile and `top` is still the topmost `hitKinds` actor under the press (empty when none), so a unit standing over a tile is not hidden by it."
         @tier "domain"
@@ -416,7 +421,7 @@ orbital RasmBoardOrbital {
         @description "Every origin's page offset, to place the carried child in view coordinates."
       RASM_PAGE_SCROLLED { offset : number!  max : number! }
         @description "The page scroll, so the carried child stays over its spot."
-      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number!  touch : boolean }
         @description "A press released on the board emits `pressed`; with dragPan on, a press that travels past dragSlop pans the view and emits no press."
       RASM_BOARD_PINCH { id : string!  phase : "start" | "move" | "end"!  scale : number!  centerX : number!  centerY : number! }
         @description "A pinch from std-rasm-gesture over the board's hit region (id `<id>:hit`): with pinchZoom and the camera on, the zoom is the zoom at the pinch's start times scale, about the midpoint, within zoomMin and zoomMax, and drag-pan rests until the pinch ends."
@@ -677,6 +682,14 @@ orbital RasmBoardOrbital {
         @label "Child"
         @description "The id of the fixed control the board may carry (a mascot); empty carries nothing."
         @tier "presentation"
+      hover : boolean = false
+        @label "Hover"
+        @description "Announce the cell and the figure under a mouse that moves over the board."
+        @tier "domain"
+      hovered : event = BOARD_HOVERED
+        @label "Hovered event"
+        @description "Emitted for each mouse move over the board when `hover` is on."
+        @tier "domain"
       pressed : event = BOARD_PRESSED
         @label "Pressed event"
         @description "Emitted with { id } when a press is released on the board."

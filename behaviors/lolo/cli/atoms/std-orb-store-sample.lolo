@@ -97,7 +97,7 @@ orbital OrbStoreSampleOrbital {
         (set @entity.cells (array/concat @entity.cells (default (object/get @payload.value "cells") [])))
         (set @entity.misfits (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])))
         (set @entity.cursor (+ @entity.cursor 1))
-        (emit SAMPLE_WANTED { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size })
+        (emit SAMPLE_WANTED { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets @entity.cursor) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets @entity.cursor) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size })
       SAMPLE_READ -> ready when (>= (+ @entity.cursor 1) (array/len @entity.targets))
         (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])), migrated: @entity.migrated }) })
       SAMPLE_FAILED -> ready

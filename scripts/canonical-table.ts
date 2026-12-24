@@ -128,6 +128,7 @@ export interface CanonicalOperatorEntry {
     family?: EffectFamily;
     runsOn?: RunsOn;
     forwardedToClient?: boolean;
+    endsHostCredential?: boolean;
     host?: EffectHost;
     /** 0-indexed argument naming a data effect's target entity; the effect runs where that entity lives. */
     entityArgPosition?: number;
@@ -209,6 +210,7 @@ export function toCanonicalEntry(
     if (meta.family) entry.family = meta.family;
     if (meta.runsOn) entry.runsOn = meta.runsOn;
     if (meta.forwardedToClient) entry.forwardedToClient = true;
+    if (meta.endsHostCredential) entry.endsHostCredential = true;
     if (meta.host) entry.host = meta.host;
     if (meta.entityArgPosition != null) entry.entityArgPosition = meta.entityArgPosition;
     if (meta.pattern) entry.pattern = meta.pattern;

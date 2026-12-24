@@ -18,7 +18,7 @@ orbital PagePresenceOrbital {
 
   entity PresenceBeat [persistent: page_presence] {
     @read (and (validate/required @user.id) (!= @user.role "anonymous"))
-    @create (and (= (object/get @entity personId) @user.id) (= (object/get @entity id) (str/concat (object/get @entity pageKey) "|" @user.id)))
+    @create (or (= @user.program true) (and (= (object/get @entity personId) @user.id) (= (object/get @entity id) (str/concat (object/get @entity pageKey) "|" @user.id))))
     @update (= (object/get @entity personId) @user.id)
     @delete none "Beats are never deleted; an old beat simply falls out of the window."
     id : string!

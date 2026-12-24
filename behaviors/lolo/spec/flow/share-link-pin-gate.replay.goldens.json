@@ -1,0 +1,196 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "LinkPinGate",
+  "note": "A holder's pin reaches the program writer only when its token id names a live link whose scope holds the subject.",
+  "cases": [
+    {
+      "id": "a-pin-under-a-token-that-matches-no-link-writes-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "LINK_PIN_WRITE_WANTED",
+          "from": "idle",
+          "payload": {
+            "subject": "r2",
+            "x": 20,
+            "y": 30,
+            "timeSec": 12,
+            "body": "Logo bigger",
+            "tokenId": "forged",
+            "authorName": "Petra Kos"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewLink"
+              }
+            ],
+            "neverEmits": [
+              "LINK_PIN_CLEARED"
+            ]
+          }
+        },
+        {
+          "event": "PIN_LINK_ABSENT",
+          "from": "reading",
+          "payload": {
+            "error": "not found",
+            "code": "not-found"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_PIN_BLOCKED"
+              }
+            ],
+            "neverEmits": [
+              "LINK_PIN_CLEARED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-under-a-live-item-link-is-written",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_LINK_FOUND",
+          "from": "reading",
+          "entity": {
+            "subject": "banner",
+            "x": 20,
+            "y": 30,
+            "timeSec": 12,
+            "body": "Logo bigger",
+            "tokenId": "h1",
+            "authorName": "Petra Kos"
+          },
+          "payload": {
+            "data": {
+              "id": "h1",
+              "targetId": "banner",
+              "linkKind": "item",
+              "status": "open"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_PIN_CLEARED",
+                "payload": {
+                  "subject": "banner",
+                  "tokenId": "h1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "LinkPinWriter",
+          "event": "LINK_PIN_WRITE_WANTED",
+          "from": "ready",
+          "payload": {
+            "subject": "banner",
+            "x": 20,
+            "y": 30,
+            "timeSec": 12,
+            "body": "Logo bigger",
+            "tokenId": "h1",
+            "authorName": "Petra Kos"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewPin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-pin-on-a-subject-outside-the-hub-scope-writes-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_SCOPE_READ",
+          "from": "scoping",
+          "entity": {
+            "subject": "other",
+            "tokenId": "h1",
+            "scopeId": "client-1"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r2",
+                "scopeId": "client-1",
+                "itemId": "banner"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_PIN_BLOCKED"
+              }
+            ],
+            "neverEmits": [
+              "LINK_PIN_CLEARED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pin-on-a-request-of-the-hub-scope-is-cleared",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "PIN_SCOPE_READ",
+          "from": "scoping",
+          "entity": {
+            "subject": "r2",
+            "tokenId": "h1",
+            "scopeId": "client-1"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r2",
+                "scopeId": "client-1",
+                "itemId": "banner"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LINK_PIN_CLEARED",
+                "payload": {
+                  "subject": "r2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -252,6 +252,8 @@ export interface OperatorMeta {
   runsOn?: RunsOn;
   /** A `runsOn: client` effect a server kernel ships to the client to carry out instead of running it (`render-ui`, `navigate`, `navigate-back`); every other client effect has no one to run it in a server-run trait. Twin of orbital-core `FORWARDED_TO_CLIENT`. */
   forwardedToClient?: boolean;
+  /** A success of this host ask ends the credential the host held: the client kernel forgets the viewer it kept. */
+  endsHostCredential?: boolean;
   /** The host that executes this effect: `program` = the shared program host (`@almadar/runtime` `host/program` `runProgramEffect`), on both execution paths. `os` = the `os/` family, executed by the OS host under a declared grant. `substrate` = the substrate services (llm, memory, trace, session, workspace), answered by the substrate and lowered as Custom effects. Absent for effects the runtime executes itself. */
   host?: EffectHost;
 }

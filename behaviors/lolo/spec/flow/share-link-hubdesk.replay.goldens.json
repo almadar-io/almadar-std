@@ -214,13 +214,34 @@
             ]
           },
           "expect": {
-            "state": "idle",
+            "state": "closing",
             "effects": [
               {
                 "type": "persist",
                 "arg0": "batch"
               }
             ],
+            "neverEmits": ["REQUEST_COMPLETED"]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          }
+        },
+        {
+          "from": "closing",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
+          },
+          "event": "REQUEST_CLOSED",
+          "payload": {},
+          "expect": {
+            "state": "idle",
             "emits": [
               {
                 "event": "REQUEST_COMPLETED",
@@ -229,12 +250,36 @@
                 }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-completion-write-announces-no-completed-request",
+      "steps": [
+        {
+          "from": "closing",
+          "entity": {
+            "id": "h",
+            "key": "c1",
+            "title": "",
+            "days": 0
           },
-          "identity": {
-            "id": "u1",
-            "name": "Ana",
-            "email": "a@x.si",
-            "role": "project_manager"
+          "event": "HUB_CHECK_FAILED",
+          "payload": {
+            "error": "refused"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "HUB_LINK_FAILED",
+                "payload": {
+                  "scopeId": "c1"
+                }
+              }
+            ],
+            "neverEmits": ["REQUEST_COMPLETED"]
           }
         }
       ]

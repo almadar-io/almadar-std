@@ -25,6 +25,7 @@ orbital RoomOrbital {
   entity RoomTicket [persistent: room_tickets] {
     @read server "A ticket is found only by the hash of its token, on the server."
     @create server "A ticket is minted by the room's own server step."
+    @create (= @user.program true)
     @update none "Nothing rewrites a ticket: it is read by its resolver and expires."
     @delete none "No viewer removes tickets: they expire."
     id : string! @description "SHA-256 (hex) of the token."
@@ -36,6 +37,7 @@ orbital RoomOrbital {
   entity Room [persistent: rooms] {
     @read server "A room is read through ROOM_READ, answered by the room's server step."
     @create server "A room is made by ROOM_OPEN's server step."
+    @create (= @user.program true)
     @update (= @user.program true)
     @delete none "No viewer removes rooms."
     id : string! @description "The room code."
@@ -112,6 +114,7 @@ orbital RoomOrbital {
 
   entity RoomGateRun [runtime] {
     id : string! @description "The room code: one row per room."
+    @create anyone
   }
 
   trait RoomGate -> RoomGateRun [server] {

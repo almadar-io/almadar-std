@@ -32,6 +32,12 @@ orbital GameMenuOrbital {
 
     state ready {
       INIT -> ready
+      RASM_BOOT -> ready when @config.autoStart
+        (set @entity.back "title")
+        (set @entity.level (math/clamp @config.startLevel 0 (- @config.levels 1)))
+        (set @entity.difficulty @config.difficulty)
+        (set @entity.cursor 0)
+        (emit MENU_PLAY { })
       RASM_BOOT -> ready
         (set @entity.screen "title")
         (set @entity.back "title")
@@ -153,6 +159,8 @@ orbital GameMenuOrbital {
         (set @entity.cursor 0)
         (emit GAME_QUIT { })
         (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "leave")
+        (emit GAME_LEFT { from: @entity.screen, level: @entity.level, score: @entity.score })
       MENU_COMMAND -> ready
       MENU_PLAY -> ready
         (set @entity.screen "playing")
@@ -180,6 +188,9 @@ orbital GameMenuOrbital {
         @tier "domain"
       GAME_QUIT -> external { }
         @description "The run was left for the title; whatever it showed about it is stale."
+        @tier "domain"
+      GAME_LEFT -> external { from : string!  level : number!  score : number! }
+        @description "A row whose command is leave was pressed: the player wants out of the game altogether. `from` is the screen it was pressed on (won, lost, pause, title); the composer decides where to go."
         @tier "domain"
       GAME_ADVANCE -> external { level : number!  difficulty : string! }
         @description "With autoAdvance, the level was cleared and this next one starts while play goes on; unlike GAME_START, the run's score carries."
@@ -215,6 +226,14 @@ orbital GameMenuOrbital {
     }
 
     config {
+      autoStart : boolean = false
+        @label "Start at once"
+        @description "On, the page opens straight into play at startLevel with the default difficulty, with no title screen; for a game opened from inside another one."
+        @tier "domain"
+      startLevel : number = 0
+        @label "Start level"
+        @description "The index of the level autoStart plays; one past the last plays the last."
+        @tier "domain"
       autoAdvance : boolean = false
         @label "Auto next level"
         @description "On, LEVEL_CLEARED starts the next level (GAME_ADVANCE) until the last, which wins; off, it shows the won screen."
@@ -277,7 +296,7 @@ orbital GameMenuOrbital {
         @tier "domain"
       screens : [GameMenuScreen] = [{ id: "title", titleKey: "menu_title", bodyKey: "menu_tagline", list: "none", rows: [{ id: "new", titleKey: "menu_new", command: "open", target: "levels" }, { id: "howto", titleKey: "menu_howto", command: "open", target: "howto" }] }, { id: "levels", titleKey: "menu_levels", bodyKey: "menu_blank", list: "levels", rows: [{ id: "back", titleKey: "menu_back", command: "quit" }] }, { id: "difficulty", titleKey: "menu_difficulty", bodyKey: "menu_blank", list: "difficulties", rows: [{ id: "back", titleKey: "menu_back", command: "quit" }] }, { id: "howto", titleKey: "menu_howto", bodyKey: "menu_howto_body", list: "none", rows: [{ id: "back", titleKey: "menu_back", command: "back" }] }, { id: "pause", titleKey: "menu_paused", bodyKey: "menu_blank", list: "none", rows: [{ id: "resume", titleKey: "menu_resume", command: "resume" }, { id: "restart", titleKey: "menu_restart", command: "restart" }, { id: "howto", titleKey: "menu_howto", command: "open", target: "howto" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }, { id: "won", titleKey: "menu_won", bodyKey: "menu_score", list: "none", rows: [{ id: "next", titleKey: "menu_next", command: "next" }, { id: "replay", titleKey: "menu_replay", command: "restart" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }, { id: "lost", titleKey: "menu_lost", bodyKey: "menu_score", list: "none", rows: [{ id: "retry", titleKey: "menu_retry", command: "restart" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }]
         @label "Screens"
-        @description "Each screen's title and body keys, which choice list it carries and its own rows. A row's command is open (to the screen `target`), back, restart, resume, next or quit."
+        @description "Each screen's title and body keys, which choice list it carries and its own rows. A row's command is open (to the screen `target`), back, restart, resume, next, quit (to the title) or leave (GAME_LEFT, out of the game)."
         @tier "domain"
       upKeys : [string] = ["ArrowUp", "KeyW"]
         @label "Up keys"

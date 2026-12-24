@@ -760,6 +760,7 @@
   },
   {
    "id": "Ask for changes works without a note",
+   "defaults": ["LinkWriter"],
    "entity": {
     "id": "x",
     "scopeId": "c1",
@@ -782,17 +783,55 @@
      "expect": {
       "fired": true,
       "state": "deciding",
-      "effects": [
+      "emits": [
        {
-        "type": "persist"
-       },
-       {
-        "type": "persist"
+        "event": "LINK_DECISION_ASK",
+        "payload": {
+         "requestId": "r1",
+         "scopeId": "c1",
+         "itemId": "banner",
+         "version": 1,
+         "decision": "changes-requested",
+         "reviewerName": "Petra Kos",
+         "note": "",
+         "tokenId": "h1"
+        }
        }
       ],
       "entity": {
        "pendingDecision": "changes-requested"
       }
+     }
+    },
+    {
+     "trait": "LinkWriter",
+     "from": "idle",
+     "event": "LINK_DECISION_ASK",
+     "payload": {
+      "requestId": "r1",
+      "scopeId": "c1",
+      "itemId": "banner",
+      "version": 1,
+      "decision": "changes-requested",
+      "reviewerName": "Petra Kos",
+      "note": "",
+      "tokenId": "h1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "ReviewRequest"
+       },
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "ReviewDecision"
+       }
+      ]
      }
     }
    ],
@@ -1156,6 +1195,7 @@
   },
   {
    "id": "confirming approves the version once and records the typed name",
+   "defaults": ["LinkWriter"],
    "entity": {
     "id": "x",
     "scopeId": "c1",
@@ -1179,18 +1219,56 @@
      "expect": {
       "fired": true,
       "state": "deciding",
-      "effects": [
+      "emits": [
        {
-        "type": "persist"
-       },
-       {
-        "type": "persist"
+        "event": "LINK_DECISION_ASK",
+        "payload": {
+         "requestId": "r1",
+         "scopeId": "c1",
+         "itemId": "banner",
+         "version": 2,
+         "decision": "approved",
+         "reviewerName": "Petra Kos",
+         "note": "Great",
+         "tokenId": "h1"
+        }
        }
       ],
       "entity": {
        "pendingDecision": "approved",
        "confirming": false
       }
+     }
+    },
+    {
+     "trait": "LinkWriter",
+     "from": "idle",
+     "event": "LINK_DECISION_ASK",
+     "payload": {
+      "requestId": "r1",
+      "scopeId": "c1",
+      "itemId": "banner",
+      "version": 2,
+      "decision": "approved",
+      "reviewerName": "Petra Kos",
+      "note": "Great",
+      "tokenId": "h1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "ReviewRequest"
+       },
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "ReviewDecision"
+       }
+      ]
      }
     }
    ],

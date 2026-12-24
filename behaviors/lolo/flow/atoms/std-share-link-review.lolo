@@ -67,7 +67,6 @@ orbital ShareLinkReviewOrbital {
 
   entity ReviewLink [persistent: review_links] {
     @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
-    @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
     @create (or (= @user.program true) (!= @user.role "anonymous"))
     @update anyone
     @delete (!= @user.role "anonymous")
@@ -91,7 +90,6 @@ orbital ShareLinkReviewOrbital {
 
   entity ReviewRequest [persistent: review_requests] {
     @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
-    @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
     @create (or (= @user.program true) (!= @user.role "anonymous"))
     @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (!= @user.role "anonymous")
@@ -775,15 +773,6 @@ orbital ShareLinkReviewOrbital {
         @description "A holder suggested an edit of a post's text; the team accepts or declines it."
         @synonyms "client suggested edit, text suggestion, proposed copy"
         @tier "primary"
-      SuggestionSaved {
-        id : string
-      }
-        @tier "internal"
-      SuggestionFailed {
-        error : string
-        code : string
-      }
-        @tier "internal"
       LINK_DECIDED -> external {
         targetId : string!
         decision : string!
@@ -1573,8 +1562,9 @@ orbital ShareLinkReviewOrbital {
 
     state closing {
       INIT -> idle
-      REQUESTS_FOUND -> idle
-        (persist batch (array/map (array/filter (default ?data []) (fn r (!= @r.status "done"))) (fn r ["update" "ReviewRequest" @r.id { status: "done" }])) { emit: { failure: HUB_CHECK_FAILED } })
+      REQUESTS_FOUND -> closing
+        (persist batch (array/map (array/filter (default ?data []) (fn r (!= @r.status "done"))) (fn r ["update" "ReviewRequest" @r.id { status: "done" }])) { emit: { failure: HUB_CHECK_FAILED, success: REQUEST_CLOSED } })
+      REQUEST_CLOSED -> idle
         (emit REQUEST_COMPLETED { scopeId: @entity.key })
       HUB_CHECK_FAILED -> idle
         (emit HUB_LINK_FAILED { scopeId: @entity.key })
@@ -1604,6 +1594,8 @@ orbital ShareLinkReviewOrbital {
       }
         @description "Every request of the item moved to Done on the hub."
         @tier "domain"
+      REQUEST_CLOSED -> internal { }
+        @tier "internal"
       LINKS_EXTENDED -> external {
         scopeId : string!
         count : number
@@ -1904,12 +1896,142 @@ orbital ShareLinkReviewOrbital {
       ReviewLinkGuest.LINK_PIN_ADD -> LINK_PIN_ADD
       LinkPinWriter.LINK_PIN_STORED -> LINK_PIN_WRITTEN
       LinkPinWriter.LINK_PIN_UNSTORED -> LINK_PIN_NOT_WRITTEN
+      LinkPinGate.LINK_PIN_BLOCKED -> LINK_PIN_NOT_WRITTEN
     }
   }
 
   trait LinkPinWriter = Pins.traits.ReviewLinkPinWriter -> ReviewPin {
     listens {
+      LinkPinGate.LINK_PIN_CLEARED -> LINK_PIN_WRITE_WANTED
+    }
+  }
+
+  entity ReviewLinkPinCheck [runtime] {
+    id : string!
+    subject : string = ""
+    x : number = 0
+    y : number = 0
+    timeSec : number = 0
+    body : string = ""
+    tokenId : string = ""
+    authorName : string = ""
+    scopeId : string = ""
+  }
+
+  ;; A holder's pin reaches the program writer only when its token id names a live link whose scope holds the subject.
+  trait LinkPinGate -> ReviewLinkPinCheck [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      LINK_PIN_WRITE_WANTED -> reading
+        (set @entity.subject ?subject)
+        (set @entity.x ?x)
+        (set @entity.y ?y)
+        (set @entity.timeSec ?timeSec)
+        (set @entity.body ?body)
+        (set @entity.tokenId ?tokenId)
+        (set @entity.authorName ?authorName)
+        (fetch ReviewLink { id: ?tokenId, emit: { success: PIN_LINK_FOUND, failure: PIN_LINK_ABSENT } })
+    }
+
+    state reading {
+      INIT -> idle
+      LINK_PIN_WRITE_WANTED -> reading
+        (emit LINK_PIN_BLOCKED { error: "busy" })
+      PIN_LINK_FOUND -> idle when (and (= ?data.status "open") (not (and (validate/required ?data.expiresAt) (>= (time/diff @now ?data.expiresAt "ms") 0))) (= (default ?data.linkKind "item") "item") (= ?data.targetId @entity.subject))
+        (emit LINK_PIN_CLEARED { subject: @entity.subject, x: @entity.x, y: @entity.y, timeSec: @entity.timeSec, body: @entity.body, tokenId: @entity.tokenId, authorName: @entity.authorName })
+      PIN_LINK_FOUND -> scoping when (and (= ?data.status "open") (not (and (validate/required ?data.expiresAt) (>= (time/diff @now ?data.expiresAt "ms") 0))) (= (default ?data.linkKind "item") "hub") (validate/required ?data.scopeId))
+        (set @entity.scopeId (default ?data.scopeId ""))
+        (fetch ReviewRequest { filter: (= (object/get @entity scopeId) ?data.scopeId), limit: @config.requestLimit, emit: { success: PIN_SCOPE_READ, failure: PIN_SCOPE_UNREAD } })
+      PIN_LINK_FOUND -> idle
+        (emit LINK_PIN_BLOCKED { error: "refused" })
+      PIN_LINK_ABSENT -> idle
+        (emit LINK_PIN_BLOCKED { error: (default ?error "") })
+    }
+
+    state scoping {
+      INIT -> idle
+      LINK_PIN_WRITE_WANTED -> scoping
+        (emit LINK_PIN_BLOCKED { error: "busy" })
+      PIN_SCOPE_READ -> idle when (array/some ?data (fn r (and (= @r.scopeId @entity.scopeId) (or (= @r.id @entity.subject) (array/includes (array/map (default @r.files []) (fn f (str/concat @r.id ":" @f.id))) @entity.subject)))))
+        (emit LINK_PIN_CLEARED { subject: @entity.subject, x: @entity.x, y: @entity.y, timeSec: @entity.timeSec, body: @entity.body, tokenId: @entity.tokenId, authorName: @entity.authorName })
+      PIN_SCOPE_READ -> idle
+        (emit LINK_PIN_BLOCKED { error: "refused" })
+      PIN_SCOPE_UNREAD -> idle
+        (emit LINK_PIN_BLOCKED { error: (default ?error "") })
+    }
+
+    emits {
+      LINK_PIN_CLEARED -> internal {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        tokenId : string!
+        authorName : string!
+      }
+        @tier "internal"
+      LINK_PIN_BLOCKED -> internal {
+        error : string!
+      }
+        @tier "internal"
+      PIN_LINK_FOUND {
+        data : ReviewLink!
+      }
+        @tier "internal"
+      PIN_LINK_ABSENT {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      PIN_SCOPE_READ {
+        data : [ReviewRequest]!
+      }
+        @tier "internal"
+      PIN_SCOPE_UNREAD {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
       LinkPins.LINK_PIN_WRITE_WANTED -> LINK_PIN_WRITE_WANTED
+      LINK_PIN_WRITE_WANTED {
+        subject : string!
+        x : number!
+        y : number!
+        timeSec : number!
+        body : string!
+        tokenId : string!
+        authorName : string!
+      }
+        @tier "internal"
+      PIN_LINK_FOUND {
+        data : ReviewLink!
+      }
+        @tier "internal"
+      PIN_LINK_ABSENT {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      PIN_SCOPE_READ {
+        data : [ReviewRequest]!
+      }
+        @tier "internal"
+      PIN_SCOPE_UNREAD {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      requestLimit : number = 500
+        @label "Requests read"
+        @description "The most requests of a scope read to place a pin's subject."
+        @tier "policy"
     }
   }
 
@@ -1946,22 +2068,22 @@ orbital ShareLinkReviewOrbital {
 
     emits {
       LINK_DECISION_STORED -> external {
-        id : string
-        status : string
+        id : string?
+        status : string?
       }
         @tier "internal"
       LINK_DECISION_UNSTORED -> external {
-        error : string
-        code : string
+        error : string?
+        code : string?
       }
         @tier "internal"
       LINK_SUGGESTION_STORED -> external {
-        id : string
+        id : string?
       }
         @tier "internal"
       LINK_SUGGESTION_UNSTORED -> external {
-        error : string
-        code : string
+        error : string?
+        code : string?
       }
         @tier "internal"
       DecisionStored {
@@ -2032,6 +2154,6 @@ orbital ShareLinkReviewOrbital {
   }
 
   page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk, ReviewStaffVersions, LinkWriter, LinkPinWriter
-  page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
-  page "/review-link/:token/:itemId" as ReviewLinkItemPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
+  page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins, LinkPinGate [access: public]
+  page "/review-link/:token/:itemId" as ReviewLinkItemPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins, LinkPinGate [access: public]
 }

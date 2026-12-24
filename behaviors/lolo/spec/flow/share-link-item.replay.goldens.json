@@ -499,6 +499,7 @@
     {
       "id": "a-holder-approves-an-item-and-the-decision-is-kept-in-its-history",
       "now": 1700000000000,
+      "defaults": ["LinkWriter"],
       "steps": [
         {
           "event": "APPROVE",
@@ -507,16 +508,19 @@
           "expect": {
             "fired": true,
             "state": "deciding",
-            "effects": [
+            "emits": [
               {
-                "type": "persist",
-                "arg0": "update",
-                "arg1": "ReviewRequest"
-              },
-              {
-                "type": "persist",
-                "arg0": "create",
-                "arg1": "ReviewDecision"
+                "event": "LINK_DECISION_ASK",
+                "payload": {
+                  "requestId": "r2",
+                  "scopeId": "client-1",
+                  "itemId": "banner",
+                  "version": 2,
+                  "decision": "approved",
+                  "reviewerName": "Petra Kos",
+                  "note": "",
+                  "tokenId": "h1"
+                }
               }
             ]
           },
@@ -537,20 +541,24 @@
             "draftName": "Petra Kos",
             "pendingTargetId": "banner"
           }
-        }
-      ]
-    },
-    {
-      "id": "a-holder-requests-changes-with-a-note",
-      "now": 1700000000000,
-      "steps": [
+        },
         {
-          "event": "REQUEST_CHANGES",
-          "from": "open",
-          "payload": {},
+          "trait": "LinkWriter",
+          "from": "idle",
+          "event": "LINK_DECISION_ASK",
+          "payload": {
+            "requestId": "r2",
+            "scopeId": "client-1",
+            "itemId": "banner",
+            "version": 2,
+            "decision": "approved",
+            "reviewerName": "Petra Kos",
+            "note": "",
+            "tokenId": "h1"
+          },
           "expect": {
             "fired": true,
-            "state": "deciding",
+            "state": "idle",
             "effects": [
               {
                 "type": "persist",
@@ -561,6 +569,37 @@
                 "type": "persist",
                 "arg0": "create",
                 "arg1": "ReviewDecision"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-holder-requests-changes-with-a-note",
+      "now": 1700000000000,
+      "defaults": ["LinkWriter"],
+      "steps": [
+        {
+          "event": "REQUEST_CHANGES",
+          "from": "open",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "deciding",
+            "emits": [
+              {
+                "event": "LINK_DECISION_ASK",
+                "payload": {
+                  "requestId": "r2",
+                  "scopeId": "client-1",
+                  "itemId": "banner",
+                  "version": 2,
+                  "decision": "changes-requested",
+                  "reviewerName": "Petra Kos",
+                  "note": "Logo bigger",
+                  "tokenId": "h1"
+                }
               }
             ]
           },
@@ -581,6 +620,37 @@
             "draftName": "Petra Kos",
             "pendingTargetId": "banner",
             "draftNote": "Logo bigger"
+          }
+        },
+        {
+          "trait": "LinkWriter",
+          "from": "idle",
+          "event": "LINK_DECISION_ASK",
+          "payload": {
+            "requestId": "r2",
+            "scopeId": "client-1",
+            "itemId": "banner",
+            "version": 2,
+            "decision": "changes-requested",
+            "reviewerName": "Petra Kos",
+            "note": "Logo bigger",
+            "tokenId": "h1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ReviewRequest"
+              },
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewDecision"
+              }
+            ]
           }
         }
       ]

@@ -2,7 +2,7 @@ app std-mock-seed [
   version: "1.0.0",
   env: ["ALMADAR_PERSONA_OWNS"],
   proc: { "mailbox": [post] },
-  description: "std-mock-seed — mock rows from declared fields, as pure expressions over a stack machine. WALK_START samples one field by walking its declared field tree (arrays, objects, tuples, unions), WALK_ROW and SAMPLE_ROWS sample rows, SEED_ROW seeds a store row with its Name Id n id and created and updated stamps drawn from the stream, and DATASET_INPUT seeds an already-resolved program with explicit owner pairs and optional locale while DATASET_START reads a source program: it reads the program, derives the store order, owner columns, relation links and projected fields, seeds the identity store first, owner-stamps the viewer, backfills later registrants of a store and links relations, then writes the rows in writer chunks: each chunk is a program/dispatch to its own DS_WRITE_CHUNK as its writer, so the app's own policies admit or refuse every row and a refusal fails the seed. Every row is written as the asking viewer, so an owner is stamped or linked only where the viewer itself may create the row with that owner: an entity whose create policy reads the owner column (a timer whose create needs its person to be the viewer) gets only the viewer's own rows, and one whose create policy reads no owner column keeps its spread over the roster. The index strategy derives a value from the row ordinal alone; the seeded strategy threads one linear congruential generator state (the std-mock-random stream) through the walk, so the draw order is the walk order. Gates in order: an intrinsic field is always omitted (it is runtime view state, never a stored column), a default is honored where it is a claim about every row, a declared mock is rotated by row or typed, a projected field is a placeholder, a vocabulary rotates one-based, then the type. An optional scalar relation whose declared mock is blank stays unset in every row (no link is made for it), while a required one, one with no mock, or one with a non-empty mock is linked as before. An entity whose authored instances is an explicit empty list seeds no rows, the declared opt-out for live per-person state; no instances declared is sampled as usual, and an empty list for the asked locale still samples."
+  description: "std-mock-seed — mock rows from declared fields, as pure expressions over a stack machine. WALK_START samples one field by walking its declared field tree (arrays, objects, tuples, unions), WALK_ROW and SAMPLE_ROWS sample rows, SEED_ROW seeds a store row with its Name Id n id and created and updated stamps drawn from the stream, and DATASET_INPUT seeds an already-resolved program with explicit owner pairs and optional locale while DATASET_START reads a source program: it reads the program, derives the store order, owner columns, relation links and projected fields, seeds the identity store first, owner-stamps the viewer, backfills later registrants of a store and links relations, then writes the rows in writer chunks: each chunk is a program/dispatch to its own DS_WRITE_CHUNK in the anonymous session seed-anonymous and is written as the program, so each entity's @create admits or refuses every row (an entity whose @create does not name the program, @user.program, is not seeded) and a refusal fails the seed. An owner is stamped or linked only where the viewer itself may create the row with that owner: an entity whose create policy reads the owner column (a timer whose create needs its person to be the viewer) gets only the viewer's own rows, and one whose create policy reads no owner column keeps its spread over the roster. The index strategy derives a value from the row ordinal alone; the seeded strategy threads one linear congruential generator state (the std-mock-random stream) through the walk, so the draw order is the walk order. Gates in order: an intrinsic field is always omitted (it is runtime view state, never a stored column), a default is honored where it is a claim about every row, a declared mock is rotated by row or typed, a projected field is a placeholder, a vocabulary rotates one-based, then the type. An optional scalar relation whose declared mock is blank stays unset in every row (no link is made for it), while a required one, one with no mock, or one with a non-empty mock is linked as before. An entity whose authored instances is an explicit empty list seeds no rows, the declared opt-out for live per-person state; no instances declared is sampled as usual, and an empty list for the asked locale still samples."
 ]
 ;; Hand-authored (owner 2026-12-01); the generator is archived.
 uses Spec from "almadar-std/mock-seed"
@@ -124,7 +124,7 @@ orbital MockSeedOrbital {
     dsWriteAll : [SeedWriteRow] @description "Every seeded row in write order, with the policy entity and the owner its row is stamped to." = []
     dsWriteAt : number @description "The seeded row whose writer is being chosen." = 0
     dsWriters : [string] @description "The writer of each seeded row so far; always empty, since the session a row is written in is named by its owner chunk (dsWrites)." = []
-    dsWrites : [SeedWrite] @description "The owner chunks of the seeded rows still to write, next first; each runs in the session seed-<owner>, or in the anonymous session seed-anonymous when no identity row owns it. The identity store goes first and is written anonymously: an identity row must exist before anyone can sign in as it." = []
+    dsWrites : [SeedWrite] @description "The owner chunks of the seeded rows still to write, next first; each is written as the program in the anonymous session seed-anonymous. The identity store goes first: an identity row must exist before anyone can sign in as it." = []
     dsViewer : string @description "The viewer id owner columns are stamped for, or empty." = ""
     dsIdStore : string @description "The store key of the identity entity." = ""
     dsIdRows : [Map string MockValue?] @description "The identity rows writers and personas are chosen from: the last run that generated them, kept when a later run drops the identity store because it is already seeded." = []
@@ -177,7 +177,7 @@ orbital MockSeedOrbital {
         @tier "policy"
       seedOrbital : string?
         @label "Seeding orbital"
-        @description "The orbital that holds the seeding traits; every owner session is opened on it with a clientId seed-<ownerId>, and a resume runs in a fresh anonymous seed-resume-<n> session."
+        @description "The orbital that holds the seeding traits; the write session seed-anonymous is opened on it, and a resume runs in a fresh anonymous seed-resume-<n> session."
         @tier "policy"
       seedTrait : string?
         @label "Seeding trait"
@@ -189,7 +189,7 @@ orbital MockSeedOrbital {
         @tier "policy"
       writeChunk : number = 100
         @label "Rows per write"
-        @description "The most rows one owner write carries; each write is a dispatch of its own, run as the owner of its rows."
+        @description "The most rows one owner write carries; each write is a dispatch of its own, written as the program in the anonymous session seed-anonymous and judged by each entity's @create."
         @tier "policy"
       restampOnPersona : boolean = false
         @label "Restamp on persona switch"
@@ -869,7 +869,7 @@ orbital MockSeedOrbital {
         @description "Internal: the owner chunk was refused; the asking dispatch reads the error from the dispatch answer."
         @synonyms "seed chunk refused"
       DS_WRITE_CHUNK { ops : [[MockValue?]]! }
-        @description "Write one owner chunk of seeded rows, dispatched as that owner."
+        @description "Write one owner chunk of seeded rows, dispatched in the anonymous session seed-anonymous and written as the program, so each entity's @create judges every row."
         @synonyms "seed chunk"
       DS_RESTAMPED {  }
         @description "The owner changes were written through the kernel."

@@ -975,11 +975,15 @@ orbital ReviewPinsOrbital {
     state ready {
       INIT -> ready
       PIN_CREATE_WANTED -> ready
-        (persist create ReviewPin { subject: ?subject, route: ?route, x: ?x, y: ?y, kind: ?kind, body: ?body, authorId: ?authorId, authorName: ?authorName, status: open, parentId: ?parentId, createdAt: (str/concat "" @now), targetTrait: ?targetTrait, targetPattern: ?targetPattern, targetText: ?targetText, targetOrbital: ?targetOrbital, targetState: ?targetState, targetEvent: ?targetEvent, targetSlot: ?targetSlot, targetPath: ?targetPath } { emit: { success: PIN_STORED, failure: PIN_NOT_STORED } })
+        (persist create ReviewPin { subject: ?subject, route: ?route, x: ?x, y: ?y, kind: ?kind, body: ?body, authorId: ?authorId, authorName: ?authorName, status: open, parentId: ?parentId, createdAt: (str/concat "" @now), targetTrait: ?targetTrait, targetPattern: ?targetPattern, targetText: ?targetText, targetOrbital: ?targetOrbital, targetState: ?targetState, targetEvent: ?targetEvent, targetSlot: ?targetSlot, targetPath: ?targetPath } { emit: { success: PIN_STORED, failure: PinRowNotStored } })
       PIN_STATUS_WANTED -> ready
-        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: ?resolvedBy } { emit: { success: PIN_MARKED, failure: PIN_NOT_MARKED } })
+        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: ?resolvedBy } { emit: { success: PIN_MARKED, failure: PinRowNotMarked } })
       PINS_RESOLVE_WANTED -> ready
-        (persist batch (array/map ?ids (fn i ["update" "ReviewPin" @i { status: resolved, resolvedBy: ?byName }])) { emit: { success: PIN_MARKED, failure: PIN_NOT_MARKED } })
+        (persist batch (array/map ?ids (fn i ["update" "ReviewPin" @i { status: resolved, resolvedBy: ?byName }])) { emit: { success: PIN_MARKED, failure: PinRowNotMarked } })
+      PinRowNotStored -> ready
+        (emit PIN_NOT_STORED { error: ?error })
+      PinRowNotMarked -> ready
+        (emit PIN_NOT_MARKED { error: ?error })
     }
 
     emits {
@@ -994,6 +998,14 @@ orbital ReviewPinsOrbital {
       PIN_MARKED -> internal { }
         @tier "internal"
       PIN_NOT_MARKED -> internal {
+        error : string!
+      }
+        @tier "internal"
+      PinRowNotStored -> internal {
+        error : string!
+      }
+        @tier "internal"
+      PinRowNotMarked -> internal {
         error : string!
       }
         @tier "internal"
@@ -1208,12 +1220,6 @@ orbital ReviewPinsOrbital {
         error : string
       }
         @tier "internal"
-      LINK_PIN_WRITTEN
-        @tier "internal"
-      LINK_PIN_NOT_WRITTEN {
-        error : string
-      }
-        @tier "internal"
       LINK_PIN_WRITE_WANTED -> internal {
         subject : string!
         x : number!
@@ -1282,7 +1288,9 @@ orbital ReviewPinsOrbital {
     state ready {
       INIT -> ready
       LINK_PIN_WRITE_WANTED -> ready
-        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: link, authorId: ?tokenId, tokenId: ?tokenId, authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: LINK_PIN_STORED, failure: LINK_PIN_UNSTORED } })
+        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: link, authorId: ?tokenId, tokenId: ?tokenId, authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: LINK_PIN_STORED, failure: LinkPinRowNotStored } })
+      LinkPinRowNotStored -> ready
+        (emit LINK_PIN_UNSTORED { error: ?error })
     }
 
     emits {
@@ -1291,6 +1299,10 @@ orbital ReviewPinsOrbital {
       }
         @tier "internal"
       LINK_PIN_UNSTORED -> internal {
+        error : string!
+      }
+        @tier "internal"
+      LinkPinRowNotStored -> internal {
         error : string!
       }
         @tier "internal"
@@ -1360,12 +1372,6 @@ orbital ReviewPinsOrbital {
       }
         @tier "internal"
       STAFF_PINS_UNREAD {
-        error : string
-      }
-        @tier "internal"
-      STAFF_PIN_WRITTEN
-        @tier "internal"
-      STAFF_PIN_NOT_WRITTEN {
         error : string
       }
         @tier "internal"
@@ -1455,9 +1461,11 @@ orbital ReviewPinsOrbital {
     state ready {
       INIT -> ready
       STAFF_PIN_CREATE_WANTED -> ready
-        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: user, authorId: ?authorId, tokenId: "", authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: STAFF_PIN_CREATED, failure: STAFF_PIN_UNSTORED } })
+        (persist create ReviewPin { subject: ?subject, route: "", x: ?x, y: ?y, timeSec: ?timeSec, kind: feedback, body: ?body, authorKind: user, authorId: ?authorId, tokenId: "", authorName: ?authorName, status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: STAFF_PIN_CREATED, failure: StaffPinRowNotStored } })
       STAFF_PIN_STATUS_WANTED -> ready
-        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: ?resolvedBy } { emit: { success: STAFF_PIN_MARKED, failure: STAFF_PIN_UNSTORED } })
+        (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: ?resolvedBy } { emit: { success: STAFF_PIN_MARKED, failure: StaffPinRowNotStored } })
+      StaffPinRowNotStored -> ready
+        (emit STAFF_PIN_UNSTORED { error: ?error })
     }
 
     emits {
@@ -1468,6 +1476,10 @@ orbital ReviewPinsOrbital {
       STAFF_PIN_MARKED -> internal { }
         @tier "internal"
       STAFF_PIN_UNSTORED -> internal {
+        error : string!
+      }
+        @tier "internal"
+      StaffPinRowNotStored -> internal {
         error : string!
       }
         @tier "internal"

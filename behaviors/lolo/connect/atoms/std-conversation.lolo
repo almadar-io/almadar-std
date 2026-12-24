@@ -1052,16 +1052,16 @@ orbital ConversationOrbital {
         @description "The token resolved to no holder; wire std-opaque-token's TOKEN_REFUSED here."
         @tier "internal"
       TOKEN_POST_NOT_SAVED {
-        error : string
-        code : string
+        error : string?
+        code : string?
       }
         @tier "internal"
       TOKEN_ROW_WRITTEN {
-        id : string
-        channel : string
-        sender : string
-        senderName : string
-        content : string
+        id : string!
+        channel : string!
+        sender : string!
+        senderName : string!
+        content : string!
         threadRootId : string?
       }
         @tier "internal"
@@ -1098,25 +1098,32 @@ orbital ConversationOrbital {
       INIT -> idle
       TOKEN_POST_WRITE -> idle when ?once
         (persist create @config.messageEntity (object/merge { id: (str/concat (default ?threadRootId "") ":" ?sender), content: ?content, channel: ?channel, threadRootId: ?threadRootId, sender: ?sender, senderName: ?senderName } (if ?stampTime { timestamp: @now } {})) {
-          emit: { failure: TOKEN_ROW_REFUSED, success: TOKEN_ROW_WRITTEN }
+          emit: { failure: TokenRowNotStored, success: TOKEN_ROW_WRITTEN }
         })
       TOKEN_POST_WRITE -> idle when (not ?once)
         (persist create @config.messageEntity (object/merge { content: ?content, channel: ?channel, threadRootId: ?threadRootId, sender: ?sender, senderName: ?senderName } (if ?stampTime { timestamp: @now } {})) {
-          emit: { failure: TOKEN_ROW_REFUSED, success: TOKEN_ROW_WRITTEN }
+          emit: { failure: TokenRowNotStored, success: TOKEN_ROW_WRITTEN }
         })
+      TokenRowNotStored -> idle
+        (emit TOKEN_ROW_REFUSED { error: ?error, code: ?code })
     }
 
     emits {
       TOKEN_ROW_WRITTEN -> external {
-        id : string
-        channel : string
-        sender : string
-        senderName : string
-        content : string
+        id : string!
+        channel : string!
+        sender : string!
+        senderName : string!
+        content : string!
         threadRootId : string?
       }
         @tier "internal"
       TOKEN_ROW_REFUSED -> external {
+        error : string?
+        code : string?
+      }
+        @tier "internal"
+      TokenRowNotStored {
         error : string
         code : string
       }
@@ -1134,6 +1141,11 @@ orbital ConversationOrbital {
         sender : string!
         senderName : string!
       }
+      TokenRowNotStored {
+        error : string
+        code : string
+      }
+        @tier "internal"
     }
 
     config {

@@ -10296,8 +10296,8 @@
                       "path": "Doc.@read",
                       "entity": "Doc",
                       "severity": "error",
-                      "message": "`Doc.@read` reads `@user.roster` in a form other than the roster arm: every policy states it the same way, as a top-level arm `(= @user.roster false)` of an `or`",
-                      "suggestion": "Write the arm exactly as `(or (= @user.roster false) <the rest of the policy>)`"
+                      "message": "`Doc.@read` reads `@user.roster` in a form other than the two roster arms: `(= @user.roster false)` as a top-level arm of an `or`, or `(or (= @user.roster false) (!= @user.role \"anonymous\"))` inside an `and`",
+                      "suggestion": "Write `(or (= @user.roster false) <the rest of the policy>)`, or, to keep the rest required with no roster, `(and (or (= @user.roster false) (!= @user.role \"anonymous\")) <the rest of the policy>)`"
                     }
                   ],
                   "scope": ""
@@ -10409,6 +10409,156 @@
         }
       ],
       "note": "control: the canonical arm `(= @user.roster false)` as a top-level arm of an `or` is clean"
+    },
+    {
+      "id": "the-roster-arm-relaxing-only-the-signed-in-test-inside-an-and-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "fixture",
+              "orbitals": [
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "collection": "docs",
+                    "fields": [{ "name": "id", "type": "string" }],
+                    "access_waivers": { "create": "fixture: creation is not what this case checks" },
+                    "read_policy": [
+                      "or",
+                      ["=", "@user.program", true],
+                      ["and", ["or", ["=", "@user.roster", false], ["!=", "@user.role", "anonymous"]], ["=", "@user.id", "@entity.id"]]
+                    ]
+                  },
+                  "traits": []
+                },
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Person",
+                    "persistence": "persistent",
+                    "collection": "people",
+                    "fields": [{ "name": "id", "type": "string" }],
+                    "identity": true,
+                    "access_waivers": {
+                      "read": "fixture: not the entity under test",
+                      "create": "fixture: creation is not what this case checks"
+                    }
+                  },
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "LINT_FINISH", "payload": {} }]
+          },
+          "trait": "OrbLintEntityAccess"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [{ "event": "LINT_FOUND", "payload": { "rule": "entity-access", "findings": [], "scope": "" } }]
+          },
+          "trait": "OrbLintEntityAccess"
+        }
+      ],
+      "note": "the roster arm only relaxes the signed-in test, so the rest of the `and` is still required and the arm admits nobody it refuses"
+    },
+    {
+      "id": "control-a-second-roster-read-in-the-same-and-is-reported",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "fixture",
+              "orbitals": [
+                {
+                  "name": "DocOrbital",
+                  "entity": {
+                    "name": "Doc",
+                    "persistence": "persistent",
+                    "collection": "docs",
+                    "fields": [{ "name": "id", "type": "string" }],
+                    "access_waivers": { "create": "fixture: creation is not what this case checks" },
+                    "read_policy": [
+                      "or",
+                      ["=", "@user.program", true],
+                      ["and", ["or", ["=", "@user.roster", false], ["!=", "@user.role", "anonymous"]], ["or", ["=", "@user.roster", false], ["=", "@user.id", "@entity.id"]]]
+                    ]
+                  },
+                  "traits": []
+                },
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Person",
+                    "persistence": "persistent",
+                    "collection": "people",
+                    "fields": [{ "name": "id", "type": "string" }],
+                    "identity": true,
+                    "access_waivers": {
+                      "read": "fixture: not the entity under test",
+                      "create": "fixture: creation is not what this case checks"
+                    }
+                  },
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "LINT_FINISH", "payload": {} }]
+          },
+          "trait": "OrbLintEntityAccess"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-access",
+                  "findings": [
+                    {
+                      "code": "ORB_S_ROSTER_ARM_DRIFT",
+                      "path": "Doc.@read",
+                      "entity": "Doc",
+                      "severity": "error",
+                      "message": "`Doc.@read` reads `@user.roster` in a form other than the two roster arms: `(= @user.roster false)` as a top-level arm of an `or`, or `(or (= @user.roster false) (!= @user.role \"anonymous\"))` inside an `and`",
+                      "suggestion": "Write `(or (= @user.roster false) <the rest of the policy>)`, or, to keep the rest required with no roster, `(and (or (= @user.roster false) (!= @user.role \"anonymous\")) <the rest of the policy>)`"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintEntityAccess"
+        }
+      ],
+      "note": "control: a roster read nested in another arm of the same `and` still widens what the rest requires, so it is reported"
     },
     {
       "id": "a-spec-contract-orbital-is-not-checked-for-policies",

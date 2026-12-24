@@ -23,30 +23,18 @@ orbital MlLabelCaptureOrbital {
 
     state idle {
       INIT -> idle
-        (set @entity.input "")
-        (set @entity.verdict "")
-        (set @entity.source "")
-        (set @entity.outcome "")
-        (set @entity.sink "")
-        (set @entity.recordedAt null)
       CAPTURE -> idle
-        (set @entity.input (json/stringify ?input))
-        (set @entity.verdict (json/stringify ?verdict))
-        (set @entity.source ?source)
-        (set @entity.outcome (json/stringify ?outcome))
-        (set @entity.sink @config.sink)
-        (set @entity.recordedAt @now)
         (if (prob/flip @config.sampleRate)
             (do
               (emit LABEL_SAMPLED {
-                input: @entity.input
-                verdict: @entity.verdict
-                source: @entity.source
-                outcome: @entity.outcome
-                sink: @entity.sink
+                input: (json/stringify ?input)
+                verdict: (json/stringify ?verdict)
+                source: ?source
+                outcome: (json/stringify ?outcome)
+                sink: @config.sink
                 recordedAt: @now
               })
-              (emit LABEL_CAPTURED { source: @entity.source, sink: @entity.sink }))
+              (emit LABEL_CAPTURED { source: ?source, sink: @config.sink }))
             null)
       LABEL_WRITE_FAILED -> idle
         (emit LABEL_CAPTURE_REJECTED { error: (default ?error "") })
@@ -66,6 +54,9 @@ orbital MlLabelCaptureOrbital {
 
     listens {
       LabelCaptureWriter.LABEL_NOT_STORED -> LABEL_WRITE_FAILED
+      LABEL_WRITE_FAILED {
+        error : string!
+      }
       CAPTURE {
         input : i!
         verdict : v!
@@ -115,6 +106,14 @@ orbital MlLabelCaptureOrbital {
 
     listens {
       LabelCaptureListener.LABEL_SAMPLED -> LABEL_SAMPLED
+      LABEL_SAMPLED {
+        input : string!
+        verdict : string!
+        source : string!
+        outcome : string!
+        sink : string!
+        recordedAt : instant!
+      }
     }
 
     config {

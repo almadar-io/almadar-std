@@ -1,0 +1,174 @@
+app std-group-orders [
+  version: "1.0.0",
+  description: "Headless behaviour of a group of units on a grid: the group is one small machine, its pattern a row of config. All members share the group's step, every step gives them one order (wait, march in line, strike, rest, go home), and one member is the link: when the link is lost the group falls apart, or passes the link on when the pattern allows it. It moves nobody; it tells whoever drives the units."
+]
+;; @capabilities "group behaviour, formation, squad orders, enemy patterns, tactics game"
+;; @synonyms "formation, squad, pack, group ai, battle line, phalanx"
+
+type GroupUnit = { id : string!, position : { x : number!, y : number! }!, team : string, health : number! }
+type GroupStep = { id : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, on : "always" | "near" | "nearLink" | "passed" | "hurt"!, within : number, after : number, pace : number, next : string! }
+type GroupPattern = { id : string!, passes : number, steps : [GroupStep]! }
+type GroupCall = { id : string!, pattern : string!, members : [string]!, link : string! }
+type GroupSpot = { x : number!, y : number! }
+type GroupHome = { id : string!, x : number!, y : number! }
+type Group = { id : string!, pattern : string!, team : string!, members : [string]!, link : string!, step : string!, since : number!, passes : number!, targetId : string!, hurt : boolean!, homes : [GroupHome]! }
+type GroupOrder = { unitId : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, targetId : string!, goal : GroupSpot }
+type GroupTold = { id : string!, pattern : string!, members : [string]!, link : string!, step : string!, order : string!, next : string!, nextOrder : string!, targetId : string!, passes : number! }
+
+orbital GroupOrdersOrbital {
+  entity GroupOrdersData [runtime] {
+    id : string!
+    units : [GroupUnit] @description "The units as last seen." = []
+    groups : [Group] @description "The groups that still hold together." = []
+    round : number @description "The round being played." = 1
+  }
+
+  trait GroupOrders -> @rebindable GroupOrdersData [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+
+      LEVEL_LOAD -> active
+        (set @entity.groups [])
+        (set @entity.round 1)
+        (set @entity.units ?units)
+
+      GROUPS_LOAD -> active
+        (set @entity.groups (array/map (array/filter ?groups (fn g (array/some @config.patterns (fn p (= @p.id @g.pattern))))) (fn g
+          (let ((own (array/filter @entity.units (fn u (array/includes @g.members @u.id)))) (plan : GroupPattern (default (array/find @config.patterns (fn p (= @p.id @g.pattern))) @config.none)))
+            { id: @g.id, pattern: @g.pattern, team: (default (array/first (array/map @own (fn u (default @u.team "")))) ""), members: @g.members, link: @g.link,
+              step: (default (array/first (array/map @plan.steps (fn s @s.id))) ""), since: @entity.round, passes: (default @plan.passes 0), targetId: "", hurt: false,
+              homes: (array/map @own (fn u { id: @u.id, x: @u.position.x, y: @u.position.y })) }))))
+        (emit GROUPS_AIM { })
+        (emit GROUPS_TELL { })
+
+      UNITS_SYNC -> active
+        (set @entity.units ?units)
+        (emit LINKS_CHECK { })
+
+      LINKS_CHECK -> active
+        (let ((lost (array/filter @entity.groups (fn g (or (not (array/some @entity.units (fn u (and (= @u.id @g.link) (and (> @u.health 0) (= (default @u.team "") @g.team))))))
+              (< (array/len (array/filter @entity.units (fn u (and (array/includes @g.members @u.id) (and (> @u.health 0) (= (default @u.team "") @g.team)))))) 2))))))
+          (when (> (array/len @lost) 0) (emit LINK_BREAK { unitId: (default (array/first (array/map @lost (fn g @g.link))) "") })))
+
+      LINK_BREAK -> active when (array/some @entity.groups (fn g (= @g.link ?unitId)))
+        (let ((g (default (array/find @entity.groups (fn g (= @g.link ?unitId))) @config.nobody)))
+          (let ((left (array/map (array/filter @entity.units (fn u (and (!= @u.id ?unitId) (and (array/includes @g.members @u.id) (and (> @u.health 0) (= (default @u.team "") @g.team)))))) (fn u @u.id))) (plan : GroupPattern (default (array/find @config.patterns (fn p (= @p.id @g.pattern))) @config.none)))
+            (if (and (> @g.passes 0) (> (array/len @left) 1))
+              (do
+                (set @entity.groups (array/map @entity.groups (fn o (if (= @o.id @g.id) (object/merge @o { members: @left, link: (default (array/first @left) ""), passes: (- @o.passes 1), step: (default (array/first (array/map @plan.steps (fn s @s.id))) ""), since: @entity.round, hurt: false }) @o))))
+                (emit GROUP_PASSED { groupId: @g.id, pattern: @g.pattern, link: (default (array/first @left) "") })
+                (emit GROUPS_AIM { })
+                (emit GROUPS_TELL { }))
+              (do
+                (set @entity.groups (array/filter @entity.groups (fn o (!= @o.id @g.id))))
+                (emit GROUP_BROKEN { groupId: @g.id, pattern: @g.pattern, link: ?unitId, members: @left })
+                (emit GROUPS_SHOW { })))))
+        (emit LINKS_CHECK { })
+
+      LINK_BREAK -> active
+
+      UNIT_HURT -> active
+        (set @entity.groups (array/map @entity.groups (fn g (if (array/includes @g.members ?unitId) (object/merge @g { hurt: true }) @g))))
+
+      ROUND_STARTED -> active
+        (set @entity.round ?round)
+        (set @entity.groups (array/map @entity.groups (fn g
+          (let ((plan : GroupPattern (default (array/find @config.patterns (fn p (= @p.id @g.pattern))) @config.none))
+                (own (array/filter @entity.units (fn u (and (array/includes @g.members @u.id) (> @u.health 0)))))
+                (foes (array/filter @entity.units (fn u (and (!= (default @u.team "") @g.team) (> @u.health 0))))))
+            (let ((step : GroupStep (default (array/find @plan.steps (fn s (= @s.id @g.step))) @config.still))
+                  (links (array/filter @own (fn u (= @u.id @g.link)))))
+              (if (and (>= (- ?round @g.since) (default @step.after 1))
+                    (or (= @step.on "always")
+                      (and (= @step.on "hurt") @g.hurt)
+                      (and (= @step.on "near") (or @g.hurt (array/some @foes (fn f (array/some @own (fn u (<= (grid/manhattan-distance @f.position @u.position) (default @step.within 1))))))))
+                      (and (= @step.on "nearLink") (array/some @foes (fn f (array/some @links (fn u (<= (grid/manhattan-distance @f.position @u.position) (default @step.within 1)))))))
+                      (and (= @step.on "passed") (or @g.hurt (array/some @foes (fn f (array/some @links (fn u (>= (* (- @f.position.x @u.position.x) @config.behind) 0)))))))))
+                (object/merge @g { step: @step.next, since: ?round, hurt: false })
+                @g))))))
+        (emit GROUPS_AIM { })
+        (emit GROUPS_TELL { })
+
+      GROUPS_AIM -> active
+        (set @entity.groups (array/map @entity.groups (fn g
+          (let ((foes (array/filter @entity.units (fn u (and (!= (default @u.team "") @g.team) (> @u.health 0))))) (links (array/filter @entity.units (fn u (= @u.id @g.link)))))
+            (if (and (array/some @foes (fn f (= @f.id @g.targetId))) (!= @g.since @entity.round)) @g
+              (object/merge @g { targetId: (default (array/first (array/map (array/sort (array/map @foes (fn f { id: @f.id, far: (array/sum (array/map @links (fn u (grid/manhattan-distance @f.position @u.position)))) })) "far" "asc") (fn n @n.id))) "") }))))))
+
+      GROUPS_TELL -> active
+        (emit GROUP_ORDERS { orders: (array/flatten (array/map @entity.groups (fn g
+          (let ((plan : GroupPattern (default (array/find @config.patterns (fn p (= @p.id @g.pattern))) @config.none)))
+            (let ((step : GroupStep (default (array/find @plan.steps (fn s (= @s.id @g.step))) @config.still)) (at (array/filter @entity.units (fn u (= @u.id @g.targetId)))))
+              (array/map (array/filter @entity.units (fn u (and (array/includes @g.members @u.id) (> @u.health 0)))) (fn u
+                (let ((ahead (array/sum (array/map @at (fn t (- @t.position.x @u.position.x))))) (home : GroupHome (default (array/find @g.homes (fn h (= @h.id @u.id))) { id: "", x: @u.position.x, y: @u.position.y })))
+                  (if (= @step.order "home") { unitId: @u.id, order: @step.order, targetId: @g.targetId, goal: { x: @home.x, y: @home.y } }
+                    (if (and (= @step.order "march") (> (math/abs @ahead) 1))
+                      { unitId: @u.id, order: @step.order, targetId: @g.targetId, goal: { x: (+ @u.position.x (* (if (> @ahead 0) 1 -1) (math/min (default @step.pace 1) (- (math/abs @ahead) 1)))), y: @u.position.y } }
+                      { unitId: @u.id, order: @step.order, targetId: @g.targetId })))))))))) })
+        (emit GROUPS_SHOW { })
+
+      GROUPS_SHOW -> active
+        (emit GROUPS_TOLD { groups: (array/map @entity.groups (fn g
+          (let ((plan : GroupPattern (default (array/find @config.patterns (fn p (= @p.id @g.pattern))) @config.none)))
+            (let ((step : GroupStep (default (array/find @plan.steps (fn s (= @s.id @g.step))) @config.still)))
+              (let ((after : GroupStep (default (array/find @plan.steps (fn s (= @s.id @step.next))) @config.still)))
+                { id: @g.id, pattern: @g.pattern, members: @g.members, link: @g.link, step: @g.step, order: @step.order, next: @step.next, nextOrder: @after.order, targetId: @g.targetId, passes: @g.passes }))))) })
+    }
+
+    emits {
+      GROUP_ORDERS -> external { orders : [GroupOrder]! }
+        @description "What every member does this round: wait where it stands, march to goal, strike the target, rest, or go home to goal. Told at the start of a round and when a link passes on"
+        @tier "domain"
+      GROUPS_TOLD -> external { groups : [GroupTold]! }
+        @description "Each group that holds together, for a page: its step, the order in it, the step after it, its link and its target"
+        @tier "domain"
+      GROUP_BROKEN -> external { groupId : string!, pattern : string!, link : string!, members : [string]! }
+        @description "The link was lost, or nobody but the link was left: the members named are on their own from now on"
+        @tier "domain"
+      GROUP_PASSED -> external { groupId : string!, pattern : string!, link : string! }
+        @description "The link was lost and another member took it on; the group starts again at its first step"
+        @tier "domain"
+      GROUPS_AIM -> internal { }
+      GROUPS_TELL -> internal { }
+      GROUPS_SHOW -> internal { }
+      LINKS_CHECK -> internal { }
+      LINK_BREAK -> internal { unitId : string! }
+    }
+
+    listens {
+      LEVEL_LOAD { units : [GroupUnit]! }
+        @description "A new board: every group is forgotten"
+      GROUPS_LOAD { groups : [GroupCall]! }
+        @description "The groups on this board: which pattern each follows, its members and its link. A pattern the config does not name is left out"
+      UNITS_SYNC { units : [GroupUnit]! }
+        @description "The units as they stand; a link that fell or changed team breaks its group"
+      UNIT_HURT { unitId : string! }
+        @description "A member was hurt: steps that wait for it, or for someone near, go on next round"
+      ROUND_STARTED { round : number! }
+        @description "Each group goes on to its next step when this step has lasted long enough and what it waits for holds"
+      LINK_BREAK { unitId : string! }
+        @description "The link is taken away without being beaten, for example by a refusal"
+    }
+
+    config {
+      patterns : [GroupPattern] = []
+        @label "Patterns"
+        @description "One row per pattern: its steps in order, the first one being where it starts, and how often the link passes on. A step has one order for all, lasts at least after rounds (1), and goes on to next when on holds: always, near (a foe within of any member, or one was hurt), nearLink (a foe within of the link), passed (a foe level with the link or behind it, or one was hurt), hurt. pace is how many squares a march covers in a round"
+        @tier "domain"
+      behind : 1 | -1 = 1
+        @label "Behind the link"
+        @description "Which way along x counts as past the link: 1 for groups standing on the right side of the board, -1 for the left"
+        @tier "domain"
+      none : GroupPattern = { id: "", steps: [] }
+        @tier "internal"
+      still : GroupStep = { id: "", order: "wait", on: "hurt", next: "" }
+        @tier "internal"
+      nobody : Group = { id: "", pattern: "", team: "", members: [], link: "", step: "", since: 0, passes: 0, targetId: "", hurt: false, homes: [] }
+        @tier "internal"
+    }
+  }
+
+  page boot as GroupOrdersOrbitalStart -> GroupOrders
+}

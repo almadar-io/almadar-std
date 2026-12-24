@@ -21,7 +21,7 @@ orbital MockSeedHostOrbital {
   entity FixtureViewer [persistent: fixtureviewers, identity] {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
-    @create (!= @user.id "anonymous")
+    @create (or (= @user.program true) (!= @user.id "anonymous"))
 
     @read none "A test fixture: its rows are read by the test alone."
     id : string!
@@ -33,19 +33,19 @@ orbital MockSeedHostOrbital {
     @delete (!= @user.id "anonymous")
 
     @read none "A test fixture: its rows are read by the test alone."
-    @create (= @user.role "agent")
+    @create (or (= @user.program true) (= @user.role "agent"))
     id : string!
   }
 
   entity Task [persistent: tasks] {
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @create (or (= @user.program true) (!= @user.id "anonymous"))
     @read none "A test fixture: its rows are read by the test alone."
     id : string!
   }
 
   entity Doc [persistent: docs] {
     @read (= @user.id (object/get @entity authorId))
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @create (= @user.program true)
     id : string!
     authorId : FixtureViewer
   }
@@ -54,21 +54,21 @@ orbital MockSeedHostOrbital {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
     @read none "the control only gates creation"
-    @create (= @user.id (object/get @entity authorId))
+    @create (or (= @user.program true) (= @user.id (object/get @entity authorId)))
     id : string!
     authorId : FixtureViewer
   }
 
   entity EmployeeSelf [persistent: employeeselves] {
     @read (= @entity.id @user.id)
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @create (or (= @user.program true) (!= @user.id "anonymous"))
     id : string!
   }
 
   entity HrOwn [persistent: hrown] {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
-    @create (= @user.role "hr")
+    @create (or (= @user.program true) (= @user.role "hr"))
     @read (or (= @user.role "hr") (= @user.role "manager") (= (object/get @entity staffAccount) @user.id))
     id : string!
     staffAccount : FixtureViewer
@@ -78,7 +78,7 @@ orbital MockSeedHostOrbital {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
     @read none "no read policy: the create authority decides"
-    @create (= @user.role "hr")
+    @create (or (= @user.program true) (= @user.role "hr"))
     id : string!
     staffAccount : FixtureViewer
   }
@@ -86,7 +86,7 @@ orbital MockSeedHostOrbital {
   entity HrRoleOnly [persistent: hrroleonly] {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
-    @create (= @user.role "hr")
+    @create (or (= @user.program true) (= @user.role "hr"))
     @read (= @user.role "hr")
     id : string!
     staffAccount : FixtureViewer
@@ -95,7 +95,7 @@ orbital MockSeedHostOrbital {
   entity HrShared [persistent: hrshared] {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
-    @create (= @user.role "hr")
+    @create (or (= @user.program true) (= @user.role "hr"))
     @read (or (= (object/get @entity staffAccount) @user.id) (= (object/get @entity visibility) "public"))
     @read public "A test fixture: a row marked visibility public is meant for every visitor, signed in or not."
     id : string!
@@ -107,7 +107,7 @@ orbital MockSeedHostOrbital {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
     @read (= (object/get @entity personId) @user.id)
-    @create (= (object/get @entity personId) @user.id)
+    @create (or (= @user.program true) (= (object/get @entity personId) @user.id))
     id : string!
     personId : FixtureViewer
   }

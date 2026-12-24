@@ -4,6 +4,40 @@
  "note": "The country the collector stores comes only from the request header the countryHeader knob names (a trusted CDN header); no knob, no header or a value that is not two letters stores none.",
  "cases": [
   {
+   "id": "control-each-beacon-goes-intake-to-writer-and-is-answered-stored",
+   "steps": [
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/one\"}",
+      "headers": { "x-forwarded-for": "1.2.3.4", "user-agent": "t" }
+     },
+     "expect": {
+      "emits": [
+       { "event": "BEACON_ACCEPTED", "payload": {} },
+       { "event": "EVENT_RECORDED", "payload": { "path": "/one" } },
+       { "event": "BEACON_ANSWERED", "payload": { "status": 202 } }
+      ]
+     }
+    },
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/two\"}",
+      "headers": { "x-forwarded-for": "5.6.7.8", "user-agent": "t" }
+     },
+     "expect": {
+      "emits": [
+       { "event": "EVENT_RECORDED", "payload": { "path": "/two" } },
+       { "event": "BEACON_ANSWERED", "payload": { "status": 202 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "a-configured-country-header-is-stored-upper-cased",
    "steps": [
     {

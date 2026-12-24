@@ -1,6 +1,6 @@
 app std-agent-background [
   version: "0.1.0",
-  description: "std-agent-background — one person's switch for the work an agent prepares on its own. An app sends its reasons to look (LOOK_WANTED) here instead of straight to std-agent-suggestions; they pass on as SUGGESTIONS_TRIGGERED only while that person has not switched background work off. Off is one row of theirs, and switching on deletes it, so a person who never touched the switch has it on. Asking the agent directly is not affected. It draws nothing: BACKGROUND_SHOWN carries the state for a settings row."
+  description: "std-agent-background — one person's switch for the work an agent prepares on its own. An app sends its reasons to look (LOOK_WANTED) here instead of straight to std-agent-suggestions; they pass on as SUGGESTIONS_TRIGGERED only while that person has not switched background work off. Off is one row of theirs, and switching on deletes it, so a person who never touched the switch has it on. Asking the agent directly is not affected. The composed traits draw nothing: BACKGROUND_SHOWN carries the state for a settings row, and the atom's own page says whether it is on."
 ]
 
 ;; @capabilities "switch background agent work off, pause proactive suggestions, stop the agent working by itself"
@@ -8,13 +8,15 @@ app std-agent-background [
 type BackgroundOffRow = { id : string!, ownerId : string! }
 
 orbital AgentBackgroundKit {
+  expects entity Member [identity]
+
   entity AgentBackgroundOff [persistent: agentBackgroundOff] {
-    @create (= (object/get @entity ownerId) @user.id)
+    @create (or (= @user.program true) (= (object/get @entity ownerId) @user.id))
     @delete (= (object/get @entity ownerId) @user.id)
     @read (= (object/get @entity ownerId) @user.id)
     @update none "The row's presence is the switch; it is created or deleted, never changed."
     id : string! @description "The person's own id: one row each."
-    ownerId : string! @description "Who switched background work off." @synonyms "user, owner"
+    ownerId : Member! @description "Who switched background work off." @synonyms "user, owner"
   }
 
   trait AgentBackgroundSwitch -> @rebindable AgentBackgroundOff [server] {
@@ -23,12 +25,12 @@ orbital AgentBackgroundKit {
 
     state ready {
       INIT -> ready when (!= @user.role "anonymous")
-        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  limit: 1  emit: { success: BackgroundRead, failure: BackgroundFailed } })
       INIT -> ready when (= @user.role "anonymous")
       BackgroundRead -> ready
         (emit BACKGROUND_SHOWN { on: (= (array/len ?data) 0) })
       LOOK_WANTED -> ready when (!= @user.role "anonymous")
-        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundForLook, failure: BackgroundFailed } })
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  limit: 1  emit: { success: BackgroundForLook, failure: BackgroundFailed } })
       LOOK_WANTED -> ready when (= @user.role "anonymous")
       BackgroundForLook -> ready when (= (array/len ?data) 0)
         (emit SUGGESTIONS_TRIGGERED {})
@@ -38,9 +40,10 @@ orbital AgentBackgroundKit {
       BACKGROUND_SET -> ready when (and (!= @user.role "anonymous") (not ?on))
         (persist create AgentBackgroundOff { id: @user.id  ownerId: @user.id } { emit: { success: BackgroundSwitched, failure: BackgroundRefused } })
       BackgroundSwitched -> ready
-        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  limit: 1  emit: { success: BackgroundRead, failure: BackgroundFailed } })
       BackgroundRefused -> ready
-        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  emit: { success: BackgroundRead, failure: BackgroundFailed } })
+        (emit BACKGROUND_FAILED { error: (default ?error "") })
+        (fetch AgentBackgroundOff { filter: (= (object/get @entity ownerId) @user.id)  limit: 1  emit: { success: BackgroundRead, failure: BackgroundFailed } })
       BACKGROUND_SET -> ready when (= @user.role "anonymous")
       BackgroundFailed -> ready
         (emit BACKGROUND_FAILED { error: (default ?error "") })
@@ -113,5 +116,56 @@ orbital AgentBackgroundKit {
     }
   }
 
-  page "/agent-background" as AgentBackgroundPage -> AgentBackgroundSwitch, AgentBackgroundRasm
+  entity AgentBackgroundScreenView [runtime] {
+    id : string!
+    backgroundOn : boolean = true
+  }
+
+  trait AgentBackgroundScreen -> AgentBackgroundScreenView [client] {
+    @description "The atom's own page: says whether background work is on for this person."
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+        (render-ui main { type: typography, variant: body, color: muted, content: @config.waiting })
+      BACKGROUND_SHOWN -> shown
+        (set @entity.backgroundOn ?on)
+        (render-ui main { type: typography, variant: body, content: (if ?on @config.onText @config.offText) })
+      BACKGROUND_FAILED -> waiting
+        (render-ui main { type: typography, variant: body, color: muted, content: ?error })
+    }
+
+    state shown {
+      INIT -> shown
+        (render-ui main { type: typography, variant: body, content: (if @entity.backgroundOn @config.onText @config.offText) })
+      BACKGROUND_SHOWN -> shown
+        (set @entity.backgroundOn ?on)
+        (render-ui main { type: typography, variant: body, content: (if ?on @config.onText @config.offText) })
+      BACKGROUND_FAILED -> waiting
+        (render-ui main { type: typography, variant: body, color: muted, content: ?error })
+    }
+
+    listens {
+      AgentBackgroundSwitch.BACKGROUND_SHOWN -> BACKGROUND_SHOWN
+      AgentBackgroundSwitch.BACKGROUND_FAILED -> BACKGROUND_FAILED
+      BACKGROUND_SHOWN { on : boolean! }
+        @description "Whether background work is on for this person."
+      BACKGROUND_FAILED { error : string! }
+        @description "The switch could not be read or changed."
+    }
+
+    config {
+      waiting : string = "…"
+        @label "Shown until the state arrives"
+        @tier "presentation"
+      onText : string = "Background work is on."
+        @label "Shown when background work is on"
+        @tier "presentation"
+      offText : string = "Background work is off."
+        @label "Shown when background work is off"
+        @tier "presentation"
+    }
+  }
+
+  page "/agent-background" as AgentBackgroundPage -> AgentBackgroundSwitch, AgentBackgroundRasm, AgentBackgroundScreen
 }

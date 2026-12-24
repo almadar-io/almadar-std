@@ -497,7 +497,46 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-829** A panel stays painted after it is given an empty rect (std, `ui/rasm/atoms/std-rasm-stack`) [mechanical]. `STACK_PAINT` paints only when the rect has a height, and nothing clears the last paint, so a stack with a look that is placed at 0 by 0 leaves its old panel on screen, moved to the page corner. Reproduction: hide a `std-rasm-cell-pin` whose child is a stack with a look. Trait Wars' enemy card showed it 2026-12-23; the pin places a hidden child far off the page meanwhile. Severity: low. Root cause: one-off. Pillar: none. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-832`
+- **G-STD-833** [mechanical] — `std-rasm-board-3d`'s `floorTaps` can never fire: its arm needs `groundX` and `groundY` on RASM_POINTER, and `ui/rasm/atoms/std-rasm-surface.lolo` does not carry them from the canvas pointer event. A tap on a 3D floor therefore answers only when every cell is an actor of its own, which the 3D game boards do as a workaround. Reproduction: a ground board with one floor actor and `floorTaps: true`; tap it. Found 2026-12-23. Prevention rung: (3), a golden through the surface and the board together.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+
+- **G-STD-838** [mechanical] — `std-chrome` can miss a page's load event and answer `navigation-timeout` for a page that loaded. The second `navigate` to the same address in one browser is the case: everything comes from the cache, Chrome's own trace shows the load event 0.1 s after the navigation and the page running at 55 frames a second, yet PAGE_NAVIGATE waits out `navigationTimeoutMs`. Seen 2026-12-24 on four 3D game boards (holiday, arena, tactics, survival) in the phone scenario of a `std-browser-e2e` run, on every try; the steps after it work. The atom does keep a load event that arrives before the `Page.navigate` reply (`loadSeen`), so the event is lost before that arm or in a stage it does not cover; not looked into further. Reproduce: two scenarios that navigate to `/holiday-depth-3d` one after the other. Prevention rung: (3), a golden with the event in every order around the reply.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+Next code: `G-STD-839`
+
+- **G-STD-834** [architectural] — A program that composes std-seed-instances beside an entity with an invariant fails validate with `ORB_S_INVARIANT_VIOLATED`. Owner: almadar-std (`store/atoms/std-seed-instances.lolo`) with the orbital-core prover. Symptom: std-inventory (`InventorySeed`) does not validate 0/0. Reproduction: `orb validate` std-inventory (the finding is from a Phase 8 run report, not rerun here). The cause is inferred, not run: the prover assumes the seeder's `persist batch`, whose target is chosen at run time, can create any row, including an approved ApprovalRequest with no `decidedAt`. Prevention rung: (2) the prover checks a seed write against the declared instances.
+  Pillar: none. Severity: critical.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-835** [mechanical] — No lint refuses a client-sent event on a `stepOwner: program` trait, although the owner ruled such a trait accepts none. Owner: almadar-std (`cli/atoms/std-orb-lint-program-step-write.lolo`). Symptom: the protection rests only on the convention that an entry trait checks the visitor and then sends to a writer trait. Reproduction: by reading; `ORB_T_PROGRAM_TRAIT_CLIENT_EVENT` is in no std file, the written lint is held and not mounted. Prevention rung: (2) `orb validate`, that lint.
+  Pillar: 3. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-836** [mechanical] — A shipped web hook whose handler trait is placed per session keeps no state between calls, because each call with no client id is a new signed-out visitor. Owner: almadar-std (hook atoms; which ones are affected is not checked). Symptom: a handler that counts, deduplicates or remembers across calls starts fresh every time. Reproduction: by reading, not run: call one such hook twice and read the handler's state. Prevention rung: (3) goldens, two calls to one hook per atom.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+- **G-STD-837** [mechanical] — One CLI test failed once under full load with `ORB_LINT_INDEX_MISSING`: a lint got its input without its index. Owner: almadar-std (`cli/atoms/std-orb-lint-input.lolo` and the lint engine). Symptom: it passed alone and on a rerun. Possible cause, unverified: a delivery-order race inside validate under load. The test name and the lint were not recorded. Prevention rung: (3) goldens that run the lint engine under load.
+  Pillar: 2. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-832** [mechanical] — The link-pin gate proves a link by the token hash in the event payload, not by state the session holds. Owner: behaviors/lolo/flow/atoms/std-share-link-review.lolo (`LinkPinGate`). Symptom: a caller that sends a known token hash passes the gate without having opened the link in this session. Reproduction: by reading, not run. Prevention rung: (3) goldens, a case where a session that never opened the link sends the hash and is refused.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
 - **G-STD-831** [mechanical] — `orb serve` with the documented development issuer (`OIDC_ISSUER_URL=http://auth-dev.localhost:8088`) can never verify a signed-in request: std-orb-serve writes `keysHost` as that name, and `os/tcp-connect` refuses a name that resolves to loopback, so each request answers `keys-unavailable` and the page says "The server refused this page: Unauthorized". Owner: std-orb-serve with std-http-client (an address to dial apart from the host header). Reproduce: serve an app with `signIn`, sign in as a persona. Workaround: the app declares its own `Server.orbitals.HttpServerOrbital` with a literal issuer host. Seen 2026-12-23. Prevention rung: (3) an e2e that signs in on a plain local serve.
   Pillar: none. Severity: medium.

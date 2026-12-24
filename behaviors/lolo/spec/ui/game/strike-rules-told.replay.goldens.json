@@ -1,0 +1,211 @@
+{
+ "atom": "../ui/game/rules/atoms/std-strike-rules.lolo",
+ "trait": "StrikeRules",
+ "orbital": "StrikeRulesOrbital",
+ "cases": [
+  {
+   "id": "the-rules-are-told-in-order-with-every-field-filled",
+   "config": {
+    "rules": [
+     {
+      "id": "high",
+      "fact": "higher",
+      "percent": 25
+     },
+     {
+      "id": "open",
+      "fact": "always",
+      "percent": 100,
+      "mine": "m",
+      "theirs": "open",
+      "near": "n",
+      "ground": "g",
+      "under": "u",
+      "per": "level",
+      "crit": true
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT"
+    },
+    {
+     "from": "active",
+     "event": "RULES_ASK",
+     "payload": {},
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "RULES_TOLD",
+        "payload": {
+         "rules": [
+          {
+           "id": "high",
+           "fact": "higher",
+           "percent": 25,
+           "mine": "",
+           "theirs": "",
+           "near": "",
+           "ground": "",
+           "under": "",
+           "per": "one",
+           "crit": false
+          },
+          {
+           "id": "open",
+           "fact": "always",
+           "percent": 100,
+           "mine": "m",
+           "theirs": "open",
+           "near": "n",
+           "ground": "g",
+           "under": "u",
+           "per": "level",
+           "crit": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-rules-are-told-as-an-empty-list",
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT"
+    },
+    {
+     "from": "active",
+     "event": "RULES_ASK",
+     "payload": {},
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "RULES_TOLD",
+        "payload": {
+         "rules": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "rules-replaced-while-playing-are-the-ones-told",
+   "config": {
+    "rules": [
+     {
+      "id": "high",
+      "fact": "higher",
+      "percent": 25
+     },
+     {
+      "id": "open",
+      "fact": "always",
+      "percent": 100,
+      "mine": "m",
+      "theirs": "open",
+      "near": "n",
+      "ground": "g",
+      "under": "u",
+      "per": "level",
+      "crit": true
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT"
+    },
+    {
+     "from": "active",
+     "event": "SET_RULES",
+     "payload": {
+      "rules": [
+       {
+        "id": "low",
+        "fact": "lower",
+        "percent": -25
+       }
+      ]
+     }
+    },
+    {
+     "from": "active",
+     "event": "RULES_ASK",
+     "payload": {},
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "RULES_TOLD",
+        "payload": {
+         "rules": [
+          {
+           "id": "low",
+           "fact": "lower",
+           "percent": -25,
+           "mine": "",
+           "theirs": "",
+           "near": "",
+           "ground": "",
+           "under": "",
+           "per": "one",
+           "crit": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-nothing-is-told-unasked",
+   "config": {
+    "rules": [
+     {
+      "id": "high",
+      "fact": "higher",
+      "percent": 25
+     },
+     {
+      "id": "open",
+      "fact": "always",
+      "percent": 100,
+      "mine": "m",
+      "theirs": "open",
+      "near": "n",
+      "ground": "g",
+      "under": "u",
+      "per": "level",
+      "crit": true
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT",
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "RULES_TOLD"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

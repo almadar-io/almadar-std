@@ -1146,7 +1146,7 @@ orbital AgentSuggestionsOrbital {
         (set @entity.pressed "")
         (set @entity.paints (+ @entity.paints 1))
         (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
-        (navigate @config.historyLink)
+        (navigate (default @config.historyLink "/"))
       RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.scene.open (= @entity.pressed ?id) (or (str/startsWith ?id (str/concat @config.id ":accept:")) (str/startsWith ?id (str/concat @config.id ":dismiss:")) (str/startsWith ?id (str/concat @config.id ":toggle:")) (= ?id (str/concat @config.id ":analyze")) (= ?id (str/concat @config.id ":prev")) (= ?id (str/concat @config.id ":next")) (= ?id (str/concat @config.id ":history")) (and @config.closable (= ?id (str/concat @config.id ":close")))))))
         (set @entity.pressed "")
         (set @entity.paints (+ @entity.paints 1))
@@ -1162,7 +1162,7 @@ orbital AgentSuggestionsOrbital {
       RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":next")) (< @entity.scene.page @entity.scene.pages))
         (emit PAGE_PRESSED { page: (+ @entity.scene.page 1) })
       RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":history")) (!= @config.historyLink ""))
-        (navigate @config.historyLink)
+        (navigate (default @config.historyLink "/"))
       RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":analyze")))
         (emit ANALYZE_PRESSED {})
       RASM_ACTIVATE -> ready when (and @entity.scene.open @config.closable (= ?id (str/concat @config.id ":close")))
@@ -1559,6 +1559,9 @@ orbital AgentSuggestionsOrbital {
               (set @entity.done @route.done)
               (program/dispatch @route.event (array/reduce (array/filter (default @route.numbers []) (fn k (object/has @sent @k))) @sent (fn all k (object/set @all @k (default (str/to-number (object/get (default ?payload {}) @k "")) 0)))) { key: (str/concat "suggestion:" ?id), emit: { success: ActionFired, failure: ActionNotFired } }))))
       RUN_ACTION -> idle when (not (array/some @config.routes (fn r (= @r.action (default ?action "")))))
+      SuggestionWaitsAgain -> idle
+      SuggestionLost -> idle
+        (emit SUGGESTION_ACTION_FAILED { id: @entity.suggestionId, action: @entity.action, error: (default ?error "") })
     }
 
     state running {
@@ -1819,6 +1822,8 @@ orbital AgentSuggestionsOrbital {
   }
 
   page "/agent-suggestions" as AgentSuggestionsPage -> AgentSuggestionInboxModel, AgentSuggestionInbox, AgentSuggestionsRasm, AgentSuggestionProposer, AgentSuggestionTrigger, AgentSuggestionRunner, AgentSuggestionLoop, AgentSuggestionLlm, SuggestChatRequest, SuggestChatRequestDelay, SuggestChatRequestDeadline, SuggestChatHttp, SuggestChatHttpFrame
+
+  page boot as AgentSuggestionsActionBoot -> AgentSuggestionAction
 }
 
 ;; The suggestions and run records live outside AgentSuggestionsOrbital, so a consumer
