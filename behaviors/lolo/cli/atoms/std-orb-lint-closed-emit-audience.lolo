@@ -4,12 +4,13 @@ app std-orb-lint-closed-emit-audience [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-closed-emit-audience — the `orb lint closed-emit-audience <file>` command. An event that carries no declared row reaches every client whose mounted trait declares a matching listen, so the listens line is what states who hears it. A trait that runs in the browser (`[client]`) or is placed on a route page, and listens with no `when` guard and no `per` key to an `external` emit of a trait whose linked entity is not readable by everyone (`@read none`, `@read server` or an `@read` predicate, its own or a collection sibling's), is ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER when that emit declares no row position (a row position is judged per receiving viewer). An emitter that itself runs in the browser is not reported. Clean answers `lint closed-emit-audience: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-closed-emit-audience — the `orb lint closed-emit-audience <file>` command. An event that carries no declared row reaches every client whose mounted trait declares a matching listen, so the listens line is what states who hears it. A trait that runs in the browser (`[client]`) or is placed on a route page, and listens with no `when` guard and no `per` key to an `external` emit of a trait whose linked entity no client may read (`@read none`, `@read server` or the program-only read predicate, its own or, for `none` and the predicate, a collection sibling's), is ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER when that emit declares no row position (a row position is judged per receiving viewer). An entity with any other read predicate is not closed. A trait hearing its own emit and an emitter that itself runs in the browser are not reported; one emitter, event and listener is reported once. Clean answers `lint closed-emit-audience: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-closed-emit-audience"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type AudNode = string | number | boolean | [AudNode?] | Map string AudNode?
+type AudList = [AudNode?]
 type AudField = { name : string, type : string, entity : string, items : AudField, properties : [AudField], additionalProperties : AudField }
 type AudEmit = { event : string, scope : string, payloadEntity : string, payloadSchema : [AudField] }
 type AudSource = { kind : string, trait : string, orbital : string }
@@ -44,11 +45,11 @@ orbital OrbLintClosedEmitAudienceOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (let ((ents (array/filter (array/flatten (array/map @orbitals (fn eo (array/concat [(object/get @eo "entity" {})] (object/get @eo "auxiliaryEntities" []))))) (fn e (validate/object @e)))))
-          (let ((ownClosed (array/filter @ents (fn e (or (object/has (object/get @e "access_waivers" {}) "read") (object/has (object/get @e "access_waivers" {}) "read_server") (and (object/has @e "read_policy") (!= (object/get @e "read_policy" true) true)))))))
-          (let ((closedCols (array/map (array/filter @ownClosed (fn e (!= (object/get @e "collection" "") ""))) (fn e (object/get @e "collection" "")))))
+          (let ((ownClosed (array/filter @ents (fn e (or (object/has (object/get @e "access_waivers" {}) "read") (object/has (object/get @e "access_waivers" {}) "read_server") (if (validate/array (object/get @e "read_policy" true)) (let ((rp : AudList (default (as (object/get @e "read_policy" true) AudList) []))) (and (= (array/len @rp) 3) (= (array/nth @rp 0) "=") (= (array/nth @rp 1) (str/concat "@" "user.program")) (= (array/nth @rp 2) true))) false))))))
+          (let ((closedCols (array/map (array/filter @ownClosed (fn e (and (!= (object/get @e "collection" "") "") (not (object/has (object/get @e "access_waivers" {}) "read_server"))))) (fn e (object/get @e "collection" "")))))
           (let ((closed (array/concat
                   (array/map @ownClosed (fn e (object/get @e "name" "")))
-                  (array/map (array/filter @ents (fn e (and (not (object/has @e "read_policy")) (not (object/has (object/get @e "access_waivers" {}) "read")) (not (object/has (object/get @e "access_waivers" {}) "read_server")) (array/includes @closedCols (object/get @e "collection" ""))))) (fn e (object/get @e "name" ""))))))
+                  (array/map (array/filter @ents (fn e (and (not (object/has @e "read_policy")) (not (object/has @e "create_policy")) (not (object/has @e "update_policy")) (not (object/has @e "delete_policy")) (= (array/len (object/keys (object/get @e "access_waivers" {}))) 0) (array/includes @closedCols (object/get @e "collection" ""))))) (fn e (object/get @e "name" ""))))))
           (let ((sent : [AudSent] (array/flatten (array/map @orbitals (fn so
               (let ((sboot (array/flatten (array/map (array/filter (object/get @so "pages" []) (fn p (= (object/get @p "protocol" "") "boot"))) (fn p (array/map (object/get @p "traits" []) (fn r (object/get @r "ref" (object/get @r "name" "")))))))))
                 (array/flatten (array/map (object/get @so "traits" []) (fn t
@@ -68,7 +69,7 @@ orbital OrbLintClosedEmitAudienceOrbital {
                                          (array/concat @props (array/map @props (fn p (object/get @p "items" {}))))))))))
                                  (fn c (or (and (object/has @c "entity") (not (str/startsWith (object/get @c "entity" "") "@"))) (= (object/get @c "type" "") (str/concat "@" "entity")))))))))
                         (fn d { orbital: (object/get @so "name" ""), trait: (object/get @t "name" ""), event: (object/get @d "event" ""), linked: @linked })))))))))))))
-            (array/flatten (array/map @orbitals (fn lo
+            (array/unique (array/flatten (array/map @orbitals (fn lo
               (let ((boot (array/flatten (array/map (array/filter (object/get @lo "pages" []) (fn p (= (object/get @p "protocol" "") "boot"))) (fn p (array/map (object/get @p "traits" []) (fn r (object/get @r "ref" (object/get @r "name" ""))))))))
                     (routed (array/flatten (array/map (array/filter (object/get @lo "pages" []) (fn p (and (= (object/get @p "protocol" "") "") (!= (object/get @p "path" "") "")))) (fn p (array/map (object/get @p "traits" []) (fn r (object/get @r "ref" (object/get @r "name" "")))))))))
                 (array/flatten (array/map
@@ -81,6 +82,7 @@ orbital OrbLintClosedEmitAudienceOrbital {
                               (ev (object/get @l "event" "")))
                           (let ((hit (array/first (array/filter @sent (fn s
                                   (and (= (object/get @s "event" "") @ev)
+                                       (not (and (= (object/get @s "orbital" "") (object/get @lo "name" "")) (= (object/get @s "trait" "") (object/get @w "name" ""))))
                                        (or (= (object/get @src "kind" "") "any")
                                            (and (= (object/get @src "kind" "") "trait") (= (object/get @s "orbital" "") (object/get @lo "name" "")) (= (object/get @s "trait" "") (object/get @src "trait" "")))
                                            (and (= (object/get @src "kind" "") "orbital") (= (object/get @s "orbital" "") (object/get @src "orbital" "")) (= (object/get @s "trait" "") (object/get @src "trait" ""))))))))))
@@ -88,8 +90,8 @@ orbital OrbLintClosedEmitAudienceOrbital {
                               []
                               (let ((who (str/concat (object/get @lo "name" "") "." (object/get @w "name" "")))
                                     (from (str/concat (object/get @hit "orbital" "") "." (object/get @hit "trait" ""))))
-                                (let ((fnd : [OrbFinding] [{ code: @config.codes.xClosedEmitUnguardedListener.code, path: (str/concat "orbitals." (object/get @lo "name" "") ".traits." (object/get @w "name" "") ".listens"), message: (str/concat "`" @who "` listens to `" @from "." @ev "` with no `when` guard and no `per` key, and `" @from "` is linked to `" (object/get @hit "linked" "") "`, whose rows not every client may read: the event declares no row, so it reaches every client that mounts this listener"), suggestion: (str/concat "State who hears `" @ev "` on this `listens` line of `" @who "`: add a `when` guard over the viewer and the payload"), severity: "error" }]))
-                                  @fnd))))))))))))))))))))))
+                                (let ((fnd : [OrbFinding] [{ code: @config.codes.xClosedEmitUnguardedListener.code, path: (str/concat "orbitals." (object/get @lo "name" "") ".traits." (object/get @w "name" "") ".listens"), message: (str/concat "`" @who "` listens to `" @from "." @ev "` with no `when` guard and no `per` key, and `" @from "` is linked to `" (object/get @hit "linked" "") "`, whose rows no client may read: the event declares no row, so it reaches every client that mounts this listener"), suggestion: (str/concat "State who hears `" @ev "` on this `listens` line of `" @who "`: add a `when` guard over the viewer and the payload"), severity: "error" }]))
+                                  @fnd)))))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "closed-emit-audience", scope: @entity.scope, findings: @entity.findings })
@@ -110,7 +112,7 @@ orbital OrbLintClosedEmitAudienceOrbital {
       OrbLintInput.LINT_INPUT -> LINT_INPUT
     }
     config {
-      codes : LintClosedEmitAudienceCodes = { xClosedEmitUnguardedListener: { code: "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", category: "trait_event", description: "A browser or route-page listener with no `when` guard and no `per` key hears a row-less event of a trait whose entity not every client may read" } }
+      codes : LintClosedEmitAudienceCodes = { xClosedEmitUnguardedListener: { code: "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", category: "trait_event", description: "A browser or route-page listener with no `when` guard and no `per` key hears a row-less event of a trait whose entity no client may read" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }
