@@ -2184,15 +2184,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "tag",
-                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
-                  "op": "tag",
-                  "args": [
-                    "core-v11.0.0"
-                  ]
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "commit" }
               }
             ]
           },
@@ -2217,6 +2210,28 @@
             "target": "11.0.0",
             "next": "11.0.0",
             "bump": "major"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
+                  "op": "tag",
+                  "args": [
+                    "core-v11.0.0"
+                  ]
+                }
+              }
+            ]
           }
         },
         {
@@ -6237,12 +6252,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_WRITE_DONE",
-                "payload": {}
-              },
-              {
-                "event": "REL_ENTRY",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "cargolock" }
               }
             ]
           },
@@ -6331,6 +6342,25 @@
                 "file": "core/package.json",
                 "tag": "core-v",
                 "registry": "npmjs"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_WRITE_DONE",
+                "payload": {}
+              },
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
               }
             ]
           }
@@ -7847,12 +7877,12 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_WRITE_DONE",
+                "event": "REL_LOCK_NEXT",
                 "payload": {}
               },
               {
-                "event": "REL_ENTRY",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "cargolock" }
               }
             ]
           },
@@ -7910,6 +7940,25 @@
               {
                 "path": "orbital-rust/Cargo.toml",
                 "text": "[workspace.package]\nversion = \"19.1.0\"\n"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_WRITE_DONE",
+                "payload": {}
+              },
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
               }
             ]
           }
@@ -8173,12 +8222,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_STEP_NEXT",
-                "payload": {}
-              },
-              {
-                "event": "REL_BUILD_NEXT",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "step" }
               }
             ]
           },
@@ -8257,6 +8302,25 @@
               }
             },
             "entries": []
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_NEXT",
+                "payload": {}
+              },
+              {
+                "event": "REL_BUILD_NEXT",
+                "payload": {}
+              }
+            ]
           }
         }
       ]
@@ -9232,8 +9296,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_RESTORE_NEXT",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "restored" }
               }
             ],
             "neverEmits": [
@@ -9326,6 +9390,24 @@
         {
           "trait": "OrbRelease",
           "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RESTORE_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "RELEASE_ANSWERED"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
           "event": "REL_RESTORED",
           "payload": {
             "value": {
@@ -9336,16 +9418,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_RESTORE_NEXT",
-                "payload": {}
-              },
-              {
-                "event": "RELEASE_ANSWERED",
-                "payload": {
-                  "status": 500,
-                  "body": "",
-                  "stderr": "Error: orb release: gate step 1 (bash) exited 2. The files this run wrote and had not committed were put back. Fix it and re-run to resume."
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "restored" }
               }
             ]
           },
@@ -9416,6 +9490,29 @@
               {
                 "path": "orbital-rust/Cargo.lock",
                 "text": "B"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RESTORE_NEXT",
+                "payload": {}
+              },
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: gate step 1 (bash) exited 2. The files this run wrote and had not committed were put back. Fix it and re-run to resume."
+                }
               }
             ]
           }
@@ -9658,12 +9755,12 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_WRITE_DONE",
+                "event": "REL_LOCK_NEXT",
                 "payload": {}
               },
               {
-                "event": "REL_ENTRY",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "cargolock" }
               }
             ],
             "entity": {
@@ -9743,6 +9840,25 @@
               {
                 "path": "orbital-rust/Cargo.toml",
                 "text": "[workspace.package]\nversion = \"19.1.0\"\n"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_WRITE_DONE",
+                "payload": {}
+              },
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
               }
             ]
           }
@@ -9834,12 +9950,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_WRITE_DONE",
-                "payload": {}
-              },
-              {
-                "event": "REL_ENTRY",
-                "payload": {}
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "cargolock" }
               }
             ],
             "neverEmits": [
@@ -9897,6 +10009,28 @@
                 "tag": "core-v",
                 "registry": "npmjs"
               }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_WRITE_DONE",
+                "payload": {}
+              },
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
             ]
           }
         },
@@ -9987,15 +10121,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "tag",
-                  "cwd": "/w/orbital-rust",
-                  "op": "tag",
-                  "args": [
-                    "v19.2.0"
-                  ]
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "commit" }
               }
             ],
             "entity": {
@@ -10046,6 +10173,28 @@
               }
             ]
           }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust",
+                  "op": "tag",
+                  "args": [
+                    "v19.2.0"
+                  ]
+                }
+              }
+            ]
+          }
         }
       ]
     },
@@ -10067,15 +10216,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "lock-add",
-                  "cwd": "/w/orbital-rust",
-                  "op": "add",
-                  "args": [
-                    "Cargo.lock"
-                  ]
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "commit" }
               }
             ],
             "entity": {
@@ -10119,6 +10261,28 @@
               {
                 "path": "orbital-rust/Cargo.lock",
                 "text": "B"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "lock-add",
+                  "cwd": "/w/orbital-rust",
+                  "op": "add",
+                  "args": [
+                    "Cargo.lock"
+                  ]
+                }
               }
             ]
           }
@@ -10191,15 +10355,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "tag",
-                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
-                  "op": "tag",
-                  "args": [
-                    "v19.4.2"
-                  ]
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "lockcommit" }
               }
             ],
             "entity": {
@@ -10234,6 +10391,28 @@
               {
                 "path": "orbital-rust/Cargo.lock",
                 "text": "B"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "tag",
+                  "cwd": "/w/orbital-rust/crates/orbital-shell-typescript",
+                  "op": "tag",
+                  "args": [
+                    "v19.4.2"
+                  ]
+                }
               }
             ]
           }
@@ -11561,7 +11740,8 @@
               "restores": [
                 {
                   "path": "orbital-rust/crates/orbital-shell-typescript/templates/almadar-shell/packages/client/package.json",
-                  "text": "{\n  \"name\": \"@almadar/shell-client\",\n  \"dependencies\": {\n    \"@almadar/core\": \"^11.3.0\",\n    \"@almadar/kernel\": \"^19.1.0\",\n    \"react\": \"^19.0.0\"\n  }\n}\n"
+                  "text": "{\n  \"name\": \"@almadar/shell-client\",\n  \"dependencies\": {\n    \"@almadar/core\": \"^11.3.0\",\n    \"@almadar/kernel\": \"^19.1.0\",\n    \"react\": \"^19.0.0\"\n  }\n}\n",
+                  "written": "{\n  \"name\": \"@almadar/shell-client\",\n  \"dependencies\": {\n    \"@almadar/core\": \"^11.6.2\",\n    \"@almadar/kernel\": \"^19.4.2\",\n    \"react\": \"^19.0.0\"\n  }\n}\n"
                 }
               ]
             }
@@ -13559,13 +13739,8 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "src-head",
-                  "cwd": "/w/orbital-rust/crates/orbital-core",
-                  "op": "head",
-                  "args": []
-                }
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": { "then": "commit" }
               }
             ],
             "neverEmits": [
@@ -13596,6 +13771,29 @@
             "target": "18.1.1",
             "next": "18.1.1",
             "bump": "patch"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": { "value": { "bytes": 1 } },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "src-head",
+                  "cwd": "/w/orbital-rust/crates/orbital-core",
+                  "op": "head",
+                  "args": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_RETRY_START"
+            ]
           }
         },
         {
@@ -19044,7 +19242,7 @@
           "from": "running",
           "event": "REL_HOME_READ",
           "payload": {
-            "value": "/h"
+            "value": { "value": "/h" }
           },
           "expect": {
             "state": "running",
@@ -19074,7 +19272,7 @@
           "from": "running",
           "event": "REL_HOME_READ",
           "payload": {
-            "value": ""
+            "value": { "value": "" }
           },
           "expect": {
             "state": "running",
@@ -19773,7 +19971,7 @@
               {
                 "event": "REL_INFLIGHT_SAVED",
                 "payload": {
-                  "bytes": 0
+                  "value": { "bytes": 0 }
                 }
               }
             ],
@@ -19828,7 +20026,9 @@
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
           "payload": {
-            "bytes": 10
+            "value": {
+              "bytes": 10
+            }
           },
           "expect": {
             "state": "running",
@@ -19858,7 +20058,9 @@
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
           "payload": {
-            "bytes": 10
+            "value": {
+              "bytes": 10
+            }
           },
           "expect": {
             "state": "running",
@@ -19886,7 +20088,9 @@
           "from": "running",
           "event": "REL_RECOVER_CUR",
           "payload": {
-            "data": "Vw=="
+            "value": {
+              "data": "Vw=="
+            }
           },
           "expect": {
             "state": "running",
@@ -19926,7 +20130,9 @@
           "from": "running",
           "event": "REL_RECOVER_CUR",
           "payload": {
-            "data": "VA=="
+            "value": {
+              "data": "VA=="
+            }
           },
           "expect": {
             "state": "running",
@@ -19969,7 +20175,9 @@
           "from": "running",
           "event": "REL_RECOVER_CUR",
           "payload": {
-            "data": "WA=="
+            "value": {
+              "data": "WA=="
+            }
           },
           "expect": {
             "state": "running",
@@ -20015,7 +20223,9 @@
           "from": "running",
           "event": "REL_RECOVER_PUT",
           "payload": {
-            "bytes": 1
+            "value": {
+              "bytes": 1
+            }
           },
           "expect": {
             "state": "running",
@@ -20087,7 +20297,9 @@
           "from": "running",
           "event": "REL_RECOVER_CLEARED",
           "payload": {
-            "bytes": 20
+            "value": {
+              "bytes": 20
+            }
           },
           "expect": {
             "state": "running",
@@ -20150,7 +20362,9 @@
           "from": "running",
           "event": "REL_RECOVER_READ",
           "payload": {
-            "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W3sicGF0aCI6ImNvcmUvcGFja2FnZS5qc29uIiwidGV4dCI6IlQiLCJ3cml0dGVuIjoiVyJ9XX0="
+            "value": {
+              "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W3sicGF0aCI6ImNvcmUvcGFja2FnZS5qc29uIiwidGV4dCI6IlQiLCJ3cml0dGVuIjoiVyJ9XX0="
+            }
           },
           "expect": {
             "state": "running",
@@ -20183,7 +20397,9 @@
           "from": "running",
           "event": "REL_RECOVER_READ",
           "payload": {
-            "data": "eyJyb290IjoiL2Vsc2V3aGVyZSIsImZpbGVzIjpbeyJwYXRoIjoiY29yZS9wYWNrYWdlLmpzb24iLCJ0ZXh0IjoiVCIsIndyaXR0ZW4iOiJXIn1dfQ=="
+            "value": {
+              "data": "eyJyb290IjoiL2Vsc2V3aGVyZSIsImZpbGVzIjpbeyJwYXRoIjoiY29yZS9wYWNrYWdlLmpzb24iLCJ0ZXh0IjoiVCIsIndyaXR0ZW4iOiJXIn1dfQ=="
+            }
           },
           "expect": {
             "state": "running",
@@ -20213,7 +20429,9 @@
           "from": "running",
           "event": "REL_RECOVER_READ",
           "payload": {
-            "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W119"
+            "value": {
+              "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W119"
+            }
           },
           "expect": {
             "state": "running",
@@ -20243,7 +20461,9 @@
           "from": "running",
           "event": "REL_RECOVER_READ",
           "payload": {
-            "data": "bm9wZQ=="
+            "value": {
+              "data": "bm9wZQ=="
+            }
           },
           "expect": {
             "state": "running",
@@ -20271,7 +20491,9 @@
           "from": "running",
           "event": "REL_RECOVER_EXISTS",
           "payload": {
-            "ok": false
+            "value": {
+              "ok": false
+            }
           },
           "expect": {
             "state": "running",

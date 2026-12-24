@@ -700,7 +700,7 @@ orbital OrbReleaseOrbital {
         (emit REL_REG_ASK { requestId: "check" })
 
       REL_REG_ASK -> running
-        (emit REL_NPM_RUN { stage: @payload.requestId, argv: ["view" (if (= @payload.requestId "wait") (default (array/nth (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))) @entity.waitAt) @entity.name) @entity.name) "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)] })
+        (emit REL_NPM_RUN { stage: @payload.requestId, argv: ["view" (if (= @payload.requestId "wait") (default (array/nth (array/reduce (array/concat [@entity.name] (array/map (array/filter (default (object/get @entity.cur "steps") []) (fn st (and (= (object/get @st "phase") "publish") (!= (default (object/get @st "package") "") "")))) (fn st (object/get @st "package")))) [] (fn acc p (if (array/includes @acc @p) @acc (array/append @acc @p)))) @entity.waitAt) @entity.name) @entity.name) "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)], env: @entity.npmEnv })
       REL_NPM_DONE -> running when (and (!= @payload.stage "whoami") (= @payload.exitCode 0) (str/startsWith (str/trim @payload.stdout) "["))
         (emit REL_LOOKED { requestId: @payload.stage, versions: (default (json/parse (str/trim @payload.stdout) VersionList) []) })
       REL_NPM_DONE -> running when (and (!= @payload.stage "whoami") (= @payload.exitCode 0) (not (str/startsWith (str/trim @payload.stdout) "[")))
@@ -899,7 +899,7 @@ orbital OrbReleaseOrbital {
         (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml"), text: (default (bytes/to-string @payload.value.data) "") }))
         (emit REL_INFLIGHT_SAVE { then: "pinlock" })
       REL_INFLIGHT_SAVED -> running when (= @entity.inflightThen "pinlock")
-        (emit REL_PNPM_RUN { stage: "pinlock", argv: ["-C" (os/path-join @entity.root @entity.repo (default (object/get @entity.cur "pinLock") "")) "install" "--lockfile-only" "--ignore-scripts"] })
+        (emit REL_PNPM_RUN { stage: "pinlock", argv: ["-C" (os/path-join @entity.root @entity.repo (default (object/get @entity.cur "pinLock") "")) "install" "--lockfile-only" "--ignore-scripts"], env: @entity.npmEnv })
       REL_SHIP_STEP -> running when (and (not (and (= @entity.mode "release") (> (array/len @entity.pinWrites) 0) (!= (default (object/get @entity.cur "pinLock") "") "") (not @entity.pinLocked))) (= @entity.mode "release") @payload.lock)
         (os/exists { anchor: "cwd" path: (os/path-join @entity.repo (os/path-dir @entity.file) "pnpm-lock.yaml") } { key: "lock", emit: { success: REL_LOCK_EXISTS, failure: REL_FAILED } })
       REL_SHIP_STEP -> running when (and (not (and (= @entity.mode "release") (> (array/len @entity.pinWrites) 0) (!= (default (object/get @entity.cur "pinLock") "") "") (not @entity.pinLocked))) (= @entity.mode "release") (not @payload.lock) @payload.cargoLock)
@@ -909,7 +909,7 @@ orbital OrbReleaseOrbital {
       REL_SHIP_STEP -> running when (= @entity.mode "pending")
         (let ((srcs (default (object/get @entity.cur "sources") []))) (if (= (array/len @srcs) 0) (emit REL_GIT_STEP { requestId: "tag", cwd: (os/path-join @entity.root @entity.repo), op: "tag", args: [(str/concat @entity.tagPrefix @entity.target)] }) (do (set @entity.srcList @srcs) (set @entity.srcAt 0) (set @entity.srcHeads []) (emit REL_GIT_STEP { requestId: "src-head", cwd: (os/path-join @entity.root (default (array/nth @srcs 0) "")), op: "head", args: [] }))))
       REL_LOCK_EXISTS -> running when @payload.value.ok
-        (emit REL_PNPM_RUN { stage: "lock", argv: ["-C" (os/path-join @entity.root @entity.repo (os/path-dir @entity.file)) "install" "--lockfile-only" "--ignore-scripts" "--ignore-workspace"] })
+        (emit REL_PNPM_RUN { stage: "lock", argv: ["-C" (os/path-join @entity.root @entity.repo (os/path-dir @entity.file)) "install" "--lockfile-only" "--ignore-scripts" "--ignore-workspace"], env: @entity.npmEnv })
       REL_LOCK_EXISTS -> running when (not @payload.value.ok)
         (emit REL_GIT_STEP { requestId: "add", cwd: (os/path-join @entity.root @entity.repo), op: "add", args: (array/concat [@entity.file] (array/concat @entity.pinWrites (if @entity.pinLocked [(os/path-join (default (object/get @entity.cur "pinLock") "") "pnpm-lock.yaml")] []))) })
       REL_PNPM_DONE -> running when (and (= @payload.stage "pinlock") (= @payload.exitCode 0))
@@ -967,7 +967,7 @@ orbital OrbReleaseOrbital {
         (set @entity.step (default (if (>= @entity.stepAt 0) (array/nth @entity.steps @entity.stepAt) null) { phase: "build", tool: "node", args: [], env: {} }))
         (set @entity.lines (array/append @entity.lines (str/concat "     " @entity.stepPhase " step " (+ @entity.stepAt 1) ": " (default (object/get @entity.step "tool") "node") " " (str/join (array/map (default (object/get @entity.step "args") []) (fn a (str/replaceAll (str/replaceAll (str/replaceAll @a "{version}" @entity.target) "{root}" @entity.root) "{mode}" (if @entity.publish "publish" "check")))) " "))))
         (if (and (= @entity.stepPhase "publish") (!= (default (object/get @entity.step "package") "") ""))
-          (emit REL_NPM_RUN { stage: "step", argv: ["view" (default (object/get @entity.step "package") "") "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)] })
+          (emit REL_NPM_RUN { stage: "step", argv: ["view" (default (object/get @entity.step "package") "") "versions" "--json" "--registry" (if (= @entity.registry "github") @config.github @config.npmjs)], env: @entity.npmEnv })
           (emit REL_STEP_GO { }))
       REL_STEP_NEXT -> running when (and (>= @entity.stepAt (array/len @entity.steps)) (= @entity.stepPhase "build"))
         (set @entity.buildAt (+ @entity.buildAt 1))
