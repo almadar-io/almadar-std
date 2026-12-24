@@ -6,7 +6,8 @@
       "id": "a-row-without-a-category-lands-in-the-declared-null-bucket",
       "note": "nullCategoryLabel names the bucket; no value is invented",
       "config": {
-        "nullCategoryLabel": "No status"
+        "nullCategoryLabel": "No status",
+        "categoryField": "status"
       },
       "steps": [
         {
@@ -71,7 +72,7 @@
     {
       "id": "control-blank-null-category-label-leaves-the-row-out",
       "note": "the documented default: a row with no category has no bucket",
-      "config": {},
+      "config": { "categoryField": "status" },
       "steps": [
         {
           "from": "idle",
@@ -338,7 +339,8 @@
       "id": "a-look-draws-the-chart-that-way",
       "note": "look bar-horizontal reaches the chart",
       "config": {
-        "look": "bar-horizontal"
+        "look": "bar-horizontal",
+        "categoryField": "status"
       },
       "steps": [
         {
@@ -392,7 +394,7 @@
     {
       "id": "control-no-look-draws-the-chart-type",
       "note": "without look the chart type decides: bar is bar-vertical",
-      "config": {},
+      "config": { "categoryField": "status" },
       "steps": [
         {
           "from": "idle",
@@ -444,14 +446,14 @@
     },
     {
       "id": "series-fields-draw-one-series-per-field",
-      "config": { "aggregation": "sum", "valueField": "onHand", "seriesFields": [{ "field": "onHand", "labelKey": "a.onHand" }, { "field": "reorderPoint", "labelKey": "a.reorderPoint" }] },
+      "config": { "categoryField": "status", "aggregation": "sum", "valueField": "onHand", "seriesFields": [{ "field": "onHand", "labelKey": "a.onHand" }, { "field": "reorderPoint", "labelKey": "a.reorderPoint" }] },
       "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
         "payload": { "data": [{ "id": "a", "status": "open", "onHand": 5, "reorderPoint": 2 }, { "id": "b", "status": "open", "onHand": 3, "reorderPoint": 1 }, { "id": "c", "status": "won", "onHand": 4, "reorderPoint": 6 }], "totalCount": 3 },
         "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 8 }, { "label": "won", "value": 4 }], "series": [{ "name": "a.onHand", "data": [{ "label": "open", "value": 8 }, { "label": "won", "value": 4 }] }, { "name": "a.reorderPoint", "data": [{ "label": "open", "value": 3 }, { "label": "won", "value": 6 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
     },
     {
       "id": "split-by-draws-one-series-per-value-of-the-field",
-      "config": { "splitBy": "kind" },
+      "config": { "categoryField": "status", "splitBy": "kind" },
       "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
         "payload": { "data": [{ "id": "a", "status": "open", "kind": "x" }, { "id": "b", "status": "open", "kind": "y" }, { "id": "c", "status": "won", "kind": "x" }], "totalCount": 3 },
         "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 2 }, { "label": "won", "value": 1 }], "series": [{ "name": "x", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 1 }] }, { "name": "y", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 0 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
@@ -473,7 +475,7 @@
     },
     {
       "id": "ratio-is-a-percent-and-a-zero-denominator-bucket-is-left-out",
-      "config": { "aggregation": "ratio", "valueField": "done", "denominatorField": "planned" },
+      "config": { "categoryField": "status", "aggregation": "ratio", "valueField": "done", "denominatorField": "planned" },
       "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
         "payload": { "data": [{ "id": "a", "status": "open", "done": 1, "planned": 4 }, { "id": "b", "status": "open", "done": 2, "planned": 4 }, { "id": "c", "status": "won", "done": 0, "planned": 0 }], "totalCount": 3 },
         "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 37.5 }], "series": [], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]

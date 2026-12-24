@@ -524,7 +524,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: yes (`orb validate` rule).
 
-Next code: `G-STD-848`
+Next code: `G-STD-849`
 
 - **G-STD-843** [mechanical] — The `.lolo` kernel loses the mount of a program-wide trait that arrives while its session's end is pending. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-dispatch.lolo`). Symptom: the mount is mailed to `program` (the owner chosen at `KERNEL_DISPATCH`, about line 401), while the end waits only for mail under `session:<id>` (`KERNEL_SESSION_END`, about line 635), so the session ends and is not revived, where EXEC-DIST-9 says a mount that arrives during a pending end revives it. Reproduction: golden `a-mount-request-that-arrives-while-an-end-is-pending-runs-after-the-end-and-revives-the-session` in `spec/kernel/kernel-dispatch.replay.goldens.json` (reported failing by an earlier run; not rerun here). That golden is reported stale too, expecting a boot-page trait's mount at `session:s1` where EXEC-BOUND-9 says `program`; fixing only the golden would hide the defect. Prevention rung: (3) verifiers, a parity case that ends a session with a run in flight and then mounts.
   Pillar: 1. Severity: medium.
@@ -1341,4 +1341,9 @@ Next code: `G-STD-848`
   Pillar: none. Severity: medium.
   Root cause: periphery.
   Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-848** [mechanical] — The std-rasm-app golden sets a knob the atom never declared. `spec/ui/rasm/app.replay.goldens.json` case `chrome-none-reserves-no-nav-space` plays `App` with `config: { chrome: "none" }`; no committed version of `ui/rasm/organisms/std-rasm-app.lolo` declares `chrome` (the atom and its golden arrived together in the 2026-12-22 checkpoint 8de813103 of the Rasm app work, P-098, paused), and `App` binds its `children` list at the call site, so no step can state "no room for the floating navigation". Owner: almadar-std (`ui/rasm/organisms/std-rasm-app`). Symptom: `orb goldens` on the file: `step config: App declares no knob chrome`; the case is listed in `scripts/gates/known-failures/goldens.txt`. Either the atom gains the knob its golden describes (a page with no floating navigation reserves no space under its content) or the case goes with the design. Reproduction: `orb goldens behaviors/lolo/spec/ui/rasm/app.replay.goldens.json`. Prevention rung: (3) the goldens replay (it does catch it).
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
   Validate-preventable: no.
