@@ -541,7 +541,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-857`
+- **G-STD-857** [mechanical] — A `program/open` that names no `integrations` validates clean and is refused at run time: `program/open: name the guest's integrations, "live" or "mock"` (`orbital-core/crates/runtime/src/kernel/guests/open.rs:267`; a `local` guest is exempt). Owner: almadar-std (a std lint atom that reads the shared lint index). Seen 2026-12-24 in Counter Court (`line-up-flat`): the rival never moved and the page said "The rival lost its thread", while its rule tests and photo run stayed green; fixed there with `integrations: "mock"`. Still open, found by reading every call: `almadar-behaviors` `studio/atoms/studio-architect-workspace.lolo:981` and `orbvim/atoms/orbvim-plugins.lolo:132`; each needs its author's choice of "live" or "mock", since it decides whether the guest reaches real services. Reproduce: open either and read the `*_FAILED` event's error. The rung that should catch it: `orb validate`, where an options literal without the key and without `local: true` is decidable on the IR; add it under its family in the validate rule queue (A3).
+  Pillar: none. Severity: high.
+  Root cause: periphery.
+  Evidence: observed.
+  Validate-preventable: yes (`orb validate` rule).
+
+Next code: `G-STD-858`
 
 - **G-STD-843** [mechanical] — The `.lolo` kernel loses the mount of a program-wide trait that arrives while its session's end is pending. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-dispatch.lolo`). Symptom: the mount is mailed to `program` (the owner chosen at `KERNEL_DISPATCH`, about line 401), while the end waits only for mail under `session:<id>` (`KERNEL_SESSION_END`, about line 635), so the session ends and is not revived, where EXEC-DIST-9 says a mount that arrives during a pending end revives it. Reproduction: golden `a-mount-request-that-arrives-while-an-end-is-pending-runs-after-the-end-and-revives-the-session` in `spec/kernel/kernel-dispatch.replay.goldens.json` (reported failing by an earlier run; not rerun here). That golden is reported stale too, expecting a boot-page trait's mount at `session:s1` where EXEC-BOUND-9 says `program`; fixing only the golden would hide the defect. Prevention rung: (3) verifiers, a parity case that ends a session with a run in flight and then mounts.
   Pillar: 1. Severity: medium.
