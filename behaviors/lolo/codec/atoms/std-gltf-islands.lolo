@@ -1,8 +1,8 @@
 app std-gltf-islands [
   version: "1.0.0",
-  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps only the largest connected component by triangle count. Every triangle outside it is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
 ]
-;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the largest connected piece"
+;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the body and its larger separate pieces"
 
 type GiAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
 type GiBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
@@ -39,7 +39,7 @@ orbital GiOrbital {
     edges : [number] = []
     lab : [number] = []
     tl : [number] = []
-    best : number = -1
+    keep : [number] = []
     kept : number = 0
     err : string = ""
   }
@@ -98,11 +98,18 @@ orbital GiOrbital {
         (emit GI_ROUND { })
       GI_ROUNDED -> idle when (= (array/len @entity.edges) 0)
         (set @entity.tl (array/map (array/range 0 @entity.triCount) (fn t (default (array/nth @entity.lab (default (array/nth @entity.idx (* 3 @t)) 0)) 0))))
-        (set @entity.best (array/reduce (array/unique @entity.tl) -1 (fn acc l (if (> (array/count @entity.tl (fn x (= @x @l))) (array/count @entity.tl (fn x (= @x @acc)))) @l @acc))))
-        (set @entity.kept (array/count @entity.tl (fn x (= @x @entity.best))))
+        (set @entity.keep (let ((sizes (array/map (array/unique @entity.tl) (fn l { l: @l, n: (array/count @entity.tl (fn x (= @x @l))) })))) (let ((top (array/reduce @sizes 0 (fn acc p (math/max @acc @p.n))))) (array/map (array/filter @sizes (fn p (>= @p.n (* @top @config.keepShare)))) (fn p @p.l)))))
+        (set @entity.kept (array/count @entity.tl (fn x (array/some @entity.keep (fn l (= @l @x))))))
         (emit GI_RESOLVED { })
       GI_RESOLVED -> idle
-        (emit GLTF_ISLANDS_DONE { tag: @entity.tag, data: (bytes/concat [(bytes/slice @entity.data 0 @entity.idxBase) (bytes/concat (array/map (array/range 0 @entity.triCount) (fn t (if (= (default (array/nth @entity.tl @t) 0) @entity.best) (bytes/slice @entity.data (+ @entity.idxBase (* 3 @t @entity.idxW)) (+ @entity.idxBase (* 3 (+ @t 1) @entity.idxW))) (let ((w (default (bytes/write-uint (default (array/nth @entity.idx (* 3 @t)) 0) @entity.idxW "le") (bytes/from-string "")))) (bytes/concat [@w @w @w])))))) (bytes/slice @entity.data (+ @entity.idxBase (* @entity.idxCount @entity.idxW)))]), kept: @entity.kept, dropped: (- @entity.triCount @entity.kept) })
+        (emit GLTF_ISLANDS_DONE { tag: @entity.tag, data: (bytes/concat [(bytes/slice @entity.data 0 @entity.idxBase) (bytes/concat (array/map (array/range 0 @entity.triCount) (fn t (if (array/some @entity.keep (fn l (= @l (default (array/nth @entity.tl @t) 0)))) (bytes/slice @entity.data (+ @entity.idxBase (* 3 @t @entity.idxW)) (+ @entity.idxBase (* 3 (+ @t 1) @entity.idxW))) (let ((w (default (bytes/write-uint (default (array/nth @entity.idx (* 3 @t)) 0) @entity.idxW "le") (bytes/from-string "")))) (bytes/concat [@w @w @w])))))) (bytes/slice @entity.data (+ @entity.idxBase (* @entity.idxCount @entity.idxW)))]), kept: @entity.kept, dropped: (- @entity.triCount @entity.kept) })
+    }
+
+    config {
+      keepShare : number = 0.01
+        @label "Keep share"
+        @description "The smallest piece that is kept, as a share of the largest piece's triangles: 0.01 keeps separate hands, feet and shoes and drops stray specks; 1 keeps only the largest piece."
+        @tier "domain"
     }
 
     emits {
@@ -112,7 +119,7 @@ orbital GiOrbital {
         kept : number!
         dropped : number!
       }
-        @description "The glb with every triangle outside the largest connected piece made degenerate; kept and dropped count triangles."
+        @description "The glb with every triangle outside the kept pieces made degenerate; kept and dropped count triangles."
         @tier "primary"
       GLTF_ISLANDS_FAILED -> external {
         tag : string!

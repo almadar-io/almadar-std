@@ -108,7 +108,7 @@ orbital RasmGridOrbital {
         (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit GRID_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "GRID_LAYOUT" }])))
       RASM_RESIZE -> ready when (not (and (or (> @config.fold 0) (array/some @config.rows (fn t (> (default @t.view 0) 0)))) (!= ?height @entity.viewH)))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["grid/rule/idle" "grid/border/idle" @config.look] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (when (and (!= ?layout null) (or (= @config.tracksFrom "system") @config.asymmetric))
           (when (or (!= (math/floor (default ?layout.columns 0)) @entity.sysColumns) (!= (default ?layout.asymmetry 0) @entity.sysAsym))
             (do

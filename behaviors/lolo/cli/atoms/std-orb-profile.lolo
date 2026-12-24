@@ -93,6 +93,7 @@ orbital OrbProfileOrbital {
     pageError : string = ""
     cycles : number = 1
     only : [string] @description "The behaviors --only names, comma separated; empty profiles every one listed." = []
+    direct : [string] @description "The --pages paths under --base, comma separated; when given, the launchpad pass measures exactly these pages of any served app and reads no catalog." = []
     cycle : number = 1
   }
 
@@ -229,9 +230,9 @@ orbital OrbProfileOrbital {
       INIT -> ready
       PROFILE_CALLED -> ready when (== (json/parse (default @payload.rawBody "") ProfileArgs) null)
         (emit PROFILE_ANSWERED { status: 500, body: "profile: the call's arguments could not be read" })
-      PROFILE_CALLED -> ready when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply", "--storage"] @a))))))
-        (emit PROFILE_ANSWERED { status: 400, body: "usage: orb profile <program.lolo> | catalog | launchpad [--limit N] [--only a,b] [--report json] [--samply] [--pid N] [--settle MS] [--cycles N] [--heap] [--cpu] [--clicks] [--machine [full]] [--base URL] [--storage JSON]" })
-      PROFILE_CALLED -> starting when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (not (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply", "--storage"] @a)))))))
+      PROFILE_CALLED -> ready when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--pages", "--sampled", "--samply", "--storage"] @a))))))
+        (emit PROFILE_ANSWERED { status: 400, body: "usage: orb profile <program.lolo> | catalog | launchpad [--limit N] [--only a,b] [--report json] [--samply] [--pid N] [--settle MS] [--cycles N] [--heap] [--cpu] [--clicks] [--machine [full]] [--base URL] [--pages /path,/path] [--storage JSON]" })
+      PROFILE_CALLED -> starting when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (not (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--pages", "--sampled", "--samply", "--storage"] @a)))))))
         (let ((args : ProfileArgs (json/parse (default @payload.rawBody "") ProfileArgs)))
           (let ((argv @args.argv))
             (do
@@ -251,6 +252,7 @@ orbital OrbProfileOrbital {
               (set @entity.cycles (let ((at (array/findIndex @argv (fn a (= @a "--cycles"))))) (if (< @at 0) 1 (math/max 1 (default (str/to-number (default (array/nth @argv (+ @at 1)) "")) 1)))))
               (set @entity.cycle 1)
               (set @entity.only (let ((at (array/findIndex @argv (fn a (= @a "--only"))))) (if (< @at 0) [] (array/filter (str/split (default (array/nth @argv (+ @at 1)) "") ",") (fn n (!= @n ""))))))
+              (set @entity.direct (let ((at (array/findIndex @argv (fn a (= @a "--pages"))))) (if (< @at 0) [] (array/filter (str/split (default (array/nth @argv (+ @at 1)) "") ",") (fn n (!= @n ""))))))
               (set @entity.heap (array/includes @argv "--heap"))
               (set @entity.cpu (array/includes @argv "--cpu"))
               (set @entity.machine (let ((at (array/findIndex @argv (fn a (= @a "--machine"))))) (if (< @at 0) "off" (if (= (default (array/nth @argv (+ @at 1)) "") "full") "full" "side"))))
@@ -380,7 +382,11 @@ orbital OrbProfileOrbital {
       PROFILE_CHROME_FAILED -> ready
         (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile launchpad: Chrome could not start (" ?code "): " ?message) })
-      PROFILE_BROWSER_READY -> browsing
+      PROFILE_BROWSER_READY -> browsing when (> (array/len @entity.direct) 0)
+        (set @entity.queue @entity.direct)
+        (set @entity.index 0)
+        (emit PROFILE_PAGE_NEXT {})
+      PROFILE_BROWSER_READY -> browsing when (= (array/len @entity.direct) 0)
         (behavior/catalog { paths: ["std", "almadar-behaviors"], exposure: [] } { traits: false, emit: { success: PROFILE_PAGES_LISTED, failure: PROFILE_FAILED } })
       PROFILE_PAGES_LISTED -> browsing
         (let ((entries : [ProfileCatalogEntry] ?value))
@@ -442,7 +448,7 @@ orbital OrbProfileOrbital {
         (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_PAGES_DONE {})
       PROFILE_TRACING -> browsing when (not @entity.clicks)
-        (emit PROFILE_PAGE_NAVIGATE { key: "profile", url: (str/concat @entity.baseUrl "/" @entity.current) })
+        (emit PROFILE_PAGE_NAVIGATE { key: "profile", url: (str/concat @entity.baseUrl (if (> (array/len @entity.direct) 0) "" "/") @entity.current) })
       PROFILE_TRACING -> browsing when @entity.clicks
         (emit PROFILE_CLICK { key: "nav", find: (str/concat "[...document.querySelectorAll('[role=treeitem]:not([aria-expanded])')].find(e => e.textContent.trim() === " (json/stringify @entity.current) ")") })
       PROFILE_PAGE_LOADED -> browsing when (and (= ?key "profile") (and (!= @entity.storage "") (not @entity.storageSeeded)))
@@ -452,13 +458,15 @@ orbital OrbProfileOrbital {
           (set @entity.storageSeeded true)
           (emit PROFILE_PAGE_NAVIGATE { key: "seed", url: (str/concat @entity.baseUrl "/") }))
       PROFILE_PAGE_LOADED -> browsing when (= ?key "seed")
-        (emit PROFILE_PAGE_NAVIGATE { key: "profile", url: (str/concat @entity.baseUrl "/" @entity.current) })
+        (emit PROFILE_PAGE_NAVIGATE { key: "profile", url: (str/concat @entity.baseUrl (if (> (array/len @entity.direct) 0) "" "/") @entity.current) })
       PROFILE_PAGE_LOADED -> browsing when (= ?key "profile")
         (emit PROFILE_SETTLE { key: "settle", delayMs: @entity.settleMs })
       PROFILE_PAGE_FAILED -> browsing
         (set @entity.pageError (str/concat ?code ": " ?error))
         (emit PROFILE_TRACE_STOP { label: @entity.current })
-      PROFILE_SETTLED -> browsing when (= (default ?key "") "settle")
+      PROFILE_SETTLED -> browsing when (and (= (default ?key "") "settle") (> (array/len @entity.direct) 0))
+        (emit PROFILE_TRACE_STOP { label: @entity.current })
+      PROFILE_SETTLED -> browsing when (and (= (default ?key "") "settle") (= (array/len @entity.direct) 0))
         (emit PROFILE_EVALUATE { key: "page-shows", expression: (str/concat "Boolean(document.body && (document.body.innerText || '').includes('" @entity.current "'))") })
       PROFILE_EVALUATED -> browsing when (= ?key "page-shows")
         (let ((shown (default (object/get (object/get (object/get (default (json/parse ?frame ProfileBoolReply) { result: { result: { value: false } } }) "result") "result") "value") false)))

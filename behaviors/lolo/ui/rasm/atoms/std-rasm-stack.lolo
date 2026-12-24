@@ -106,7 +106,7 @@ orbital RasmStackOrbital {
       RASM_PAGE_ORIGINS -> ready
         (set @entity.pageAt (object/get ?offsets @config.id null))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce (array/concat [@config.look @config.fallbackLook @config.divider "panel/header/idle"] (array/map (object/values @config.variants) (fn sh (default @sh.look "")))) {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.space (default ?space @entity.space))
         (when (not @entity.paintDue) (do (set @entity.paintDue true) (set @entity.paints (+ @entity.paints 1)) (emit STACK_PAINT { n: @entity.paints }) (kernel/submit "self" [{ "queue-back": "STACK_PAINT" }])))
         (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit STACK_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "STACK_LAYOUT" }])))

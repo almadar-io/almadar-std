@@ -2,9 +2,9 @@ app std-strike-rules [
   version: "1.0.0",
   description: "Headless strike arithmetic from a declared list of rules. Every bonus is one row (a fact, the tags it needs, a percent), so a strike comes back with each line that changed it. The same answer serves a forecast of many squares and the strike itself. Subtracts no health and renders nothing."
 ]
-type StrikeFact = "always" | "higher" | "lower" | "far" | "pressed" | "between" | "beside" | "still" | "wounded" | "alone"
+type StrikeFact = "always" | "higher" | "lower" | "far" | "pressed" | "between" | "beside" | "still" | "wounded" | "alone" | "side" | "behind"
 type StrikeRule = { id : string!, fact : StrikeFact!, percent : number!, mine : string, theirs : string, near : string, ground : string, under : string, per : "one" | "level", crit : boolean }
-type StrikeFighter = { id : string!, team : string!, x : number!, y : number!, count : number!, power : number!, reach : number!, tags : [string]!, health : number!, maxHealth : number!, level : number! }
+type StrikeFighter = { id : string!, team : string!, x : number!, y : number!, count : number!, power : number!, reach : number!, tags : [string]!, health : number!, maxHealth : number!, level : number!, facing : StrikeSpot }
 type StrikeCell = { x : number!, y : number!, height : number!, tags : [string]! }
 type StrikeSpot = { x : number!, y : number! }
 type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, theirs : [string], targetAt : StrikeSpot, times : number }
@@ -47,7 +47,13 @@ orbital StrikeRulesOrbital {
                       (at (array/filter ?ground (fn g (and (= @g.x @foe.x) (= @g.y @foe.y)))))
                       (gap (grid/manhattan-distance { x: @q.x, y: @q.y } { x: @foe.x, y: @foe.y }))
                       (others (array/filter @living (fn f (and (!= @f.id @me.id) (!= @f.id @foe.id)))))
-                      (foeTags (default @q.theirs @foe.tags)))
+                      (foeTags (default @q.theirs @foe.tags))
+                      (facing : StrikeSpot (default @foe.facing { x: 0, y: 0 }))
+                      (dx (- @q.x @foe.x))
+                      (dy (- @q.y @foe.y)))
+                  (let ((faced (or (!= @facing.x 0) (!= @facing.y 0)))
+                        (wide (> (math/abs @dx) (math/abs @dy)))
+                        (tall (> (math/abs @dy) (math/abs @dx))))
                   (let ((rise (- (array/sum (array/map @from (fn g @g.height))) (array/sum (array/map @at (fn g @g.height))))))
                     (let ((lines : [StrikeLine] (array/map (array/filter @entity.rules (fn r (and
                           (or (= (default @r.mine "") "") (array/includes @me.tags (default @r.mine "")))
@@ -65,7 +71,9 @@ orbital StrikeRulesOrbital {
                             (and (= @r.fact "beside") (array/some @others (fn f (and (= @f.team @me.team) (or (= (default @r.near "") "") (array/includes @f.tags (default @r.near ""))) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @q.x, y: @q.y }) 1)))))
                             (and (= @r.fact "still") (and (not (default @q.walked false)) (= @q.x @me.x) (= @q.y @me.y)))
                             (and (= @r.fact "wounded") (< (* 2 @foe.health) @foe.maxHealth))
-                            (and (= @r.fact "alone") (not (array/some @others (fn f (and (= @f.team @foe.team) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @foe.x, y: @foe.y }) 1))))))))))
+                            (and (= @r.fact "alone") (not (array/some @others (fn f (and (= @f.team @foe.team) (= (grid/manhattan-distance { x: @f.x, y: @f.y } { x: @foe.x, y: @foe.y }) 1))))))
+                            (and (= @r.fact "side") (and @faced (or (and (not @wide) (not @tall)) (or (and @wide (= @facing.x 0)) (and @tall (= @facing.y 0))))))
+                            (and (= @r.fact "behind") (or (and @wide (< (* @dx @facing.x) 0)) (and @tall (< (* @dy @facing.y) 0))))))))
                           (fn r { id: @r.id, percent: (* @r.percent (if (= (default @r.per "one") "level") (- @me.level 1) 1)) }))))
                     (let ((base (math/round (* (* @me.count @me.power) (default @q.times 1))))
                           (percent (math/max @config.minPercent (+ 100 (array/sum (array/map @lines (fn l @l.percent)))))))
@@ -73,7 +81,7 @@ orbital StrikeRulesOrbital {
                         { attackerId: @me.id, targetId: @foe.id, x: @q.x, y: @q.y, base: @base, percent: @percent,
                           amount: (math/round (* @exact @luck)), least: (math/round (* @exact @low)), most: (math/round (* @exact @top)),
                           crit: (array/some @entity.rules (fn r (and (= (default @r.crit false) true) (array/some @lines (fn l (= @l.id @r.id)))))),
-                          lines: @lines })))))))))))))) }))
+                          lines: @lines }))))))))))))))) }))
     }
 
     emits {
@@ -100,7 +108,7 @@ orbital StrikeRulesOrbital {
     config {
       rules : [StrikeRule] = []
         @label "Rules"
-        @description "One row per bonus or penalty, all that apply add up. fact is what must hold on the board; mine and theirs are tags on the attacker and the target, ground and under are tags on the attacker's and the target's cell, near is the tag of the ally for beside. per level counts the levels above the first. crit marks the strike as critical"
+        @description "One row per bonus or penalty, all that apply add up. fact is what must hold on the board; mine and theirs are tags on the attacker and the target, ground and under are tags on the attacker's and the target's cell, near is the tag of the ally for beside. side and behind read the target's facing, a unit step: the longer axis from the target to the attacking cell picks the sector, a tie counts as side, and a target without a facing gives neither. per level counts the levels above the first. crit marks the strike as critical"
         @tier "domain"
       minPercent : number = 25
         @label "Least percent"
