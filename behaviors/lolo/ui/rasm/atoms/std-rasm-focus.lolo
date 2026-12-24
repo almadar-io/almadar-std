@@ -35,6 +35,9 @@ orbital RasmFocusOrbital {
         (emit RASM_STEP { id: (default (array/nth (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) @entity.index) ""), delta: 1 })
       RASM_KEY -> ready when (and (= ?key "decrease") (>= @entity.index 0))
         (emit RASM_STEP { id: (default (array/nth (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) @entity.index) ""), delta: -1 })
+      RASM_POINTER -> ready when (and (= ?kind "down") (array/includes @config.quietPress ?id) (array/includes (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) ?id))
+        (set @entity.index (array/indexOf (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) ?id))
+        (emit RASM_FOCUS { id: "" })
       RASM_POINTER -> ready when (and (= ?kind "down") (array/includes (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) ?id))
         (set @entity.index (array/indexOf (array/flatten (array/map (if @entity.trapped @entity.trapOrder @config.order) (fn o (array/concat [@o] (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.anchor @o))) (fn g @g.ids))))))) ?id))
         (emit RASM_FOCUS { id: ?id })
@@ -143,6 +146,10 @@ orbital RasmFocusOrbital {
         @label "Order"
         @description "Control ids in focus order."
         @tier "domain"
+      quietPress : [string] = []
+        @label "Quiet on press"
+        @description "Ids of touch areas with nothing to see: a press moves the focus position there but shows no focus ring; the keyboard still shows it."
+        @tier "presentation"
     }
   }
 

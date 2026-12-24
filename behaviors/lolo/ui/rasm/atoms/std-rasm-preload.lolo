@@ -12,6 +12,7 @@ orbital RasmPreloadOrbital {
     loading : boolean @description "True from a list or scene starting until every image has arrived." = false
     lists : Map string [string] @description "The image list each scene was given by RASM_PRELOAD with a scene, duplicates dropped. A scene name holds no dot." = {}
     scene : string @description "The scene being loaded, empty for the single list." = ""
+    started : boolean @description "True once the declared urls have begun loading." = false
   }
 
   trait RasmPreload -> RasmPreloadRun [client] {
@@ -49,6 +50,18 @@ orbital RasmPreloadOrbital {
         (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
       RASM_PRELOAD_SCENE -> idle
         (emit RASM_PRELOADED { id: @config.id, failed: 0, scene: ?scene })
+      RASM_ASSETS -> loading when (and (not @entity.started) (> (array/len @config.urls) 0) (> ?total 0) (= ?pending 0))
+        (set @entity.started true)
+        (set @entity.urls (array/unique @config.urls))
+        (set @entity.scene "")
+        (set @entity.loading true)
+        (emit RASM_PAINT {
+          id: @config.id,
+          z: @config.z,
+          texts: [],
+          nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
+        })
+        (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
       RASM_ASSETS -> idle
     }
 
@@ -155,6 +168,10 @@ orbital RasmPreloadOrbital {
         @label "Progress bar"
         @description "The std-rasm-progress (source data) bar to set as images arrive; none when empty."
         @tier "presentation"
+      urls : [string] = []
+        @label "Images for later"
+        @description "Images fetched once, by themselves, after everything on the first screen has arrived; none when empty."
+        @tier "domain"
     }
   }
 

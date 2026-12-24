@@ -1,13 +1,18 @@
 app std-game-calendar [
   version: "1.0.0",
-  description: "Headless game calendar: counts game days and weeks. Each DAY_END advances the day and emits CALENDAR_DAY {day, week, dayOfWeek}; the first day of a week also emits CALENDAR_WEEK {week}; reaching the optional dayLimit emits CALENDAR_LIMIT_REACHED {day} and stops the count. CALENDAR_LOAD {day} restores a saved day. The sole writer of the day counter."
+  description: "Headless game calendar: counts game days and weeks. Each DAY_END advances the day and emits CALENDAR_DAY {day, week, dayOfWeek}; the first day of a week also emits CALENDAR_WEEK {week}; reaching the optional dayLimit emits CALENDAR_LIMIT_REACHED {day} and stops the count. CALENDAR_LOAD {day, minute} restores a saved day and time. It also keeps the hours for a game that wants them: TIME_PASS {minutes} moves the clock and emits CALENDAR_TIME {day, minute, hour}, crossing into another part of the declared timetable emits CALENDAR_PERIOD {id, day, minute}, and midnight ends the day. The sole writer of the day counter and the clock."
 ]
+
+type CalendarPeriod = { id : string!, at : number! }
+
 orbital CalendarOrbital {
   entity CalendarState [runtime, shared] {
     id : string!
     day : number = 1
     week : number = 1
     dayOfWeek : number = 1
+    minute : number @description "Minutes since midnight." = 0
+    period : string @description "The timetable part the clock is in, empty before the first." = ""
   }
 
   trait GameCalendar -> @rebindable CalendarState [client] {
@@ -18,6 +23,8 @@ orbital CalendarOrbital {
         (set @entity.day @config.startDay)
         (set @entity.week (+ (math/floor (/ (- @config.startDay 1) (math/max @config.daysPerWeek 1))) 1))
         (set @entity.dayOfWeek (+ (math/mod (- @config.startDay 1) (math/max @config.daysPerWeek 1)) 1))
+        (set @entity.minute @config.startMinute)
+        (set @entity.period (array/reduce @config.timetable "" (fn part p (if (<= @p.at @config.startMinute) @p.id @part))))
       CALENDAR_LOAD -> active
         (let ((w (+ (math/floor (/ (- @payload.day 1) (math/max @config.daysPerWeek 1))) 1)) (dow (+ (math/mod (- @payload.day 1) (math/max @config.daysPerWeek 1)) 1))) (do
           (set @entity.day @payload.day)
@@ -32,9 +39,42 @@ orbital CalendarOrbital {
           (emit CALENDAR_DAY { day: @d, week: @w, dayOfWeek: @dow })
           (if (== @dow 1) (emit CALENDAR_WEEK { week: @w }) null)
           (if (and (> @config.dayLimit 0) (>= @d @config.dayLimit)) (emit CALENDAR_LIMIT_REACHED { day: @d }) null))))
+      TIME_PASS -> active when (<= ?minutes 0)
+      TIME_PASS -> active when (< (+ @entity.minute ?minutes) 1440)
+        (emit CALENDAR_CLOCK { minute: (+ @entity.minute ?minutes) })
+      TIME_PASS -> active when (and (> @config.dayLimit 0) (>= @entity.day @config.dayLimit))
+        (emit CALENDAR_CLOCK { minute: 1439 })
+      TIME_PASS -> active
+        (emit DAY_END { })
+        (emit CALENDAR_CLOCK { minute: (math/min (- (+ @entity.minute ?minutes) 1440) 1439) })
+      CALENDAR_CLOCK -> active
+        (let ((part : string (array/reduce @config.timetable "" (fn part p (if (<= @p.at ?minute) @p.id @part)))) (was : string @entity.period))
+          (do
+            (set @entity.minute ?minute)
+            (set @entity.period @part)
+            (emit CALENDAR_TIME { day: @entity.day, minute: ?minute, hour: (math/floor (/ ?minute 60)) })
+            (if (!= @part @was) (emit CALENDAR_PERIOD { id: @part, day: @entity.day, minute: ?minute }) null)))
     }
 
     emits {
+      CALENDAR_CLOCK -> internal { minute : number! }
+        @tier "internal"
+      DAY_END -> internal { id : string }
+        @tier "internal"
+      CALENDAR_TIME -> external {
+        day : number!
+        minute : number!
+        hour : number!
+      }
+        @description "The clock moved: minutes since midnight and the whole hour, 0 to 23"
+        @tier "domain"
+      CALENDAR_PERIOD -> external {
+        id : string!
+        day : number!
+        minute : number!
+      }
+        @description "The clock entered another part of the timetable; a jump over several parts names only the one it lands in, empty before the first of the day"
+        @tier "domain"
       CALENDAR_DAY -> external {
         day : number!
         week : number!
@@ -59,6 +99,10 @@ orbital CalendarOrbital {
         @description "The current game day ended; advance the calendar."
       CALENDAR_LOAD { day : number! }
         @description "Restore a saved day (week and day of week are derived)."
+      CALENDAR_CLOCK { minute : number! }
+        @description "Put the clock at this minute since midnight, 0 to 1439."
+      TIME_PASS { minutes : number! }
+        @description "This many game minutes went by; zero or less changes nothing, and one pass crosses midnight at most once. At the day limit the clock stops at 23:59."
     }
 
     config {
@@ -69,6 +113,14 @@ orbital CalendarOrbital {
       startDay : number = 1
         @label "Start Day"
         @description "Day number set on INIT."
+        @tier "domain"
+      startMinute : number = 0
+        @label "Start Time"
+        @description "Minutes since midnight on INIT, 0 to 1439."
+        @tier "domain"
+      timetable : [CalendarPeriod] = []
+        @label "Timetable"
+        @description "Parts of the day in order, each from its minute since midnight until the next one starts; empty means the day has no parts."
         @tier "domain"
       dayLimit : number = 0
         @label "Day Limit"

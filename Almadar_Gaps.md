@@ -503,7 +503,25 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-839`
+- **G-STD-839** [mechanical] — One card golden fails: `spec/ui/rasm/cards.replay.goldens.json` case `control-without-lane-headers-an-empty-board-paints-nothing` expects no RASM_PAINT, but std-rasm-cards answers CARDS_PAINT on an empty grouped board with an empty RASM_PAINT and a RASM_EXTENT of height 0 (102 of 103 pass). Seen 2026-12-24; neither file has changed since commit 6449a99e4, so the disagreement predates that day. An empty paint is what clears cards drawn earlier, so the expectation is probably the stale side; decide before changing either. Owner: behaviors/lolo/ui/rasm/atoms/std-rasm-cards.lolo. Reproduce: `orb goldens spec/ui/rasm/cards.replay.goldens.json` from `behaviors/lolo`. Prevention rung: (3) the goldens already catch it.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+
+- **G-STD-840** [mechanical] — Many Rasm atoms paint words that no assistive technology can read. std-rasm-surface gives a painted text a semantic only when the text names a `role`, std-rasm-text names one (`text` or `heading`, null when decorative), and other atoms leave it out without saying the text is decorative. Seen 2026-12-24 in Ashwood Camp: the trader's offer (std-rasm-notification) was on screen and absent from the page text; the notification's title, message and badge now carry `role: "text"`. A source scan the same day (texts without `role`, in a file that names no node either) lists 66 of the 290 atoms in `ui/rasm/atoms`, among them end-screen, chapter-card, slide-stage, stat-display, tooltip, meter, progress-bar, score-display, timer-display, form-field and section-header. It is a scan, not a reading of each: some of those texts may be decorative or named by their composer. Each needs a `role`, or a stated decorative null. Owner: behaviors/lolo/ui/rasm/atoms. Reproduce: serve a page that shows one of them and run a std-browser-e2e `see` step for its words. Prevention rung: (2) a lint for a RasmText built without `role`.
+  Pillar: none. Severity: medium.
+  Root cause: periphery.
+  Evidence: observed.
+  Validate-preventable: yes (`orb validate` rule).
+
+Next code: `G-STD-842`
+
+- **G-STD-841** [mechanical] — Headless Chromes that end without a clean exit leave their app clone behind, and `orb disk` cannot name or clear the place. Each Chrome start makes a copy-on-write clone of its app under the user's Darwin folder (`/private/var/folders/<xx>/<id>/X/com.google.Chrome.code_sign_clone/code_sign_clone.*`) and removes it only on a clean exit. Measured 2026-12-24 on the owner's Mac: 225 clones made since 12-18 (about 80 a day) with six Chromes running; a folder scan counts them as 341 GB, the real space is about 49 MB a clone (29 deleted freed 1.4 GB), so about 10 GB and about 4 GB more a day. Owner: almadar-std. Two parts: (1) `connect/atoms/std-chrome.lolo` closes its browser on CHROME_STOP (`Browser.close`), so the leak is every run that never reaches CHROME_STOP (a stopped session, a killed run): which runs those are is not established; (2) `cli/atoms/std-orb-disk.lolo` expands only `~/` and repo-relative paths, so its registry cannot name a folder under the per-user Darwin directory, and `--top` shows the clones at their apparent size. Reproduction: start and kill a headless Chrome, list the folder. Prevention rung: none in validate; a registry item that removes clones older than every running Chrome, once the registry can name the folder.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-834** [architectural] — A program that composes std-seed-instances beside an entity with an invariant fails validate with `ORB_S_INVARIANT_VIOLATED`. Owner: almadar-std (`store/atoms/std-seed-instances.lolo`) with the orbital-core prover. Symptom: std-inventory (`InventorySeed`) does not validate 0/0. Reproduction: `orb validate` std-inventory (the finding is from a Phase 8 run report, not rerun here). The cause is inferred, not run: the prover assumes the seeder's `persist batch`, whose target is chosen at run time, can create any row, including an approved ApprovalRequest with no `decidedAt`. Prevention rung: (2) the prover checks a seed write against the declared instances.
   Pillar: none. Severity: critical.

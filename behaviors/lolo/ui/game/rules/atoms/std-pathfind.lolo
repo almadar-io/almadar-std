@@ -23,6 +23,7 @@ orbital PathfindOrbital {
     toY : number = 0
     budget : number = 1000000000
     tag : string = ""
+    guards : [PathPoint] = []
   }
 
   trait Pathfind -> @rebindable PathGrid [client] {
@@ -51,6 +52,7 @@ orbital PathfindOrbital {
         (set @entity.fromX @payload.from.x)
         (set @entity.fromY @payload.from.y)
         (set @entity.budget @payload.budget)
+        (set @entity.guards (default @payload.guards []))
         (set @entity.tag @payload.tag)
         (emit PATH_RUN { go: true })
 
@@ -66,9 +68,18 @@ orbital PathfindOrbital {
                     (let ((cur : PathFlood (default (as @acc "PathFlood") @start)))
                       (if (= (array/len @cur.front) 0) @cur
                         (let ((none : Map string PathStep {})
+                              (noSteps : [PathStep] [])
                               (near : [PathStep] (array/filter
-                                (array/flatten (array/map @cur.front (fn f (array/map [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }] (fn s
-                                  { x: (+ @f.x @s.x), y: (+ @f.y @s.y), d: (+ @f.d (default (object/get @config.costs (if (grid/in-bounds { x: (+ @f.x @s.x), y: (+ @f.y @s.y) } @entity.width @entity.height) (default (array/nth @entity.cells (+ (* (+ @f.y @s.y) @w) (+ @f.x @s.x))) "") "") null) 1000000000)) })))))
+                                (array/flatten (array/map @cur.front (fn f
+                                  (let ((held : boolean (and (> (array/len @entity.guards) 0) (or (!= @f.x @entity.fromX) (!= @f.y @entity.fromY)) (array/some @entity.guards (fn g (and (= @g.x @f.x) (= @g.y @f.y))))))
+                                        (watch : [PathPoint] (array/filter @entity.guards (fn g (and (<= (math/abs (- @g.x @f.x)) 1) (<= (math/abs (- @g.y @f.y)) 1))))))
+                                    (if @held @noSteps
+                                      (array/filter
+                                        (array/map [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }] (fn s
+                                          { x: (+ @f.x @s.x), y: (+ @f.y @s.y), d: (+ @f.d (default (object/get @config.costs (if (grid/in-bounds { x: (+ @f.x @s.x), y: (+ @f.y @s.y) } @entity.width @entity.height) (default (array/nth @entity.cells (+ (* (+ @f.y @s.y) @w) (+ @f.x @s.x))) "") "") null) 1000000000)) }))
+                                        (fn c (or (= (array/len @watch) 0)
+                                                  (array/some @entity.guards (fn g (and (= @g.x @c.x) (= @g.y @c.y))))
+                                                  (not (array/some @watch (fn g (and (<= (math/abs (- @g.x @c.x)) 1) (<= (math/abs (- @g.y @c.y)) 1)))))))))))))
                                 (fn c (and (< @c.d 1000000000) (<= @c.d @entity.budget) (< @c.d (default (object/get @cur.dist (str/concat @c.x ":" @c.y) null) 1000000000))))))
                               (best : Map string PathStep (array/reduce @near @none (fn m c (let ((was : PathStep (default (object/get @m (str/concat @c.x ":" @c.y) null) { x: 0, y: 0, d: 1000000000 }))) (if (< @c.d @was.d) (object/merge @m (object/fromEntries [[(str/concat @c.x ":" @c.y) @c]])) @m)))))
                               (next : [PathStep] (object/values @best)))
@@ -139,8 +150,8 @@ orbital PathfindOrbital {
         @description "Load the grid: its size and one cell kind per cell, row-major."
       PATH_FIND { from : PathPoint!  to : PathPoint!  budget : number?  tag : string! }
         @description "Find the cheapest path between two cells; an optional budget bounds the reachable prefix."
-      PATH_REACH { from : PathPoint!  budget : number!  tag : string! }
-        @description "List the cells reachable from a cell within a movement budget."
+      PATH_REACH { from : PathPoint!  budget : number!  tag : string!  guards : [PathPoint]? }
+        @description "List the cells reachable from a cell within a movement budget; optional guard cells stop movement past them: beside a guard a step may only go onto it or out of its eight surrounding cells, and nothing continues from a guard's cell."
       PATH_RUN { go : boolean! }
         @description "Solve the stored query."
     }
