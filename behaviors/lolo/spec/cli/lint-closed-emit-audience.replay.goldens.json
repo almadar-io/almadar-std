@@ -1,0 +1,147 @@
+{
+ "atom": "cli/atoms/std-orb-lint-closed-emit-audience.lolo",
+ "trait": "OrbLintClosedEmitAudience",
+ "note": "A browser or route-page listener with no `when` and no `per` of a row-less external emit of a trait whose entity not every client may read.",
+ "cases": [
+  {
+   "id": "a-client-sibling-hearing-a-read-server-emit-unguarded-fires",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "access_waivers": {"read_server": "server only"}}, "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "GO", "scope": "external", "payloadSchema": [{"name": "n", "type": "number"}]}]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "trait", "trait": "S"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": [
+     {"code": "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", "path": "orbitals.A.traits.W.listens", "message": "`A.W` listens to `A.S.GO` with no `when` guard and no `per` key, and `A.S` is linked to `E`, whose rows not every client may read: the event declares no row, so it reaches every client that mounts this listener", "suggestion": "State who hears `GO` on this `listens` line of `A.W`: add a `when` guard over the viewer and the payload", "severity": "error"}
+    ]}}]}}
+   ]
+  },
+  {
+   "id": "a-route-page-listener-of-another-orbitals-read-none-emit-fires",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "access_waivers": {"read": "nobody"}}, "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "GO", "scope": "external"}]}
+      ]},
+      {"name": "B", "entity": {"name": "F", "read_policy": true}, "pages": [{"name": "P", "path": "/", "traits": [{"ref": "W"}]}], "traits": [
+       {"name": "W", "linkedEntity": "F", "listens": [{"event": "GO", "source": {"kind": "orbital", "orbital": "A", "trait": "S"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": [
+     {"code": "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", "path": "orbitals.B.traits.W.listens", "message": "`B.W` listens to `A.S.GO` with no `when` guard and no `per` key, and `A.S` is linked to `E`, whose rows not every client may read: the event declares no row, so it reaches every client that mounts this listener", "suggestion": "State who hears `GO` on this `listens` line of `B.W`: add a `when` guard over the viewer and the payload", "severity": "error"}
+    ]}}]}}
+   ]
+  },
+  {
+   "id": "a-read-predicate-and-a-wildcard-source-fires-and-a-config-generic-entity-is-no-row-site",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "read_policy": ["=", "@entity.owner", "@user.id"]}, "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "GO", "scope": "external", "payloadSchema": [{"name": "r", "type": "object", "entity": "@config.row"}]}]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "any"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": [
+     {"code": "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", "path": "orbitals.A.traits.W.listens", "message": "`A.W` listens to `A.S.GO` with no `when` guard and no `per` key, and `A.S` is linked to `E`, whose rows not every client may read: the event declares no row, so it reaches every client that mounts this listener", "suggestion": "State who hears `GO` on this `listens` line of `A.W`: add a `when` guard over the viewer and the payload", "severity": "error"}
+    ]}}]}}
+   ]
+  },
+  {
+   "id": "an-entity-sharing-a-closed-collection-fires",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "collection": "es", "access_waivers": {"read": "nobody"}}, "auxiliaryEntities": [{"name": "F", "collection": "es"}], "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "F", "emits": [{"event": "GO", "scope": "external"}]},
+       {"name": "W", "linkedEntity": "F", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "trait", "trait": "S"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": [
+     {"code": "ORB_X_CLOSED_EMIT_UNGUARDED_LISTENER", "path": "orbitals.A.traits.W.listens", "message": "`A.W` listens to `A.S.GO` with no `when` guard and no `per` key, and `A.S` is linked to `F`, whose rows not every client may read: the event declares no row, so it reaches every client that mounts this listener", "suggestion": "State who hears `GO` on this `listens` line of `A.W`: add a `when` guard over the viewer and the payload", "severity": "error"}
+    ]}}]}}
+   ]
+  },
+  {
+   "id": "control-a-guard-or-a-per-key-states-the-audience",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "access_waivers": {"read_server": "server only"}}, "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "GO", "scope": "external"}]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "trait", "trait": "S"}, "guard": true}]},
+       {"name": "K", "linkedEntity": "E", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "trait", "trait": "S"}, "key": "@payload.key"}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": []}}]}}
+   ]
+  },
+  {
+   "id": "control-an-entity-everyone-reads-or-with-no-read-line-is-not-closed",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "read_policy": true}, "auxiliaryEntities": [{"name": "F"}], "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "GO", "scope": "external"}]},
+       {"name": "T", "linkedEntity": "F", "emits": [{"event": "GO", "scope": "external"}]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [{"event": "GO", "source": {"kind": "any"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": []}}]}}
+   ]
+  },
+  {
+   "id": "control-a-declared-row-position-is-judged-per-viewer",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "access_waivers": {"read": "nobody"}}, "pages": [], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [
+        {"event": "WHOLE", "scope": "external", "payloadEntity": "E"},
+        {"event": "LIST", "scope": "external", "payloadSchema": [{"name": "rows", "type": "array", "items": {"name": "", "type": "object", "entity": "E"}}]},
+        {"event": "NESTED", "scope": "external", "payloadSchema": [{"name": "o", "type": "object", "properties": [{"name": "row", "type": "object", "entity": "E"}]}]},
+        {"event": "MAP", "scope": "external", "payloadSchema": [{"name": "m", "type": "object", "additionalProperties": {"name": "", "type": "@entity"}}]}
+       ]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [
+        {"event": "WHOLE", "source": {"kind": "trait", "trait": "S"}},
+        {"event": "LIST", "source": {"kind": "trait", "trait": "S"}},
+        {"event": "NESTED", "source": {"kind": "trait", "trait": "S"}},
+        {"event": "MAP", "source": {"kind": "trait", "trait": "S"}}
+       ]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": []}}]}}
+   ]
+  },
+  {
+   "id": "control-internal-emit-browser-emitter-boot-listener-and-unplaced-server-listener",
+   "steps": [
+    {"event": "LINT_INPUT", "from": "ready", "trait": "OrbLintClosedEmitAudience",
+     "payload": {"file": "a.lolo", "raw": "", "latin": true, "scope": "", "program": {"name": "app", "orbitals": [
+      {"name": "A", "entity": {"name": "E", "access_waivers": {"read": "nobody"}}, "pages": [{"name": "Start", "protocol": "boot", "traits": [{"ref": "B"}]}], "traits": [
+       {"name": "S", "linkedEntity": "E", "emits": [{"event": "IN", "scope": "internal"}, {"event": "OUT", "scope": "external"}]},
+       {"name": "C", "linkedEntity": "E", "dispatch": "client", "emits": [{"event": "LOCAL", "scope": "external"}]},
+       {"name": "W", "linkedEntity": "E", "dispatch": "client", "listens": [
+        {"event": "IN", "source": {"kind": "trait", "trait": "S"}},
+        {"event": "LOCAL", "source": {"kind": "trait", "trait": "C"}}
+       ]},
+       {"name": "B", "linkedEntity": "E", "listens": [{"event": "OUT", "source": {"kind": "trait", "trait": "S"}}]},
+       {"name": "Q", "linkedEntity": "E", "listens": [{"event": "OUT", "source": {"kind": "trait", "trait": "S"}}]}
+      ]}
+     ]}},
+     "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}},
+    {"event": "LINT_FINISH", "payload": {}, "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "closed-emit-audience", "scope": "", "findings": []}}]}}
+   ]
+  }
+ ]
+}

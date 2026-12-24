@@ -3968,6 +3968,172 @@
           "trait": "OrbLintLiteralDefault"
         }
       ]
+    },
+    {
+      "id": "instance-without-the-field-is-skipped",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "type": "string",
+                        "values": [
+                          "a",
+                          "b"
+                        ],
+                        "default": "a"
+                      }
+                    ],
+                    "instances": [
+                      {
+                        "id": "p1"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintLiteralDefault"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "literal-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintLiteralDefault"
+        }
+      ]
+    },
+    {
+      "id": "control-a-row-with-the-field-is-still-reported-beside-a-row-without-it",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "E",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "status",
+                        "type": "string",
+                        "values": [
+                          "a",
+                          "b"
+                        ],
+                        "default": "a"
+                      }
+                    ],
+                    "instances": [
+                      {
+                        "id": "p1"
+                      },
+                      {
+                        "id": "p2",
+                        "status": "c"
+                      }
+                    ]
+                  },
+                  "traits": [],
+                  "pages": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintLiteralDefault"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "literal-default",
+                  "findings": [
+                    {
+                      "code": "ORB_E_LITERAL_UNION_DEFAULT_MISMATCH",
+                      "path": "orbitals[0].entity(E).instances[1](status)",
+                      "message": "Field 'status' instance value 'c' is not one of the declared values [a, b]",
+                      "suggestion": "Pick a value from [a, b] or add 'c' to the values list",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintLiteralDefault"
+        }
+      ]
     }
   ]
 }

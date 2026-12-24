@@ -38,9 +38,10 @@ type LintLazyEntity = { orbital : string!, name : string! }
 type LintJoinedEntity = { name : string!, identity : boolean! }
 type LintProgram = { name : string, version : string, description : string, schemaVersion : number, orbitals : [LintOrbital]!, themeDefinitions : [LintValue?], lazyPages : [LintLazyPage], siteRoutes : [string], joinedTraits : [string], joinedEntities : [LintJoinedEntity], lazyEntities : [LintLazyEntity] }
 type LazyChild = { orbital : string!, program : LintProgram! }
-type LintOwner = { trait : string!, owner : string! }
+type LintOwner = { trait : string!, owner : string!, declaredProgram : boolean!, programPlaced : boolean!, visitorReachable : boolean! }
+type LintOwnerStep = { trait : string!, from : string, on : string, tick : string, op : string!, entity : string!, via : string! }
 type LintOwnerEdge = { event : string!, from : string, to : string!, triggers : string!, keyed : boolean!, crossing : boolean! }
-type LintOwners = { traits : [LintOwner]!, edges : [LintOwnerEdge]! }
+type LintOwners = { traits : [LintOwner]!, edges : [LintOwnerEdge]!, steps : [LintOwnerStep]! }
 type LintOriginEntry = { trait : string!, event : string!, origin : string! }
 type LintClientOrigin = { entries : [LintOriginEntry]!, credentialRefusals : [LintOriginEntry]! }
 type LintHostAsk = { op : string!, hosts : [string]! }
@@ -201,7 +202,7 @@ orbital OrbLintInputOrbital {
     pendingProgram : LintProgram?
     placements : Map string string @description "Where the kernel runs each call its registry site puts on the server but the kernel places elsewhere (`client` or `any`), keyed by the call's value/key; program/read { resolve } answers it for the root and every lazy child." = {}
     sitesHeads : [string] = []
-    owners : LintOwners @description "The kernel's owners fact of the root program (EXEC-CONC-10), read once by program/read { resolve, owners }." = { traits: [], edges: [] }
+    owners : LintOwners @description "The kernel's owners fact of the root program (EXEC-CONC-10), read once by program/read { resolve, owners }." = { traits: [], edges: [], steps: [] }
     origin : LintClientOrigin @description "The kernel's client origin fact of the root program (G-CROSS-959), read once by program/read { resolve, origin }: every (trait, event) a client may send and why, and each credentialed step a client would reach and the kernel refuses." = { entries: [], credentialRefusals: [] }
     hosts : LintHosts @description "The kernel's hosts fact of the root program (G-CROSS-805), read once by program/read { resolve, hosts }: whether the header declares `hosts: [...]`, the target hosts, each host ask a target's shell does not answer and each pattern a target's renderer does not paint." = { declared: false, targets: [], unanswered: [], unpainted: [] }
     clientDropped : [LintClientDropped] @description "Each trait a page lists that the client program drops with its orbital (G-CROSS-1157, G-CROSS-1106), read once by program/read { resolve, clientDropped }." = []
@@ -304,7 +305,7 @@ orbital OrbLintInputOrbital {
       LINT_CHILD_REQUEST -> ready
         (let ((c (array/nth @entity.lazy @payload.index))) (if (= @c null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the lazy child index is out of range" }) (emit LINT_INPUT_OFFER { file: @entity.file, raw: @entity.raw, latin: @entity.latin, program: (object/merge @c.program { siteRoutes: @entity.siteRoutes, joinedTraits: @entity.joinedTraits, joinedEntities: @entity.joinedEntities }), scope: (object/get @c "orbital") })))
       LINT_INPUT_OFFER -> ready
-        (emit LINT_OWNERS { scope: @payload.scope, traits: @entity.owners.traits, edges: @entity.owners.edges })
+        (emit LINT_OWNERS { scope: @payload.scope, traits: @entity.owners.traits, edges: @entity.owners.edges, steps: @entity.owners.steps })
         (emit LINT_CLIENT_ORIGIN { scope: @payload.scope, entries: @entity.origin.entries, credentialRefusals: @entity.origin.credentialRefusals })
         (emit LINT_HOSTS { scope: @payload.scope, declared: @entity.hosts.declared, targets: @entity.hosts.targets, unanswered: @entity.hosts.unanswered, unpainted: @entity.hosts.unpainted })
         (emit LINT_CLIENT_DROPPED { scope: @payload.scope, entries: @entity.clientDropped })
@@ -568,7 +569,7 @@ orbital OrbLintInputOrbital {
         (set @entity.lazy [])
         (set @entity.lazyEntities (array/flatten (array/map (object/get @payload.value "lazy" []) (fn c (array/map (array/filter (array/map @c.program.orbitals (fn o @o.entity)) (fn e (validate/object @e))) (fn e { orbital: (object/get @c "orbital"), name: @e.name }))))))
         (set @entity.placements @payload.value.placements)
-        (set @entity.owners (default @payload.value.owners { traits: [], edges: [] }))
+        (set @entity.owners (default @payload.value.owners { traits: [], edges: [], steps: [] }))
         (set @entity.origin (default @payload.value.origin { entries: [], credentialRefusals: [] }))
         (set @entity.hosts (default @payload.value.hosts { declared: false, targets: [], unanswered: [], unpainted: [] }))
         (set @entity.clientDropped (default @payload.value.clientDropped []))
@@ -581,7 +582,7 @@ orbital OrbLintInputOrbital {
         (set @entity.lazy [])
         (set @entity.lazyEntities (array/flatten (array/map (object/get @payload.value "lazy" []) (fn c (array/map (array/filter (array/map @c.program.orbitals (fn o @o.entity)) (fn e (validate/object @e))) (fn e { orbital: (object/get @c "orbital"), name: @e.name }))))))
         (set @entity.placements @payload.value.placements)
-        (set @entity.owners (default @payload.value.owners { traits: [], edges: [] }))
+        (set @entity.owners (default @payload.value.owners { traits: [], edges: [], steps: [] }))
         (set @entity.origin (default @payload.value.origin { entries: [], credentialRefusals: [] }))
         (set @entity.hosts (default @payload.value.hosts { declared: false, targets: [], unanswered: [], unpainted: [] }))
         (set @entity.clientDropped (default @payload.value.clientDropped []))
@@ -693,8 +694,8 @@ orbital OrbLintInputOrbital {
       LINT_TRAITS -> external { scope : string!  traits : Map string LintTraitFacts!  byName : Map string [string]! }
         @description "Every trait of one pass keyed `<orbital index>-<trait index>` like LINT_INDEX, sent after LINT_ENTITIES and before LINT_INPUT: the orbital's name, the trait's name, its linkedEntity (empty when none), whether it has a state machine, its transition events (distinct, sorted), its state names in order and its embedder outputs (the events it declares `-> external` that no composer overrode: an embedding organism hears them, so a control firing one is not dead). `byName` maps a trait name to the keys that carry it, in program order."
         @tier "internal"
-      LINT_OWNERS -> external { scope : string!  traits : [LintOwner]!  edges : [LintOwnerEdge]! }
-        @description "The kernel's owners fact of the root program (program/read { resolve, owners }, the shape program/inputs { owners } answers), sent first in every pass: each trait's owner class (session, shared or row) and each listens edge with its event, source trait (absent for none), target, triggered event and whether it is keyed and crossing. A lazy child's pass hears the root's fact."
+      LINT_OWNERS -> external { scope : string!  traits : [LintOwner]!  edges : [LintOwnerEdge]!  steps : [LintOwnerStep]! }
+        @description "The kernel's owners fact of the root program (program/read { resolve, owners }, the shape program/inputs { owners } answers), sent first in every pass: each trait's owner class (session, shared or row) and each listens edge with its event, source trait (absent for none), target, triggered event and whether it is keyed and crossing. A lazy child's pass hears the root's fact, each trait's declaredProgram, programPlaced and visitorReachable, and each step's entity accesses."
         @tier "internal"
       LINT_CLIENT_ORIGIN -> external { scope : string!  entries : [LintOriginEntry]!  credentialRefusals : [LintOriginEntry]! }
         @description "The kernel's client origin fact of the root program (program/read { resolve, origin }, the table behind the kernel's client gate), sent with LINT_OWNERS in every pass: each (trait, event) a client may send and why (origin is lifecycle, control, client-step, tick, leg or input). An event with no entry is internal. A lazy child's pass hears the root's fact."
