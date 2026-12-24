@@ -524,7 +524,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: yes (`orb validate` rule).
 
-Next code: `G-STD-849`
+- **G-STD-853** [mechanical] — `std-rasm-surface` binds at most 32 page keys and drops the rest of a page's `hotkeys` list without a word. Until 2026-12-24 the limit was 20, and ten game boards listed more: the camera key of market-depth-3d, Escape and the camera key of space-base-depth-3d and the number keys of several boards did nothing, with validate clean. Raised to 32 (cases in `spec/ui/rasm/surface-hotkeys.replay.goldens.json`); a list of 33 is still cut silently. Owner: almadar-std (`behaviors/lolo/ui/rasm/atoms/std-rasm-surface.lolo`). Reproduce: give a page 33 hotkeys and press the last one. Prevention rung: (2) a lint that refuses a `hotkeys` list longer than the surface binds.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (`orb validate` rule).
+
+Next code: `G-STD-854`
 
 - **G-STD-843** [mechanical] — The `.lolo` kernel loses the mount of a program-wide trait that arrives while its session's end is pending. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-dispatch.lolo`). Symptom: the mount is mailed to `program` (the owner chosen at `KERNEL_DISPATCH`, about line 401), while the end waits only for mail under `session:<id>` (`KERNEL_SESSION_END`, about line 635), so the session ends and is not revived, where EXEC-DIST-9 says a mount that arrives during a pending end revives it. Reproduction: golden `a-mount-request-that-arrives-while-an-end-is-pending-runs-after-the-end-and-revives-the-session` in `spec/kernel/kernel-dispatch.replay.goldens.json` (reported failing by an earlier run; not rerun here). That golden is reported stale too, expecting a boot-page trait's mount at `session:s1` where EXEC-BOUND-9 says `program`; fixing only the golden would hide the defect. Prevention rung: (3) verifiers, a parity case that ends a session with a run in flight and then mounts.
   Pillar: 1. Severity: medium.
@@ -1346,4 +1352,24 @@ Next code: `G-STD-849`
   Pillar: none. Severity: low.
   Root cause: one-off.
   Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-849** [mechanical] — std-graphs fails the step when `nullCategoryLabel` is set and `categoryField` is unset. Owner: almadar-std (`ui/core/atoms/std-graphs.lolo:72`). Symptom: `object/set` with a null key ("expected string, got null") instead of a chart; `categoryField` lost its default "status" on 2026-12-21 (91c10e46e). Not verified that any composer does this. Reproduction: a GraphItemModel with `nullCategoryLabel: "Other"`, no `categoryField`, `timeAxis` off, then ITEMS_LOADED with one row. Prevention rung: (2) `orb validate`: a label knob that requires its field knob; a golden.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-850** [mechanical] — The goldens runner drops a case `config` without a word when no step is of the file's header trait. Owner: almadar-std (`cli/atoms/std-orb-goldens.lolo:350`). Symptom: the case runs on default knobs and fails, or passes while testing nothing it claims. Reproduction: a case with `config` whose steps all name another `trait` (mod-queue-view before 2026-12-24). Prevention rung: (3) the runner fails such a case.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-851** [mechanical] — std-mock-seed asks an access check with an empty entity name for a skipped `[runtime]` store. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`, the `access-check` at :466). Symptom: the trace of `mock-seed-restamp` case `restamp-a-runtime-store-is-skipped-and-a-keyed-store-still-restamps` shows `AC_FAILED "access-check: `` is not an entity of this program"`; the run continues and the golden does not check it. Cause not investigated (atom defect is probable, not proven). Reproduction: replay that case and read the trace. Prevention rung: (3) the golden asserting no AC_FAILED.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-852** [mechanical] — A previewed app entity whose `@create` does not admit the program can fail the whole preview open. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`, the plan) with orbital-core (`kernel/guests/open.rs:95`, `judge_seeded_writes` judges every planned row as the program's write). Symptom: one refused row would refuse `program/open`. VERIFIED by reading only: the judged write path and that the plan carries `createNone`. NOT verified: that no other plan filter drops an entity whose `@create` names only `@user.id` or `@user.role` (or states none); no real app preview was run; no failure was seen. Reproduction (not run): guest-open an app with an entity `@create (= @user.id ...)` and mock rows. Prevention rung: (3) verifiers: open a mock guest of every catalog app.
+  Pillar: none. Severity: high.
+  Root cause: one-off.
+  Evidence: latent.
   Validate-preventable: no.

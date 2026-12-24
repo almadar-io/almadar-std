@@ -85,6 +85,13 @@ orbital OrbSuperviseOrbital {
         @description "The restart window is full."
       RESTART_COUNTED { key : string!  restarts : number! }
         @description "The restarts the window holds, answering a requested restart."
+      ROW_DOWN { id : string!  error : string }
+        @description "A monitored row crashed."
+      ROW_RESTARTED { value : { answers : [SExpr]!, failed : number? }  key : string! }
+        @description "proc/submit re-created the row."
+      ROW_RESTART_FAILED { error : string  kind : string  key : string! }
+        @description "proc/submit could not re-create the row."
+      $PROC_DOWN -> ROW_DOWN when (and (== ?reason "crashed") (array/includes @config.monitors ?id)) with { id: ?id, error: (default ?error "") }
       SupervisorRestarts.RESTART_ALLOWED -> RESTART_ALLOWED
       SupervisorRestarts.RESTART_REFUSED -> RESTART_REFUSED
       SupervisorRestarts.RESTART_COUNTED -> RESTART_COUNTED
