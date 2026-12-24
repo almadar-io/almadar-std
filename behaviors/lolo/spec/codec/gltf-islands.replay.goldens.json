@@ -106,6 +106,171 @@
      }
     }
    ]
+  },
+  {
+   "id": "the part waits idle",
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a mesh that cannot be planned is refused",
+   "entity": {
+    "id": "r",
+    "tag": "t",
+    "err": "glb: indices are not uint16 or uint32"
+   },
+   "steps": [
+    {
+     "event": "GI_PLANNED",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "glb: indices are not uint16 or uint32"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an index past the vertices is refused",
+   "entity": {
+    "id": "r",
+    "tag": "t",
+    "err": "glb: an index is past the vertex count"
+   },
+   "steps": [
+    {
+     "event": "GI_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "glb: an index is past the vertex count"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a readable file with no mesh is refused",
+   "entity": {
+    "id": "r",
+    "tag": "t"
+   },
+   "steps": [
+    {
+     "event": "GI_CHECKED",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "glb: mesh 0 primitive 0 has no POSITION"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty mesh goes through GI_PLANNED and drops nothing",
+   "entity": {
+    "id": "r",
+    "tag": "t"
+   },
+   "steps": [
+    {
+     "event": "GI_PLANNED",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_DONE",
+        "payload": {
+         "tag": "t",
+         "data": "",
+         "kept": 0,
+         "dropped": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty mesh goes through GI_READ and drops nothing",
+   "entity": {
+    "id": "r",
+    "tag": "t"
+   },
+   "steps": [
+    {
+     "event": "GI_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_DONE",
+        "payload": {
+         "tag": "t",
+         "data": "",
+         "kept": 0,
+         "dropped": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty mesh goes through GI_ROUNDED and drops nothing",
+   "entity": {
+    "id": "r",
+    "tag": "t"
+   },
+   "steps": [
+    {
+     "event": "GI_ROUNDED",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_ISLANDS_DONE",
+        "payload": {
+         "tag": "t",
+         "data": "",
+         "kept": 0,
+         "dropped": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

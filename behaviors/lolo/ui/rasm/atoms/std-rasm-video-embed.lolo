@@ -32,7 +32,7 @@ orbital RasmVideoEmbedOrbital {
     state ready {
       INIT -> ready
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.look] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit VIDEO_EMBED_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -83,7 +83,7 @@ orbital RasmVideoEmbedOrbital {
         (emit VIDEO_EMBED_PAINT { n: @entity.paints })
       RASM_VIDEO_SET -> failed when (!= ?id @config.id)
       RASM_THEME -> failed
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.look] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit VIDEO_EMBED_PAINT { n: @entity.paints })
       RASM_DIRECTION -> failed

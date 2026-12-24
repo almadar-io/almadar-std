@@ -94,7 +94,7 @@ orbital RasmSurfaceOrbital {
         (set @entity.repaints (+ @entity.repaints 1))
         (emit SURFACE_REPAINT { n: @entity.repaints })
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["surface/ground/idle" "focus/ring/outer" "focus/ring/inner"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.layer (default ?layer { palette: {}, fonts: {} }))
         (set @entity.breakpoints (default ?breakpoints []))
         (when (> @entity.sizedW 0) (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min @entity.sizedW)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: @entity.sizedW, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) })))))
@@ -372,7 +372,7 @@ orbital RasmSurfaceOrbital {
         (set @entity.repaints (+ @entity.repaints 1))
         (emit SURFACE_REPAINT { n: @entity.repaints })
       RASM_THEME -> dirty
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["surface/ground/idle" "focus/ring/outer" "focus/ring/inner"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.layer (default ?layer { palette: {}, fonts: {} }))
         (set @entity.breakpoints (default ?breakpoints []))
         (when (> @entity.sizedW 0) (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min @entity.sizedW)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: @entity.sizedW, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) })))))

@@ -520,7 +520,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: yes (`orb validate` rule).
 
-Next code: `G-STD-843`
+Next code: `G-STD-844`
+
+- **G-STD-843** [mechanical] — The `.lolo` kernel loses the mount of a program-wide trait that arrives while its session's end is pending. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-dispatch.lolo`). Symptom: the mount is mailed to `program` (the owner chosen at `KERNEL_DISPATCH`, about line 401), while the end waits only for mail under `session:<id>` (`KERNEL_SESSION_END`, about line 635), so the session ends and is not revived, where EXEC-DIST-9 says a mount that arrives during a pending end revives it. Reproduction: golden `a-mount-request-that-arrives-while-an-end-is-pending-runs-after-the-end-and-revives-the-session` in `spec/kernel/kernel-dispatch.replay.goldens.json` (reported failing by an earlier run; not rerun here). That golden is reported stale too, expecting a boot-page trait's mount at `session:s1` where EXEC-BOUND-9 says `program`; fixing only the golden would hide the defect. Prevention rung: (3) verifiers, a parity case that ends a session with a run in flight and then mounts.
+  Pillar: 1. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
 - **G-STD-841** [mechanical] — Headless Chromes that end without a clean exit leave their app clone behind, and `orb disk` cannot name or clear the place. Each Chrome start makes a copy-on-write clone of its app under the user's Darwin folder (`/private/var/folders/<xx>/<id>/X/com.google.Chrome.code_sign_clone/code_sign_clone.*`) and removes it only on a clean exit. Measured 2026-12-24 on the owner's Mac: 225 clones made since 12-18 (about 80 a day) with six Chromes running; a folder scan counts them as 341 GB, the real space is about 49 MB a clone (29 deleted freed 1.4 GB), so about 10 GB and about 4 GB more a day. Owner: almadar-std. Two parts: (1) `connect/atoms/std-chrome.lolo` closes its browser on CHROME_STOP (`Browser.close`), so the leak is every run that never reaches CHROME_STOP (a stopped session, a killed run): which runs those are is not established; (2) `cli/atoms/std-orb-disk.lolo` expands only `~/` and repo-relative paths, so its registry cannot name a folder under the per-user Darwin directory, and `--top` shows the clones at their apparent size. Reproduction: start and kill a headless Chrome, list the folder. Prevention rung: none in validate; a registry item that removes clones older than every running Chrome, once the registry can name the folder.
   Pillar: none. Severity: medium.

@@ -65,7 +65,7 @@ orbital RasmOverlayOrbital {
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: @config.contents })
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
       RASM_THEME -> closed
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [(str/concat "overlay/" @config.intent "/idle") "overlay/surface/idle" "overlay/backdrop/idle" "overlay/scrim/idle" "overlay/sheet/idle" "overlay/handle/idle" "text/title/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.hasLooks true)
         (when (!= ?motion null) (set @entity.motion ?motion))
         (when (and (= @config.variantBy "breakpoint") (> (array/len (default ?chain [])) 0))
@@ -136,7 +136,7 @@ orbital RasmOverlayOrbital {
         (set @entity.layouts (+ @entity.layouts 1))
         (emit OVERLAY_LAYOUT { n: @entity.layouts })
       RASM_THEME -> open
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [(str/concat "overlay/" @config.intent "/idle") "overlay/surface/idle" "overlay/backdrop/idle" "overlay/scrim/idle" "overlay/sheet/idle" "overlay/handle/idle" "text/title/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.hasLooks true)
         (when (!= ?motion null) (set @entity.motion ?motion))
         (when (and (= @config.variantBy "breakpoint") (> (array/len (default ?chain [])) 0))

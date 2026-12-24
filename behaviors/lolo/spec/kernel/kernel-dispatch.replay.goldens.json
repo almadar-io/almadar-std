@@ -58367,6 +58367,205 @@
       ]
     },
     {
+      "id": "parity-a-served-guest-compares-which-process-stepped-a-boot-trait-and-a-route-trait",
+      "note": "Kernel parity compares the stepping process: a viewer's event to the route page's Desk steps in that session's process, one to the boot page's Tally in the program's, on both kernels.",
+      "steps": [
+        {
+          "trait": "KernelParity",
+          "event": "PARITY_RUN",
+          "payload": {
+            "program": {
+              "name": "processes",
+              "description": "Process parity fixture: Desk (route page, one instance per session) and Tally (boot page, program-wide) each take one viewer POKE.",
+              "resolved": {
+                "orb": "19.0.0",
+                "typeContractVersion": 2
+              },
+              "schemaVersion": 1,
+              "typeContractVersion": 1,
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "id": "orb_PROCS",
+                  "name": "Main",
+                  "entity": {
+                    "id": "ent_CELL",
+                    "name": "Cell",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "id": "pag_START",
+                      "name": "Start",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Tally",
+                          "refId": "trt_TALLY"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "pag_DESK",
+                      "name": "DeskPage",
+                      "path": "/desk",
+                      "traits": [
+                        {
+                          "ref": "Desk",
+                          "refId": "trt_DESK"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "id": "trt_TALLY",
+                      "name": "Tally",
+                      "dispatch": "server",
+                      "linkedEntity": "Cell",
+                      "linkedEntityId": "ent_CELL",
+                      "entityRefIds": {
+                        "Cell": "ent_CELL"
+                      },
+                      "effectRow": [],
+                      "emits": [],
+                      "listens": [],
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "id": "evt_INIT",
+                            "key": "INIT",
+                            "name": "Initialize"
+                          },
+                          {
+                            "id": "evt_POKE",
+                            "key": "POKE",
+                            "name": "Poke",
+                            "input": true,
+                            "listened": true
+                          }
+                        ],
+                        "states": [
+                          {
+                            "isInitial": true,
+                            "name": "idle"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "INIT",
+                            "eventId": "evt_INIT",
+                            "from": "idle",
+                            "to": "idle"
+                          },
+                          {
+                            "event": "POKE",
+                            "eventId": "evt_POKE",
+                            "from": "idle",
+                            "to": "idle"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "id": "trt_DESK",
+                      "name": "Desk",
+                      "dispatch": "server",
+                      "linkedEntity": "Cell",
+                      "linkedEntityId": "ent_CELL",
+                      "entityRefIds": {
+                        "Cell": "ent_CELL"
+                      },
+                      "effectRow": [],
+                      "emits": [],
+                      "listens": [],
+                      "stateMachine": {
+                        "events": [
+                          {
+                            "id": "evt_INIT",
+                            "key": "INIT",
+                            "name": "Initialize"
+                          },
+                          {
+                            "id": "evt_POKE",
+                            "key": "POKE",
+                            "name": "Poke",
+                            "input": true,
+                            "listened": true
+                          }
+                        ],
+                        "states": [
+                          {
+                            "isInitial": true,
+                            "name": "idle"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "event": "INIT",
+                            "eventId": "evt_INIT",
+                            "from": "idle",
+                            "to": "idle"
+                          },
+                          {
+                            "event": "POKE",
+                            "eventId": "evt_POKE",
+                            "from": "idle",
+                            "to": "idle"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "script": [
+              {
+                "trait": "Desk",
+                "event": "POKE",
+                "payload": {},
+                "session": "s1"
+              },
+              {
+                "trait": "Tally",
+                "event": "POKE",
+                "payload": {},
+                "session": "s1"
+              }
+            ],
+            "serve": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PARITY_ANSWERED",
+                "payload": {
+                  "equal": true,
+                  "processes": [
+                    "Desk session:s1",
+                    "Tally program"
+                  ]
+                }
+              }
+            ],
+            "emitCounts": {
+              "PARITY_FAILED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "parity-a-served-guest-cascade-longer-than-a-turn-yields-and-ends-in-the-same-outcomes",
       "note": "P-058 parity control on a served guest (program/open { serve: true }, test-only): the 140-unit cascade of parity-a-cascade-longer-than-a-turn-ends-in-the-same-outcomes, here run as its session owner's message, so it yields at a unit boundary after 64 units and continues in later turns, and its 70 BEAT deliveries to the boot Counter are calls to the program owner. The outcomes, owner ids, crossings, emits and rows equal the .lolo kernel's one flat run.",
       "steps": [

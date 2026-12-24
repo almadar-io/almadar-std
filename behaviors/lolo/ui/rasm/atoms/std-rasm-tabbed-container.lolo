@@ -40,7 +40,7 @@ orbital RasmTabbedContainerOrbital {
         (set @entity.active @config.active)
         (emit RASM_VISIBLE { owner: @config.id, shown: (array/flatten (object/values @config.panels)), hidden: [@config.id], forward: true })
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.surfaceLook @config.itemLook @config.activeLook] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (when (and (> (array/len @config.tabsOn) 0) (> (array/len (default ?chain [])) 0))
           (let ((next (array/includes @config.tabsOn (default (array/nth (default ?chain []) 0) ""))))
             (when (!= @next @entity.tabbed)

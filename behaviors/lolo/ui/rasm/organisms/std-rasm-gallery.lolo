@@ -94,7 +94,7 @@ orbital RasmGallery {
         (set @entity.paints (+ @entity.paints 1))
         (emit READOUT_PAINT { n: @entity.paints })
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["text/body/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit READOUT_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (= @p.id "readout")))

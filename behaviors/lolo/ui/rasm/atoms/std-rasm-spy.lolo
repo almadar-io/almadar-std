@@ -46,7 +46,7 @@ orbital RasmSpyOrbital {
         (emit RASM_VISIBLE { owner: @config.id, shown: (let ((it (default (array/nth @config.tabs 0) { id: "", label: "", shows: [] }))) @it.shows), hidden: (array/flatten (array/map (array/filter (array/range (array/len @config.tabs)) (fn i (> @i 0))) (fn i (let ((it (default (array/nth @config.tabs @i) { id: "", label: "", shows: [] }))) @it.shows)))), forward: true })
       INIT -> ready when (not (and (= @config.mode "tabs") (> (array/len @config.tabs) 0)))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.trackLook @config.fillLook (str/concat "text/" @config.intent "/idle") (str/concat "text/" @config.activeIntent "/idle")] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit SPY_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready

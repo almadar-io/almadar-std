@@ -26,7 +26,7 @@ orbital RasmKeywordOrbital {
     state hidden {
       INIT -> hidden
       RASM_THEME -> hidden
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["keyword/text/idle" "keyword/sub/idle" "keyword/underline/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
       RASM_RESIZE -> hidden
         (set @entity.width ?width)
         (set @entity.height ?height)
@@ -60,7 +60,7 @@ orbital RasmKeywordOrbital {
     state shown {
       INIT -> shown
       RASM_THEME -> shown
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["keyword/text/idle" "keyword/sub/idle" "keyword/underline/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit KEYWORD_PAINT { n: @entity.paints })
       RASM_RESIZE -> shown

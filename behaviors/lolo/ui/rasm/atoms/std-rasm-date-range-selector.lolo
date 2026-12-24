@@ -36,7 +36,7 @@ orbital RasmDateRangeSelectorOrbital {
       INIT -> ready
         (set @entity.active @config.active)
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.surfaceLook (str/concat @config.tabLook "/idle") @config.itemLook (str/concat @config.tabLook "/selected") @config.activeLook] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
           (set @entity.variant (default (array/find (if (= ?breakpoint "wide") ["wide", "desktop"] (if (= ?breakpoint "desktop") ["desktop"] (if (= ?breakpoint "tablet") ["tablet", "phone"] ["phone"]))) (fn n (object/has @config.variants @n))) "")))
         (set @entity.paints (+ @entity.paints 1))

@@ -161,7 +161,7 @@ orbital RasmCoachMarkOrbital {
     state idle {
       INIT -> idle
       RASM_THEME -> idle
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.look @config.ringLook] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
       RASM_PLACE -> idle
         (set @entity.placed ?placed)
       COACH_OPEN -> showing
@@ -178,7 +178,7 @@ orbital RasmCoachMarkOrbital {
     state showing {
       INIT -> showing
       RASM_THEME -> showing
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.look @config.ringLook] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit COACH_PAINT { n: @entity.paints })
       RASM_PLACE -> showing

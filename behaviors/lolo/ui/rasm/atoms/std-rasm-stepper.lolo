@@ -70,7 +70,7 @@ orbital RasmStepperOrbital {
             (emit @config.stepPress { index: @idx, id: (let ((s (default (array/nth @entity.steps @idx) { on: "" }))) (default @s.id "")) })))
       RASM_ACTIVATE -> ready when (not @config.pressable)
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [(str/concat @config.lookSet "/done/idle") (str/concat @config.lookSet "/current/idle") (str/concat @config.lookSet "/todo/idle") (str/concat @config.lookSet "/line/idle") (str/concat @config.lookSet "/line-todo/idle") (str/concat @config.lookSet "/label/idle") (str/concat @config.lookSet "/focused/idle")] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit STEPPER_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready

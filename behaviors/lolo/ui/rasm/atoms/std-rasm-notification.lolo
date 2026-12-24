@@ -98,7 +98,7 @@ orbital RasmNotificationOrbital {
       NOTIFICATION_TICK -> ready when (or @entity.leaving (> @entity.ttlMs 0))
         (set @entity.elapsed (+ @entity.elapsed ?dtMs))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes [@config.surfaceLook @config.titleLook @config.bodyLook @config.accentLook] @k) (str/startsWith @k "notification/") (array/includes (object/values @config.variantLooks) @k))))))
         (when (!= ?motion null) (set @entity.motion ?motion))
         (set @entity.reduced (default ?reduced @entity.reduced))
         (set @entity.paints (+ @entity.paints 1))

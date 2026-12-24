@@ -32,7 +32,7 @@ orbital RasmViewerOrbital {
     state ready {
       INIT -> ready
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce ["viewer/control/idle" "pressable/secondary/idle" "viewer/count/idle" "text/body/idle"] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit VIEWER_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready

@@ -44,7 +44,7 @@ orbital RasmSlidesOrbital {
       INIT -> ready
         (emit RASM_VISIBLE { owner: @config.id, shown: (let ((first : RasmSlide { paints: [] })) (let ((s (default (array/first @config.slides) @first))) @s.paints)), hidden: (let ((blank : RasmSlide { paints: [] })) (array/flatten (array/map (array/filter (array/range 0 (array/len @config.slides)) (fn i (!= @i 0))) (fn i (let ((s (default (array/nth @config.slides @i) @blank))) @s.paints))))), forward: true })
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.markLook] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit SLIDES_PAINT { n: @entity.paints })
       RASM_MOTION -> ready

@@ -28,7 +28,7 @@ orbital RasmBoxOrbital {
     state ready {
       INIT -> ready
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (array/reduce [@config.look] {} (fn a k (if (object/has @all @k) (object/set @a @k (object/get @all @k {})) @a)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOX_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
