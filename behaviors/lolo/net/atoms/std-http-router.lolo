@@ -14,6 +14,7 @@ orbital HttpRouterOrbital {
     id : string!
     vapidKey : string @description "The public VAPID key read from VAPID_PUBLIC_KEY at INIT; empty when unset." = ""
     tickInvoker : string @description "The invoker identity read from ORB_TICK_INVOKER at INIT; empty when no invoker is named." = ""
+    @create anyone
   }
 
   entity RouterRequest [runtime] {
@@ -21,11 +22,13 @@ orbital HttpRouterOrbital {
     req : RouterPending? @description "The request this row holds, with the policy headers to carry onto its answer; absent while the row is idle."
     wait : string @description "What the request waits for: mint (ticket mint, after the identity binder), guard (the sign-in guard), tick (a bearer verdict or a tick pass), stream (its ticket to be spent), or empty." = ""
     ticket : string @description "The stream ticket this request waits to have spent; empty when none." = ""
+    @create anyone
   }
 
   entity RouterTicketWait [runtime] {
     id : string!
     requestId : number @description "The stream request waiting for this ticket to be spent; 0 when the row is idle." = 0
+    @create anyone
   }
 
   trait HttpRouterFront -> RouteRequest {
