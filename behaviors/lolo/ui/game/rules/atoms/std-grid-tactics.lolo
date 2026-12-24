@@ -14,6 +14,8 @@ type TacticsMark = { id : string!, health : number!, shield : number!, x : numbe
 type TacticsUndo = { unitId : string!, x : number!, y : number!, yaw : number!, round : number!, activeId : string!, after : [TacticsMark]! }
 
 type TacticsBuff = { stat : string!, amount : number!, rounds : number! }
+type TacticsAskHit = { unitId : string!, amount : number!, pierce : boolean!, lane : string }
+type TacticsSoak = { unitId : string!, lane : string!, soak : number!, landed : number! }
 
 orbital GridTacticsOrbital {
   type Unit = {
@@ -304,22 +306,32 @@ orbital GridTacticsOrbital {
                         (emit AI_ATTACK { attackerId: @act.id, targetId: @prey.id }))
                       (emit AI_DONE { })))))))))
 
-      UNIT_DAMAGE -> active when @config.running
-        (let ((hurt (array/find @entity.units (fn u (and (= @u.id ?unitId) (> @u.health 0))))))
-          (when (and (!= @hurt null) (!= ?quiet true))
-            (do
-              (emit BURST { particles: [{ id: (str/concat "fx-hurt-" @hurt.id), type: "hit", x: @hurt.position.x, z: @hurt.position.y, message: (str/concat "-" ?amount), ttl: 3 }] })
-              (emit UNIT_HURT { unitId: @hurt.id, amount: ?amount, x: @hurt.position.x, y: @hurt.position.y })
-              (if (<= (- @hurt.health (- ?amount (if (or (= ?pierce true) (= ?shatter true)) 0 (math/min (default @hurt.shield 0) ?amount)))) 0) (emit UNIT_FELL { unitId: @hurt.id, x: @hurt.position.x, y: @hurt.position.y }) null))))
-        (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
-          (let ((soak (if (or (= ?pierce true) (= ?shatter true)) 0 (math/min (default @u.shield 0) ?amount))))
-            (let ((m (object/merge @u (if (and (= ?shatter true) (> (default @u.shield 0) 0)) { health: (math/max 0 (- @u.health ?amount)), shield: 0, shieldRounds: 0 } { health: (math/max 0 (- @u.health (- ?amount @soak))) }))))
-              (let ((c (if (and @config.stacks (!= @m.unitHp null)) (object/merge @m { count: (math/ceil (default (/ @m.health @m.unitHp) 0)) }) @m)))
-                (if (> @soak 0) (object/merge @c { shield: (- (default @u.shield 0) @soak) }) @c))))
-          @u))))
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
-        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
-        (if (and @config.initiative (= ?unitId @entity.activeId) (array/some @entity.units (fn u (and (= @u.id ?unitId) (<= @u.health 0))))) (emit ADVANCE { }) null)
+      DAMAGE_ASK -> active
+        (emit UNIT_DAMAGE { amount: 0, askId: ?askId, hits: ?hits })
+
+      UNIT_DAMAGE -> active when (or @config.running (!= ?askId null))
+        (let ((hits : [TacticsAskHit] (if (= ?askId null) [{ unitId: (default ?unitId ""), amount: ?amount, pierce: (or (= ?pierce true) (= ?shatter true)) }] (default ?hits []))))
+          (let ((soaked : [TacticsSoak] (array/reduce @hits [] (fn acc h
+                  (let ((soak (if @h.pierce 0 (math/min (math/max 0 (- (array/reduce (array/filter @entity.units (fn u (= @u.id @h.unitId))) 0 (fn s u (default @u.shield 0))) (array/reduce (array/filter @acc (fn p (and (= @p.unitId @h.unitId) (= @p.lane (default @h.lane ""))))) 0 (fn s p (+ @s @p.soak))))) @h.amount))))
+                    (array/append @acc { unitId: @h.unitId, lane: (default @h.lane ""), soak: @soak, landed: (- @h.amount @soak) })))))
+                (hurt (array/find @entity.units (fn u (and (= @u.id ?unitId) (> @u.health 0))))))
+            (if (!= ?askId null)
+              (emit DAMAGE_TOLD { askId: (default ?askId ""), landed: (array/map @soaked (fn k @k.landed)) })
+              (let ((soak (default (array/first (array/map @soaked (fn k @k.soak))) 0)))
+                (do
+                  (when (and (!= @hurt null) (!= ?quiet true))
+                    (do
+                      (emit BURST { particles: [{ id: (str/concat "fx-hurt-" @hurt.id), type: "hit", x: @hurt.position.x, z: @hurt.position.y, message: (str/concat "-" ?amount), ttl: 3 }] })
+                      (emit UNIT_HURT { unitId: @hurt.id, amount: ?amount, x: @hurt.position.x, y: @hurt.position.y })
+                      (if (<= (- @hurt.health (- ?amount @soak)) 0) (emit UNIT_FELL { unitId: @hurt.id, x: @hurt.position.x, y: @hurt.position.y }) null)))
+                  (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
+                    (let ((m (object/merge @u (if (and (= ?shatter true) (> (default @u.shield 0) 0)) { health: (math/max 0 (- @u.health ?amount)), shield: 0, shieldRounds: 0 } { health: (math/max 0 (- @u.health (- ?amount @soak))) }))))
+                      (let ((c (if (and @config.stacks (!= @m.unitHp null)) (object/merge @m { count: (math/ceil (default (/ @m.health @m.unitHp) 0)) }) @m)))
+                        (if (> @soak 0) (object/merge @c { shield: (- (default @u.shield 0) @soak) }) @c)))
+                    @u))))
+                  (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
+                  (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
+                  (if (and @config.initiative (= ?unitId @entity.activeId) (array/some @entity.units (fn u (and (= @u.id ?unitId) (<= @u.health 0))))) (emit ADVANCE { }) null))))))
 
       UNIT_HEAL -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (and (= @u.id ?unitId) (> @u.health 0))
@@ -627,6 +639,11 @@ orbital GridTacticsOrbital {
         @tier "domain"
       ADVANCE -> internal { }
         @tier "internal"
+      UNIT_DAMAGE -> internal { amount : number!  askId : string!  hits : [TacticsAskHit]! }
+        @tier "internal"
+      DAMAGE_TOLD -> external { askId : string!  landed : [number]! }
+        @description "Answers DAMAGE_ASK: what each hit would take from health, in the order asked."
+        @tier "domain"
       MOVE -> internal { unitId : string!  x : number!  y : number! }
         @tier "internal"
       ATTACK -> internal { attackerId : string!  targetId : string! }
@@ -718,7 +735,9 @@ orbital GridTacticsOrbital {
         @description "The active unit skips its turn and takes reduced damage until its next turn starts (initiative only)."
       END_TURN { unitId : string }
         @description "The active unit ends its turn (initiative only); any other unit is refused."
-      UNIT_DAMAGE { unitId : string, amount : number!, pierce : boolean, shatter : boolean, quiet : boolean }
+      DAMAGE_ASK { askId : string!, hits : [TacticsAskHit]! }
+        @description "Asks how much of each hit would get past its unit's shield, answered by DAMAGE_TOLD in the same order; nothing changes. Hits on a unit that name the same lane (or none) use its shield up one after another; each other lane starts from the whole shield."
+      UNIT_DAMAGE { unitId : string, amount : number!, pierce : boolean, shatter : boolean, quiet : boolean, askId : string, hits : [TacticsAskHit] }
         @description "Hurts one unit: a shield absorbs first unless pierce is set, and shatter removes the shield before the damage lands; with stacks the count follows the remaining health."
       UNIT_HEAL { unitId : string, amount : number! }
         @description "Heals one living unit up to its maxHealth (the team-wide HEAL stays)."
