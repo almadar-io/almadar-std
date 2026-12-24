@@ -1,6 +1,6 @@
 app std-http-compress [
-  version: "1.1.0",
-  description: "std-http-compress — response compression for an HTTP server program, between the answer emitters (router, dispatch, static-files) and std-http1, bound to spec/net/http-compress.lolo. Each request is its own keyed row (entity CompressRequest, id cmp-<requestId>, trait HttpCompress): REQUEST_RECEIVED { requestId, method, path, headers } opens it with the request's method, path and headers, and ANSWER { requestId, status, headers, body } (the organism renames the emitters' RESPOND to ANSWER) and HTTP_DECIDED { requestId, compress } step the same row by a per clause on the request id, so no step scans or rewrites a list of requests. The row re-emits RESPOND { requestId, status, headers, body } for std-http1 to write. An answer passes through untouched when it has no recorded request, a 204 or 304 status, an empty body, or a content-encoding of its own. Any other answer asks the policy (HTTP_DECIDE with the real responseSize and responseType, answered HTTP_DECIDED { compress }): none, a preflight, an event stream and a body under the policy minimum send the identity body; br tries BROTLI and gzip tries GZIP. The row asks its encoder with its own key (GZIP { data, key } or BROTLI { data, key }), and the composer keys each encoder run to that key, so every request's encoding runs on its own row (EXEC-STEP-1a) and none waits for another's; the encoder's answer echoes the key and steps this row again (GZIP_ANSWERED, BROTLI_ANSWERED, GZIP_REFUSED, BROTLI_REFUSED). An encoding is applied only when the encoded body is strictly smaller than the original, then the answer carries content-encoding and vary: accept-encoding; anything that does not shrink, br included, sends identity, so serving never grows a body. A refused GZIP or BROTLI sends identity. Server-sent events do not pass through this atom: std-sse writes RESPOND_HEAD, RESPOND_CHUNK and RESPOND_END to std-http1 directly, and STREAM_CLOSED drops the request row of a stream."
+  version: "1.2.0",
+  description: "std-http-compress — response compression for an HTTP server program, between the answer emitters (router, dispatch, static-files) and std-http1, bound to spec/net/http-compress.lolo. Each request is its own keyed row (entity CompressRequest, id cmp-<requestId>, trait HttpCompress): REQUEST_RECEIVED { requestId, method, path, headers } opens it with the request's method, path and headers, and ANSWER { requestId, status, headers, body } (the organism renames the emitters' RESPOND to ANSWER) and HTTP_DECIDED { requestId, compress } step the same row by a per clause on the request id, so no step scans or rewrites a list of requests. The row re-emits RESPOND { requestId, status, headers, body } for std-http1 to write. An answer passes through untouched when it has no recorded request, a 204 or 304 status, an empty body, or a content-encoding of its own. Any other answer asks the policy (HTTP_DECIDE with the real responseSize and responseType, answered HTTP_DECIDED { compress }): none, a preflight, an event stream and a body under the policy minimum send the identity body; br tries BROTLI and gzip tries GZIP. The row asks its encoder with its own key (GZIP { data, key } or BROTLI { data, key }), and the composer keys each encoder run to that key, so every request's encoding runs on its own row (EXEC-STEP-1a) and none waits for another's; the encoder's answer echoes the key and steps this row again (GZIP_ANSWERED, BROTLI_ANSWERED, GZIP_REFUSED, BROTLI_REFUSED). An encoding is applied only when the encoded body is strictly smaller than the original, then the answer carries content-encoding and vary: accept-encoding; anything that does not shrink, br included, sends identity, so serving never grows a body. A refused GZIP or BROTLI sends identity. An answer the emitter marked unchanging (a cache-control with immutable, and an etag) is encoded once per encoding: its row asks the keyed row of the EncodedBody entity (trait EncodedCache, reached by a per clause on the tag <encoding>:<etag>) with ENCODED_ASK { key, tag }; ENCODED_HIT { key, data } is sent as the encoded answer with no encoder run, ENCODED_MISS { key } runs the encoder as for any answer, and a body that shrank is kept with ENCODED_PUT { tag, data }. An answer without that marking is encoded on every request. Server-sent events do not pass through this atom: std-sse writes RESPOND_HEAD, RESPOND_CHUNK and RESPOND_END to std-http1 directly, and STREAM_CLOSED drops the request row of a stream."
 ]
 uses Spec from "almadar-std/http-compress"
 type CompressHeader = { name : string!, value : string! }
@@ -17,7 +17,8 @@ orbital HttpCompressOrbital {
     headers : [CompressHeader] @description "The headers of the held answer." = []
     body : bytes @description "The body of the held answer." = ""
     encoding : string @description "The encoding the policy chose for the held answer: gzip or br." = ""
-    stage : string @description "deciding (the policy is asked) or encoding (the row's encoder run is in flight); empty when no answer is held." = ""
+    stage : string @description "deciding (the policy is asked), looking (the encoded copy is asked for) or encoding (the row's encoder run is in flight); empty when no answer is held." = ""
+    tag : string @description "The etag of a held answer the emitter marked immutable, which keys its encoded copy; empty for an answer encoded on every request." = ""
   }
 
   trait HttpCompress -> CompressRequest {
@@ -54,6 +55,7 @@ orbital HttpCompressOrbital {
         (set @entity.status @payload.status)
         (set @entity.headers @payload.headers)
         (set @entity.body @payload.body)
+        (set @entity.tag (let ((etag (array/find @payload.headers (fn h (= (str/lower @h.name) "etag")))) (cc (array/find @payload.headers (fn h (= (str/lower @h.name) "cache-control"))))) (if (or (== @etag null) (== @cc null)) "" (if (str/includes (str/lower @cc.value) "immutable") @etag.value ""))))
         (set @entity.stage "deciding")
         (set @entity.known false)
         (set @entity.method "")
@@ -65,14 +67,34 @@ orbital HttpCompressOrbital {
         (set @entity.status 0)
         (set @entity.headers [])
         (set @entity.body (bytes/from-string ""))
+        (set @entity.tag "")
         (set @entity.requestId 0)
         (set @entity.stage "")
-      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (= @payload.compress "gzip"))
+      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (= @entity.tag "") (= @payload.compress "gzip"))
         (set @entity.encoding "gzip")
         (set @entity.stage "encoding")
         (emit GZIP { data: @entity.body, key: @entity.id })
-      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (= @payload.compress "br"))
+      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (= @entity.tag "") (= @payload.compress "br"))
         (set @entity.encoding "br")
+        (set @entity.stage "encoding")
+        (emit BROTLI { data: @entity.body, key: @entity.id })
+      HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (!= @entity.tag "") (array/includes ["gzip", "br"] @payload.compress))
+        (set @entity.encoding @payload.compress)
+        (set @entity.stage "looking")
+        (emit ENCODED_ASK { key: @entity.id, tag: (str/concat @payload.compress ":" @entity.tag) })
+      ENCODED_HIT -> serving when (= @entity.stage "looking")
+        (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: (array/concat @entity.headers [{ name: "content-encoding", value: @entity.encoding }, { name: "vary", value: "accept-encoding" }]), body: @payload.data })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.encoding "")
+        (set @entity.tag "")
+        (set @entity.requestId 0)
+        (set @entity.stage "")
+      ENCODED_MISS -> serving when (and (= @entity.stage "looking") (= @entity.encoding "gzip"))
+        (set @entity.stage "encoding")
+        (emit GZIP { data: @entity.body, key: @entity.id })
+      ENCODED_MISS -> serving when (and (= @entity.stage "looking") (= @entity.encoding "br"))
         (set @entity.stage "encoding")
         (emit BROTLI { data: @entity.body, key: @entity.id })
       HTTP_DECIDED -> serving when (and (= @entity.stage "deciding") (not (array/includes ["none", "gzip", "br"] @payload.compress)))
@@ -80,6 +102,7 @@ orbital HttpCompressOrbital {
         (set @entity.status 0)
         (set @entity.headers [])
         (set @entity.body (bytes/from-string ""))
+        (set @entity.tag "")
         (set @entity.requestId 0)
         (set @entity.stage "")
 
@@ -92,12 +115,23 @@ orbital HttpCompressOrbital {
       BROTLI_REFUSED -> serving when (= @entity.stage "encoding")
         (emit ENCODE_REFUSED { key: @entity.id })
 
-      CANDIDATE -> serving when (and (= @entity.stage "encoding") (< (bytes/length @payload.data) (bytes/length @entity.body)))
+      CANDIDATE -> serving when (and (= @entity.stage "encoding") (!= @entity.tag "") (< (bytes/length @payload.data) (bytes/length @entity.body)))
+        (emit ENCODED_PUT { tag: (str/concat @entity.encoding ":" @entity.tag), data: @payload.data })
         (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: (array/concat @entity.headers [{ name: "content-encoding", value: @payload.encoding }, { name: "vary", value: "accept-encoding" }]), body: @payload.data })
         (set @entity.status 0)
         (set @entity.headers [])
         (set @entity.body (bytes/from-string ""))
         (set @entity.encoding "")
+        (set @entity.tag "")
+        (set @entity.requestId 0)
+        (set @entity.stage "")
+      CANDIDATE -> serving when (and (= @entity.stage "encoding") (= @entity.tag "") (< (bytes/length @payload.data) (bytes/length @entity.body)))
+        (emit RESPOND { requestId: @entity.requestId, status: @entity.status, headers: (array/concat @entity.headers [{ name: "content-encoding", value: @payload.encoding }, { name: "vary", value: "accept-encoding" }]), body: @payload.data })
+        (set @entity.status 0)
+        (set @entity.headers [])
+        (set @entity.body (bytes/from-string ""))
+        (set @entity.encoding "")
+        (set @entity.tag "")
         (set @entity.requestId 0)
         (set @entity.stage "")
       CANDIDATE -> serving when (and (= @entity.stage "encoding") (>= (bytes/length @payload.data) (bytes/length @entity.body)))
@@ -106,6 +140,7 @@ orbital HttpCompressOrbital {
         (set @entity.headers [])
         (set @entity.body (bytes/from-string ""))
         (set @entity.encoding "")
+        (set @entity.tag "")
         (set @entity.requestId 0)
         (set @entity.stage "")
       ENCODE_REFUSED -> serving when (= @entity.stage "encoding")
@@ -114,6 +149,7 @@ orbital HttpCompressOrbital {
         (set @entity.headers [])
         (set @entity.body (bytes/from-string ""))
         (set @entity.encoding "")
+        (set @entity.tag "")
         (set @entity.requestId 0)
         (set @entity.stage "")
     }
@@ -141,6 +177,16 @@ orbital HttpCompressOrbital {
         data : bytes!
         key : string!
       }
+      ENCODED_ASK -> external {
+        key : string!
+        tag : string!
+      }
+        @description "Asks the encoded copy of an unchanging answer, by its encoding and etag."
+      ENCODED_PUT -> external {
+        tag : string!
+        data : bytes!
+      }
+        @description "Hands over the encoded body of an unchanging answer, to be kept for later requests."
       CANDIDATE -> internal {
         key : string!
         encoding : string!
@@ -191,8 +237,62 @@ orbital HttpCompressOrbital {
         reason : string!
         key : string!
       }
+      EncodedCache.ENCODED_HIT -> ENCODED_HIT per @payload.key
+      EncodedCache.ENCODED_MISS -> ENCODED_MISS per @payload.key
+      ENCODED_HIT {
+        key : string!
+        data : bytes!
+      }
+      ENCODED_MISS {
+        key : string!
+      }
     }
   }
 
-  page boot as HttpCompressOrbitalStart -> HttpCompress
+  entity EncodedBody [runtime] {
+    id : string!
+    held : boolean @description "True once an encoded body was handed over for this tag." = false
+    data : bytes @description "The encoded body kept for this tag." = ""
+  }
+
+  trait EncodedCache -> EncodedBody {
+    initial: keeping
+
+    state keeping {
+      INIT -> keeping
+
+      ENCODED_ASK -> keeping when @entity.held
+        (emit ENCODED_HIT { key: @payload.key, data: @entity.data })
+      ENCODED_ASK -> keeping when (not @entity.held)
+        (emit ENCODED_MISS { key: @payload.key })
+      ENCODED_PUT -> keeping
+        (set @entity.data @payload.data)
+        (set @entity.held true)
+    }
+
+    emits {
+      ENCODED_HIT -> external {
+        key : string!
+        data : bytes!
+      }
+      ENCODED_MISS -> external {
+        key : string!
+      }
+    }
+
+    listens {
+      HttpCompress.ENCODED_ASK -> ENCODED_ASK per @payload.tag
+      HttpCompress.ENCODED_PUT -> ENCODED_PUT per @payload.tag
+      ENCODED_ASK {
+        key : string!
+        tag : string!
+      }
+      ENCODED_PUT {
+        tag : string!
+        data : bytes!
+      }
+    }
+  }
+
+  page boot as HttpCompressOrbitalStart -> HttpCompress, EncodedCache
 }

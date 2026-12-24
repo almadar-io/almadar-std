@@ -83,7 +83,7 @@ orbital RasmCardsOrbital {
         (set @entity.dataGroups (array/unique (array/filter (array/map @config.records (fn c (default (as (object/get @c (if (= @config.groupBy "") "group" @config.groupBy) "") string) ""))) (fn g (!= @g "")))))
         (when (and @config.interactive (!= @config.focusAnchor "")) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes ["stack/card/idle" "text/card/idle" "text/body/idle" "text/eyebrow/idle" "card/header/idle" "card/media/idle" "card/divider/idle" "card/meta/idle" "lane/header/idle" "lane/surface/idle" "pressable/secondary/idle" "field/value/idle" "avatar/disc/idle" "card/meter/track" "card/meter/fill" @config.iconLook "text/caption/idle" "cards/skeleton/idle" "cards/empty/idle"] @k) (str/startsWith @k "card/surface/") (str/startsWith @k "text/eyebrow-") (str/startsWith @k "card/tone-") (str/startsWith @k "icon/"))))))
         (set @entity.space (default ?space @entity.space))
         (when (!= ?motion null)
           (set @entity.motion ?motion))

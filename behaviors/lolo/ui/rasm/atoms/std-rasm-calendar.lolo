@@ -57,7 +57,7 @@ orbital RasmCalendarOrbital {
         (set @entity.events @config.events)
         (set @entity.withTime @config.withTime)
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes ["text/body/idle" "text/eyebrow/idle" "calendar/header/idle" "calendar/gutter/idle" "calendar/title/idle" "calendar/day/selected" "calendar/day/today" "calendar/day/outside"] @k) (str/startsWith @k "calendar/cell/") (str/startsWith @k "calendar/control/") (str/startsWith @k "calendar/event/"))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit CAL_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))

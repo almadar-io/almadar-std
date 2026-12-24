@@ -44,7 +44,7 @@ orbital RasmRailOrbital {
       INIT -> ready
         (when (!= @config.focusAnchor "") (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (array/includes ["card/surface/idle" "card/surface/focused" "card/surface/hovered" "stack/card/idle" "text/card/idle" "text/body/idle" (str/concat "text/" @config.badgeIntent "/idle") "text/eyebrow/idle" "card/media/idle" "pressable/primary/idle"] @k)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit RAIL_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready

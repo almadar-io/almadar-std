@@ -223,7 +223,7 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
       tables: list(shape({ table: STRING, entries: NUMBER })),
       ended: list(STRING),
       trace: list(openShape({ seq: NUMBER, seed: STRING })),
-      schedule: list(shape({ mailbox: STRING, kind: STRING, what: STRING })),
+      schedule: list(shape({ mailbox: STRING, kind: STRING, what: STRING, process: STRING })),
     }),
     params: [
       { name: 'options', type: shape({ select: list(openShape({ event: STRING })), state: STRING, frames: BOOLEAN, stats: BOOLEAN, turns: BOOLEAN, ended: list(STRING), trace: NUMBER, guest: STRING, session: STRING, owners: BOOLEAN, environment: union(BOOLEAN, STRING), credentials: union(BOOLEAN, STRING), denials: BOOLEAN, schedule: BOOLEAN }, ['select', 'state', 'frames', 'stats', 'turns', 'ended', 'trace', 'guest', 'session', 'owners', 'environment', 'credentials', 'denials', 'schedule']), description: 'An optional selection (`select`) of inputs to reflect with a stated payload, and the runtime reads to add: `state` (an orbital; with `frames: true` each entity is the frame that trait\'s next step reads), `stats`, `turns`, `ended`, `owners`, `trace` (a step count); `guest` (a session id from `program/open`) reflects that guest session instead of the running program, and with it `environment` and `credentials` (true: each one the guest declares, masked; a name: that one\'s value) and `denials` (true: every denied answer the guest was given) read what the guest holds (grant kernel: { "guest": [declared] }); `session` (a client session id) reads `state` in that session; `schedule` (true, with `guest`) reads the schedule a served guest ran', optional: true },

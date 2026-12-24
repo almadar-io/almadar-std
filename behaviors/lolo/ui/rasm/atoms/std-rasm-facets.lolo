@@ -58,7 +58,7 @@ orbital RasmFacetsOrbital {
         (emit FACETS_PAINT { n: @entity.paints })
       RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (or (str/endsWith @it.id (str/concat ":probe:" @entity.mount)) (str/endsWith @it.id (str/concat ":probec:" @entity.mount))) (not (array/some @entity.measured (fn was (and (= @was.id @it.id) (= @was.width @it.width)))))))))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes ["facets/group/idle" "text/label/idle" "facets/count/selected" "facets/count/idle"] @k) (str/startsWith @k "facets/chip/"))))))
         (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
           (set @entity.variant (default (array/find (if (= ?breakpoint "wide") ["wide", "desktop"] (if (= ?breakpoint "desktop") ["desktop"] (if (= ?breakpoint "tablet") ["tablet", "phone"] ["phone"]))) (fn n (object/has @config.variants @n))) "")))
         (set @entity.paints (+ @entity.paints 1))

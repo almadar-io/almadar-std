@@ -961,6 +961,369 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-immutable-answer-keeps-its-etag-as-the-tag",
+      "note": "an answer with an etag and an immutable cache-control is one whose encoded copy is kept",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ANSWER",
+          "payload": {
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "public, max-age=31536000, immutable"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ="
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "known": true,
+            "method": "GET",
+            "path": "/assets/k.wasm",
+            "reqHeaders": [
+              {
+                "name": "accept-encoding",
+                "value": "br"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "tag": "W/\"11-5\"",
+              "stage": "deciding"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-answer-not-marked-immutable-has-no-tag",
+      "note": "without immutable the answer is encoded on every request",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ANSWER",
+          "payload": {
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "no-cache"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ="
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "known": true,
+            "method": "GET",
+            "path": "/index.html",
+            "reqHeaders": [
+              {
+                "name": "accept-encoding",
+                "value": "br"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "tag": "",
+              "stage": "deciding"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tagged-answer-asks-its-encoded-copy-and-runs-no-encoder",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "HTTP_DECIDED",
+          "payload": {
+            "requestId": 7,
+            "compress": "br"
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "public, max-age=31536000, immutable"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ=",
+            "tag": "W/\"11-5\"",
+            "encoding": "",
+            "stage": "deciding"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODED_ASK",
+                "payload": {
+                  "key": "cmp-7",
+                  "tag": "br:W/\"11-5\""
+                }
+              }
+            ],
+            "entity": {
+              "stage": "looking",
+              "encoding": "br"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-kept-copy-is-sent-as-the-encoded-answer",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODED_HIT",
+          "payload": {
+            "key": "cmp-7",
+            "data": "Z3o="
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "public, max-age=31536000, immutable"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ=",
+            "tag": "W/\"11-5\"",
+            "encoding": "br",
+            "stage": "looking"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 200,
+                  "headers": [
+                    {
+                      "name": "content-type",
+                      "value": "application/wasm"
+                    },
+                    {
+                      "name": "etag",
+                      "value": "W/\"11-5\""
+                    },
+                    {
+                      "name": "cache-control",
+                      "value": "public, max-age=31536000, immutable"
+                    },
+                    {
+                      "name": "content-encoding",
+                      "value": "br"
+                    },
+                    {
+                      "name": "vary",
+                      "value": "accept-encoding"
+                    }
+                  ],
+                  "body": "Z3o="
+                }
+              }
+            ],
+            "entity": {
+              "stage": "",
+              "status": 0,
+              "body": "",
+              "encoding": "",
+              "tag": "",
+              "requestId": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-missing-copy-runs-the-encoder",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ENCODED_MISS",
+          "payload": {
+            "key": "cmp-7"
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "public, max-age=31536000, immutable"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ=",
+            "tag": "W/\"11-5\"",
+            "encoding": "br",
+            "stage": "looking"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BROTLI",
+                "payload": {
+                  "data": "aGVsbG8gd29ybGQ=",
+                  "key": "cmp-7"
+                }
+              }
+            ],
+            "entity": {
+              "stage": "encoding",
+              "encoding": "br"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tagged-body-that-shrank-is-handed-over-to-be-kept",
+      "steps": [
+        {
+          "from": "serving",
+          "event": "CANDIDATE",
+          "payload": {
+            "key": "cmp-7",
+            "encoding": "br",
+            "data": "Z3o="
+          },
+          "entity": {
+            "id": "cmp-7",
+            "requestId": 7,
+            "status": 200,
+            "headers": [
+              {
+                "name": "content-type",
+                "value": "application/wasm"
+              },
+              {
+                "name": "etag",
+                "value": "W/\"11-5\""
+              },
+              {
+                "name": "cache-control",
+                "value": "public, max-age=31536000, immutable"
+              }
+            ],
+            "body": "aGVsbG8gd29ybGQ=",
+            "tag": "W/\"11-5\"",
+            "encoding": "br",
+            "stage": "encoding"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODED_PUT",
+                "payload": {
+                  "tag": "br:W/\"11-5\"",
+                  "data": "Z3o="
+                }
+              },
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 200,
+                  "headers": [
+                    {
+                      "name": "content-type",
+                      "value": "application/wasm"
+                    },
+                    {
+                      "name": "etag",
+                      "value": "W/\"11-5\""
+                    },
+                    {
+                      "name": "cache-control",
+                      "value": "public, max-age=31536000, immutable"
+                    },
+                    {
+                      "name": "content-encoding",
+                      "value": "br"
+                    },
+                    {
+                      "name": "vary",
+                      "value": "accept-encoding"
+                    }
+                  ],
+                  "body": "Z3o="
+                }
+              }
+            ],
+            "entity": {
+              "stage": "",
+              "status": 0,
+              "body": "",
+              "encoding": "",
+              "tag": "",
+              "requestId": 0
+            }
+          }
+        }
+      ]
     }
   ]
 }

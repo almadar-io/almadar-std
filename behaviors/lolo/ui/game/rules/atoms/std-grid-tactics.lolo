@@ -448,7 +448,7 @@ orbital GridTacticsOrbital {
                     (let ((me (default (array/find @plan.units (fn u (= @u.id @e.id))) @e)))
                       (let ((foes (array/filter @plan.units (fn p (and (!= @p.team @me.team) (> @p.health 0) (not (= (default @p.barrier false) true)))))))
                         (let ((near (array/min (array/map @foes (fn p (grid/manhattan-distance @p.position @me.position))))))
-                          (let ((prey (default (array/find @foes (fn p (= @p.id (default @me.prey "")))) (array/find @foes (fn p (= (grid/manhattan-distance @p.position @me.position) @near))))))
+                          (let ((prey (default (array/find @plan.units (fn p (and (= @p.id (default @me.prey "")) (> @p.health 0)))) (array/find @foes (fn p (= (grid/manhattan-distance @p.position @me.position) @near))))))
                             (if (= @prey null) @plan
                               (let ((reach (default @me.rng 1))
                                     (stay : TacticsNode { x: @me.position.x, y: @me.position.y, d: 0, path: [] }))
@@ -723,7 +723,7 @@ orbital GridTacticsOrbital {
       AI_PLAN { all : boolean }
         @description "Plans the enemy turn without running it and publishes INTENT_SET; with initiative only the active enemy, unless `all` asks for every enemy (what each would do from here)."
       AI_ORDER { unitId : string!, preyId : string!, halt : boolean!, goal : TacticsCell }
-        @description "Tells one AI unit whom to go after instead of the nearest foe (empty, or someone gone: the nearest again) and whether it stays where it stands. goal, when given, is the square it walks to instead of closing in; the next order without one ends that."
+        @description "Tells one AI unit whom to go after instead of the nearest foe (empty, or someone gone: the nearest again) and whether it stays where it stands. An obstacle is gone after only when it is named here. goal, when given, is the square it walks to instead of closing in; the next order without one ends that."
       AI_EXECUTE { }
         @description "Runs exactly the planned moves and strikes; a strike lands on its planned cell (or unit, see intentAim) whoever stands there."
       PUSH { unitId : string!, dx : number!, dy : number!, cells : number!, attackerId : string }

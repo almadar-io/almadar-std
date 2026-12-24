@@ -236,7 +236,7 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_DEFAULT_ERRORED -> describing
       RASM_THEME -> describing
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
       RASM_PLACE -> describing when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
@@ -348,7 +348,7 @@ orbital RasmMachineOrbital {
       RASM_MEASURED -> measuring
         (set @entity.widths (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width))))
       RASM_THEME -> measuring
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> measuring when (array/some ?placed (fn p (= @p.id @config.id)))
@@ -432,9 +432,9 @@ orbital RasmMachineOrbital {
       LAYOUT_REJECTED -> laying
         (set @entity.error ?reason)
       RASM_THEME -> laying when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
       RASM_THEME -> measuring
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
@@ -533,11 +533,11 @@ orbital RasmMachineOrbital {
         (set @entity.widths {})
         (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       RASM_THEME -> showing when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_THEME -> measuring
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> measuring when (and (= @config.shape "ring") (!= @entity.geoFit 1) (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))

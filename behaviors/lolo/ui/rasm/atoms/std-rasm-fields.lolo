@@ -45,7 +45,7 @@ orbital RasmFieldsOrbital {
       INIT -> ready
         (set @entity.fields @config.fields)
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes ["fields/empty/idle" "text/caption/idle" "text/label/idle" "text/body/idle" "fields/section/idle" "field/label/idle" "field/value/idle" "fields/row/idle" "avatar/disc/idle" "fields/track/idle" "fields/bar/idle"] @k) (str/startsWith @k "list/row/") (str/startsWith @k "fields/value/") (str/startsWith @k "badge/") (str/startsWith @k "fields/pill/"))))))
         (set @entity.space (default ?space @entity.space))
         (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
           (set @entity.variant (default (array/find (if (= ?breakpoint "wide") ["wide", "desktop"] (if (= ?breakpoint "desktop") ["desktop"] (if (= ?breakpoint "tablet") ["tablet", "phone"] ["phone"]))) (fn n (object/has @config.variants @n))) "")))

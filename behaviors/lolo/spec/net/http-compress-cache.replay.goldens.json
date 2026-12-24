@@ -1,0 +1,85 @@
+{
+  "atom": "net/atoms/std-http-compress.lolo",
+  "trait": "EncodedCache",
+  "note": "The encoded copy of an unchanging answer, one row per <encoding>:<etag>.",
+  "cases": [
+    {
+      "id": "a-tag-never-handed-over-is-a-miss",
+      "steps": [
+        {
+          "from": "keeping",
+          "event": "ENCODED_ASK",
+          "payload": {
+            "key": "cmp-7",
+            "tag": "br:W/\"11-5\""
+          },
+          "entity": {
+            "id": "br:W/\"11-5\""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODED_MISS",
+                "payload": {
+                  "key": "cmp-7"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-handed-over-body-is-kept",
+      "steps": [
+        {
+          "from": "keeping",
+          "event": "ENCODED_PUT",
+          "payload": {
+            "tag": "br:W/\"11-5\"",
+            "data": "Z3o="
+          },
+          "entity": {
+            "id": "br:W/\"11-5\""
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "held": true,
+              "data": "Z3o="
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-kept-body-answers-the-next-ask",
+      "steps": [
+        {
+          "from": "keeping",
+          "event": "ENCODED_ASK",
+          "payload": {
+            "key": "cmp-9",
+            "tag": "br:W/\"11-5\""
+          },
+          "entity": {
+            "id": "br:W/\"11-5\"",
+            "held": true,
+            "data": "Z3o="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENCODED_HIT",
+                "payload": {
+                  "key": "cmp-9",
+                  "data": "Z3o="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

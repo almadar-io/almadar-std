@@ -32,7 +32,7 @@ orbital RasmWaveformOrbital {
     state ready {
       INIT -> ready
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes [(str/concat @config.lookSet "/pad/idle") (str/concat @config.lookSet "/wave/idle") (str/concat @config.lookSet "/tick/idle") (str/concat @config.lookSet "/head/idle") (str/concat @config.lookSet "/mark/idle")] @k) (str/startsWith @k (str/concat @config.lookSet "/mark-")))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit WAVE_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))

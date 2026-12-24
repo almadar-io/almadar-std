@@ -61,7 +61,7 @@ orbital RasmTableOrbital {
       INIT -> ready
         (let ((offered : [RasmTableAction] @config.actions)) (set @entity.acts (array/filter @offered (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole))))))
       RASM_THEME -> ready
-        (set @entity.looks ?looks)
+        (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes ["table/empty/idle" "text/caption/idle" (str/concat @config.lookSet "/frame/idle") (str/concat @config.lookSet "/header/idle") (str/concat @config.lookSet "/label/idle") "list/meta/idle" (str/concat @config.lookSet "/cell/idle") (str/concat @config.lookSet "/row/idle") (str/concat @config.lookSet "/title/idle") (str/concat @config.lookSet "/changed/idle") (str/concat @config.lookSet "/row/hovered") (str/concat @config.lookSet "/row/selected") (str/concat @config.lookSet "/row/zebra") "avatar/disc/idle" "meter/track/idle" "meter/fill/idle" "state/skeleton/idle"] @k) (str/startsWith @k (str/concat @config.lookSet "/pill-")) (str/startsWith @k (str/concat @config.lookSet "/action-")) (str/startsWith @k (str/concat @config.lookSet "/press/")))))))
         (set @entity.space (default ?space @entity.space))
         (when (and (= @config.variantBy "breakpoint") (> (array/len (default ?chain [])) 0))
           (set @entity.variant (default (array/find (default ?chain []) (fn n (object/has @config.variants @n))) "")))
