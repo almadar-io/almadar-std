@@ -59,7 +59,7 @@ orbital GameMenuOrbital {
           (if (= @shown null) null
             (let ((head : GameMenuHead (default (as @shown GameMenuHead) { titleKey: @config.blankKey, bodyKey: @config.blankKey }))
                   (extra : [GameMenuRow] (if (= @shown.list "levels") @levels (if (= @shown.list "difficulties") @diffs (array/filter @levels (fn l false)))))
-                  (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (if (and @config.quitLeaves (= @r.command "quit")) { id: "leave", titleKey: @config.leaveKey, command: "leave", target: "" } (default (as @r GameMenuRow) @blank))))))
+                  (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (if (and @config.quitLeaves (= @r.command "quit")) { id: "leave", titleKey: @config.leaveKey, command: "leave", target: "" } (if (and @config.nextNamesLevel (= @r.command "next")) { id: @r.id, titleKey: (default (array/nth @entity.levelNames (+ @entity.level 1)) @r.titleKey), command: "next", target: "" } (default (as @r GameMenuRow) @blank)))))))
               (do
                 (set @entity.rows (array/concat @extra @own))
                 (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") @entity.gameTitle @head.titleKey) })
@@ -288,6 +288,10 @@ orbital GameMenuOrbital {
         @label "Levels"
         @description "How many levels, in play order; GAME_START names one by its index."
         @tier "domain"
+      nextNamesLevel : boolean = false
+        @label "Next names the level"
+        @description "On: the won screen's next row carries the next level's own name instead of its declared title."
+        @tier "presentation"
       levelKey : MessageKey = "menu_level_n"
         @label "Level row key"
         @description "A level row's title, with {{n}} the level number."

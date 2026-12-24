@@ -1,324 +1,415 @@
 {
- "atom": "../ui/game/flow/atoms/std-game-menu.lolo",
- "trait": "GameMenu",
- "cases": [
-  {
-   "id": "auto-start-plays-the-named-level-with-no-title-screen",
-   "config": {
-    "autoStart": true,
-    "startLevel": 2,
-    "levels": 5,
-    "difficulty": 0
-   },
-   "entity": {
-    "id": "m"
-   },
-   "steps": [
+  "atom": "../ui/game/flow/atoms/std-game-menu.lolo",
+  "trait": "GameMenu",
+  "cases": [
     {
-     "from": "ready",
-     "event": "RASM_BOOT",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 2,
-       "difficulty": 0,
-       "cursor": 0
+      "id": "auto-start-plays-the-named-level-with-no-title-screen",
+      "config": {
+        "autoStart": true,
+        "startLevel": 2,
+        "levels": 5,
+        "difficulty": 0
       },
-      "emits": [
-       {
-        "event": "MENU_PLAY",
-        "payload": {}
-       }
+      "entity": {
+        "id": "m"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BOOT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 2,
+              "difficulty": 0,
+              "cursor": 0
+            },
+            "emits": [
+              {
+                "event": "MENU_PLAY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "MENU_PLAY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 2,
+                  "difficulty": "easy"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              },
+              {
+                "event": "MENU_SHOW",
+                "payload": {}
+              }
+            ]
+          }
+        }
       ]
-     }
     },
     {
-     "from": "ready",
-     "event": "MENU_PLAY",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
+      "id": "auto-start-past-the-last-level-plays-the-last",
+      "config": {
+        "autoStart": true,
+        "startLevel": 9,
+        "levels": 3
       },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 2,
-         "difficulty": "easy"
-        }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       },
-       {
-        "event": "MENU_SHOW",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-start-past-the-last-level-plays-the-last",
-   "config": {
-    "autoStart": true,
-    "startLevel": 9,
-    "levels": 3
-   },
-   "entity": {
-    "id": "m"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_BOOT",
-     "payload": {},
-     "expect": {
-      "state": "ready",
       "entity": {
-       "level": 2
+        "id": "m"
       },
-      "emits": [
-       {
-        "event": "MENU_PLAY",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-auto-start-boot-shows-the-title",
-   "config": {
-    "startLevel": 2,
-    "levels": 5
-   },
-   "entity": {
-    "id": "m",
-    "screen": "won",
-    "level": 3
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_BOOT",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "title",
-       "level": 0
-      },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 0,
-         "difficulty": "normal"
-        }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       },
-       {
-        "event": "MENU_SHOW",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "leave-says-the-game-was-left-with-the-screen-and-score-it-was-left-from",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "won",
-    "score": 7,
-    "level": 1
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "leave",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "won"
-      },
-      "emits": [
-       {
-        "event": "GAME_LEFT",
-        "payload": {
-         "from": "won",
-         "level": 1,
-         "score": 7
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-quit-still-returns-to-the-title-and-does-not-leave",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "won",
-    "score": 7
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "quit",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "title"
-      },
-      "emits": [
-       {
-        "event": "GAME_QUIT",
-        "payload": {}
-       },
-       {
-        "event": "MENU_SHOW",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "with-quit-leaves-the-quit-row-becomes-the-leave-row",
-   "config": {
-    "quitLeaves": true,
-    "screens": [
-     {
-      "id": "pause",
-      "titleKey": "menu_paused",
-      "bodyKey": "menu_blank",
-      "list": "none",
-      "rows": [
-       {
-        "id": "resume",
-        "titleKey": "menu_resume",
-        "command": "resume"
-       },
-       {
-        "id": "quit",
-        "titleKey": "menu_quit",
-        "command": "quit"
-       }
-      ]
-     }
-    ]
-   },
-   "entity": {
-    "id": "m",
-    "screen": "pause"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "rows": [
+      "steps": [
         {
-         "id": "resume",
-         "titleKey": "menu_resume",
-         "command": "resume"
-        },
-        {
-         "id": "leave",
-         "titleKey": "std-game-menu:menu_leave",
-         "command": "leave",
-         "target": ""
+          "from": "ready",
+          "event": "RASM_BOOT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 2
+            },
+            "emits": [
+              {
+                "event": "MENU_PLAY",
+                "payload": {}
+              }
+            ]
+          }
         }
-       ]
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-it-the-quit-row-stays",
-   "config": {
-    "quitLeaves": false,
-    "screens": [
-     {
-      "id": "pause",
-      "titleKey": "menu_paused",
-      "bodyKey": "menu_blank",
-      "list": "none",
-      "rows": [
-       {
-        "id": "resume",
-        "titleKey": "menu_resume",
-        "command": "resume"
-       },
-       {
-        "id": "quit",
-        "titleKey": "menu_quit",
-        "command": "quit"
-       }
       ]
-     }
-    ]
-   },
-   "entity": {
-    "id": "m",
-    "screen": "pause"
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
+      "id": "control-without-auto-start-boot-shows-the-title",
+      "config": {
+        "startLevel": 2,
+        "levels": 5
+      },
       "entity": {
-       "rows": [
+        "id": "m",
+        "screen": "won",
+        "level": 3
+      },
+      "steps": [
         {
-         "id": "resume",
-         "titleKey": "menu_resume",
-         "command": "resume"
-        },
-        {
-         "id": "quit",
-         "titleKey": "menu_quit",
-         "command": "quit"
+          "from": "ready",
+          "event": "RASM_BOOT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title",
+              "level": 0
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 0,
+                  "difficulty": "normal"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              },
+              {
+                "event": "MENU_SHOW",
+                "payload": {}
+              }
+            ]
+          }
         }
-       ]
-      }
-     }
+      ]
+    },
+    {
+      "id": "leave-says-the-game-was-left-with-the-screen-and-score-it-was-left-from",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "won",
+        "score": 7,
+        "level": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "leave",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "won"
+            },
+            "emits": [
+              {
+                "event": "GAME_LEFT",
+                "payload": {
+                  "from": "won",
+                  "level": 1,
+                  "score": 7
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-quit-still-returns-to-the-title-and-does-not-leave",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "won",
+        "score": 7
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "quit",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title"
+            },
+            "emits": [
+              {
+                "event": "GAME_QUIT",
+                "payload": {}
+              },
+              {
+                "event": "MENU_SHOW",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with-quit-leaves-the-quit-row-becomes-the-leave-row",
+      "config": {
+        "quitLeaves": true,
+        "screens": [
+          {
+            "id": "pause",
+            "titleKey": "menu_paused",
+            "bodyKey": "menu_blank",
+            "list": "none",
+            "rows": [
+              {
+                "id": "resume",
+                "titleKey": "menu_resume",
+                "command": "resume"
+              },
+              {
+                "id": "quit",
+                "titleKey": "menu_quit",
+                "command": "quit"
+              }
+            ]
+          }
+        ]
+      },
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "resume",
+                  "titleKey": "menu_resume",
+                  "command": "resume"
+                },
+                {
+                  "id": "leave",
+                  "titleKey": "std-game-menu:menu_leave",
+                  "command": "leave",
+                  "target": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-it-the-quit-row-stays",
+      "config": {
+        "quitLeaves": false,
+        "screens": [
+          {
+            "id": "pause",
+            "titleKey": "menu_paused",
+            "bodyKey": "menu_blank",
+            "list": "none",
+            "rows": [
+              {
+                "id": "resume",
+                "titleKey": "menu_resume",
+                "command": "resume"
+              },
+              {
+                "id": "quit",
+                "titleKey": "menu_quit",
+                "command": "quit"
+              }
+            ]
+          }
+        ]
+      },
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "resume",
+                  "titleKey": "menu_resume",
+                  "command": "resume"
+                },
+                {
+                  "id": "quit",
+                  "titleKey": "menu_quit",
+                  "command": "quit"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the won screen names the next level when asked to",
+      "config": {
+        "levels": 2,
+        "nextNamesLevel": true
+      },
+      "entity": {
+        "id": "m",
+        "level": 0,
+        "levelNames": [
+          "first_name",
+          "second_name"
+        ],
+        "screen": "won"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "next",
+                  "titleKey": "second_name",
+                  "command": "next",
+                  "target": ""
+                },
+                {
+                  "id": "replay",
+                  "titleKey": "std-game-menu:menu_replay",
+                  "command": "restart"
+                },
+                {
+                  "id": "quit",
+                  "titleKey": "std-game-menu:menu_quit",
+                  "command": "quit"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the won screen keeps its declared next title",
+      "config": {
+        "levels": 2,
+        "nextNamesLevel": false
+      },
+      "entity": {
+        "id": "m",
+        "level": 0,
+        "levelNames": [
+          "first_name",
+          "second_name"
+        ],
+        "screen": "won"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "next",
+                  "titleKey": "std-game-menu:menu_next",
+                  "command": "next"
+                },
+                {
+                  "id": "replay",
+                  "titleKey": "std-game-menu:menu_replay",
+                  "command": "restart"
+                },
+                {
+                  "id": "quit",
+                  "titleKey": "std-game-menu:menu_quit",
+                  "command": "quit"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }
