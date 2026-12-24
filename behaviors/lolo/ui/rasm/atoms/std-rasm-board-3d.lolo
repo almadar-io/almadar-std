@@ -54,6 +54,7 @@ orbital RasmBoard3DOrbital {
     moving : boolean = false
     moveAt : instant? @description "When the next frame of the camera move is due; null at rest, so nothing wakes." = null
     moveElapsed : number = 0
+    moveStart : number @description "When the running camera move began, epoch ms." = 0
     reduced : boolean @description "Whether the page asked for reduced motion; while true the camera cuts." = false
     viewTurn : number @description "The player's turn, in radians, added to the camera." = 0
     viewTilt : number @description "The player's tilt, in radians, added to the camera." = 0
@@ -101,6 +102,7 @@ orbital RasmBoard3DOrbital {
         (set @entity.fromTarget @entity.viewTarget)
         (set @entity.moving true)
         (set @entity.moveElapsed 0)
+        (set @entity.moveStart (time/epoch-ms @now))
         (set @entity.moveAt (time/add (time/now) 16 "ms"))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
@@ -130,12 +132,12 @@ orbital RasmBoard3DOrbital {
         (set @entity.clip ?clip)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_BUILD { n: @entity.paints, part: "actors" })
-      BOARD3D_MOVE_FRAME -> ready when (and @entity.moving (< (+ @entity.moveElapsed 16) (let ((cm (default @entity.camera @config.camera))) (default @cm.moveMs @config.moveMs))))
-        (set @entity.moveElapsed (+ @entity.moveElapsed 16))
+      BOARD3D_MOVE_FRAME -> ready when (and @entity.moving (< (- (time/epoch-ms @now) @entity.moveStart) (let ((cm (default @entity.camera @config.camera))) (default @cm.moveMs @config.moveMs))))
+        (set @entity.moveElapsed (- (time/epoch-ms @now) @entity.moveStart))
         (set @entity.moveAt (time/add (time/now) 16 "ms"))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      BOARD3D_MOVE_FRAME -> ready when (and @entity.moving (>= (+ @entity.moveElapsed 16) (let ((cm (default @entity.camera @config.camera))) (default @cm.moveMs @config.moveMs))))
+      BOARD3D_MOVE_FRAME -> ready when (and @entity.moving (>= (- (time/epoch-ms @now) @entity.moveStart) (let ((cm (default @entity.camera @config.camera))) (default @cm.moveMs @config.moveMs))))
         (set @entity.moving false)
         (set @entity.moveAt null)
         (set @entity.paints (+ @entity.paints 1))
