@@ -49,7 +49,7 @@ type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass
 type KDueTick = { trait : string!, tick : string!, rows : [string]!, session : string?, event : string? }
 type KTickRan = {trait : string!, tick : string!, rows : [string], session : string? }
 type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]!, rendered : [KPaint] }
-type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
+type KNativeOutcome = { trait : string!, event : string?, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
 type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
 type KNativeOpen = { guest : string!, states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
 type KNativeEmit = { event : string!, payload : SExpr? }
@@ -1231,9 +1231,9 @@ orbital KernelDispatchOrbital {
     state ready {
       INIT -> ready
       KERNEL_OPEN_ASK -> ready when (= ?route null)
-        (program/open ?program { integrations: "live" } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
+        (program/open ?program { integrations: "live", env: {} } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
       KERNEL_OPEN_ASK -> ready when (!= ?route null)
-        (program/open ?program { route: ?route, integrations: "live" } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
+        (program/open ?program { route: ?route, integrations: "live", env: {} } { emit: { success: KERNEL_OPENER_OPENED, failure: KERNEL_OPENER_REFUSED } })
       KERNEL_OPENER_OPENED -> ready
         (emit KERNEL_OPENER_GUEST { result: ?value })
       KERNEL_OPENER_REFUSED -> ready
@@ -1337,11 +1337,11 @@ orbital KernelDispatchOrbital {
          (emit PARITY_OPEN_LOLO { })
          (if (= (default ?stepBudget 0) 0)
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity", serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
+            (program/open ?program { drawSeed: "parity", serve: @entity.served, integrations: "live", env: {} } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", serve: @entity.served, integrations: "live", env: {} } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))
           (if (= ?route null)
-            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live" } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))))
+            (program/open ?program { drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live", env: {} } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open ?program { route: ?route, drawSeed: "parity", stepBudget: (default ?stepBudget 0), serve: @entity.served, integrations: "live", env: {} } { emit: { success: PARITY_NATIVE_OPENED, failure: PARITY_FAILED_IN } }))))
     }
 
     state opening {
@@ -1361,11 +1361,11 @@ orbital KernelDispatchOrbital {
       PARITY_OPEN_LOLO -> opening
         (if (= @entity.budget 0)
           (if (= @entity.route "")
-            (program/open @entity.program { mount: false, drawSeed: "parity", integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
+            (program/open @entity.program { mount: false, drawSeed: "parity", integrations: "live", env: {} } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", integrations: "live", env: {} } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } }))
           (if (= @entity.route "")
-            (program/open @entity.program { mount: false, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
-            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live" } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })))
+            (program/open @entity.program { mount: false, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live", env: {} } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })
+            (program/open @entity.program { mount: false, route: @entity.route, drawSeed: "parity", stepBudget: @entity.budget, integrations: "live", env: {} } { emit: { success: PARITY_LOLO_OPENED, failure: PARITY_FAILED_IN } })))
       PARITY_LOLO_OPENED -> opening
         (set @entity.loloSeeds ?value.seeds)
         (set @entity.loloRoute (default ?value.route ""))
@@ -1439,7 +1439,10 @@ orbital KernelDispatchOrbital {
         (let ((ran : [KRanMessage] (object/get (default (as ?value KSchedule) { schedule: [] }) "schedule"))
               (s : KScriptStep (if (< @entity.judging 0) { trait: "", event: "", payload: {} } (default (array/nth @entity.script @entity.judging) { trait: "", event: "", payload: {} }))))
           (do
-            (set @entity.nativeProcesses (array/map (array/filter (array/drop @ran @entity.ranSeen) (fn m (or (= @m.kind "deliver") (= @m.kind "call") (and (= @m.kind "dispatch") (!= @s.trait "") (not (default @s.tickPass false))))))
+            ;; the schedule also holds work the step only posted: only what stepped one of this step's outcomes is compared
+            (set @entity.nativeProcesses (array/map (array/filter (array/drop @ran @entity.ranSeen) (fn m (array/some @entity.nativeOutcomes (fn o
+                (or (and (or (= @m.kind "deliver") (= @m.kind "call")) (= @m.what (str/concat @o.trait ":" (default @o.event ""))))
+                    (and (= @m.kind "dispatch") (= @o.trait @s.trait) (not (default @s.tickPass false))))))))
               (fn m { trait: (if (= @m.kind "dispatch") @s.trait (default (array/first (str/split @m.what ":")) "")), process: @m.process })))
             (set @entity.ranSeen (array/len @ran))
             (emit KERNEL_FRAMES_READ { step: @entity.judging })))
@@ -1598,7 +1601,7 @@ orbital KernelDispatchOrbital {
         (emit PARITY_NEXT { })
       PARITY_KERNEL_DONE -> judging when (!= @entity.half "lolo")
         (set @entity.judging @entity.at)
-        (set @entity.loloProcesses (default ?processes []))
+        (set @entity.loloProcesses (array/filter (default ?processes []) (fn p (array/some ?outcomes (fn o (= @o.trait @p.trait))))))
         (set @entity.loloStates ?states)
         (set @entity.loloOutcomes ?outcomes)
         (set @entity.loloEmitted ?emitted)
@@ -1628,7 +1631,7 @@ orbital KernelDispatchOrbital {
       PARITY_HALF_GO -> internal { }
       PARITY_ROWS_NEXT -> internal { }
       PARITY_ANSWERED -> external { equal : boolean!, results : [KCompare]!, processes : [string]! }
-        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel (a session trait's state read from that session's instance), the outcome lists match (with each outcome's owner id when the step names a session), the emits match in order with their payloads, the paints match in order (slot, trait, embedded, content), every row the .lolo kernel holds equals the native kernel's row of that trait in the same session (a session's row in the same state too), the guest the .lolo kernel steps holds each of its session rows in the state the .lolo kernel holds (its steps commit to that session's instance there), and a refusal is the same refusal (a refused keyed delivery compared by its reason, apart from its envelope id); each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, renders, refusal, row <Trait>[#<row>][ in session <id>], guest row <Trait>[#<row>] in session <id>, processes). On a served guest, each script step also compares which process stepped or was sent each trait (the set of trait and process pairs; the mount, ticks and completions are not compared); processes lists the native pairs as \"<trait> <process>\", step by step."
+        @description "The program ran on both kernels: equal when, after the mount and after each step, every trait the native answer reports is in the same state on the .lolo kernel (a session trait's state read from that session's instance), the outcome lists match (with each outcome's owner id when the step names a session), the emits match in order with their payloads, the paints match in order (slot, trait, embedded, content), every row the .lolo kernel holds equals the native kernel's row of that trait in the same session (a session's row in the same state too), the guest the .lolo kernel steps holds each of its session rows in the state the .lolo kernel holds (its steps commit to that session's instance there), and a refusal is the same refusal (a refused keyed delivery compared by its reason, apart from its envelope id); each result is the mount (step -1) or one script step, and differs names what did not match (states, outcomes, emits, renders, refusal, row <Trait>[#<row>][ in session <id>], guest row <Trait>[#<row>] in session <id>, processes). On a served guest, each script step also compares which process stepped or was sent each trait (the set of trait and process pairs of the traits in that step's outcomes; work a step only posts, the mount, ticks and completions are not compared); processes lists the native pairs as \"<trait> <process>\", step by step."
         @tier "domain"
       PARITY_HALF_ANSWERED -> external { half : string!, steps : number!, nativeOutcomes : [KNativeOutcome]!, loloOutcomes : [KOutcome]! }
         @description "A PARITY_NATIVE or PARITY_LOLO run played its script on one kernel alone: the steps played and the outcomes of each, the other kernel's list empty."

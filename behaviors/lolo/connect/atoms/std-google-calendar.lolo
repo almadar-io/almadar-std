@@ -720,10 +720,10 @@ orbital CalendarOrbital {
     state idle {
       INIT -> idle
 
-      CALENDAR_PUSH_RECEIVED -> idle when (or (= (object/get (default @payload.headers {}) "x-goog-channel-id" "") "") (= (object/get (default @payload.headers {}) "x-goog-resource-id" "") "") (= (object/get (default @payload.headers {}) "x-goog-resource-state" "") ""))
-        (emit CALENDAR_PUSH_ANSWERED { status: 400, body: "{\"error\":\"missing-headers\"}" })
       CALENDAR_PUSH_RECEIVED -> idle when (= @payload.verified false)
         (emit CALENDAR_PUSH_ANSWERED { status: 400, body: "{\"error\":\"bad-token\"}" })
+      CALENDAR_PUSH_RECEIVED -> idle when (or (= (object/get (default @payload.headers {}) "x-goog-channel-id" "") "") (= (object/get (default @payload.headers {}) "x-goog-resource-id" "") "") (= (object/get (default @payload.headers {}) "x-goog-resource-state" "") ""))
+        (emit CALENDAR_PUSH_ANSWERED { status: 400, body: "{\"error\":\"missing-headers\"}" })
       CALENDAR_PUSH_RECEIVED -> idle when (= (object/get (default @payload.headers {}) "x-goog-resource-state" "") "sync")
         (emit CALENDAR_PUSH_ANSWERED { status: 200, body: "{\"ok\":true,\"dispatched\":false}" })
       CALENDAR_PUSH_RECEIVED -> idle

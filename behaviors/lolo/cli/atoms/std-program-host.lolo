@@ -128,7 +128,7 @@ orbital ProgramHostOrbital {
     state reading {
       INIT -> reading
       HOST_PROGRAM_READ -> reading
-        (program/open (if (= (array/len (default @payload.value.lazy [])) 0) @payload.value.program (object/set @payload.value.program "lazyPrograms" (object/fromEntries (array/map (default @payload.value.lazy []) (fn l [(object/get (default (array/find (default @payload.value.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants, integrations: "live" } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
+        (program/open (if (= (array/len (default @payload.value.lazy [])) 0) @payload.value.program (object/set @payload.value.program "lazyPrograms" (object/fromEntries (array/map (default @payload.value.lazy []) (fn l [(object/get (default (array/find (default @payload.value.program.lazyPages []) (fn p (= @p.orbital @l.orbital))) { orbital: "", orbRef: "" }) "orbRef") @l.program]))))) { grants: @entity.grants, integrations: "live", env: {} } { key: "guest" emit: { success: HOST_GUEST_OPENED, failure: HOST_LOAD_FAILED } })
       HOST_GUEST_OPENED -> hosting when (= @entity.route "")
         (set @entity.guest @payload.value.guest)
         (set @entity.loaded true)
