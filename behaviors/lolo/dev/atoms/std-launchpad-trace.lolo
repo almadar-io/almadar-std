@@ -35,6 +35,7 @@ orbital LaunchpadTraceOrbital {
 
   expects entity TraceFigure [persistent] {
     id : string!
+    side : "server" | "browser"!
     level : "behavior" | "page" | "trait" | "event"!
     behavior : string!
     page : string!
@@ -81,7 +82,7 @@ orbital LaunchpadTraceOrbital {
         (fetch TraceOp { filter: (= (object/get @entity ring) "failed"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_FAILED_GOT, failure: TRACE_FAILED_UNGOT } })
         (fetch TraceOp { filter: (= (object/get @entity ring) "slow"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_SLOW_GOT, failure: TRACE_SLOW_UNGOT } })
         (fetch TraceOp { filter: (= (object/get @entity ring) "recent"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_OPS_GOT, failure: TRACE_OPS_UNGOT } })
-        (fetch TraceFigure { limit: @config.shownFigures, orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_GOT, failure: TRACE_FIGURES_UNGOT } })
+        (fetch TraceFigure { limit: (* 2 @config.shownFigures),orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_GOT, failure: TRACE_FIGURES_UNGOT } })
       TRACE_FAILED_GOT -> idle
         (emit TRACE_OPS_LISTED { ring: "failed", ops: ?data })
       TRACE_SLOW_GOT -> idle
@@ -336,14 +337,17 @@ orbital LaunchpadTraceOrbital {
           { type: stack, direction: vertical, gap: sm, children: (array/concat
             [{ type: typography, variant: h4, weight: semibold, content: "Figures" }]
             (if (and @entity.figuresRead (= (array/len @entity.figures) 0)) [{ type: typography, variant: caption, color: muted, content: "No figure is kept" }] [])
-            (array/map (array/filter @entity.figures (fn f (= @f.level "behavior"))) (fn b
-              (let ((own (array/filter @entity.figures (fn f (= @f.behavior @b.behavior)))))
+            (array/map (object/keys (array/groupBy (array/filter @entity.figures (fn f (= @f.level "behavior"))) "behavior")) (fn name
+              (let ((own (array/sort (array/filter @entity.figures (fn f (= @f.behavior @name))) "side" "desc")))
+                (let ((traits (array/groupBy (array/sort (array/filter @own (fn f (= @f.level "trait"))) "trait" "asc") "trait")))
                 { type: card, children: [{ type: stack, direction: vertical, gap: xs, children: (array/map
                   (array/concat
-                    [@b]
+                    (array/filter @own (fn f (= @f.level "behavior")))
                     (array/sort (array/filter @own (fn f (= @f.level "page"))) "page" "asc")
-                    (array/flatten (array/map (array/sort (array/filter @own (fn f (= @f.level "trait"))) "trait" "asc") (fn t
-                      (array/concat [@t] (array/sort (array/filter @own (fn f (and (= @f.level "event") (= @f.trait @t.trait)))) "event" "asc"))))))
+                    (array/flatten (array/map (object/keys @traits) (fn t
+                      (array/concat
+                        (array/sort (default (object/get @traits @t) []) "side" "desc")
+                        (array/sort (array/filter @own (fn f (and (= @f.level "event") (= @f.trait @t)))) "event" "asc"))))))
                   (fn f
                     (let ((idx : number (array/len (array/filter (array/range (array/len @f.buckets)) (fn i (< (array/sum (array/take @f.buckets (+ @i 1))) (math/ceil (* 0.99 @f.timed))))))))
                       { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
@@ -361,10 +365,12 @@ orbital LaunchpadTraceOrbital {
                           (str/join (array/concat
                             (array/map (object/keys @f.errors) (fn k (str/concat @k " " (object/get @f.errors @k 0))))
                             (if (> @f.otherErrors 0) [(str/concat "other " @f.otherErrors)] [])) ", ")) },
-                        { type: stack, direction: horizontal, gap: xs, children: (if (or (> @f.slow 0) (> (array/len (object/keys @f.errors)) 0) (> @f.otherErrors 0))
-                          [{ type: badge, size: sm, variant: "danger", label: "flagged" }]
-                          []) }
-                      ] }))) }] })))) }
+                        { type: stack, direction: horizontal, gap: xs, children: (if (= @f.side "browser")
+                          [{ type: badge, size: sm, label: "browser", variant: "info" }]
+                          (if (or (> @f.slow 0) (> (array/len (object/keys @f.errors)) 0) (> @f.otherErrors 0))
+                            [{ type: badge, size: sm, variant: "danger", label: "flagged" }]
+                            [])) }
+                      ] }))) }] }))))) }
         ] })
     }
 
