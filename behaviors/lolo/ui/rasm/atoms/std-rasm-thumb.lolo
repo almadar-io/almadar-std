@@ -1,6 +1,6 @@
 app std-rasm-thumb [
   version: "1.0.0",
-  description: "std-rasm-thumb — one touch control over a placed rect of the Rasm surface, with a keyboard form of each mode. `sides` holds the left or right half (THUMB_HOLD); `stick` is a floating stick from the press (THUMB_STICK, -1..1 with y down, zero on release); `aim` pulls back from the press and lets go (THUMB_AIM: a direction from `directions`, power in 0..1 steps, phase start, move, release or cancel); `drag` reports the travel (THUMB_DRAG). A press released within tapSlop also emits THUMB_TAP with canvas coordinates. Keys: hold sides and stick keys (release by RASM_HOTKEY_UP); in aim, left and right turn, up and down set power, a go key charges while held (THUMB_TICK advances it) and lets go on release, a fire key releases at once. A second finger is read only from RASM_TOUCHES: in sides the newest finger wins, the other modes ignore its moves. It holds no clock."
+  description: "std-rasm-thumb — one touch control over a placed rect of the Rasm surface, with a keyboard form of each mode. `sides` holds the left or right half (THUMB_HOLD); `stick` is a floating stick from the press (THUMB_STICK, -1..1 with y down, zero on release); `aim` pulls back from the press and lets go (THUMB_AIM: a direction from `directions`, power in 0..1 steps, phase start, move, release or cancel); `drag` reports the travel (THUMB_DRAG). A press released within tapSlop also emits THUMB_TAP with canvas coordinates. Keys: hold sides and stick keys (release by RASM_HOTKEY_UP); in aim, left and right turn, up and down set power, a go key charges while held (THUMB_TICK advances it) and lets go on release, a fire key releases at once. A second finger is read only from RASM_TOUCHES: in sides the newest finger wins, the other modes ignore its moves. THUMB_TELL says a held side or stick push again. RasmThumbSteer turns a screen stick into floor directions under a turning camera: the camera is read on a new hold, after a jump of the thumb, a view switch or a resume. It holds no clock."
 ]
 ;; @capabilities "touch control, virtual stick, hold left or right, slingshot drag to aim, drag, tap, hold to charge, keyboard form"
 
@@ -29,7 +29,62 @@ orbital RasmThumbOrbital {
     heldRight : boolean = false
     heldUp : boolean = false
     heldDown : boolean = false
+    lifted : boolean = false
     paints : number = 0
+  }
+
+  entity RasmThumbSteerItem [runtime] {
+    id : string!
+    facing : number = -1.5707963267948966
+    held : boolean = false
+    aimA : number = 0
+    upA : number = -1.5707963267948966
+  }
+
+  trait RasmThumbSteer -> RasmThumbSteerItem [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STEER_FACING -> ready
+        (set @entity.facing ?forward)
+      STEER_ANEW -> ready
+        (set @entity.held false)
+      STICK_IN -> ready when (= ?mag 0)
+        (set @entity.held false)
+        (emit THUMB_STICK { x: 0, y: 0, mag: 0 })
+      STICK_IN -> ready
+        (let ((a : number (math/atan2 ?y ?x)))
+          (let ((up : number (if (and @entity.held (<= (math/abs (math/atan2 (math/sin (- @a @entity.aimA)) (math/cos (- @a @entity.aimA)))) @config.swing)) @entity.upA @entity.facing)))
+            (let ((to : number (+ @up @a 1.5707963267948966)))
+              (do
+                (set @entity.held true)
+                (set @entity.aimA @a)
+                (set @entity.upA @up)
+                (emit THUMB_STICK { x: (* ?mag (math/cos @to)), y: (* ?mag (math/sin @to)), mag: ?mag })))))
+    }
+
+    listens {
+      STICK_IN { x : number!  y : number!  mag : number! }
+        @description "The stick on the screen, y down."
+      STEER_FACING { forward : number! }
+        @description "Where the camera looks on the floor now, in radians, y down (-pi/2 is north)."
+      STEER_ANEW { }
+        @description "The view was switched or play resumed: the next push reads the camera again."
+    }
+
+    emits {
+      THUMB_STICK -> external { x : number!  y : number!  mag : number! }
+        @description "The stick turned into the floor's frame: up on the screen is away from the camera. A held push keeps its frame."
+        @tier "domain"
+    }
+
+    config {
+      swing : number = 1.0
+        @label "New-push swing"
+        @description "A thumb that jumps further than this, in radians, reads the camera again."
+        @tier "policy"
+    }
   }
 
   trait RasmThumb -> RasmThumbItem [client] {
@@ -45,6 +100,7 @@ orbital RasmThumbOrbital {
         (set @entity.heldRight false)
         (set @entity.heldUp false)
         (set @entity.heldDown false)
+        (set @entity.lifted false)
         (set @entity.side "none")
         (set @entity.dir @config.startDirection)
         (set @entity.level @config.startLevel)
@@ -54,6 +110,7 @@ orbital RasmThumbOrbital {
         (emit RASM_PAINT { n: @entity.paints, id: @config.id, z: @config.z, nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @entity.rect.x, y: @entity.rect.y, z: @config.z }, width: @entity.rect.w, height: @entity.rect.h, hit: true }] })
       RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "down") (not @entity.pressing) (= @config.mode "sides"))
         (set @entity.pressing true)
+        (set @entity.lifted false)
         (set @entity.multi false)
         (set @entity.moved false)
         (set @entity.startX ?x)
@@ -64,6 +121,7 @@ orbital RasmThumbOrbital {
         (emit THUMB_HOLD { side: @entity.side })
       RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "down") (not @entity.pressing) (= @config.mode "stick"))
         (set @entity.pressing true)
+        (set @entity.lifted false)
         (set @entity.multi false)
         (set @entity.moved false)
         (set @entity.startX ?x)
@@ -89,7 +147,9 @@ orbital RasmThumbOrbital {
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
         (emit THUMB_DRAG { fromX: ?x, fromY: ?y, x: ?x, y: ?y, phase: "start" })
-      RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "move") @entity.pressing (not @entity.multi) (= @config.mode "sides") (!= (if (< ?x (+ @entity.rect.x (/ @entity.rect.w 2))) "left" "right") @entity.side))
+      RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "move") (or @entity.pressing @entity.lifted) (not @entity.multi) (= @config.mode "sides") (or @entity.lifted (!= (if (< ?x (+ @entity.rect.x (/ @entity.rect.w 2))) "left" "right") @entity.side)))
+        (set @entity.pressing true)
+        (set @entity.lifted false)
         (set @entity.moved (or @entity.moved (>= (math/sqrt (+ (* (- ?x @entity.startX) (- ?x @entity.startX)) (* (- ?y @entity.startY) (- ?y @entity.startY)))) @config.tapSlop)))
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
@@ -99,7 +159,9 @@ orbital RasmThumbOrbital {
         (set @entity.moved (or @entity.moved (>= (math/sqrt (+ (* (- ?x @entity.startX) (- ?x @entity.startX)) (* (- ?y @entity.startY) (- ?y @entity.startY)))) @config.tapSlop)))
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
-      RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "move") @entity.pressing (not @entity.multi) (= @config.mode "stick"))
+      RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "move") (or @entity.pressing @entity.lifted) (not @entity.multi) (= @config.mode "stick"))
+        (set @entity.pressing true)
+        (set @entity.lifted false)
         (set @entity.moved (or @entity.moved (>= (math/sqrt (+ (* (- ?x @entity.startX) (- ?x @entity.startX)) (* (- ?y @entity.startY) (- ?y @entity.startY)))) @config.tapSlop)))
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
@@ -178,6 +240,8 @@ orbital RasmThumbOrbital {
         (set @entity.pressing false)
         (set @entity.multi false)
         (emit THUMB_DRAG { fromX: @entity.startX, fromY: @entity.startY, x: @entity.lastX, y: @entity.lastY, phase: "cancel" })
+      RASM_POINTER -> ready when (and @entity.lifted (or (= ?kind "up") (and (= ?kind "leave") (= ?id @config.id))))
+        (set @entity.lifted false)
       RASM_POINTER -> ready
       RASM_TOUCHES -> ready when (and (= ?id @config.id) @entity.pressing (= @config.mode "sides"))
         (set @entity.multi (> (array/len ?touches) 1))
@@ -284,24 +348,32 @@ orbital RasmThumbOrbital {
       THUMB_TICK -> ready when @entity.charging
         (set @entity.ticks (+ @entity.ticks 1))
       THUMB_TICK -> ready
+      THUMB_TELL -> ready when (and (= @config.mode "sides") (!= @entity.side "none"))
+        (emit THUMB_HOLD { side: @entity.side })
+      THUMB_TELL -> ready when (and (= @config.mode "stick") @entity.pressing (> (math/min 1 (default (/ (math/sqrt (+ (* (- @entity.lastX @entity.startX) (- @entity.lastX @entity.startX)) (* (- @entity.lastY @entity.startY) (- @entity.lastY @entity.startY)))) @config.radius) 0)) @config.deadZone))
+        (let ((dx (- @entity.lastX @entity.startX)) (dy (- @entity.lastY @entity.startY)))
+          (let ((len (math/sqrt (+ (* @dx @dx) (* @dy @dy)))))
+            (let ((mag : number (math/min 1 (default (/ @len @config.radius) 0))))
+              (emit THUMB_STICK { x: (default (/ (* @dx @mag) @len) 0), y: (default (/ (* @dy @mag) @len) 0), mag: @mag }))))
+      THUMB_TELL -> ready when (and (= @config.mode "stick") (or (!= @entity.heldLeft @entity.heldRight) (!= @entity.heldUp @entity.heldDown)))
+        (let ((kx (- (if @entity.heldRight 1 0) (if @entity.heldLeft 1 0))) (ky (- (if @entity.heldDown 1 0) (if @entity.heldUp 1 0))))
+          (let ((n (if (and (!= @kx 0) (!= @ky 0)) 0.7071 1)))
+            (emit THUMB_STICK { x: (* @kx @n), y: (* @ky @n), mag: 1 })))
+      THUMB_TELL -> ready
       THUMB_RESET -> ready when (= @config.mode "sides")
+        (set @entity.lifted (or @entity.lifted @entity.pressing))
+        (set @entity.moved (or @entity.moved @entity.pressing))
         (set @entity.pressing false)
         (set @entity.multi false)
         (set @entity.charging false)
-        (set @entity.heldLeft false)
-        (set @entity.heldRight false)
-        (set @entity.heldUp false)
-        (set @entity.heldDown false)
-        (set @entity.side "none")
+        (set @entity.side (if (and (= @entity.side "right") @entity.heldRight) "right" (if @entity.heldLeft "left" (if @entity.heldRight "right" "none"))))
         (emit THUMB_HOLD { side: "none" })
       THUMB_RESET -> ready when (= @config.mode "stick")
+        (set @entity.lifted (or @entity.lifted @entity.pressing))
+        (set @entity.moved (or @entity.moved @entity.pressing))
         (set @entity.pressing false)
         (set @entity.multi false)
         (set @entity.charging false)
-        (set @entity.heldLeft false)
-        (set @entity.heldRight false)
-        (set @entity.heldUp false)
-        (set @entity.heldDown false)
         (set @entity.side "none")
         (emit THUMB_STICK { x: 0, y: 0, mag: 0 })
       THUMB_RESET -> ready when (= @config.mode "aim")
@@ -343,7 +415,9 @@ orbital RasmThumbOrbital {
       THUMB_TICK { }
         @description "One beat of the host's clock; advances a charge."
       THUMB_RESET { }
-        @description "Let go of everything held, as on a pause."
+        @description "Drop the finger and any charge and send the zero push, as on a pause. Keys stay known as held until their release arrives, and nothing is sent for them before THUMB_TELL or the next key change. A finger that was down counts again only when it moves or presses anew."
+      THUMB_TELL { }
+        @description "Say the current push again, for a host that ignored it while it was not live: THUMB_HOLD in sides, THUMB_STICK in stick. Nothing when nothing is held, and nothing in aim or drag."
     }
 
     emits {
@@ -450,5 +524,5 @@ orbital RasmThumbOrbital {
     }
   }
 
-  page boot as RasmThumbStart -> RasmThumb
+  page boot as RasmThumbStart -> RasmThumb, RasmThumbSteer
 }
