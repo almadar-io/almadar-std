@@ -23748,6 +23748,68 @@
       ]
     },
     {
+      "id": "the-guest-plan-belongs-to-its-session-a-second-session-asks-for-its-own-words",
+      "steps": [
+        {
+          "trait": "GuestPlan",
+          "event": "CORPUS_IS",
+          "payload": { "words": ["harbor"] },
+          "expect": { "fired": true },
+          "session": "guest-a"
+        },
+        {
+          "trait": "GuestPlan",
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": { "orbitals": [{ "entity": { "name": "Timer", "persistence": "persistent", "browser": false, "fields": [{ "name": "id", "type": "string", "required": true }, { "name": "label", "type": "string" }], "collection": "timers", "instances": [{ "id": "T-1", "label": "One" }] } }] },
+            "count": 3,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "CORPUS_ASK", "payload": {} }],
+            "emitCounts": { "CORPUS_ASK": 1 },
+            "neverEmits": ["DATASET_FAILED", "DATASET_DONE"]
+          },
+          "session": "guest-b"
+        }
+      ],
+      "now": 1760531445678,
+      "defaults": ["GuestPlanStream", "GuestSession"]
+    },
+    {
+      "id": "control-the-guest-plan-keeps-its-words-within-one-session",
+      "steps": [
+        {
+          "trait": "GuestPlan",
+          "event": "CORPUS_IS",
+          "payload": { "words": ["harbor"] },
+          "expect": { "fired": true },
+          "session": "guest-a"
+        },
+        {
+          "trait": "GuestPlan",
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": { "orbitals": [{ "entity": { "name": "Timer", "persistence": "persistent", "browser": false, "fields": [{ "name": "id", "type": "string", "required": true }, { "name": "label", "type": "string" }], "collection": "timers", "instances": [{ "id": "T-1", "label": "One" }] } }] },
+            "count": 3,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "DATASET_PLANNED", "payload": { "rows": [{ "entity": "Timer", "rows": [{ "id": "T-1", "label": "One" }] }] } }],
+            "emitCounts": { "DATASET_PLANNED": 1 },
+            "neverEmits": ["CORPUS_ASK", "DATASET_FAILED", "DATASET_DONE"]
+          },
+          "session": "guest-a"
+        }
+      ],
+      "now": 1760531445678,
+      "defaults": ["GuestPlanStream", "GuestSession"]
+    },
+    {
       "id": "the-guest-plan-plans-every-mock-record-of-the-program",
       "steps": [
         {
