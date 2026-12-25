@@ -411,9 +411,11 @@ orbital LaunchpadTracesOrbital {
                   { type: typography, variant: caption, color: muted, content: (str/concat @o.side " · " @o.label) },
                   { type: chart, look: "bar-horizontal", stack: "stack", showLegend: false, height: (+ 40 (* 22 (array/len @bars))),
                     series: [
-                      { name: "offset", color: "transparent", data: (array/map @bars (fn b { label: (str/concat "#" @b.seq " " @b.kind " " (/ (math/round (/ @b.durNs 10000)) 100) " ms"), value: (/ (math/round (/ @b.offsetNs 10000)) 100) })) },
-                      { name: "time", data: (array/map @bars (fn b { label: (str/concat "#" @b.seq " " @b.kind " " (/ (math/round (/ @b.durNs 10000)) 100) " ms"), value: (/ (math/round (/ @b.durNs 10000)) 100) })) }
-                    ] }
+                      { name: "offset", color: "transparent", data: (array/map @bars (fn b { label: (str/concat "#" @b.seq), value: (/ (math/round (/ @b.offsetNs 10000)) 100) })) },
+                      { name: "time", data: (array/map @bars (fn b { label: (str/concat "#" @b.seq), value: (/ (math/round (/ @b.durNs 10000)) 100) })) }
+                    ] },
+                  { type: stack, direction: vertical, gap: xs, children: (array/map @bars (fn b
+                      { type: typography, variant: caption, content: (str/concat "#" @b.seq " " @b.kind " · " (/ (math/round (/ @b.durNs 10000)) 100) " ms · starts at " (/ (math/round (/ @b.offsetNs 10000)) 100) " ms") })) }
                 ] })))) },
           { type: stack, direction: vertical, gap: sm, children: (array/concat
             [{ type: typography, variant: h4, weight: semibold, content: "Hop map" }]
