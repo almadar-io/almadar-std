@@ -2328,7 +2328,7 @@
       ]
     },
     {
-      "id": "edge: an empty or unlistable ~/.almadar/serve ends the sweep",
+      "id": "edge: with no folder left to judge the sweep goes on to the running records",
       "entity": {
         "prepare": true,
         "serveKey": "cur.web",
@@ -2344,10 +2344,346 @@
           "payload": {},
           "expect": {
             "state": "sweeping",
+            "effects": [
+              {
+                "type": "os/list-dir"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a running record whose mark names no live process is removed",
+      "entity": {
+        "live": [
+          "77:5"
+        ],
+        "runningFiles": [
+          "99.json"
+        ],
+        "runningCursor": 0,
+        "judged": {
+          "mark": "99:5",
+          "name": "gone",
+          "source": "/work/gone.lolo"
+        }
+      },
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "sweeping",
+            "effects": [
+              {
+                "type": "os/remove"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a running record of a live process is kept",
+      "entity": {
+        "live": [
+          "77:5"
+        ],
+        "runningFiles": [
+          "77.json"
+        ],
+        "runningCursor": 0,
+        "judged": {
+          "mark": "77:5",
+          "name": "here",
+          "source": "/work/here.lolo"
+        }
+      },
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "sweeping",
+            "neverEffects": [
+              "os/remove"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the composed path records the host and port it was composed with, 0.0.0.0 as written",
+      "entity": {
+        "mark": "77:5",
+        "pid": 77
+      },
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "idle",
+          "event": "SERVE_COMPOSE_READY",
+          "payload": {
+            "programs": [],
+            "appName": "app",
+            "host": "0.0.0.0",
+            "port": 4100,
+            "rel": "",
+            "hasClient": false,
+            "path": "/work/app.orb",
+            "prepare": false,
+            "cwd": "/work",
+            "source": "/work/app.lolo",
+            "serveKey": "app.web",
+            "serveDir": ""
+          },
+          "expect": {
+            "state": "composing"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "composing",
+          "event": "SERVE_COMPOSED",
+          "payload": {
+            "value": {
+              "behavior": "app"
+            }
+          },
+          "expect": {
+            "state": "sweeping"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_SWEPT",
+          "payload": {},
+          "expect": {
+            "state": "sweeping",
             "emits": [
               {
-                "event": "SERVE_SWEEP_DONE",
-                "payload": {}
+                "event": "SERVE_RECORD",
+                "payload": {
+                  "record": {
+                    "mark": "77:5",
+                    "name": "app",
+                    "source": "/work/app.lolo",
+                    "host": "0.0.0.0",
+                    "port": 4100
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RECORD",
+          "payload": {
+            "record": {
+              "mark": "77:5",
+              "name": "app",
+              "source": "/work/app.lolo",
+              "host": "0.0.0.0",
+              "port": 4100
+            }
+          },
+          "expect": {
+            "state": "sweeping",
+            "effects": [
+              {
+                "type": "os/mkdir"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_DIR",
+          "payload": {},
+          "expect": {
+            "state": "sweeping",
+            "effects": [
+              {
+                "type": "os/write-file"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a declared endpoint with portFromEnv off records its declared host and port",
+      "entity": {
+        "mark": "77:5"
+      },
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "idle",
+          "event": "SERVE_DECLARED_READY",
+          "payload": {
+            "program": {
+              "name": "lp",
+              "orbitals": [
+                {
+                  "name": "Api",
+                  "pages": [],
+                  "config": {
+                    "host": {
+                      "default": "127.0.0.1"
+                    },
+                    "port": {
+                      "default": 4200
+                    },
+                    "portFromEnv": {
+                      "default": false
+                    }
+                  }
+                }
+              ]
+            },
+            "serverOrbital": "Api",
+            "appName": "lp",
+            "host": "",
+            "port": 0,
+            "rel": "",
+            "hasClient": false,
+            "path": "/work/lp.orb",
+            "prepare": false,
+            "serveKey": "lp",
+            "serveDir": "",
+            "cwd": "/work",
+            "source": "/work/lp.lolo"
+          },
+          "expect": {
+            "state": "composing"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "composing",
+          "event": "SERVE_COMPOSED",
+          "payload": {
+            "value": {
+              "behavior": "lp"
+            }
+          },
+          "expect": {
+            "state": "sweeping"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_SWEPT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "SERVE_RECORD",
+                "payload": {
+                  "record": {
+                    "mark": "77:5",
+                    "name": "lp",
+                    "source": "/work/lp.lolo",
+                    "host": "127.0.0.1",
+                    "port": 4200
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a declared endpoint with portFromEnv on records no address",
+      "entity": {
+        "mark": "77:5"
+      },
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "idle",
+          "event": "SERVE_DECLARED_READY",
+          "payload": {
+            "program": {
+              "name": "lp",
+              "orbitals": [
+                {
+                  "name": "Api",
+                  "pages": [],
+                  "config": {
+                    "host": {
+                      "default": "127.0.0.1"
+                    },
+                    "port": {
+                      "default": 4200
+                    },
+                    "portFromEnv": {
+                      "default": true
+                    }
+                  }
+                }
+              ]
+            },
+            "serverOrbital": "Api",
+            "appName": "lp",
+            "host": "",
+            "port": 0,
+            "rel": "",
+            "hasClient": false,
+            "path": "/work/lp.orb",
+            "prepare": false,
+            "serveKey": "lp",
+            "serveDir": "",
+            "cwd": "/work",
+            "source": "/work/lp.lolo"
+          },
+          "expect": {
+            "state": "composing"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "composing",
+          "event": "SERVE_COMPOSED",
+          "payload": {
+            "value": {
+              "behavior": "lp"
+            }
+          },
+          "expect": {
+            "state": "sweeping"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_RUNNING_SWEPT",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "SERVE_RECORD",
+                "payload": {
+                  "record": {
+                    "mark": "77:5",
+                    "name": "lp",
+                    "source": "/work/lp.lolo",
+                    "host": null,
+                    "port": null
+                  }
+                }
               }
             ]
           }

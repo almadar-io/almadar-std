@@ -4,6 +4,64 @@
   "note": "Boxes answer the std-host-report hook; the reader hands every box as read to its own dashboard view.",
   "cases": [
     {
+      "id": "an app's declared origin passes through the box report",
+      "now": 1000,
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FB_REPORTED",
+          "payload": {
+            "box": "local",
+            "status": 200,
+            "body": "{\"sampledAt\": null, \"machine\": {\"memoryTotal\": 1, \"memoryUsed\": 1, \"memoryPercent\": 50, \"cpuPercent\": 10, \"load1\": 0.5, \"load5\": 0.5, \"load15\": 0.5, \"uptimeSeconds\": 1}, \"disks\": [], \"apps\": [{\"name\": \"a\", \"guest\": \"g1\", \"release\": \"releases/1\", \"current\": true, \"loading\": false, \"lastUsedMs\": \"2026-11-25T07:00:00.000Z\", \"heldBytes\": 0, \"diskBytes\": 0, \"origin\": \"http://a.localhost:8088\"}], \"logs\": [], \"problems\": []}"
+          },
+          "entity": {
+            "id": "f",
+            "waiting": 1,
+            "boxes": [
+              { "box": "local", "label": "Local box", "report": null, "error": "", "latencyMs": 0, "tls": false, "health": null, "healthError": "", "backup": null, "backupError": "", "shipping": null, "shippingError": "" }
+            ],
+            "fetchedAt": null,
+            "logAsk": null,
+            "boxStartedAt": "1970-01-01T00:00:00.400Z"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "boxes": [
+                {
+                  "box": "local",
+                  "label": "Local box",
+                  "report": {
+                    "sampledAt": null,
+                    "machine": { "memoryTotal": 1, "memoryUsed": 1, "memoryPercent": 50, "cpuPercent": 10, "load1": 0.5, "load5": 0.5, "load15": 0.5, "uptimeSeconds": 1 },
+                    "disks": [],
+                    "apps": [
+                      { "name": "a", "guest": "g1", "release": "releases/1", "current": true, "loading": false, "lastUsedMs": "2026-11-25T07:00:00.000Z", "heldBytes": 0, "diskBytes": 0, "origin": "http://a.localhost:8088" }
+                    ],
+                    "logs": [],
+                    "problems": []
+                  },
+                  "error": "",
+                  "latencyMs": 600,
+                  "tls": false,
+                  "health": null,
+                  "healthError": "",
+                  "backup": null,
+                  "backupError": "",
+                  "shipping": null,
+                  "shippingError": ""
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "FbLocalHttp"
+      ]
+    },
+    {
       "id": "a report answered 200 is kept with its round trip and the box's Postgres health is asked next",
       "now": 1000,
       "steps": [

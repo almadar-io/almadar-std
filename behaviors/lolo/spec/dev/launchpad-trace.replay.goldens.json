@@ -1,0 +1,248 @@
+{
+  "atom": "dev/atoms/std-launchpad-trace.lolo",
+  "trait": "OperationsView",
+  "cases": [
+    {
+      "id": "operations-of-a-behavior-are-listed-newest-first-with-their-verdicts",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "b|1|1", "behavior": "game", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [{ "seq": 1, "boot": "b", "kind": "step", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "transition" } }] },
+              { "id": "recent|0|1", "ring": "recent", "keptSeq": 2, "opId": "b|1|2", "behavior": "game", "totalNs": 900000000, "slow": true, "failed": "mailbox-full", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [{ "seq": 2, "boot": "b", "kind": "step", "process": { "kind": "program", "ordinal": 0 }, "trait": "Clock", "event": "BEAT", "tInNs": 0, "outcome": "failed", "replay": 0, "declaredBy": { "kind": "tick" } }] }
+            ],
+            "figures": [],
+            "selected": "",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.0.label": "tick Clock.BEAT",
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.0.label": "failed",
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "slow",
+                  "children.2.children.1.children.0.children.2.children.0.children.0.children.0.label": "step Game.TAP",
+                  "children.2.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms",
+                  "children.2.children.1.children.0.children.2.children.0.children.0.children.2.children.0.label": "ok",
+                  "children.3.children.1.content": "Pick an operation"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking-an-operation-sets-the-panel-selection",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "OP_PICKED",
+          "payload": { "id": "b|1|1" },
+          "entity": { "id": "v", "selected": "" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_SHOWN", "payload": {} }],
+            "entity": { "selected": "b|1|1" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-picked-hops-fall-in-their-columns-and-an-undeclared-hop-says-so",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "b|1|1", "behavior": "game", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 3, "leftOutByKind": { "effect": 3 }, "hops": [
+                { "seq": 3, "boot": "b", "kind": "ask", "process": { "kind": "session", "ordinal": 1 }, "tInNs": 2000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "effect", "trait": "Game" } },
+                { "seq": 1, "boot": "b", "kind": "unit", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                { "seq": 2, "boot": "b", "kind": "step", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "tOutNs": 1000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "transition", "trait": "Game", "event": "TAP" } }
+              ] }
+            ],
+            "figures": [],
+            "selected": "b|1|1",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.children.1.children.0.content": "3 hops left out (by kind effect 3)",
+                  "children.3.children.2.children.0.children.1.content": "no hops kept here",
+                  "children.3.children.2.children.1.children.1.children.0.children.0.content": "#3 ask .",
+                  "children.3.children.2.children.2.children.1.children.0.children.3.content": "nothing declares this",
+                  "children.3.children.2.children.4.children.1.children.0.children.2.content": "1 ms",
+                  "children.3.children.2.children.4.children.1.children.0.children.3.content": "transition line, trait Game, event TAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-paired-operation-shows-its-server-and-browser-halves",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "s|1|1", "op": { "kernel": 1, "n": 1 }, "boot": "s", "side": "server", "clientRef": "w:7", "behavior": "game", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [{ "seq": 1, "boot": "s", "kind": "door", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" }, "clientRef": "w:7" }] },
+              { "id": "recent|0|1", "ring": "recent", "keptSeq": 2, "opId": "w|0|7", "op": { "kernel": 0, "n": 7 }, "boot": "w", "side": "browser", "behavior": "game", "totalNs": 5000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [
+                { "seq": 1, "boot": "w", "kind": "door", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                { "seq": 2, "boot": "w", "kind": "paint-asked", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 5000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+              ] }
+            ],
+            "figures": [],
+            "selected": "s|1|1",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.1.content": "2 ms",
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "server",
+                  "children.2.children.1.children.0.children.1.children.0.children.1.children.1.content": "5 ms",
+                  "children.2.children.1.children.0.children.1.children.0.children.1.children.2.children.1.label": "browser",
+                  "children.2.children.1.children.0.children.1.children.1.children.0.content": "Browser and server times come from different clocks and are never subtracted.",
+                  "children.3.children.3.children.0.children.1.children.0.children.0.content": "#1 door Game.TAP",
+                  "children.3.children.3.children.0.children.2.children.0.children.0.content": "#2 paint-asked Game.TAP",
+                  "children.3.children.3.children.2.children.1.children.0.children.0.content": "#1 door Game.TAP",
+                  "children.3.children.4.content": "Browser and server times come from different clocks and are never subtracted.",
+                  "children.3.children.5.content": "paint-asked is when the kernel handed the paint to the shell; paint time is not measured."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unpaired-browser-operation-is-shown-alone",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "s|1|1", "op": { "kernel": 1, "n": 1 }, "boot": "s", "side": "server", "clientRef": "w:8", "behavior": "game", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] },
+              { "id": "recent|0|1", "ring": "recent", "keptSeq": 2, "opId": "w|0|7", "op": { "kernel": 0, "n": 7 }, "boot": "w", "side": "browser", "behavior": "game", "totalNs": 5000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [{ "seq": 1, "boot": "w", "kind": "door", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }] }
+            ],
+            "figures": [],
+            "selected": "",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.0.label": "door Game.TAP",
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.1.content": "5 ms",
+                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "browser",
+                  "children.2.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-figure-row-the-recorder-counted-slow-is-flagged",
+      "config": { "bucketsMs": [1, 2, 4] },
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [],
+            "figures": [
+              { "id": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 100, "timed": 100, "avgNs": 2000000, "maxNs": 3000000, "buckets": [0, 50, 50, 0], "slow": 1, "errors": {}, "otherErrors": 0 },
+              { "id": "page|game|/", "level": "page", "behavior": "game", "page": "/", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000000, "maxNs": 1000000, "buckets": [1, 0, 0, 0], "slow": 0, "errors": {}, "otherErrors": 0 }
+            ],
+            "selected": "",
+            "opsRead": false,
+            "figuresRead": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.4.children.1.children.0.children.0.children.0.content": "behavior game",
+                  "children.4.children.1.children.0.children.0.children.1.content": "count 100 · average 2 ms · p99 between 2 and 4 ms · worst 3 ms",
+                  "children.4.children.1.children.0.children.0.children.3.children.0.label": "flagged",
+                  "children.4.children.1.children.0.children.1.children.1.content": "count 1 · average 1 ms · p99 between 0 and 1 ms · worst 1 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-read-operations-are-handed-to-the-view",
+      "steps": [
+        {
+          "trait": "OperationsReader",
+          "from": "idle",
+          "event": "TRACE_OPS_GOT",
+          "payload": { "data": [] },
+          "entity": { "id": "r" },
+          "expect": {
+            "fired": true,
+            "exactEmits": [{ "event": "TRACE_OPS_LISTED", "payload": { "ops": [] } }, { "event": "TRACE_SHOWN", "payload": {} }]
+          }
+        }
+      ],
+      "defaults": ["OperationsView"]
+    }
+  ]
+}

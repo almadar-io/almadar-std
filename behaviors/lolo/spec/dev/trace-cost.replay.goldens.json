@@ -1,6 +1,6 @@
 {
   "atom": "dev/atoms/std-trace-cost.lolo",
-  "trait": "TraceCost",
+  "trait": "OpFold",
   "cases": [
     {
       "id": "fold-then-table-ranks-steps-and-effects-with-nearest-rank-percentiles",
@@ -100,8 +100,8 @@
                       "count": 2,
                       "totalNs": 400,
                       "maxNs": 300,
-                      "p50Ns": 100,
-                      "p95Ns": 300,
+                      "p50Ns": 50000,
+                      "p95Ns": 50000,
                       "allocs": 4,
                       "allocBytes": 128
                     }
@@ -115,8 +115,8 @@
                       "count": 2,
                       "totalNs": 260,
                       "maxNs": 200,
-                      "p50Ns": 60,
-                      "p95Ns": 200,
+                      "p50Ns": 50000,
+                      "p95Ns": 50000,
                       "allocs": 2,
                       "allocBytes": 64
                     },
@@ -128,8 +128,8 @@
                       "count": 1,
                       "totalNs": 10,
                       "maxNs": 10,
-                      "p50Ns": 10,
-                      "p95Ns": 10,
+                      "p50Ns": 50000,
+                      "p95Ns": 50000,
                       "allocs": 0,
                       "allocBytes": 0
                     }
@@ -276,6 +276,320 @@
                   "steps": [],
                   "effects": [],
                   "unmeasured": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "one-operation-of-step-effect-and-delivery-closes-with-its-split",
+      "defaults": ["OpFigures"],
+      "steps": [
+        {
+          "trait": "OpFold",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 7 },"boot": "b", "kind": "step", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "tInNs": 1000000, "tOutNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "name": "set", "tInNs": 1500000, "tOutNs": 2000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 3, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "published", "process": { "kind": "program", "ordinal": 0 }, "event": "LOADED", "tInNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 4, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "delivered", "process": { "kind": "session", "ordinal": 1 }, "event": "LOADED", "tInNs": 4000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "o", "open": {}, "closed": [], "evicted": 0, "droppedHops": 0, "unowned": 0 },
+          "expect": { "fired": true }
+        },
+        {
+          "trait": "OpFold",
+          "from": "ready",
+          "tick": "closeQuiet",
+          "now": 1760531448000,
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "OPS_CLOSED",
+                "payload": {
+                  "ops": [
+                    {
+                      "id": "b|1|7", "op": { "kernel": 1, "n": 7 }, "boot": "b", "behavior": "game", "page": "", "label": "Board.LOAD", "startedAt": "2025-10-15T12:30:45.678Z",
+                      "totalNs": 3000000, "queueNs": 0, "stepNs": 2000000, "effectNs": 500000, "callNs": 0, "publishNs": 1000000,
+                      "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false,
+                      "steps": [ { "trait": "Board", "event": "LOAD", "ns": 2000000, "measured": true } ],
+                      "hops": [
+                        { "seq": 1, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "step", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "tInNs": 1000000, "tOutNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "name": "set", "tInNs": 1500000, "tOutNs": 2000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 3, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "published", "process": { "kind": "program", "ordinal": 0 }, "event": "LOADED", "tInNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 4, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "delivered", "process": { "kind": "session", "ordinal": 1 }, "event": "LOADED", "tInNs": 4000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+                      ],
+                      "hopsLeftOut": 0, "leftOutByKind": {}, "side": "server", "clientRef": null
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    { "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 3000000, "maxNs": 3000000, "buckets": [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": { "queueNs": 0, "stepNs": 2000000, "effectNs": 500000, "callNs": 0, "publishNs": 1000000 }, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "trait|game|Board", "level": "trait", "behavior": "game", "page": "", "trait": "Board", "event": "", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "event|game|Board|LOAD", "level": "event", "behavior": "game", "page": "", "trait": "Board", "event": "LOAD", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-failed-hop-fails-the-operation-and-a-dropped-notice-marks-it-incomplete",
+      "defaults": ["OpFigures"],
+      "steps": [
+        {
+          "trait": "OpFold",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "dropped": { "n": 3, "sinceSeq": 1 },
+            "side": "server",
+            "hops": [
+              { "seq": 2, "op": { "kernel": 1, "n": 8 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "SAVE", "name": "persist", "tInNs": 1000000, "tOutNs": 2000000, "outcome": "failed", "reason": "read-refused", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "o", "open": {}, "closed": [], "evicted": 0, "droppedHops": 0, "unowned": 0 },
+          "expect": { "fired": true, "entity": { "droppedHops": 3 } }
+        },
+        {
+          "trait": "OpFold",
+          "from": "ready",
+          "tick": "closeQuiet",
+          "now": 1760531448000,
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "OPS_CLOSED",
+                "payload": {
+                  "ops": [
+                    {
+                      "id": "b|1|8", "op": { "kernel": 1, "n": 8 }, "boot": "b", "behavior": "game", "page": "", "label": "effect", "startedAt": "2025-10-15T12:30:45.678Z",
+                      "totalNs": 1000000, "queueNs": 0, "stepNs": 0, "effectNs": 1000000, "callNs": 0, "publishNs": 0,
+                      "state": "done", "slow": false, "failed": "read-refused", "stoppedAt": "effect Board.SAVE persist", "failedTrait": "Board", "failedEvent": "SAVE", "incomplete": true, "late": false,
+                      "steps": [ { "trait": "Board", "event": "SAVE", "ns": 0, "measured": false } ],
+                      "hops": [
+                        { "seq": 2, "op": { "kernel": 1, "n": 8 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "SAVE", "name": "persist", "tInNs": 1000000, "tOutNs": 2000000, "outcome": "failed", "reason": "read-refused", "replay": 0, "declaredBy": { "kind": "none" } }
+                      ],
+                      "hopsLeftOut": 0, "leftOutByKind": {}, "side": "server", "clientRef": null
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    { "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 0, "avgNs": 0, "maxNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": { "read-refused": 1 }, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "trait|game|Board", "level": "trait", "behavior": "game", "page": "", "trait": "Board", "event": "", "count": 1, "timed": 0, "avgNs": 0, "maxNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": { "read-refused": 1 }, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "event|game|Board|SAVE", "level": "event", "behavior": "game", "page": "", "trait": "Board", "event": "SAVE", "count": 1, "timed": 0, "avgNs": 0, "maxNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": { "read-refused": 1 }, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-hop-cap-keeps-first-last-and-failures-and-counts-the-middle",
+      "config": { "firstHops": 1, "lastHops": 1 },
+      "defaults": ["OpFigures"],
+      "steps": [
+        {
+          "trait": "OpFold",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 9 },"boot": "b", "kind": "unit", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 1, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "fanout", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 2, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 3, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "listener-skipped", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 3, "outcome": "refused", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 4, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "fanout", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 4, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 5, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "sealed", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 5, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "o", "open": {}, "closed": [], "evicted": 0, "droppedHops": 0, "unowned": 0 },
+          "expect": { "fired": true }
+        },
+        {
+          "trait": "OpFold",
+          "from": "ready",
+          "tick": "closeQuiet",
+          "now": 1760531448000,
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "OPS_CLOSED",
+                "payload": {
+                  "ops": [
+                    {
+                      "id": "b|1|9", "op": { "kernel": 1, "n": 9 }, "boot": "b", "behavior": "game", "page": "", "label": "unit", "startedAt": "2025-10-15T12:30:45.678Z",
+                      "totalNs": 4, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0,
+                      "state": "done", "slow": false, "failed": "refused", "stoppedAt": "listener-skipped . ", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false,
+                      "steps": [],
+                      "hops": [
+                        { "seq": 1, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "unit", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 1, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 3, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "listener-skipped", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 3, "outcome": "refused", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 5, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "sealed", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 5, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+                      ],
+                      "hopsLeftOut": 2, "leftOutByKind": { "fanout": 2 }, "side": "server", "clientRef": null
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    { "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 4, "maxNs": 4, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": { "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0 }, "slow": 0, "errors": { "refused": 1 }, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-browser-batch-folds-to-its-own-record-and-the-server-record-keeps-its-client-ref",
+      "defaults": ["OpFigures"],
+      "steps": [
+        {
+          "trait": "OpFold",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "door", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 1000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" }, "clientRef": "c:1" },
+              { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "step", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "tInNs": 1000000, "tOutNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "o", "open": {}, "closed": [], "evicted": 0, "droppedHops": 0, "unowned": 0 },
+          "expect": { "fired": true }
+        },
+        {
+          "trait": "OpFold",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.900Z",
+            "side": "browser",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "door", "process": { "kind": "program", "ordinal": 0 }, "name": "client", "tInNs": 5000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "applied", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 9000000, "outcome": "ok", "replay": 0, "ops": 2, "declaredBy": { "kind": "none" } },
+              { "seq": 3, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "paint-asked", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 9500000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "expect": { "fired": true }
+        },
+        {
+          "trait": "OpFold",
+          "from": "ready",
+          "tick": "closeQuiet",
+          "now": 1760531448000,
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "OPS_CLOSED",
+                "payload": {
+                  "ops": [
+                    {
+                      "id": "b|1|7", "op": { "kernel": 1, "n": 7 }, "boot": "b", "behavior": "game", "page": "", "label": "Board.LOAD", "startedAt": "2025-10-15T12:30:45.678Z",
+                      "totalNs": 2000000, "queueNs": 0, "stepNs": 2000000, "effectNs": 0, "callNs": 0, "publishNs": 0,
+                      "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false,
+                      "steps": [ { "trait": "Board", "event": "LOAD", "ns": 2000000, "measured": true } ],
+                      "hops": [
+                        { "seq": 1, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "door", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 1000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" }, "clientRef": "c:1" },
+                        { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "step", "process": { "kind": "program", "ordinal": 0 }, "trait": "Board", "event": "LOAD", "tInNs": 1000000, "tOutNs": 3000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+                      ],
+                      "hopsLeftOut": 0, "leftOutByKind": {}, "side": "server", "clientRef": "c:1"
+                    },
+                    {
+                      "id": "browser|b|1|7", "op": { "kernel": 1, "n": 7 }, "boot": "b", "behavior": "game", "page": "", "label": "door", "startedAt": "2025-10-15T12:30:45.900Z",
+                      "totalNs": 4500000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0,
+                      "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false,
+                      "steps": [],
+                      "hops": [
+                        { "seq": 1, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "door", "process": { "kind": "program", "ordinal": 0 }, "name": "client", "tInNs": 5000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+                        { "seq": 2, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "applied", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 9000000, "outcome": "ok", "replay": 0, "ops": 2, "declaredBy": { "kind": "none" } },
+                        { "seq": 3, "op": { "kernel": 1, "n": 7 }, "boot": "b", "kind": "paint-asked", "process": { "kind": "program", "ordinal": 0 }, "tInNs": 9500000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+                      ],
+                      "hopsLeftOut": 0, "leftOutByKind": {}, "side": "browser", "clientRef": null
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    { "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": { "queueNs": 0, "stepNs": 2000000, "effectNs": 0, "callNs": 0, "publishNs": 0 }, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "trait|game|Board", "level": "trait", "behavior": "game", "page": "", "trait": "Board", "event": "", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" },
+                    { "key": "event|game|Board|LOAD", "level": "event", "behavior": "game", "page": "", "trait": "Board", "event": "LOAD", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:48.000Z" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "figures-fill-the-bucket-of-their-upper-bound",
+      "steps": [
+        {
+          "trait": "OpFigures",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|1", "side": "server", "op": { "kernel": 1, "n": 1 },"boot": "b", "behavior": "game", "page": "", "label": "x", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} },
+              { "id": "b|1|2", "side": "server", "op": { "kernel": 1, "n": 2 },"boot": "b", "behavior": "game", "page": "", "label": "x", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 2000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} },
+              { "id": "b|1|3", "side": "server", "op": { "kernel": 1, "n": 3 },"boot": "b", "behavior": "game", "page": "", "label": "x", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 3000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": true, "failed": "read-refused", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} },
+              { "id": "b|1|4", "side": "server", "op": { "kernel": 1, "n": 4 },"boot": "b", "behavior": "game", "page": "", "label": "x", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 6000000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "entity": { "id": "f", "rows": {}, "overflow": 0 },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    {
+                      "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "",
+                      "count": 4, "timed": 4, "avgNs": 1501500000, "maxNs": 6000000000, "buckets": [1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                      "split": { "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0 },
+                      "slow": 1, "errors": { "read-refused": 1 }, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z"
+                    }
+                  ]
                 }
               }
             ]

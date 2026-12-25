@@ -1,0 +1,356 @@
+app std-launchpad-trace [
+  version: "1.0.0",
+  description: "std-launchpad-trace — reads the operations and figures the trace recorder kept (TraceOp, TraceFigure) and writes none of them. OperationsReader answers TRACE_ASK with the recent operation rows and the figure rows. OperationsView draws three parts: the operations of each behavior, newest first, each with what began it, its total time and its verdict; the hop map of the picked operation, one column per cell of config.columns (browser, host, and the kernel's one process, one scheduler and semantics), each kept hop placed by config.places from its kind, in feed order, with the .lolo line it was decided from or the words nothing declares this; a server operation and the browser operation its clientRef names are shown as one operation with both halves, paired when read, their clocks never subtracted; and the figures per behavior, page, trait and event, the 99th percentile as the bounds of its bucket. A figure row is flagged when the recorder counted it slow or counted an error for it.",
+  egress: []
+]
+;; @capabilities "list the traced operations of each behavior, map one operation hop by hop across browser, host and kernel, show the traced figures"
+
+type TraceOpId = { kernel : number!, n : number! }
+type TraceProcess = { kind : string!, ordinal : number! }
+type TraceDeclaredBy = { kind : string!, trait : string?, entity : string?, page : string?, event : string? }
+type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string? }
+type TracePlace = { kind : string!, band : string!, column : string! }
+type TraceColumn = { band : string!, column : string!, title : string! }
+
+orbital LaunchpadTraceOrbital {
+  expects entity TraceOp [persistent] {
+    id : string!
+    ring : "recent" | "slow" | "failed"!
+    keptSeq : number!
+    opId : string!
+    behavior : string!
+    totalNs : number!
+    slow : boolean!
+    failed : string!
+    incomplete : boolean!
+    hops : [TraceHop]!
+    hopsLeftOut : number!
+    leftOutByKind : Map string number!
+    op : TraceOpId
+    boot : string!
+    side : "server" | "browser"!
+    clientRef : string?
+  }
+
+  expects entity TraceFigure [persistent] {
+    id : string!
+    level : "behavior" | "page" | "trait" | "event"!
+    behavior : string!
+    page : string!
+    trait : string!
+    event : string!
+    count : number!
+    timed : number!
+    avgNs : number!
+    maxNs : number!
+    buckets : [number]!
+    slow : number!
+    errors : Map string number!
+    otherErrors : number!
+    lastAt : instant
+  }
+
+  entity OperationsPanel [runtime] {
+    @create anyone
+    @read true
+    @update anyone
+    @delete none "Never removed by a step: the row ends with its session."
+    id : string!
+    ops : [TraceOp] = []
+    figures : [TraceFigure] = []
+    selected : string = ""
+    opsRead : boolean = false
+    figuresRead : boolean = false
+    error : string = ""
+  }
+
+  trait OperationsReader -> OperationsPanel {
+    config {
+      shownOps : number = 200
+      shownFigures : number = 500
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TRACE_ASK -> idle
+        (fetch TraceOp { filter: (= (object/get @entity ring) "recent"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_OPS_GOT, failure: TRACE_OPS_UNGOT } })
+        (fetch TraceFigure { limit: @config.shownFigures, orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_GOT, failure: TRACE_FIGURES_UNGOT } })
+      TRACE_OPS_GOT -> idle
+        (emit TRACE_OPS_LISTED { ops: ?data })
+      TRACE_FIGURES_GOT -> idle
+        (emit TRACE_FIGURES_LISTED { figures: ?data })
+      TRACE_OPS_UNGOT -> idle
+        (emit TRACE_UNREAD { error: (str/concat "operations: " ?error) })
+      TRACE_FIGURES_UNGOT -> idle
+        (emit TRACE_UNREAD { error: (str/concat "figures: " ?error) })
+    }
+
+    emits {
+      TRACE_OPS_LISTED -> external {
+        ops : [TraceOp]!
+      }
+        @description "The recent operations of every behavior, newest first."
+        @tier "domain"
+      TRACE_FIGURES_LISTED -> external {
+        figures : [TraceFigure]!
+      }
+        @description "The figure rows."
+        @tier "domain"
+      TRACE_UNREAD -> external {
+        error : string!
+      }
+        @description "The recorder's rows could not be read."
+        @tier "domain"
+    }
+
+    listens {
+      OperationsView.TRACE_ASK -> TRACE_ASK
+      TRACE_ASK { }
+        @description "Read the kept operations and figures."
+      TRACE_OPS_GOT {
+        data : [TraceOp]!
+      }
+        @tier "internal"
+      TRACE_OPS_UNGOT {
+        error : string!
+      }
+        @tier "internal"
+      TRACE_FIGURES_GOT {
+        data : [TraceFigure]!
+      }
+        @tier "internal"
+      TRACE_FIGURES_UNGOT {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait OperationsView -> OperationsPanel [client] {
+    config {
+      places : [TracePlace] = [
+        { kind: "door", band: "kernel", column: "process" },
+        { kind: "admitted", band: "kernel", column: "process" },
+        { kind: "put", band: "kernel", column: "process" },
+        { kind: "sent", band: "kernel", column: "process" },
+        { kind: "called", band: "kernel", column: "process" },
+        { kind: "turn", band: "kernel", column: "process" },
+        { kind: "unit", band: "kernel", column: "process" },
+        { kind: "tick", band: "kernel", column: "scheduler" },
+        { kind: "deferred", band: "kernel", column: "scheduler" },
+        { kind: "completed", band: "kernel", column: "scheduler" },
+        { kind: "step", band: "kernel", column: "semantics" },
+        { kind: "effect", band: "kernel", column: "semantics" },
+        { kind: "fanout", band: "kernel", column: "semantics" },
+        { kind: "listener-skipped", band: "kernel", column: "semantics" },
+        { kind: "sealed", band: "kernel", column: "semantics" },
+        { kind: "published", band: "kernel", column: "semantics" },
+        { kind: "delivered", band: "kernel", column: "semantics" },
+        { kind: "withheld", band: "kernel", column: "semantics" },
+        { kind: "ask", band: "host", column: "" },
+        { kind: "answer", band: "host", column: "" },
+        { kind: "applied", band: "browser", column: "" },
+        { kind: "paint-asked", band: "browser", column: "" }
+      ]
+        @label "Where each hop kind is drawn"
+        @description "The band and kernel column of each hop kind; a kind not listed is drawn as not placed."
+        @tier "policy"
+      columns : [TraceColumn] = [
+        { band: "browser", column: "", title: "Browser" },
+        { band: "host", column: "", title: "Host" },
+        { band: "kernel", column: "process", title: "Kernel · one process" },
+        { band: "kernel", column: "scheduler", title: "Kernel · one scheduler" },
+        { band: "kernel", column: "semantics", title: "Kernel · semantics" },
+        { band: "unplaced", column: "", title: "Not placed" }
+      ]
+        @label "Map columns"
+        @description "The columns of the hop map in order; the unplaced column shows only when a hop kind is in no place."
+        @tier "presentation"
+      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
+        @label "Time buckets (ms)"
+        @description "The bucket bounds the recorder's figures were counted with."
+        @tier "policy"
+    }
+
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit TRACE_ASK {})
+        (emit TRACE_SHOWN {})
+      TRACE_REFRESH -> ready
+        (emit TRACE_ASK {})
+      REFRESH_PRESSED -> ready
+        (set @entity.error "")
+        (emit TRACE_ASK {})
+      TRACE_OPS_LISTED -> ready
+        (set @entity.ops ?ops)
+        (set @entity.opsRead true)
+        (emit TRACE_SHOWN {})
+      TRACE_FIGURES_LISTED -> ready
+        (set @entity.figures ?figures)
+        (set @entity.figuresRead true)
+        (emit TRACE_SHOWN {})
+      TRACE_UNREAD -> ready
+        (set @entity.error ?error)
+        (emit TRACE_SHOWN {})
+      OP_PICKED -> ready
+        (set @entity.selected ?id)
+        (emit TRACE_SHOWN {})
+      TRACE_SHOWN -> ready
+        (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          { type: stack, direction: horizontal, justify: between, align: center, children: [
+            { type: typography, variant: h3, weight: bold, content: "Traces" },
+            { type: button, label: "Refresh", icon: "refresh-cw", variant: secondary, size: sm, action: REFRESH_PRESSED }
+          ] },
+          { type: stack, direction: vertical, gap: sm, children: (if (= @entity.error "") [] [{ type: alert, variant: error, title: "Traces not read", message: @entity.error }]) },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "Operations" }]
+            (if (and @entity.opsRead (= (array/len @entity.ops) 0)) [{ type: typography, variant: caption, color: muted, content: "No operation is kept" }] [])
+            (let ((byBehavior (array/groupBy (array/filter (array/sort @entity.ops "keptSeq" "desc") (fn b
+                    (not (and (= @b.side "browser") (array/some @entity.ops (fn s (and (= @s.side "server")
+                      (let ((own : TraceOpId (default @b.op { kernel: 0, n: 0 }))) (= @s.clientRef (str/concat @b.boot ":" @own.n)))))))))) "behavior")))
+              (array/map (object/keys @byBehavior) (fn name
+                { type: card, children: [{ type: stack, direction: vertical, gap: xs, children: (array/concat
+                  [{ type: typography, variant: body, weight: semibold, content: @name }]
+                  (array/flatten (array/map (default (object/get @byBehavior @name) []) (fn shown
+                    (let ((halves : [TraceOp] (array/concat [@shown] (array/filter @entity.ops (fn b (and (= @shown.side "server") (= @b.side "browser")
+                            (let ((own : TraceOpId (default @b.op { kernel: 0, n: 0 }))) (= @shown.clientRef (str/concat @b.boot ":" @own.n)))))))))
+                      (let ((rows (array/map @halves (fn o
+                              { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
+                                { type: button, variant: (if (= @entity.selected @o.opId) secondary ghost), size: sm, action: OP_PICKED, actionPayload: { id: @o.opId },
+                                  label: (str/join (array/map (array/take (array/sort @o.hops "seq" "asc") 1) (fn h (str/concat (if (= @h.declaredBy.kind "tick") "tick" @h.kind) " " (default @h.trait "") "." (default @h.event "")))) "") },
+                                { type: typography, variant: caption, color: muted, content: (str/concat (/ (math/round (/ @o.totalNs 10000)) 100) " ms") },
+                                { type: stack, direction: horizontal, gap: xs, children: (array/concat
+                                  [{ type: badge, size: sm,
+                                    label: (if (!= @o.failed "") "failed" (if @o.slow "slow" (if @o.incomplete "incomplete" "ok"))),
+                                    variant: (if (!= @o.failed "") "danger" (if (or @o.slow @o.incomplete) "warning" "success")) }]
+                                  (if (and @o.slow (!= @o.failed "")) [{ type: badge, size: sm, label: "slow", variant: "warning" }] [])
+                                  (if (and @o.incomplete (or @o.slow (!= @o.failed ""))) [{ type: badge, size: sm, label: "incomplete", variant: "warning" }] [])
+                                  (if (= @o.side "browser") [{ type: badge, size: sm, label: "browser", variant: "info" }]
+                                    (if (> (array/len @halves) 1) [{ type: badge, size: sm, label: "server", variant: "info" }] []))) }
+                              ] }))))
+                        [{ type: stack, direction: vertical, gap: xs, children: [
+                          { type: stack, direction: vertical, gap: xs, children: @rows },
+                          { type: stack, direction: vertical, gap: xs, children: (if (> (array/len @halves) 1) [{ type: typography, variant: caption, color: muted, content: "Browser and server times come from different clocks and are never subtracted." }] []) }
+                        ] }])))))) }] }))))  },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "Hop map" }]
+            (if (= @entity.selected "") [{ type: typography, variant: caption, color: muted, content: "Pick an operation" }] [])
+            (if (and (!= @entity.selected "") (not (array/some @entity.ops (fn o (= @o.opId @entity.selected)))))
+              [{ type: typography, variant: caption, color: muted, content: "This operation is no longer kept" }]
+              [])
+            (let ((picked : [TraceOp] (array/filter @entity.ops (fn o (= @o.opId @entity.selected)))))
+              (let ((whole : [TraceOp] (array/filter @entity.ops (fn r (or (= @r.opId @entity.selected)
+                      (array/some @picked (fn p
+                        (or
+                          (and (= @p.side "server") (= @r.side "browser")
+                            (let ((own : TraceOpId (default @r.op { kernel: 0, n: 0 }))) (= @p.clientRef (str/concat @r.boot ":" @own.n))))
+                          (and (= @p.side "browser") (= @r.side "server")
+                            (let ((own : TraceOpId (default @p.op { kernel: 0, n: 0 }))) (= @r.clientRef (str/concat @p.boot ":" @own.n))))))))))))
+                (let ((hops : [TraceHop] (array/flatten (array/map (array/filter @whole (fn r (!= @r.side "browser"))) (fn r (array/sort @r.hops "seq" "asc"))))))
+                  (let ((browserHops : [TraceHop] (array/flatten (array/map (array/filter @whole (fn r (= @r.side "browser"))) (fn r (array/sort @r.hops "seq" "asc"))))))
+                    (array/concat
+                      (array/map @whole (fn o
+                        { type: stack, direction: vertical, gap: xs, children: (array/concat
+                          (if @o.incomplete [{ type: alert, variant: warning, title: "Incomplete", message: "Hops of this operation are missing from its record." }] [])
+                          (if (> @o.hopsLeftOut 0) [{ type: typography, variant: caption, color: muted, content: (str/concat @o.hopsLeftOut " hops left out (by kind " (str/join (array/map (object/keys @o.leftOutByKind) (fn k (str/concat @k " " (object/get @o.leftOutByKind @k 0)))) ", ") ")") }] [])) }))
+                      (if (= (array/len @picked) 0) [] [
+                    { type: simple-grid, minChildWidth: 220, gap: md, children: (array/map
+                      (array/filter @config.columns (fn c (or (!= @c.band "unplaced") (array/some @hops (fn h (not (array/some @config.places (fn p (= @p.kind @h.kind)))))))))
+                      (fn c
+                        (let ((placed : [TraceHop] (array/filter @hops (fn h
+                                (if (= @c.band "unplaced")
+                                  (not (array/some @config.places (fn p (= @p.kind @h.kind))))
+                                  (array/some @config.places (fn p (and (= @p.kind @h.kind) (= @p.band @c.band) (= @p.column @c.column)))))))))
+                          (let ((mine : [TraceHop] (if (= @c.band "browser") (array/concat @browserHops @placed) @placed)))
+                          { type: stack, direction: vertical, gap: sm, children: (array/concat
+                            [{ type: typography, variant: body, weight: semibold, content: @c.title }]
+                            (if (= (array/len @mine) 0) [{ type: typography, variant: caption, color: muted, content: "no hops kept here" }] [])
+                            (array/map @mine (fn h
+                              { type: card, children: [{ type: stack, direction: vertical, gap: xs, children: [
+                                { type: typography, variant: body2, content: (str/concat "#" @h.seq " " @h.kind " " (default @h.trait "") "." (default @h.event "")) },
+                                { type: badge, size: sm, label: @h.outcome, variant: (if (= @h.outcome "ok") "success" (if (or (= @h.outcome "refused") (= @h.outcome "failed") (= @h.outcome "dropped")) "danger" "warning")) },
+                                { type: typography, variant: caption, color: muted, content: (str/concat
+                                  (if (= @h.tOutNs null) "no duration" (str/concat (/ (math/round (/ (- (default @h.tOutNs 0) @h.tInNs) 10000)) 100) " ms"))
+                                  (if (= @h.reason null) "" (str/concat " · " (default @h.reason "")))) },
+                                { type: typography, variant: caption, color: muted, content: (if (= @h.declaredBy.kind "none") "nothing declares this"
+                                  (str/concat @h.declaredBy.kind " line"
+                                    (if (= @h.declaredBy.trait null) "" (str/concat ", trait " (default @h.declaredBy.trait "")))
+                                    (if (= @h.declaredBy.entity null) "" (str/concat ", entity " (default @h.declaredBy.entity "")))
+                                    (if (= @h.declaredBy.page null) "" (str/concat ", page " (default @h.declaredBy.page "")))
+                                    (if (= @h.declaredBy.event null) "" (str/concat ", event " (default @h.declaredBy.event ""))))) }
+                              ] }] }))) })))) }])
+                      (if (and (> (array/len @browserHops) 0) (> (array/len @hops) 0)) [{ type: typography, variant: caption, color: muted, content: "Browser and server times come from different clocks and are never subtracted." }] [])
+                      (if (> (array/len @browserHops) 0) [{ type: typography, variant: caption, color: muted, content: "paint-asked is when the kernel handed the paint to the shell; paint time is not measured." }] []))))))) },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "Figures" }]
+            (if (and @entity.figuresRead (= (array/len @entity.figures) 0)) [{ type: typography, variant: caption, color: muted, content: "No figure is kept" }] [])
+            (array/map (array/filter @entity.figures (fn f (= @f.level "behavior"))) (fn b
+              (let ((own (array/filter @entity.figures (fn f (= @f.behavior @b.behavior)))))
+                { type: card, children: [{ type: stack, direction: vertical, gap: xs, children: (array/map
+                  (array/concat
+                    [@b]
+                    (array/sort (array/filter @own (fn f (= @f.level "page"))) "page" "asc")
+                    (array/flatten (array/map (array/sort (array/filter @own (fn f (= @f.level "trait"))) "trait" "asc") (fn t
+                      (array/concat [@t] (array/sort (array/filter @own (fn f (and (= @f.level "event") (= @f.trait @t.trait)))) "event" "asc"))))))
+                  (fn f
+                    (let ((idx : number (array/len (array/filter (array/range (array/len @f.buckets)) (fn i (< (array/sum (array/take @f.buckets (+ @i 1))) (math/ceil (* 0.99 @f.timed))))))))
+                      { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
+                        { type: typography, variant: body2, content: (if (= @f.level "behavior") (str/concat "behavior " @f.behavior) (if (= @f.level "page") (str/concat "page " @f.page) (if (= @f.level "trait") (str/concat "trait " @f.trait) (str/concat "event " @f.trait "." @f.event)))) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat
+                          "count " @f.count
+                          (if (= @f.timed 0) " · no timed samples"
+                            (str/concat " · average " (/ (math/round (/ @f.avgNs 10000)) 100) " ms · "
+                              (if (!= (array/len @f.buckets) (+ (array/len @config.bucketsMs) 1)) "bucket bounds do not match"
+                                (if (< @idx (array/len @config.bucketsMs))
+                                  (str/concat "p99 between " (if (= @idx 0) 0 (default (array/nth @config.bucketsMs (- @idx 1)) 0)) " and " (default (array/nth @config.bucketsMs @idx) 0) " ms")
+                                  (str/concat "p99 above " (default (array/nth @config.bucketsMs (- @idx 1)) 0) " ms")))
+                              " · worst " (/ (math/round (/ @f.maxNs 10000)) 100) " ms"))) },
+                        { type: typography, variant: caption, color: muted, content: (if (and (= (array/len (object/keys @f.errors)) 0) (= @f.otherErrors 0)) "no errors"
+                          (str/join (array/concat
+                            (array/map (object/keys @f.errors) (fn k (str/concat @k " " (object/get @f.errors @k 0))))
+                            (if (> @f.otherErrors 0) [(str/concat "other " @f.otherErrors)] [])) ", ")) },
+                        { type: stack, direction: horizontal, gap: xs, children: (if (or (> @f.slow 0) (> (array/len (object/keys @f.errors)) 0) (> @f.otherErrors 0))
+                          [{ type: badge, size: sm, variant: "danger", label: "flagged" }]
+                          []) }
+                      ] }))) }] })))) }
+        ] })
+    }
+
+    emits {
+      TRACE_ASK -> external { }
+        @description "Ask the reader for the kept operations and figures."
+        @tier "internal"
+      TRACE_SHOWN { }
+        @description "Internal: draw the sections."
+        @tier "internal"
+    }
+
+    listens {
+      OperationsReader.TRACE_OPS_LISTED -> TRACE_OPS_LISTED
+      OperationsReader.TRACE_FIGURES_LISTED -> TRACE_FIGURES_LISTED
+      OperationsReader.TRACE_UNREAD -> TRACE_UNREAD
+      TRACE_OPS_LISTED {
+        ops : [TraceOp]!
+      }
+      TRACE_FIGURES_LISTED {
+        figures : [TraceFigure]!
+      }
+      TRACE_UNREAD {
+        error : string!
+      }
+      TRACE_REFRESH { }
+        @description "New operations were kept, or the home page was shown: read again."
+      REFRESH_PRESSED { }
+        @description "The Refresh button."
+      OP_PICKED {
+        id : string!
+      }
+        @description "An operation was picked: map its hops."
+    }
+  }
+
+  page "/" as LaunchpadTracePage -> OperationsReader, OperationsView [access: public]
+}

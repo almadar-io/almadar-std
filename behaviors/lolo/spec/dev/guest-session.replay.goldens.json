@@ -17463,6 +17463,63 @@
       "now": 1760531445678
     },
     {
+      "id": "a-legs-dispatch-carries-the-viewers-client-ref",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_LEG",
+          "payload": {
+            "guest": "guest-1",
+            "leg": "guest-1:0:1",
+            "orbital": "RasmPanel",
+            "body": "{\"event\":\"INIT\",\"clientId\":\"tab-1\",\"mount\":[],\"clientRef\":\"b1:4\"}"
+          },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestPersona": "", "guestViewer": "tab-1" },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "effects": [
+              {
+                "type": "let",
+                "nested": [
+                  {
+                    "type": "program/dispatch",
+                    "arg2": {
+                      "guest": "@payload.guest",
+                      "wire": true,
+                      "client": true,
+                      "lolo": ["if", ["=", "@entity.guestKernel", "lolo"], "begin", null],
+                      "orbital": "@payload.orbital",
+                      "targetTrait": ["object/get", "@b", "targetTrait", ""],
+                      "entityId": ["object/get", "@b", "entityId", ""],
+                      "event": ["object/get", "@b", "event", ""],
+                      "traits": ["object/get", "@b", "traits", null],
+                      "mount": ["object/get", "@b", "mount", []],
+                      "unmount": ["object/get", "@b", "unmount", []],
+                      "route": ["object/get", "@b", "route", ""],
+                      "crumb": ["object/get", "@b", "crumb", ""],
+                      "entityByTrait": ["object/get", "@b", "entityByTrait", {}],
+                      "clientId": ["object/get", "@b", "clientId", ""],
+                      "locale": ["object/get", "@b", "locale", ""],
+                      "delivery": ["object/get", "@b", "delivery", {}],
+                      "dispatchLog": ["object/get", "@b", "dispatchLog", {}],
+                      "framesSince": ["object/get", "@b", "framesSince", null],
+                      "framesProtocol": ["object/get", "@b", "framesProtocol", null],
+                      "tick": ["object/get", "@b", "tick", null],
+                      "clientRef": ["object/get", "@b", "clientRef", null]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
       "id": "a-leg-for-a-guest-this-server-lost-says-so-once",
       "steps": [
         {
@@ -19969,6 +20026,51 @@
       ]
     },
     {
+      "id": "the-ready-guest-is-named-from-its-header",
+      "config": {
+        "split": true
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "from": "live",
+          "event": "GUEST_KERNEL_RAN",
+          "payload": {
+            "refused": "",
+            "rendered": [],
+            "outcomes": []
+          },
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestPaints": [],
+            "guestError": "",
+            "guestLeg": "guest-1:0:1",
+            "guestViewer": "tab-1",
+            "guestViewerOrbital": "Split",
+            "guestKernel": "lolo",
+            "guestKernelThen": "boot",
+            "guestHeader": { "name": "mine" }
+          },
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [
+              {
+                "event": "GUEST_READY",
+                "payload": {
+                  "guest": "guest-1",
+                  "name": "mine"
+                }
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ]
+    },
+    {
       "id": "lolo-the-boot-run-finishes-the-open-and-the-guest-is-ready",
       "config": {
         "split": true
@@ -21629,7 +21731,8 @@
               {
                 "event": "GUEST_READY",
                 "payload": {
-                  "guest": "guest-2"
+                  "guest": "guest-2",
+                  "name": "x"
                 }
               },
               {
@@ -25453,6 +25556,245 @@
           "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestComposed": { "name": "mine", "orbitals": [] }, "guestComposedRows": null, "guestIntegrations": "live" },
           "from": "opening",
           "expect": { "fired": true, "state": "opening", "entity": { "guestComposedRows": null } },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-traced-open-passes-the-trace-option",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PLANNED",
+          "payload": { "rows": [], "skipped": [] },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestComposed": { "name": "mine", "orbitals": [] }, "guestIntegrations": "mock" },
+          "from": "opening",
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "effects": [
+              {
+                "type": "program/open",
+                "arg1": {
+                  "split": false,
+                  "mount": ["=", "@entity.guestKernel", "native"],
+                  "kernel": "@entity.guestKernel",
+                  "clientKernel": ["if", ["=", "@entity.guestKernel", "lolo"], { "trait": "ClientKernel", "mount": ["ClientKernel", "ClientKernelSelf"], "program": "@entity.guestKernelClient" }, null],
+                  "program": false,
+                  "trace": ["if", ["and", [">", 8, 0], ["=", "@entity.guestKernel", "native"]], { "capacity": 8, "everyMs": 1000 }, null],
+                  "grants": { "env": ["list", "ALMADAR_DEV_ISSUER", "ALMADAR_PERSONA_OWNS"] },
+                  "env": { "ALMADAR_DEV_ISSUER": "http://auth-dev.localhost:8088" },
+                  "declared": false,
+                  "integrations": "@entity.guestIntegrations",
+                  "rows": "@payload.rows"
+                }
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678,
+      "defaults": ["GuestStage"]
+    },
+    {
+      "id": "a-traced-guest-that-opened-has-its-hops-subscribed",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPENED",
+          "payload": { "value": { "guest": "guest-1", "rendered": [], "outcomes": [], "page": [] } },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "" },
+          "from": "opening",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  { "type": "program/live", "arg0": { "kind": "trace", "hops": true, "guest": "@payload.value.guest" } }
+                ]
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-batch-of-hops-is-forwarded-with-the-behavior-name",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_HOPS",
+          "payload": { "value": { "type": "trace", "guest": "guest-1", "hops": [] }, "key": "guest-trace-guest-1" },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestHeader": { "name": "demo" } },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [ { "event": "GUEST_TRACED", "payload": { "guest": "guest-1", "behavior": "demo", "side": "server", "hops": [] } } ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-browser-batch-of-the-open-guest-is-forwarded-as-the-browser-side",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_VIEW_HOPS",
+          "payload": { "guest": "guest-1", "hops": [] },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestHeader": { "name": "demo" } },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [ { "event": "GUEST_TRACED", "payload": { "guest": "guest-1", "behavior": "demo", "side": "browser", "hops": [] } } ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-browser-batch-of-another-guest-is-not-forwarded",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_VIEW_HOPS",
+          "payload": { "guest": "guest-9", "hops": [] },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestHeader": { "name": "demo" } },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "neverEmits": ["GUEST_TRACED"] },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-browser-batch-is-not-forwarded-while-tracing-is-off",
+      "config": { "traceCapacity": 0 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_VIEW_HOPS",
+          "payload": { "guest": "guest-1", "hops": [] },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestHeader": { "name": "demo" } },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "neverEmits": ["GUEST_TRACED"] },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "stage-the-shown-guests-view-hops-are-relayed",
+      "steps": [
+        {
+          "trait": "GuestStage",
+          "event": "GUEST_VIEW_TRACED",
+          "payload": { "guest": "guest-1", "hops": [] },
+          "entity": { "id": "s", "guestHandle": "guest-1" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "idle", "emits": [ { "event": "GUEST_VIEW_HOPS", "payload": { "guest": "guest-1", "hops": [] } } ] }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-stage-another-guests-view-hops-are-dropped",
+      "steps": [
+        {
+          "trait": "GuestStage",
+          "event": "GUEST_VIEW_TRACED",
+          "payload": { "guest": "guest-9", "hops": [] },
+          "entity": { "id": "s", "guestHandle": "guest-1" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["GUEST_VIEW_HOPS"] }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-batch-of-another-guest-is-not-forwarded",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_HOPS",
+          "payload": { "value": { "type": "trace", "guest": "guest-9", "hops": [] }, "key": "guest-trace-guest-9" },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestHeader": { "name": "demo" } },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "neverEmits": ["GUEST_TRACED"] },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-hop-stream-that-fails-is-said-in-the-notice",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_HOPS_FAILED",
+          "payload": { "error": "no reader" },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "" },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "emits": [ { "event": "GUEST_NOTICE", "payload": { "message": "no reader" } } ] },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "closing-a-traced-guest-cancels-its-hop-stream",
+      "config": { "traceCapacity": 8 },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_RESET",
+          "payload": {},
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "" },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  { "type": "cancel-call", "arg0": ["str/concat", "guest-trace-", "@entity.guestHandle"] }
+                ]
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-closing-an-untraced-guest-cancels-no-hop-stream",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_RESET",
+          "payload": {},
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "" },
+          "from": "live",
+          "expect": { "fired": true, "state": "idle", "neverEffects": ["cancel-call"] },
           "session": "guest-plan"
         }
       ],

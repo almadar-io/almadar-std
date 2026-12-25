@@ -3,6 +3,109 @@
   "trait": "LaunchpadHome",
   "cases": [
     {
+      "id": "the-traces-section-asks-for-the-kept-rows-on-init-and-on-refresh",
+      "steps": [
+        {
+          "session": "tab",
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "entity": { "id": "t", "ops": [], "figures": [], "selected": "", "opsRead": false, "figuresRead": false, "error": "" },
+          "expect": { "fired": true, "emits": [{ "event": "TRACE_ASK" }, { "event": "TRACE_SHOWN" }] }
+        },
+        {
+          "session": "tab",
+          "trait": "OperationsView",
+          "event": "TRACE_REFRESH",
+          "payload": {},
+          "expect": { "fired": true, "emits": [{ "event": "TRACE_ASK" }] }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "home-shown-lists-a-served-program-from-a-played-record",
+      "steps": [
+        {
+          "session": "tab",
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [],
+            "problems": [],
+            "servedRead": false,
+            "servedError": "",
+            "box": [],
+            "boxRead": false,
+            "boxError": "",
+            "open": [],
+            "guestId": ""
+          },
+          "expect": { "fired": true, "emits": [{ "event": "RUNNING_ASK" }, { "event": "RUNNING_SHOWN" }] }
+        },
+        {
+          "session": "tab",
+          "trait": "RunningStore",
+          "from": "reading",
+          "event": "RUNNING_READ",
+          "payload": { "value": { "data": "eyJtYXJrIjoiMTA6MTAwIiwibmFtZSI6ImEiLCJzb3VyY2UiOiIvYSJ9" } },
+          "entity": { "id": "r", "names": ["10.json"], "cursor": 0, "records": [], "problems": [] },
+          "expect": { "fired": true, "entity": { "cursor": 1 }, "emits": [{ "event": "RUNNING_NEXT" }] }
+        },
+        {
+          "session": "tab",
+          "trait": "RunningStore",
+          "event": "RUNNING_PROCS",
+          "payload": { "value": { "processes": [{ "pid": 10, "startedAt": 100 }] } },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "RUNNING_LISTED",
+                "payload": { "served": [{ "mark": "10:100", "name": "a", "source": "/a" }], "problems": [] }
+              },
+              { "event": "RUNNING_SHOWN", "payload": {} }
+            ]
+          }
+        },
+        {
+          "session": "tab",
+          "trait": "RunningView",
+          "event": "RUNNING_LISTED",
+          "payload": { "served": [{ "mark": "10:100", "name": "a", "source": "/a" }], "problems": [] },
+          "expect": { "fired": true, "entity": { "servedRead": true, "served": [{ "mark": "10:100", "name": "a", "source": "/a" }] }, "emits": [{ "event": "RUNNING_SHOWN" }] }
+        },
+        {
+          "session": "tab",
+          "trait": "RunningView",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.children.0.children.0.content": "a",
+                  "children.1.children.1.children.1.content": "no address recorded"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678,
+      "defaults": [
+        "RunningStore"
+      ]
+    },
+    {
       "id": "init-starts-the-recents-the-stats-and-the-orb-and-reads-no-index",
       "steps": [
         {

@@ -1910,10 +1910,11 @@
                   "stage": "shop|f-prep",
                   "argv": [
                     "-c",
-                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
                     "sh",
                     "/w/fleet/shop",
-                    "A=1\nB=x=y\n"
+                    "A=1\nB=x=y\n",
+                    ""
                   ]
                 }
               },
@@ -2010,10 +2011,11 @@
                   "stage": "shop|f-prep",
                   "argv": [
                     "-c",
-                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
                     "sh",
                     "/w/fleet/shop",
-                    "A=1\nK=\"-----BEGIN-----\\nAAA\\n-----END-----\\n\"\nQ=\"\\\"q\"\nS=\" s\"\n"
+                    "A=1\nK=\"-----BEGIN-----\\nAAA\\n-----END-----\\n\"\nQ=\"\\\"q\"\nS=\" s\"\n",
+                    ""
                   ]
                 }
               },
@@ -7661,6 +7663,7 @@
             "client": true,
             "stageDir": "/w/fleet/site",
             "origin": "https://site.example",
+            "statedOrigin": "",
             "shellOrigin": "https://shell.example",
             "clientBuild": "pnpm --dir site build",
             "clientDir": "site/build",
@@ -7736,6 +7739,7 @@
             "client": true,
             "stageDir": "/w/fleet/site",
             "origin": "https://site.example",
+            "statedOrigin": "",
             "shellOrigin": "https://shell.example",
             "clientBuild": "",
             "clientDir": "",
@@ -7746,6 +7750,168 @@
             "state": "preparing",
             "neverEmits": [
               "CLIENT_PUBLISH"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an address the target entry states is written to the release's origin file",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "idle",
+          "event": "FL_START",
+          "payload": {
+            "name": "site",
+            "program": "lolo/site.lolo",
+            "site": "",
+            "staticDir": "",
+            "dataDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "",
+            "authIssuer": "",
+            "googleClientId": "",
+            "client": true,
+            "stageDir": "/w/fleet/site",
+            "origin": "http://site.localhost:8088",
+            "statedOrigin": "http://site.localhost:8088",
+            "shellOrigin": "",
+            "clientBuild": "",
+            "clientDir": "",
+            "authApp": "",
+            "replaceUnreadable": false
+          },
+          "expect": {
+            "state": "preparing",
+            "emits": [
+              {
+                "event": "FL_SH_RUN",
+                "payload": {
+                  "stage": "site|f-prep",
+                  "argv": [
+                    "-c",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
+                    "sh",
+                    "/w/fleet/site",
+                    "",
+                    "http://site.localhost:8088"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the plan carries only a stated address: a client origin alone states none",
+      "config": {
+        "workDir": "/w/fleet",
+        "apiOrigin": "https://central.example"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh",
+        "FleetPlan",
+        "FleetApp",
+        "FleetSh",
+        "FleetOrb"
+      ],
+      "steps": [
+        {
+          "trait": "FleetPlan",
+          "from": "running",
+          "entity": {
+            "id": "p",
+            "apps": [
+              "shop",
+              "blog"
+            ],
+            "results": [],
+            "workDir": "/w/fleet",
+            "apiOrigin": "https://central.example"
+          },
+          "event": "FL_NEXT",
+          "payload": {
+            "apps": [
+              {
+                "name": "shop",
+                "program": "lolo/shop.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": "https://shop.example"
+              },
+              {
+                "name": "blog",
+                "program": "lolo/blog.lolo",
+                "site": "",
+                "staticDir": "",
+                "dataDir": "",
+                "env": {},
+                "firestoreDatabase": "",
+                "database": "",
+                "clientOrigin": "http://blog.localhost:8088",
+                "statedOrigin": "http://blog.localhost:8088"
+              }
+            ],
+            "index": 0,
+            "replaceUnreadable": false
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "shop",
+                  "origin": "https://shop.example",
+                  "statedOrigin": ""
+                }
+              },
+              {
+                "event": "FL_APP_START",
+                "payload": {
+                  "name": "blog",
+                  "statedOrigin": "http://blog.localhost:8088"
+                }
+              }
             ]
           }
         }

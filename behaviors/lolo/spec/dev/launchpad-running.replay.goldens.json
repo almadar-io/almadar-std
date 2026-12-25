@@ -1,0 +1,257 @@
+{
+  "atom": "dev/atoms/std-launchpad-running.lolo",
+  "trait": "RunningView",
+  "cases": [
+    {
+      "id": "only-the-record-of-a-live-mark-is-listed-and-a-dead-one-is-hidden",
+      "steps": [
+        {
+          "trait": "RunningStore",
+          "from": "reading",
+          "event": "RUNNING_PROCS",
+          "payload": { "value": { "processes": [{ "pid": 10, "startedAt": 100 }, { "pid": 20, "startedAt": 999 }] } },
+          "entity": {
+            "id": "r",
+            "names": ["10.json", "20.json"],
+            "cursor": 2,
+            "records": [
+              { "mark": "10:100", "name": "live", "source": "/a/live.lolo", "host": "127.0.0.1", "port": 3000 },
+              { "mark": "20:200", "name": "dead", "source": "/a/dead.lolo", "host": "127.0.0.1", "port": 3001 }
+            ],
+            "problems": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "RUNNING_LISTED",
+                "payload": {
+                  "served": [{ "mark": "10:100", "name": "live", "source": "/a/live.lolo", "host": "127.0.0.1", "port": 3000 }],
+                  "problems": []
+                }
+              },
+              { "event": "RUNNING_SHOWN", "payload": {} }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-served-record-with-host-and-port-is-a-link",
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [{ "mark": "10:100", "name": "live", "source": "/a/live.lolo", "host": "127.0.0.1", "port": 3000 }],
+            "problems": [],
+            "servedRead": true,
+            "servedError": "",
+            "box": [],
+            "boxRead": false,
+            "boxError": "",
+            "open": [],
+            "guestId": "",
+            "guestName": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.children.1.type": "button",
+                  "children.1.children.1.children.1.href": "http://127.0.0.1:3000"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-served-record-with-no-address-has-no-link",
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [{ "mark": "10:100", "name": "quiet", "source": "/a/quiet.lolo" }],
+            "problems": [],
+            "servedRead": true,
+            "servedError": "",
+            "box": [],
+            "boxRead": false,
+            "boxError": "",
+            "open": [],
+            "guestId": "",
+            "guestName": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.1.children.1.type": "typography",
+                  "children.1.children.1.children.1.content": "no address recorded"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-box-row-links-only-to-its-declared-origin",
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [],
+            "problems": [],
+            "servedRead": false,
+            "servedError": "",
+            "box": [
+              { "name": "shop", "release": "3", "origin": "http://localhost:8088/apps/shop" },
+              { "name": "bare", "release": "1" }
+            ],
+            "boxRead": true,
+            "boxError": "",
+            "open": [],
+            "guestId": "",
+            "guestName": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.1.type": "button",
+                  "children.2.children.1.children.1.href": "http://localhost:8088/apps/shop",
+                  "children.2.children.2.children.1.type": "typography",
+                  "children.2.children.2.children.1.content": "no local address declared"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "open-tabs-and-the-guest-are-listed",
+      "config": { "boards": [{ "id": "almadar-std/std-fleet-board", "path": "fleet" }] },
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [],
+            "problems": [],
+            "servedRead": false,
+            "servedError": "",
+            "box": [],
+            "boxRead": false,
+            "boxError": "",
+            "open": [{ "id": "almadar-std/std-fleet-board", "label": "Fleet", "icon": "server", "topic": "ops" }],
+            "guestId": "guest-1",
+            "guestName": "mine"
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.children.1.children.1.href": "/fleet",
+                  "children.3.children.2.children.0.content": "mine",
+                  "children.3.children.2.children.1.href": "/playground"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-ready-guest-is-kept-and-only-its-own-clear-drops-it",
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "GUEST_READY",
+          "payload": { "guest": "guest-1", "name": "mine" },
+          "entity": { "id": "v", "guestId": "", "guestName": "" },
+          "expect": { "fired": true, "entity": { "guestId": "guest-1", "guestName": "mine" } }
+        },
+        {
+          "trait": "RunningView",
+          "event": "GUEST_CLEARED",
+          "payload": { "guest": "guest-0" },
+          "expect": { "fired": true, "entity": { "guestId": "guest-1" } }
+        },
+        {
+          "trait": "RunningView",
+          "event": "GUEST_CLEARED",
+          "payload": { "guest": "guest-1" },
+          "expect": { "fired": true, "entity": { "guestId": "", "guestName": null } }
+        }
+      ]
+    },
+    {
+      "id": "a-guest-with-no-name-is-offered-with-no-name",
+      "steps": [
+        {
+          "trait": "RunningView",
+          "from": "ready",
+          "event": "RUNNING_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "served": [],
+            "problems": [],
+            "servedRead": false,
+            "servedError": "",
+            "box": [],
+            "boxRead": false,
+            "boxError": "",
+            "open": [],
+            "guestId": "guest-1"
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.children.1.children.0.type": "button",
+                  "children.3.children.1.children.0.href": "/playground"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

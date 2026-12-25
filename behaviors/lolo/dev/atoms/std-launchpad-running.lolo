@@ -1,0 +1,294 @@
+app std-launchpad-running [
+  version: "1.0.0",
+  sys: [processes],
+  fs: { env HOME: ".almadar/serve/running/": [read], env HOME: ".almadar/serve/running/**": [read] },
+  description: "std-launchpad-running — what is running, from declared facts only, in three lists. Served on this Mac: RUNNING_ASK lists ~/.almadar/serve/running, reads each <pid>.json record a serve wrote ({ mark, name, source, host?, port? }) and answers RUNNING_LISTED { served, problems } with only the records whose mark is among the live processes as pid:startedAt; a folder that does not exist is nothing served, a record that cannot be read or is not in that shape is named in problems, and any other failure answers RUNNING_FAILED { error }. A served row links to http://<host>:<port> only when both are recorded and the host is not 0.0.0.0. On the local box: BOXES_SHOWN { boxes } (the fleet board's read) gives the apps of the box config.localBox names; a row links only to its declared origin, else it says no local address declared. Open here: TABS_CHANGED { tabs } gives the open apps, linked by the path config.boards states, and GUEST_READY / GUEST_CLEARED the playground guest. The view (RunningView) reads at INIT, on RUNNING_REFRESH and on its Refresh button; there is no timer.",
+  egress: []
+]
+;; @capabilities "list the programs served on this machine, the apps on the local box and the apps open in this session"
+
+type ServedProgram = { mark : string!, name : string!, source : string!, host : string?, port : number? }
+type RunningBoxApp = { name : string!, release : string!, origin : string? }
+type RunningBoxReport = { apps : [RunningBoxApp]! }
+type RunningBox = { box : string!, report : RunningBoxReport?, error : string! }
+type RunningTab = { id : string!, label : string!, icon : string!, topic : string! }
+type RunningBoard = { id : string!, path : string! }
+
+orbital LaunchpadRunningOrbital {
+  entity RunningRun [runtime] {
+    @create anyone
+    @read true
+    @update anyone
+    @delete none "Never removed by a step: the row ends with its session."
+    id : string!
+    names : [string] = []
+    cursor : number = 0
+    records : [ServedProgram] = []
+    problems : [string] = []
+  }
+
+  entity RunningPanel [runtime] {
+    @create anyone
+    @read true
+    @update anyone
+    @delete none "Never removed by a step: the row ends with its session."
+    id : string!
+    served : [ServedProgram] = []
+    problems : [string] = []
+    servedRead : boolean = false
+    servedError : string = ""
+    box : [RunningBoxApp] = []
+    boxRead : boolean = false
+    boxError : string = ""
+    open : [RunningTab] = []
+    guestId : string = ""
+    guestName : string?
+  }
+
+  trait RunningStore -> RunningRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RUNNING_ASK -> reading
+        (set @entity.names [])
+        (set @entity.cursor 0)
+        (set @entity.records [])
+        (set @entity.problems [])
+        (os/list-dir { anchor: { env: "HOME" } path: ".almadar/serve/running" } { key: "runningList" emit: { success: RUNNING_DIR_LISTED, failure: RUNNING_DIR_FAILED } })
+    }
+
+    state reading {
+      INIT -> reading
+      RUNNING_DIR_LISTED -> reading
+        (set @entity.names (array/map (array/filter ?value.entries (fn e (str/endsWith @e.name ".json"))) (fn e @e.name)))
+        (emit RUNNING_NEXT {})
+      RUNNING_DIR_FAILED -> idle when (= ?kind "not-found")
+        (emit RUNNING_LISTED { served: [], problems: [] })
+      RUNNING_DIR_FAILED -> idle when (!= ?kind "not-found")
+        (emit RUNNING_FAILED { error: (default ?error "the running folder could not be listed") })
+      RUNNING_NEXT -> reading when (< @entity.cursor (array/len @entity.names))
+        (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/running/" (default (array/nth @entity.names @entity.cursor) "")) } { key: "runningRead" emit: { success: RUNNING_READ, failure: RUNNING_READ_FAILED } })
+      RUNNING_NEXT -> reading when (>= @entity.cursor (array/len @entity.names))
+        (os/process-list { key: "runningProcs" emit: { success: RUNNING_PROCS, failure: RUNNING_PROCS_FAILED } })
+      RUNNING_READ -> reading when (= (json/parse (default (bytes/to-string ?value.data) "") ServedProgram) null)
+        (set @entity.problems (array/append @entity.problems (str/concat (default (array/nth @entity.names @entity.cursor) "") " is not a serve record")))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUNNING_NEXT {})
+      RUNNING_READ -> reading when (!= (json/parse (default (bytes/to-string ?value.data) "") ServedProgram) null)
+        (set @entity.records (array/append @entity.records (as (json/parse (default (bytes/to-string ?value.data) "") ServedProgram) ServedProgram)))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUNNING_NEXT {})
+      RUNNING_READ_FAILED -> reading when (= ?kind "not-found")
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUNNING_NEXT {})
+      RUNNING_READ_FAILED -> reading when (!= ?kind "not-found")
+        (set @entity.problems (array/append @entity.problems (str/concat (default (array/nth @entity.names @entity.cursor) "") ": " (default ?error "could not be read"))))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit RUNNING_NEXT {})
+      RUNNING_PROCS -> idle
+        (let ((live (array/map ?value.processes (fn p (str/concat "" (object/get @p "pid" 0) ":" (default (object/get @p "startedAt" null) 0))))))
+          (emit RUNNING_LISTED { served: (array/filter @entity.records (fn r (array/includes @live @r.mark))), problems: @entity.problems }))
+      RUNNING_PROCS_FAILED -> idle
+        (emit RUNNING_FAILED { error: (default ?error "the processes could not be listed") })
+    }
+
+    emits {
+      RUNNING_LISTED -> external {
+        served : [ServedProgram]!
+        problems : [string]!
+      }
+        @description "The serve records whose process is alive, and the records that could not be read."
+        @tier "domain"
+      RUNNING_FAILED -> external {
+        error : string!
+      }
+        @description "What is served could not be told."
+        @tier "domain"
+      RUNNING_NEXT { }
+        @description "Internal: read the next record, or list the processes when none is left."
+        @tier "internal"
+    }
+
+    listens {
+      RunningView.RUNNING_ASK -> RUNNING_ASK
+      RUNNING_ASK { }
+        @description "Read what is served on this machine."
+      RUNNING_DIR_LISTED {
+        value : { entries : [{ name : string!, kind : string! }]! }!
+      }
+        @description "os/list-dir: the records under ~/.almadar/serve/running."
+      RUNNING_DIR_FAILED {
+        error : string
+        kind : string
+      }
+        @description "os/list-dir's failure."
+      RUNNING_READ {
+        value : { data : bytes! }!
+      }
+        @description "os/read-file: one record."
+      RUNNING_READ_FAILED {
+        error : string
+        kind : string
+      }
+        @description "os/read-file's failure."
+      RUNNING_PROCS {
+        value : { processes : [{ pid : number!, startedAt : number? }]! }!
+      }
+        @description "os/process-list: every process of the machine."
+      RUNNING_PROCS_FAILED {
+        error : string
+        kind : string
+      }
+        @description "os/process-list's failure."
+    }
+  }
+
+  trait RunningView -> RunningPanel [client] {
+    config {
+      localBox : string = "local"
+        @label "Local box"
+        @description "The box name, in the fleet board's read, whose apps are listed."
+      boards : [RunningBoard] = []
+        @label "Boards"
+        @description "The path of each app that can be open, by its id."
+    }
+
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit RUNNING_ASK {})
+        (emit RUNNING_SHOWN {})
+      RUNNING_REFRESH -> ready
+        (emit RUNNING_ASK {})
+      REFRESH_PRESSED -> ready
+        (emit RUNNING_ASK {})
+      RUNNING_LISTED -> ready
+        (set @entity.served ?served)
+        (set @entity.problems ?problems)
+        (set @entity.servedRead true)
+        (set @entity.servedError "")
+        (emit RUNNING_SHOWN {})
+      RUNNING_FAILED -> ready
+        (set @entity.served [])
+        (set @entity.problems [])
+        (set @entity.servedRead true)
+        (set @entity.servedError ?error)
+        (emit RUNNING_SHOWN {})
+      BOXES_SHOWN -> ready when (array/some ?boxes (fn b (= @b.box @config.localBox)))
+        (let ((local (as (array/find ?boxes (fn b (= @b.box @config.localBox))) RunningBox)))
+          (let ((report : RunningBoxReport? @local.report))
+            (do
+              (set @entity.box (if (!= @report null) @report.apps []))
+              (set @entity.boxError @local.error)
+              (set @entity.boxRead true)
+              (emit RUNNING_SHOWN {}))))
+      BOXES_SHOWN -> ready when (not (array/some ?boxes (fn b (= @b.box @config.localBox))))
+      TABS_CHANGED -> ready
+        (set @entity.open ?tabs)
+        (emit RUNNING_SHOWN {})
+      GUEST_READY -> ready
+        (set @entity.guestId ?guest)
+        (set @entity.guestName ?name)
+        (emit RUNNING_SHOWN {})
+      GUEST_CLEARED -> ready when (= ?guest @entity.guestId)
+        (set @entity.guestId "")
+        (set @entity.guestName null)
+        (emit RUNNING_SHOWN {})
+      GUEST_CLEARED -> ready when (!= ?guest @entity.guestId)
+      RUNNING_SHOWN -> ready
+        (render-ui main { type: stack, direction: vertical, gap: md, children: [
+          { type: stack, direction: horizontal, justify: between, align: center, children: [
+            { type: typography, variant: h3, weight: bold, content: "Running" },
+            { type: button, label: "Refresh", icon: refresh-cw, variant: secondary, size: sm, action: REFRESH_PRESSED }
+          ] },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "Served on this Mac" }]
+            (if (= @entity.servedError "") [] [{ type: alert, variant: error, title: "Served programs not read", message: @entity.servedError }])
+            (if (= (array/len @entity.problems) 0) [] [{ type: alert, variant: warning, title: "Records not read", message: (str/join @entity.problems "; ") }])
+            (if (and @entity.servedRead (and (= @entity.servedError "") (= (array/len @entity.served) 0))) [{ type: typography, variant: caption, color: muted, content: "Nothing is being served" }] [])
+            (array/map @entity.served (fn s { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, variant: body, weight: semibold, content: @s.name },
+                { type: typography, variant: caption, color: muted, content: @s.source }
+              ] },
+              (if (and (!= @s.host null) (and (!= @s.port null) (!= @s.host "0.0.0.0")))
+                { type: button, label: (str/concat "http://" (default @s.host "") ":" (default @s.port 0)), icon: "external-link", variant: secondary, size: sm, href: (str/concat "http://" (default @s.host "") ":" (default @s.port 0)) }
+                { type: typography, variant: caption, color: muted, content: (if (= @s.host null) "no address recorded" (str/concat "listening on " (default @s.host "") (if (= @s.port null) "" (str/concat ":" (default @s.port 0))))) })
+            ] }))) },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "On the local box" }]
+            (if (= @entity.boxError "") [] [{ type: alert, variant: error, title: "Local box not read", message: @entity.boxError }])
+            (if @entity.boxRead [] [{ type: typography, variant: caption, color: muted, content: "The local box has not been read yet" }])
+            (array/map @entity.box (fn a { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, variant: body, weight: semibold, content: @a.name },
+                { type: typography, variant: caption, color: muted, content: @a.release }
+              ] },
+              (if (= @a.origin null)
+                { type: typography, variant: caption, color: muted, content: "no local address declared" }
+                { type: button, label: "Open", icon: "external-link", variant: secondary, size: sm, href: (default @a.origin "") })
+            ] }))) },
+          { type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h4, weight: semibold, content: "Open here" }]
+            (if (and (= (array/len @entity.open) 0) (= @entity.guestId "")) [{ type: typography, variant: caption, color: muted, content: "Nothing is open" }] [])
+            (array/map @entity.open (fn t { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
+              { type: typography, variant: body, weight: semibold, content: @t.label },
+              (let ((board (array/find @config.boards (fn b (= @b.id @t.id)))))
+                (if (= @board null)
+                  { type: typography, variant: caption, color: muted, content: "open" }
+                  { type: button, label: "Open", icon: "external-link", variant: secondary, size: sm, href: (str/concat "/" (default @board.path "")) }))
+            ] }))
+            (if (= @entity.guestId "") [] [{ type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: (array/concat
+              (if (= @entity.guestName null) [] [{ type: typography, variant: body, weight: semibold, content: (default @entity.guestName "") }])
+              [{ type: button, label: "Open in the playground", icon: "external-link", variant: secondary, size: sm, href: "/playground" }]) }])) }
+        ] })
+    }
+
+    emits {
+      RUNNING_ASK -> external { }
+        @description "Ask the store what is served."
+        @tier "internal"
+      RUNNING_SHOWN { }
+        @description "Internal: draw the lists."
+        @tier "internal"
+    }
+
+    listens {
+      RunningStore.RUNNING_LISTED -> RUNNING_LISTED
+      RunningStore.RUNNING_FAILED -> RUNNING_FAILED
+      RUNNING_LISTED {
+        served : [ServedProgram]!
+        problems : [string]!
+      }
+      RUNNING_FAILED {
+        error : string!
+      }
+      RUNNING_REFRESH { }
+        @description "The home page was shown: read what is served again."
+      REFRESH_PRESSED { }
+        @description "The Refresh button."
+      BOXES_SHOWN {
+        boxes : [RunningBox]!
+      }
+        @description "The fleet board's read of the boxes."
+      TABS_CHANGED {
+        tabs : [RunningTab]!
+        active : string!
+      }
+        @description "The open apps of this session."
+      GUEST_READY {
+        guest : string!
+        name : string?
+      }
+        @description "The playground guest opened."
+      GUEST_CLEARED {
+        guest : string!
+      }
+        @description "The playground guest closed."
+    }
+  }
+
+  page "/" as LaunchpadRunningPage -> RunningStore, RunningView [access: public]
+}

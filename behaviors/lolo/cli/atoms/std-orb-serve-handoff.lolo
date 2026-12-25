@@ -2,14 +2,19 @@ app std-orb-serve-handoff [
   version: "1.0.0",
   sys: [processes],
   fs: { env HOME: ".almadar/serve/**": [read, write, create, remove], "/**": [read] },
-  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; an app whose server orbital's http page address names a non-empty logLevels also gets the header orb-log-levels; before it answers it sweeps ~/.almadar/serve: a prepared client folder (<source>.web) other than the one this run serves is removed when its .last-used record, rewritten each time the folder is prepared, is older than config.scaffoldExpiryDays (a folder with no record counts as expired) and no live process holds it (its .pid record, the pid and start time of the orb process that serves it, names a process the machine still lists); the folder's sibling <source>.orb and <source>.server.lolo files go with it, and every one is removed when `orb serve --clean` set clean; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
+  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; an app whose server orbital's http page address names a non-empty logLevels also gets the header orb-log-levels; before it answers it sweeps ~/.almadar/serve: a prepared client folder (<source>.web) other than the one this run serves is removed when its .last-used record, rewritten each time the folder is prepared, is older than config.scaffoldExpiryDays (a folder with no record counts as expired) and no live process holds it (its .pid record, the pid and start time of the orb process that serves it, names a process the machine still lists); the folder's sibling <source>.orb and <source>.server.lolo files go with it, and every one is removed when `orb serve --clean` set clean; the same sweep removes every ~/.almadar/serve/running/*.json whose mark names no listed process, then writes this serve's own record ~/.almadar/serve/running/<pid>.json (mark, name, source, host, port): host and port as composed, or, for an app declaring its own endpoint, as its server orbital declares them with portFromEnv declared false, else null; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
   egress: []
 ]
 type HandoffLevel = "error" | "warn" | "info" | "debug" | "trace"
 type HandoffLogLevel = { name : string!, level : HandoffLevel! }
 type HandoffAddress = { logLevels : [HandoffLogLevel]? }
 type HandoffPage = { protocol : string, address : HandoffAddress? }
-type HandoffOrbital = { name : string!, pages : [HandoffPage] }
+type HandoffKnobText = { default : string }
+type HandoffKnobNumber = { default : number }
+type HandoffKnobFlag = { default : boolean }
+type HandoffServerConfig = { host : HandoffKnobText?, port : HandoffKnobNumber?, portFromEnv : HandoffKnobFlag? }
+type HandoffOrbital = { name : string!, pages : [HandoffPage], config : HandoffServerConfig? }
+type RunningServe = { mark : string!, name : string!, source : string!, host : string?, port : number? }
 type HandoffProgram = { name : string, orbitals : [HandoffOrbital] }
 type HandoffGenerated = { webClient : string? }
 type HandoffJson = string | number | boolean | [HandoffJson?] | Map string HandoffJson?
@@ -43,6 +48,13 @@ orbital ServeHandoffOrbital {
     mark : string @description "This process as the .pid record names it: pid:startedAt." = ""
     live : [string] @description "Every listed process as pid:startedAt." = []
     held : string @description "The pid:startedAt the folder under judgement says serves it." = ""
+    server : HandoffServerConfig?
+    host : string?
+    port : number?
+    runningFiles : [string] = []
+    runningCursor : number = 0
+    judged : RunningServe?
+    record : RunningServe?
   }
 
   trait ServeHandoff -> HandoffRun {
@@ -62,6 +74,9 @@ orbital ServeHandoffOrbital {
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
         (set @entity.logLevels (default (let ((so (array/find (object/get @payload.program "orbitals" []) (fn o (= (object/get @o "name") @payload.serverOrbital))))) (if (= @so null) "" (let ((pg (array/find (object/get @so "pages" []) (fn p (= (object/get @p "protocol" "") "http"))))) (if (= @pg null) "" (let ((a (object/get @pg "address" null))) (if (= @a null) "" (str/join (array/map (object/get @a "logLevels" []) (fn l (str/concat (object/get @l "name") "=" (object/get @l "level")))) ","))))))) ""))
+        (set @entity.server (let ((so (array/find (object/get @payload.program "orbitals" []) (fn o (= (object/get @o "name") @payload.serverOrbital))))) (if (= @so null) null (object/get @so "config" null))))
+        (set @entity.host (if (= @entity.server null) null (let ((f (object/get @entity.server "portFromEnv" null))) (if (= @f null) null (if (object/get @f "default" true) null (let ((k (object/get @entity.server "host" null))) (if (= @k null) null (object/get @k "default" null))))))))
+        (set @entity.port (if (= @entity.server null) null (let ((f (object/get @entity.server "portFromEnv" null))) (if (= @f null) null (if (object/get @f "default" true) null (let ((k (object/get @entity.server "port" null))) (if (= @k null) null (object/get @k "default" null))))))))
         (program/compose [@payload.program] { appName: @payload.appName } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient @payload.prepare)
         (set @entity.path @payload.path)
@@ -74,6 +89,8 @@ orbital ServeHandoffOrbital {
         (set @entity.serveDir @payload.serveDir)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
+        (set @entity.host @payload.host)
+        (set @entity.port @payload.port)
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: { fs: [{ anchor: { env: "HOME" }, glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient (not @payload.prepare))
         (set @entity.path @payload.path)
@@ -84,12 +101,18 @@ orbital ServeHandoffOrbital {
         (set @entity.appName @payload.appName)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
+        (set @entity.host @payload.host)
+        (set @entity.port @payload.port)
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: { fs: [{ anchor: "cwd", glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (not @payload.hasClient)
         (set @entity.path @payload.path)
         (set @entity.prepare false)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
+        (set @entity.source @payload.source)
+        (set @entity.appName @payload.appName)
+        (set @entity.host @payload.host)
+        (set @entity.port @payload.port)
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: {} } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
     }
 
@@ -124,12 +147,39 @@ orbital ServeHandoffOrbital {
       SERVE_PROCS_LISTED -> sweeping
         (set @entity.live (array/map @payload.value.processes (fn p (str/concat "" (object/get @p "pid" 0) ":" (default (object/get @p "startedAt" null) 0)))))
         (set @entity.mark (default (array/first (array/filter @entity.live (fn m (str/startsWith @m (str/concat "" @entity.pid ":"))))) (str/concat "" @entity.pid ":0")))
-        (os/list-dir { anchor: { env: "HOME" } path: ".almadar/serve" } { key: "sweepList" emit: { success: SERVE_SWEEP_LISTED, failure: SERVE_SWEEP_DONE } })
+        (os/list-dir { anchor: { env: "HOME" } path: ".almadar/serve" } { key: "sweepList" emit: { success: SERVE_SWEEP_LISTED, failure: SERVE_RUNNING_SWEPT } })
       SERVE_SWEEP_LISTED -> sweeping
         (set @entity.stale (array/map (array/filter (default @payload.value.entries []) (fn e (and (str/endsWith (object/get @e "name" "") ".web") (!= (object/get @e "name" "") @entity.serveKey)))) (fn e (object/get @e "name" ""))))
         (set @entity.sweepCursor 0)
         (emit SERVE_SWEEP_NEXT { })
       SERVE_SWEEP_NEXT -> sweeping when (>= @entity.sweepCursor (array/len @entity.stale))
+        (os/list-dir { anchor: { env: "HOME" } path: ".almadar/serve/running" } { key: "runningList" emit: { success: SERVE_RUNNING_LISTED, failure: SERVE_RUNNING_SWEPT } })
+      SERVE_RUNNING_LISTED -> sweeping
+        (set @entity.runningFiles (array/map (array/filter (default @payload.value.entries []) (fn e (str/endsWith (object/get @e "name" "") ".json"))) (fn e (object/get @e "name" ""))))
+        (set @entity.runningCursor 0)
+        (emit SERVE_RUNNING_NEXT { })
+      SERVE_RUNNING_NEXT -> sweeping when (< @entity.runningCursor (array/len @entity.runningFiles))
+        (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/running/" (default (array/nth @entity.runningFiles @entity.runningCursor) "")) } { key: "runningRead" emit: { success: SERVE_RUNNING_READ, failure: SERVE_RUNNING_STEPPED } })
+      SERVE_RUNNING_NEXT -> sweeping when (>= @entity.runningCursor (array/len @entity.runningFiles))
+        (emit SERVE_RUNNING_SWEPT { })
+      SERVE_RUNNING_READ -> sweeping
+        (set @entity.judged (json/parse (default (bytes/to-string @payload.value.data) "") RunningServe))
+        (emit SERVE_RUNNING_JUDGE { })
+      SERVE_RUNNING_JUDGE -> sweeping when (and (!= @entity.judged null) (not (array/includes @entity.live (object/get @entity.judged "mark" ""))))
+        (os/remove { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/running/" (default (array/nth @entity.runningFiles @entity.runningCursor) "")) } { key: "runningRemove" emit: { success: SERVE_RUNNING_STEPPED, failure: SERVE_RUNNING_STEPPED } })
+      SERVE_RUNNING_JUDGE -> sweeping when (or (= @entity.judged null) (array/includes @entity.live (object/get @entity.judged "mark" "")))
+        (emit SERVE_RUNNING_STEPPED { })
+      SERVE_RUNNING_STEPPED -> sweeping
+        (set @entity.runningCursor (+ @entity.runningCursor 1))
+        (emit SERVE_RUNNING_NEXT { })
+      SERVE_RUNNING_SWEPT -> sweeping
+        (emit SERVE_RECORD { record: { mark: @entity.mark name: @entity.appName source: @entity.source host: @entity.host port: @entity.port } })
+      SERVE_RECORD -> sweeping
+        (set @entity.record @payload.record)
+        (os/mkdir { anchor: { env: "HOME" } path: ".almadar/serve/running" } true { key: "runningDir" emit: { success: SERVE_RUNNING_DIR, failure: SERVE_SWEEP_DONE } })
+      SERVE_RUNNING_DIR -> sweeping
+        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/running/" @entity.pid ".json") } (bytes/from-string (json/stringify @entity.record)) { key: "runningWrite" emit: { success: SERVE_RECORDED, failure: SERVE_SWEEP_DONE } })
+      SERVE_RECORDED -> sweeping
         (emit SERVE_SWEEP_DONE { })
       SERVE_SWEEP_NEXT -> sweeping when (< @entity.sweepCursor (array/len @entity.stale))
         (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "") "/.pid") } { key: "sweepPid" emit: { success: SERVE_SWEEP_PID_READ, failure: SERVE_SWEEP_PID_ABSENT } })
@@ -293,7 +343,36 @@ orbital ServeHandoffOrbital {
         @description "The folder was kept or removed; move on."
         @tier "internal"
       SERVE_SWEEP_DONE { }
-        @description "The sweep is over, or ~/.almadar/serve could not be listed; answer or prepare the client."
+        @description "The sweep and this serve's record are over, or one of their steps failed; answer or prepare the client."
+        @tier "internal"
+      SERVE_RUNNING_LISTED {
+        value : { entries : [{ name : string!, kind : string! }]! }!
+      }
+        @description "os/list-dir: the running-serve records."
+        @tier "internal"
+      SERVE_RUNNING_NEXT { }
+        @description "Judge the next running-serve record, or finish."
+        @tier "internal"
+      SERVE_RUNNING_READ { value : { data : bytes! }! }
+        @description "os/read-file: a running-serve record."
+        @tier "internal"
+      SERVE_RUNNING_JUDGE { }
+        @description "A record whose mark names no listed process is removed."
+        @tier "internal"
+      SERVE_RUNNING_STEPPED { }
+        @description "The record was kept or removed; move on."
+        @tier "internal"
+      SERVE_RUNNING_SWEPT { }
+        @description "Dead records are gone, or could not be listed; record this serve."
+        @tier "internal"
+      SERVE_RECORD { record : RunningServe! }
+        @description "What this serve records about itself."
+        @tier "internal"
+      SERVE_RUNNING_DIR { }
+        @description "os/mkdir: ~/.almadar/serve/running exists."
+        @tier "internal"
+      SERVE_RECORDED { value : { bytes : number }! }
+        @description "os/write-file: this serve's record is written."
         @tier "internal"
       SERVE_MARK_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: the folder's .last-used record is written."

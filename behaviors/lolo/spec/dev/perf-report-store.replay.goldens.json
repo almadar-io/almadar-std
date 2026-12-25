@@ -1,0 +1,164 @@
+{
+  "atom": "dev/atoms/std-perf-report.lolo",
+  "trait": "TraceStore",
+  "cases": [
+    {
+      "id": "the-ring-wraps-and-replaces-the-oldest-ok-slot-leaving-the-slow-ring",
+      "config": { "recentPerBehavior": 2 },
+      "entity": { "id": "s", "places": { "game": 0 }, "placeUsed": { "game": 2 }, "recentNext": { "game": 2 }, "slowNext": 1, "failedNext": 0, "seq": 2, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|3", "side": "server","op": { "kernel": 1, "n": 3 }, "boot": "b", "behavior": "game", "page": "/", "label": "Game.TAP", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000, "queueNs": 0, "stepNs": 1000, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [{ "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } }],
+            "neverEmits": ["TRACE_SAY"],
+            "entity": { "recentNext": { "game": 1 }, "slowNext": 1, "lines": [], "seq": 3 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-new-behavior-above-the-cap-evicts-the-quietest-and-is-counted",
+      "config": { "maxBehaviors": 1 },
+      "entity": { "id": "s", "places": { "game": 0 }, "placeUsed": { "game": 1 }, "recentNext": { "game": 1 }, "slowNext": 0, "failedNext": 0, "seq": 1, "evictedBehaviors": 0, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|5", "side": "server","op": { "kernel": 1, "n": 5 }, "boot": "b", "behavior": "shop", "page": "/", "label": "Shop.TAP", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000, "queueNs": 0, "stepNs": 1000, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [{ "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } }],
+            "entity": { "places": { "shop": 0 }, "recentNext": { "shop": 1 }, "evictedBehaviors": 1, "seq": 2 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-slow-operation-takes-a-recent-and-a-slow-slot-and-queues-one-line",
+      "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|4", "side": "server","op": { "kernel": 1, "n": 4 }, "boot": "b", "behavior": "game", "page": "/", "label": "Game.TAP", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 900000000, "queueNs": 0, "stepNs": 900000000, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": true, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [
+              { "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0", "slow|0"] } },
+              { "event": "TRACE_SAY", "payload": { "left": 1 } }
+            ],
+            "entity": { "slowNext": 1, "failedNext": 0 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-browser-operation-with-a-client-ref-takes-its-own-recent-slot",
+      "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "browser|b|0|1", "side": "browser", "clientRef": "b:1", "op": { "kernel": 0, "n": 1 }, "boot": "b", "behavior": "game", "page": "/", "label": "door", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [{ "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } }],
+            "entity": { "places": { "game": 0 }, "recentNext": { "game": 1 }, "slowNext": 0, "failedNext": 0, "lines": [], "seq": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-slow-browser-operation-writes-no-line-and-takes-no-slow-slot",
+      "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "browser|b|0|2", "side": "browser", "op": { "kernel": 0, "n": 2 }, "boot": "b", "behavior": "game", "page": "/", "label": "door", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 900000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": true, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [{ "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } }],
+            "neverEmits": ["TRACE_SAY"],
+            "entity": { "slowNext": 0, "failedNext": 0, "lines": [] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-queued-slow-line-is-written-once",
+      "entity": { "id": "s", "lines": [{ "failed": false, "text": "trace.slow {}" }] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TRACE_SAY",
+          "payload": { "left": 1 },
+          "expect": {
+            "effects": [{ "type": "log" }],
+            "neverEmits": ["TRACE_SAY"],
+            "entity": { "lines": [] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-queue-writes-nothing",
+      "entity": { "id": "s", "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TRACE_SAY",
+          "payload": { "left": 0 },
+          "expect": { "fired": false }
+        }
+      ]
+    },
+    {
+      "id": "touched-figure-rows-are-upserted",
+      "entity": { "id": "s" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIGURES_CHANGED",
+          "payload": {
+            "rows": [
+              { "key": "behavior|game", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" }
+            ]
+          },
+          "expect": { "fired": true, "effects": [{ "type": "persist" }] }
+        }
+      ]
+    },
+    {
+      "id": "operations-closed-before-the-kept-rows-are-read-are-held",
+      "entity": { "id": "s", "held": [] },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "OPS_CLOSED",
+          "payload": { "ops": [] },
+          "expect": { "fired": true, "state": "loading", "neverEmits": ["TRACE_KEPT"] }
+        }
+      ]
+    }
+  ]
+}

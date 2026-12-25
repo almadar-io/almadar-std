@@ -4,6 +4,147 @@
   "note": "The fleet-report hook answers from the last sample at once; a log file is read on the first ask (202) and answered whole once read at its listed size.",
   "cases": [
     {
+      "id": "a release holding an origin file is read before the sample is committed",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HOST_STAT_NEXT",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "sampling": true,
+            "apps": [],
+            "problems": [],
+            "logTexts": [],
+            "index": 1,
+            "next": {
+              "disks": [], "processes": [], "containers": [], "logs": [], "problems": [],
+              "host": { "heldBytes": 0, "instances": 0, "cachedEntities": 0, "traits": [] },
+              "apps": [
+                { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [] }
+              ],
+              "files": [ { "root": "apps", "rel": "a/releases/3/origin" } ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [ { "event": "HOST_ORIGIN_NEXT", "payload": { "index": 0 } } ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a read origin file is the app's origin",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HOST_ORIGIN_READ",
+          "payload": { "value": { "data": "aHR0cDovL2EubG9jYWxob3N0OjgwODg=" } },
+          "entity": {
+            "id": "r",
+            "sampling": true,
+            "apps": [],
+            "problems": [],
+            "logTexts": [],
+            "index": 0,
+            "next": {
+              "disks": [], "processes": [], "containers": [], "logs": [], "problems": [], "files": [],
+              "host": { "heldBytes": 0, "instances": 0, "cachedEntities": 0, "traits": [] },
+              "apps": [
+                { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [] }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "next": {
+                "disks": [], "processes": [], "containers": [], "logs": [], "problems": [], "files": [],
+                "host": { "heldBytes": 0, "instances": 0, "cachedEntities": 0, "traits": [] },
+                "apps": [
+                  { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [], "origin": "http://a.localhost:8088" }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an origin file that cannot be read is named in problems",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HOST_ORIGIN_UNREAD",
+          "payload": { "error": "denied" },
+          "entity": {
+            "id": "r",
+            "sampling": true,
+            "apps": [],
+            "problems": [],
+            "logTexts": [],
+            "index": 0,
+            "next": {
+              "disks": [], "processes": [], "containers": [], "logs": [], "problems": [], "files": [],
+              "host": { "heldBytes": 0, "instances": 0, "cachedEntities": 0, "traits": [] },
+              "apps": [
+                { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [] }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "problems": [ "origin of a: denied" ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a release with no origin file commits the app with none",
+      "now": 2000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HOST_STAT_NEXT",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "sampling": true,
+            "apps": [],
+            "problems": [],
+            "logTexts": [],
+            "index": 1,
+            "next": {
+              "disks": [], "processes": [], "containers": [], "logs": [], "problems": [],
+              "host": { "heldBytes": 0, "instances": 0, "cachedEntities": 0, "traits": [] },
+              "apps": [
+                { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [] }
+              ],
+              "files": [ { "root": "apps", "rel": "a/releases/3/app.orb" } ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "sampling": false,
+              "apps": [
+                { "name": "a", "guest": "g1", "release": "releases/3", "current": true, "loading": false, "lastUsedMs": "1970-01-01T00:00:00.500Z", "heldBytes": 0, "instances": 0, "cachedEntities": 0, "diskBytes": 9, "loaded": true, "traits": [] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "an unverified ask is answered 401 and nothing else",
       "now": 2000,
       "steps": [
