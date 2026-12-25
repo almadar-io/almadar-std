@@ -1,8 +1,10 @@
 app std-rasm-game-input [
   version: "0.1.0",
-  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. With `swipes` on, a RASM_SWIPE from std-rasm-gesture emits the intent of the way the finger moved (up on the screen is STAGE_UP). With `presses` on, a STAGE_PRESS on a cell emits the intent from the cell STAGE_HERO last reported towards it along the larger axis; an exact diagonal tie goes left or right, a press on the hero's own cell or before any STAGE_HERO emits nothing. With `queue` on, one direction is in flight until STAGE_STEPPED; one more is held, the latest wins. With `noReverse` on, the direct reverse of the last direction sent or reported is refused. STAGE_TERRAIN_NEXT and STAGE_TERRAIN_PREV step to the next or previous name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
+  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. With `swipes` on, a RASM_SWIPE from std-rasm-gesture emits the intent of the way the finger moved (up on the screen is STAGE_UP). With `presses` on, a STAGE_PRESS on a cell emits the intent from the cell STAGE_HERO last reported towards it along the larger axis; an exact diagonal tie goes left or right, a press on the hero's own cell or before any STAGE_HERO emits nothing. With `queue` on, one direction is in flight until STAGE_STEPPED; one more is held, the latest wins. With `noReverse` on, the direct reverse of the last direction sent or reported is refused. STAGE_TERRAIN_NEXT and STAGE_TERRAIN_PREV step to the next or previous name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits. With `repeatMs` above 0 a held direction repeats evenly on its own clock: one step at once, the next after `repeatDelayMs`, then every `repeatMs`, until RASM_HOTKEY_UP; the direction pressed last wins; a swipe, GAME_LIVE false, GAME_START or GAME_ADVANCE drops the hold. STAGE_FORWARD turns keys and swipes by quarter turns to agree with a turned camera; a held key keeps the direction it was pressed with."
 ]
-;; @capabilities "game keyboard, arrow keys, wasd, swipe steps, press to step, turn queue, switch terrain, cycle terrain"
+;; @capabilities "game keyboard, arrow keys, wasd, held key repeat, swipe steps, press to step, turn queue, switch terrain, cycle terrain"
+
+type RasmHeldKey = { code : string!, direction : string! }
 
 orbital RasmGameInputOrbital {
   entity RasmGameInputRun [runtime] {
@@ -14,6 +16,11 @@ orbital RasmGameInputOrbital {
     heading : string @description "The last direction sent or reported; empty before the first." = ""
     busy : boolean @description "A direction was sent and STAGE_STEPPED has not answered it." = false
     queued : string @description "The direction held for the next STAGE_STEPPED; empty when none." = ""
+    held : [RasmHeldKey] @description "With `repeatMs` set, the direction keys down now, the latest last." = []
+    repeatAt : instant? @description "When the held direction steps again; null while nothing is held." = null
+    queuedByRepeat : boolean @description "`queued` was put there by a repeat, so a release takes it back." = false
+    live : boolean @description "The last GAME_LIVE; true until one arrives." = true
+    quarter : number @description "Clockwise quarter turns from the board's up to the direction STAGE_FORWARD last pointed away." = 0
   }
 
   trait RasmGameInput -> RasmGameInputRun [client] {
@@ -21,20 +28,90 @@ orbital RasmGameInputOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.held [])
+        (set @entity.repeatAt null)
+        (when @entity.queuedByRepeat
+          (do
+            (set @entity.queued "")
+            (set @entity.queuedByRepeat false)))
+      RASM_HOTKEY -> ready when (and (> @config.repeatMs 0) (array/some @entity.held (fn k (= @k.code ?code))))
+      RASM_HOTKEY -> ready when (and (> @config.repeatMs 0) @entity.live (or (array/includes @config.left ?code) (array/includes @config.right ?code) (array/includes @config.up ?code) (array/includes @config.down ?code)))
+        (let ((pressed : RasmHeldKey { code: ?code, direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ (if (array/includes @config.left ?code) 3 (if (array/includes @config.right ?code) 1 (if (array/includes @config.up ?code) 0 2))) @entity.quarter) 4) 0)) "up") }))
+          (do
+            (set @entity.held (array/append @entity.held @pressed))
+            (set @entity.repeatAt (time/add @now (if (> @config.repeatDelayMs 0) @config.repeatDelayMs @config.repeatMs) "ms"))
+            (emit STAGE_TURN { direction: @pressed.direction })))
       RASM_HOTKEY -> ready when (array/includes @config.left ?code)
-        (emit STAGE_TURN { direction: "left" })
+        (emit STAGE_TURN { direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ 3 @entity.quarter) 4) 0)) "up") })
       RASM_HOTKEY -> ready when (array/includes @config.right ?code)
-        (emit STAGE_TURN { direction: "right" })
+        (emit STAGE_TURN { direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ 1 @entity.quarter) 4) 0)) "up") })
       RASM_HOTKEY -> ready when (array/includes @config.up ?code)
-        (emit STAGE_TURN { direction: "up" })
+        (emit STAGE_TURN { direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ 0 @entity.quarter) 4) 0)) "up") })
       RASM_HOTKEY -> ready when (array/includes @config.down ?code)
-        (emit STAGE_TURN { direction: "down" })
+        (emit STAGE_TURN { direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ 2 @entity.quarter) 4) 0)) "up") })
       RASM_HOTKEY -> ready when (array/includes @config.go ?code)
         (emit STAGE_GO { })
       RASM_HOTKEY -> ready
+      RASM_HOTKEY_UP -> ready when (not (array/some @entity.held (fn k (= @k.code ?code))))
+      RASM_HOTKEY_UP -> ready
+        (let ((rest : [RasmHeldKey] (array/filter @entity.held (fn k (!= @k.code ?code))))
+              (top : RasmHeldKey (default (array/nth @entity.held (- (array/len @entity.held) 1)) { code: "", direction: "" })))
+          (do
+            (set @entity.held @rest)
+            (when (= (array/len @rest) 0)
+              (set @entity.repeatAt null))
+            (when (and (= @top.code ?code) (> (array/len @rest) 0))
+              (set @entity.repeatAt (time/add @now @config.repeatMs "ms")))
+            (let ((next : RasmHeldKey (if (= (array/len @rest) 0) { code: "", direction: "" } (default (array/nth @rest (- (array/len @rest) 1)) { code: "", direction: "" }))))
+              (when (and @entity.queuedByRepeat (!= @entity.queued @next.direction))
+                (do
+                  (set @entity.queued "")
+                  (set @entity.queuedByRepeat false))))))
+      REPEAT_STEP -> ready when (> (array/len @entity.held) 0)
+        (let ((next (time/add (default @entity.repeatAt @now) @config.repeatMs "ms")))
+          (set @entity.repeatAt (if (time/isBefore @now @next) @next (time/add @now @config.repeatMs "ms"))))
+        (let ((top : RasmHeldKey (default (array/nth @entity.held (- (array/len @entity.held) 1)) { code: "", direction: "" })))
+          (emit STAGE_TURN { direction: @top.direction, repeat: true }))
+      REPEAT_STEP -> ready
+      GAME_LIVE -> ready when ?live
+        (set @entity.live true)
+      GAME_LIVE -> ready
+        (set @entity.live false)
+        (set @entity.held [])
+        (set @entity.repeatAt null)
+        (when @entity.queuedByRepeat
+          (do
+            (set @entity.queued "")
+            (set @entity.queuedByRepeat false)))
+      GAME_START -> ready
+        (set @entity.held [])
+        (set @entity.repeatAt null)
+        (when @entity.queuedByRepeat
+          (do
+            (set @entity.queued "")
+            (set @entity.queuedByRepeat false)))
+      GAME_ADVANCE -> ready
+        (set @entity.held [])
+        (set @entity.repeatAt null)
+        (when @entity.queuedByRepeat
+          (do
+            (set @entity.queued "")
+            (set @entity.queuedByRepeat false)))
       RASM_SWIPE -> ready when @config.swipes
-        (emit STAGE_TURN { direction: ?direction })
+        (set @entity.held [])
+        (set @entity.repeatAt null)
+        (when @entity.queuedByRepeat
+          (do
+            (set @entity.queued "")
+            (set @entity.queuedByRepeat false)))
+        (emit STAGE_TURN { direction: (default (array/nth ["up" "right" "down" "left"] (default (% (+ (if (= ?direction "up") 0 (if (= ?direction "right") 1 (if (= ?direction "down") 2 3))) @entity.quarter) 4) 0)) "up") })
       RASM_SWIPE -> ready
+      STAGE_FORWARD -> ready when (= (default ?id @config.id) @config.id)
+        ;; the quarter in use stays until another one leads it by a margin, so an easing camera does not flicker at 45 degrees
+        (let ((current : number (if (= @entity.quarter 0) (- 0 ?y) (if (= @entity.quarter 1) ?x (if (= @entity.quarter 2) ?y (- 0 ?x))))))
+          (when (> (- (math/max (math/abs ?x) (math/abs ?y)) @current) (* 0.1 (+ (math/abs ?x) (math/abs ?y))))
+            (set @entity.quarter (if (> (math/abs ?x) (math/abs ?y)) (if (> ?x 0) 1 3) (if (> ?y 0) 2 0)))))
+      STAGE_FORWARD -> ready
       STAGE_HERO -> ready
         (set @entity.heroX ?x)
         (set @entity.heroY ?y)
@@ -44,8 +121,10 @@ orbital RasmGameInputOrbital {
           (emit STAGE_TURN { direction: (if (>= (math/abs @dx) (math/abs @dy)) (if (> @dx 0) "right" "left") (if (> @dy 0) "up" "down")) }))
       STAGE_PRESS -> ready
       STAGE_TURN -> ready when (and @config.noReverse (or (and (= ?direction "left") (= @entity.heading "right")) (and (= ?direction "right") (= @entity.heading "left")) (and (= ?direction "up") (= @entity.heading "down")) (and (= ?direction "down") (= @entity.heading "up"))))
+      STAGE_TURN -> ready when (and @config.queue @entity.busy (default ?repeat false) (!= @entity.queued ""))
       STAGE_TURN -> ready when (and @config.queue @entity.busy)
         (set @entity.queued ?direction)
+        (set @entity.queuedByRepeat (default ?repeat false))
       STAGE_TURN -> ready when (= ?direction "left")
         (set @entity.heading "left")
         (set @entity.busy true)
@@ -96,9 +175,12 @@ orbital RasmGameInputOrbital {
       STAGE_GO -> external { }
         @description "A key bound to `go` was pressed; the same intent the stage's go button emits."
         @tier "domain"
-      STAGE_TURN -> internal { direction : string! }
-        @description "A direction from a key, swipe or press, before the queue and reversal rules."
+      STAGE_TURN -> internal { direction : string!  repeat : boolean }
+        @description "A direction from a key, swipe, press or held-key repeat, before the queue and reversal rules."
         @tier "domain"
+      REPEAT_STEP -> internal { }
+        @description "The held direction is due to step again."
+        @tier "internal"
       RASM_BOARD_TERRAIN -> external { id : string!  terrain : string! }
         @description "The terrain now in play: route it to every std-rasm-board-art kit of the board."
         @tier "primary"
@@ -107,8 +189,18 @@ orbital RasmGameInputOrbital {
     listens {
       RASM_HOTKEY { code : string! }
         @description "A hot key from the surface."
+      RASM_HOTKEY_UP { code : string! }
+        @description "A hold key was let go; route it when `repeatMs` is set, or the repeat never stops."
+      GAME_LIVE { live : boolean! }
+        @description "False drops the held keys and stops new holds (pause, menu, result)."
+      GAME_START { level : number  difficulty : string }
+        @description "A level starts or restarts: drop the held keys."
+      GAME_ADVANCE { level : number  difficulty : string }
+        @description "The next level starts while play goes on: drop the held keys."
       RASM_SWIPE { id : string  direction : "left" | "right" | "up" | "down"! }
         @description "A swipe from std-rasm-gesture; read with `swipes` on."
+      STAGE_FORWARD { id : string  x : number!  y : number! }
+        @description "The floor direction pointing away from the viewer, x right and y down as the board's cells: keys, held repeats and swipes turn by the nearest quarter so up steps that way. An id other than the board's is ignored."
       STAGE_HERO { x : number!  y : number! }
         @description "The hero's current cell in the board's units, y up from the floor, as the board reports presses; send it after every move."
       STAGE_PRESS { x : number!  y : number! }
@@ -121,6 +213,11 @@ orbital RasmGameInputOrbital {
       STAGE_TERRAIN_PREV { }
         @description "Step back to the previous terrain."
         @synonyms "previous terrain, previous skin, previous style"
+    }
+
+    ticks {
+      repeatTick at @entity.repeatAt in ready
+        (emit REPEAT_STEP { })
     }
 
     config {
@@ -146,6 +243,14 @@ orbital RasmGameInputOrbital {
       noReverse : boolean = false
         @label "No reversing"
         @description "Refuse the direct reverse of the current direction."
+        @tier "policy"
+      repeatDelayMs : number = 0
+        @label "Repeat delay (ms)"
+        @description "How long a direction key stays down before its second step; 0 uses `repeatMs`."
+        @tier "policy"
+      repeatMs : number = 0
+        @label "Repeat every (ms)"
+        @description "The even pace of a held direction; 0 is off. Set it with the surface's `holdKeys` and `holdOnce`, and route RASM_HOTKEY_UP."
         @tier "policy"
       left : [string] = ["ArrowLeft", "KeyA"]
         @label "Left keys"
