@@ -1,9 +1,11 @@
 app std-board-chunks [
-  version: "1.1.0",
-  description: "Headless ground painter for a grid level: turns a board size and wall rects (grid cells, y down) into floor chunk and wall actors (world units, y up) and emits them as the board's ground layer."
+  version: "1.2.0",
+  description: "Headless ground painter for a grid level: turns a board size and wall rects (grid cells, y down) into floor chunk and wall actors (world units, y up) and emits them as the board's ground layer. ChunkWindow also tells which square chunks of a world lie near a point."
 ]
 type ChunkRect = { x : number!, y : number!, w : number!, h : number! }
 type ChunkActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string }
+type ChunkCell = { id : string!, cx : number!, cy : number!, x : number!, y : number!, size : number! }
+type ChunkCandidate = { id : string!, cx : number!, cy : number!, x : number!, y : number!, size : number!, d : number! }
 
 orbital BoardChunksOrbital {
   entity ChunkState [runtime, shared] {
@@ -55,5 +57,64 @@ orbital BoardChunksOrbital {
     }
   }
 
-  page boot as BoardChunksOrbitalStart -> BoardChunks
+  entity ChunkWindowRun [runtime] {
+    id : string!
+    near : [string] @description "Ids \"cx,cy\" of the chunks near the last focus point, sorted by row then column." = []
+  }
+
+  trait ChunkWindow -> ChunkWindowRun [client] {
+    @description "Tells which square chunks of a world lie near a point, and only when that set changes."
+    initial: active
+
+    state active {
+      INIT -> active
+      CHUNK_FOCUS -> active
+        (let ((old : [string] @entity.near)
+              (r (+ @config.reach @config.slack)))
+          (let ((found : [ChunkCandidate] (array/filter (array/flatten (array/map (array/range (math/floor (default (/ (- ?y @r) @config.size) 0)) (+ (math/floor (default (/ (+ ?y @r) @config.size) 0)) 1)) (fn cy (array/map (array/range (math/floor (default (/ (- ?x @r) @config.size) 0)) (+ (math/floor (default (/ (+ ?x @r) @config.size) 0)) 1)) (fn cx (let ((x0 (* @cx @config.size)) (y0 (* @cy @config.size))) { id: (str/concat @cx "," @cy), cx: @cx, cy: @cy, x: @x0, y: @y0, size: @config.size, d: (math/hypot (math/max (- @x0 ?x) (math/max (- ?x (+ @x0 @config.size)) 0)) (math/max (- @y0 ?y) (math/max (- ?y (+ @y0 @config.size)) 0))) })))))) (fn c (and (or (= @config.cols 0) (and (>= @c.cx 0) (< @c.cx @config.cols))) (or (= @config.rows 0) (and (>= @c.cy 0) (< @c.cy @config.rows))) (or (<= @c.d @config.reach) (and (<= @c.d @r) (array/includes @old @c.id))))))))
+            (let ((near : [string] (array/map @found (fn c @c.id))))
+              (let ((added : [ChunkCell] (array/map (array/sort (array/filter @found (fn c (not (array/includes @old @c.id)))) "d" "asc") (fn c { id: @c.id, cx: @c.cx, cy: @c.cy, x: @c.x, y: @c.y, size: @c.size })))
+                    (removed : [string] (array/filter @old (fn i (not (array/includes @near @i))))))
+                (when (or (> (array/len @added) 0) (> (array/len @removed) 0))
+                  (do
+                  (set @entity.near @near)
+                  (emit CHUNKS_NEAR { added: @added, removed: @removed, near: @near })))))))
+    }
+
+    emits {
+      CHUNKS_NEAR -> external { added : [ChunkCell]!  removed : [string]!  near : [string]! }
+        @description "The set of near chunks changed: added nearest first, removed ids, and every near id sorted by row then column."
+        @tier "primary"
+    }
+
+    listens {
+      CHUNK_FOCUS { x : number!  y : number! }
+        @description "The point, in ground units, that chunks are near to."
+    }
+
+    config {
+      size : number = 32
+        @label "Chunk side"
+        @description "Side of one square chunk in ground units."
+        @tier "presentation"
+      reach : number = 48
+        @label "Reach"
+        @description "A chunk is near when its nearest edge point is within this distance of the focus."
+        @tier "presentation"
+      slack : number = 8
+        @label "Slack"
+        @description "A near chunk leaves only beyond reach plus slack, so standing on an edge does not flicker."
+        @tier "presentation"
+      cols : number = 0
+        @label "World columns"
+        @description "World width in chunks; 0 is unbounded."
+        @tier "presentation"
+      rows : number = 0
+        @label "World rows"
+        @description "World height in chunks; 0 is unbounded."
+        @tier "presentation"
+    }
+  }
+
+  page boot as BoardChunksOrbitalStart -> BoardChunks, ChunkWindow
 }

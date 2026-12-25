@@ -406,6 +406,106 @@
         "PerfReportCost",
         "PerfLog"
       ]
+    },
+    {
+      "id": "a-window-that-timed-frames-gives-the-frame-rate-and-the-longest-gap",
+      "entity": {
+        "id": "perf"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "frame.gap",
+                "count": 100,
+                "totalMs": 2000,
+                "p50Ms": 16,
+                "p95Ms": 20,
+                "maxMs": 90
+              }
+            ],
+            "steps": false
+          },
+          "expect": {
+            "entity": {
+              "fps": 50,
+              "worstMs": 90
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PerfReportPageTrace",
+        "PerfReportCost",
+        "PerfLog"
+      ]
+    },
+    {
+      "id": "control-a-window-that-timed-no-frames-keeps-the-last-reading",
+      "entity": {
+        "id": "perf",
+        "fps": 50,
+        "worstMs": 90
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "canvas.setScene",
+                "count": 3,
+                "totalMs": 30,
+                "p50Ms": 16,
+                "p95Ms": 20,
+                "maxMs": 12
+              }
+            ],
+            "steps": false
+          },
+          "expect": {
+            "entity": {
+              "fps": 50,
+              "worstMs": 90
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PerfReportPageTrace",
+        "PerfReportCost",
+        "PerfLog"
+      ]
+    },
+    {
+      "id": "a-second-boot-changes-nothing",
+      "entity": {
+        "id": "perf",
+        "windows": 2,
+        "fps": 50
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "entity": {
+              "windows": 2,
+              "fps": 50
+            },
+            "neverEmits": [
+              "PERF_REPORTED"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

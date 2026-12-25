@@ -2,10 +2,12 @@ app std-orb-serve-handoff [
   version: "1.0.0",
   sys: [processes],
   fs: { env HOME: ".almadar/serve/**": [read, write, create, remove], "/**": [read] },
-  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; before it answers it sweeps ~/.almadar/serve: a prepared client folder (<source>.web) other than the one this run serves is removed when its .last-used record, rewritten each time the folder is prepared, is older than config.scaffoldExpiryDays (a folder with no record counts as expired) and no live process holds it (its .pid record, the pid and start time of the orb process that serves it, names a process the machine still lists); the folder's sibling <source>.orb and <source>.server.lolo files go with it, and every one is removed when `orb serve --clean` set clean; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
+  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; an app whose server orbital's http page address names a non-empty logLevels also gets the header orb-log-levels; before it answers it sweeps ~/.almadar/serve: a prepared client folder (<source>.web) other than the one this run serves is removed when its .last-used record, rewritten each time the folder is prepared, is older than config.scaffoldExpiryDays (a folder with no record counts as expired) and no live process holds it (its .pid record, the pid and start time of the orb process that serves it, names a process the machine still lists); the folder's sibling <source>.orb and <source>.server.lolo files go with it, and every one is removed when `orb serve --clean` set clean; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
   egress: []
 ]
-type HandoffPage = { protocol : string }
+type HandoffLogLevel = { name : string!, level : "error" | "warn" | "info" | "debug" | "trace" }
+type HandoffAddress = { logLevels : [HandoffLogLevel]? }
+type HandoffPage = { protocol : string, address : HandoffAddress? }
 type HandoffOrbital = { name : string!, pages : [HandoffPage] }
 type HandoffProgram = { name : string, orbitals : [HandoffOrbital] }
 type HandoffGenerated = { webClient : string? }
@@ -19,6 +21,7 @@ orbital ServeHandoffOrbital {
     id : string!
     path : string = ""
     rel : string = ""
+    logLevels : string @description "The logLevels the server orbital's http page address names, as <namespace>=<level> entries joined by commas; empty sends no orb-log-levels header." = ""
     prepare : boolean @description "The client is prepared here (no --client-dir), from the composed program." = false
     appName : string = ""
     cwd : string = ""
@@ -57,6 +60,7 @@ orbital ServeHandoffOrbital {
         (set @entity.serveDir @payload.serveDir)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
+        (set @entity.logLevels (default (let ((so (array/find (object/get @payload.program "orbitals" []) (fn o (= (object/get @o "name") @payload.serverOrbital))))) (if (= @so null) "" (let ((pg (array/find (object/get @so "pages" []) (fn p (= (object/get @p "protocol" "") "http"))))) (if (= @pg null) "" (let ((a (object/get @pg "address" null))) (if (= @a null) "" (str/join (array/map (object/get @a "logLevels" []) (fn l (str/concat (object/get @l "name") "=" (object/get @l "level")))) ","))))))) ""))
         (program/compose [@payload.program] { appName: @payload.appName } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient @payload.prepare)
         (set @entity.path @payload.path)
@@ -155,7 +159,7 @@ orbital ServeHandoffOrbital {
         (set @entity.sweepCursor (+ @entity.sweepCursor 1))
         (emit SERVE_SWEEP_NEXT { })
       SERVE_SWEEP_DONE -> idle when (not @entity.prepare)
-        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }) })
+        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (let ((h (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }))) (if (= @entity.logLevels "") @h (object/set @h "orb-log-levels" @entity.logLevels))) })
       SERVE_SWEEP_DONE -> preparing when @entity.prepare
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey) } true { key: "prepDir" emit: { success: SERVE_PREP_DIR, failure: SERVE_PREP_FAILED } })
     }
@@ -198,7 +202,7 @@ orbital ServeHandoffOrbital {
       SERVE_CLIENT_BUILT -> preparing
         (emit SERVE_CLIENT_READY { })
       SERVE_CLIENT_READY -> idle
-        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }) })
+        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (let ((h (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }))) (if (= @entity.logLevels "") @h (object/set @h "orb-log-levels" @entity.logLevels))) })
     }
 
     config {

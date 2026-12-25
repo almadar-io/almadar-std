@@ -1829,6 +1829,159 @@
       ]
     },
     {
+      "id": "a declared server's logLevels reaches the hand-off as orb-log-levels",
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "idle",
+          "event": "SERVE_DECLARED_READY",
+          "payload": {
+            "program": {
+              "name": "lp",
+              "orbitals": [
+                {
+                  "name": "Api",
+                  "pages": [
+                    {
+                      "protocol": "http",
+                      "address": {
+                        "logLevels": [
+                          { "name": "almadar:trace:delivery", "level": "debug" },
+                          { "name": "almadar:program", "level": "info" }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "serverOrbital": "Api",
+            "appName": "lp",
+            "host": "",
+            "port": 0,
+            "rel": "",
+            "hasClient": false,
+            "path": "/work/lp.orb",
+            "prepare": false,
+            "serveKey": "lp",
+            "serveDir": "",
+            "cwd": "/work",
+            "source": "/work/lp.lolo"
+          },
+          "expect": {
+            "state": "composing"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "composing",
+          "event": "SERVE_COMPOSED",
+          "payload": {
+            "value": {
+              "behavior": "lp"
+            }
+          },
+          "expect": {
+            "state": "sweeping"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_SWEEP_DONE",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SERVE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{\"behavior\":\"lp\"}",
+                  "headers": {
+                    "orb-run": "server",
+                    "orb-app": "/work/lp.orb",
+                    "orb-log-levels": "almadar:trace:delivery=debug,almadar:program=info"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a declared server with no logLevels sends no orb-log-levels",
+      "steps": [
+        {
+          "trait": "ServeHandoff",
+          "from": "idle",
+          "event": "SERVE_DECLARED_READY",
+          "payload": {
+            "program": {
+              "name": "lp",
+              "orbitals": [
+                {
+                  "name": "Api",
+                  "pages": []
+                }
+              ]
+            },
+            "serverOrbital": "Api",
+            "appName": "lp",
+            "host": "",
+            "port": 0,
+            "rel": "",
+            "hasClient": false,
+            "path": "/work/lp.orb",
+            "prepare": false,
+            "serveKey": "lp",
+            "serveDir": "",
+            "cwd": "/work",
+            "source": "/work/lp.lolo"
+          },
+          "expect": {
+            "state": "composing"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "composing",
+          "event": "SERVE_COMPOSED",
+          "payload": {
+            "value": {
+              "behavior": "lp"
+            }
+          },
+          "expect": {
+            "state": "sweeping"
+          }
+        },
+        {
+          "trait": "ServeHandoff",
+          "from": "sweeping",
+          "event": "SERVE_SWEEP_DONE",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SERVE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{\"behavior\":\"lp\"}",
+                  "headers": {
+                    "orb-run": "server",
+                    "orb-app": "/work/lp.orb"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "--session-expiry reaches the hand-off as orb-session-expiry-minutes",
       "steps": [
         {

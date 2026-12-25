@@ -1,0 +1,631 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-surface.lolo",
+  "trait": "RasmSurface",
+  "note": "canvasSettle: the page is laid out only when the root extent is stable, the canvas reported the scene settled, and no deferring trait holds work.",
+  "cases": [
+    {
+      "id": "with canvasSettle on a stable root extent alone does not mark the page laid out",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": false,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 520
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rootSettled": true,
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control with canvasSettle off a stable root extent marks the page laid out",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": false
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": false,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 520
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rootSettled": true,
+              "laidOut": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a root extent that differs unsettles the root",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rootSettled": false,
+              "laidOut": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the canvas settled report marks the page laid out when the root is stable and nothing is pending and repaints to say so",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_SETTLED",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "laidOut": true
+            },
+            "emits": [
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the canvas settled report waits while a deferring trait holds work",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": false,
+        "pending": [
+          "settle"
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_SETTLED",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "canvasSettled": true,
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the canvas settled report waits for a stable root",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": false,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_SETTLED",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "canvasSettled": true,
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the last deferring trait letting go marks the page laid out when the canvas and the root are settled",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": true,
+        "pending": [
+          "settle"
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PENDING",
+          "payload": {
+            "id": "settle",
+            "pending": false
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "pending": [],
+              "laidOut": true
+            },
+            "emits": [
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a deferring trait is recorded once and one letting go leaves the others held",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": true,
+        "pending": [
+          "settle"
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PENDING",
+          "payload": {
+            "id": "settle",
+            "pending": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "pending": [
+                "settle"
+              ],
+              "laidOut": false
+            }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_PENDING",
+          "payload": {
+            "id": "defer:hero",
+            "pending": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "pending": [
+                "settle",
+                "defer:hero"
+              ],
+              "laidOut": false
+            }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_PENDING",
+          "payload": {
+            "id": "settle",
+            "pending": false
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "pending": [
+                "defer:hero"
+              ],
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control with canvasSettle off the settled report and pending reports never mark the page laid out",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": false
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_SETTLED",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_PENDING",
+          "payload": {
+            "id": "settle",
+            "pending": false
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "laidOut": false
+            },
+            "neverEmits": [
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state the settled report marks the page laid out the same way",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "canvasSettle": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "rootSettled": true,
+        "canvasSettled": false,
+        "pending": []
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "SURFACE_SETTLED",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "laidOut": true
+            },
+            "emits": [
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

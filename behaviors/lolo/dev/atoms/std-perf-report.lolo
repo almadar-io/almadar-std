@@ -20,6 +20,8 @@ orbital PerfReportOrbital {
     windows : number @description "Counts the host windows reported so far." = 0
     windowMs : number @description "The length in ms of the last host window." = 0
     host : [PerfHostRow] @description "The host phases of the last window." = []
+    fps : number @description "Frames a second over the last window that timed frames, from the mean gap between them; 0 before one did." = 0
+    worstMs : number @description "The longest gap between two frames in that window, in ms." = 0
   }
 
   entity PerfWindow [persistent: perf_windows] {
@@ -42,6 +44,11 @@ orbital PerfReportOrbital {
         (set @entity.windows (+ @entity.windows 1))
         (set @entity.windowMs ?windowMs)
         (set @entity.host ?rows)
+        (let ((gaps (array/find ?rows (fn r (= @r.name "frame.gap")))))
+          (when (and (!= @gaps null) (> @gaps.totalMs 0))
+            (do
+              (set @entity.fps (default (/ (* 1000 @gaps.count) @gaps.totalMs) 0))
+              (set @entity.worstMs @gaps.maxMs))))
         (if (default ?steps false)
           (do
             (when (not @entity.open) (do (set @entity.open true) (emit PERF_TRACE_OPEN { key: "perf" })))
@@ -86,6 +93,7 @@ orbital PerfReportOrbital {
     }
 
     listens {
+      *.PERF_HOST -> PERF_HOST
       PERF_HOST -> input {
         windowMs : number!
         rows : [PerfHostRow]!

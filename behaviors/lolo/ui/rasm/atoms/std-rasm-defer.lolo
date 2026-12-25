@@ -1,6 +1,6 @@
 app std-rasm-defer [
-  version: "0.2.0",
-  description: "std-rasm-defer — holds the latest RASM_PLACE entry for one id and forwards it on the next frame, so a section a page places lays out in its own dispatch instead of inside the one that placed every section. A placement naming `id` records that entry and moves to waiting; later placements in the same frame replace it; a 16 ms tick in waiting emits RASM_PLACE { placed: [entry] } and returns to ready. Placements that do not name `id` are ignored. Route the page's RASM_PLACE here as DEFER_PLACE (Page.RASM_PLACE -> DEFER_PLACE) and the section's own RASM_PLACE listen to this trait to use it."
+  version: "0.3.0",
+  description: "std-rasm-defer — holds the latest RASM_PLACE entry for one id and forwards it on the next frame, so a section a page places lays out in its own dispatch instead of inside the one that placed every section. A placement naming `id` records that entry and moves to waiting; later placements in the same frame replace it; a 16 ms tick in waiting emits RASM_PLACE { placed: [entry] } and returns to ready. Placements that do not name `id` are ignored. Route the page's RASM_PLACE here as DEFER_PLACE (Page.RASM_PLACE -> DEFER_PLACE) and the section's own RASM_PLACE listen to this trait to use it. It reports the placement it holds as RASM_PENDING { id, pending } under `defer:<id>`: true when it starts holding, false one frame after it forwarded (the draining state), in a dispatch of its own, so whatever the placement started has reported its own work first; route it to the surface (Defer.RASM_PENDING -> Surface.RASM_PENDING) for a surface with canvasSettle on."
 ]
 ;; @capabilities "defer a section's layout to the next frame, split a page layout across dispatches"
 
@@ -21,6 +21,7 @@ orbital RasmDeferOrbital {
       INIT -> ready
       DEFER_PLACE -> waiting when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.held (array/find ?placed (fn p (= @p.id @config.id))))
+        (emit RASM_PENDING { id: (str/concat "defer:" @config.id), pending: true })
       DEFER_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
     }
 
@@ -29,17 +30,29 @@ orbital RasmDeferOrbital {
       DEFER_PLACE -> waiting when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.held (array/find ?placed (fn p (= @p.id @config.id))))
       DEFER_PLACE -> waiting when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      DEFER_TICK -> ready when (!= @entity.held null)
+      DEFER_TICK -> draining when (!= @entity.held null)
         (let ((none : [RasmPlaced] []) (h : RasmPlaced? @entity.held))
           (do
             (set @entity.sends (+ @entity.sends 1))
             (emit RASM_PLACE { placed: (if (= @h null) @none [@h]), n: @entity.sends })))
         (set @entity.held null)
       DEFER_TICK -> ready when (= @entity.held null)
+        (emit RASM_PENDING { id: (str/concat "defer:" @config.id), pending: false })
+    }
+
+    state draining {
+      INIT -> ready
+      DEFER_PLACE -> waiting when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.held (array/find ?placed (fn p (= @p.id @config.id))))
+      DEFER_PLACE -> draining when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      DEFER_TICK -> ready
+        (emit RASM_PENDING { id: (str/concat "defer:" @config.id), pending: false })
     }
 
     ticks {
       deferTick every 16ms in waiting
+        (emit DEFER_TICK { n: 0 })
+      deferDrain every 16ms in draining
         (emit DEFER_TICK { n: 0 })
     }
 
@@ -54,6 +67,12 @@ orbital RasmDeferOrbital {
         placed : [RasmPlaced]!
       }
         @description "The held placement, forwarded in its own dispatch."
+        @tier "primary"
+      RASM_PENDING -> external {
+        id : string!
+        pending : boolean!
+      }
+        @description "This trait holds a placement for a later frame (true), or one frame passed since it forwarded it (false)."
         @tier "primary"
     }
 

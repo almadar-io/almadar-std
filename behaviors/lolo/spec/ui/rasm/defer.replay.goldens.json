@@ -135,7 +135,7 @@
             "n": 0
           },
           "expect": {
-            "state": "ready",
+            "state": "draining",
             "emits": [
               {
                 "event": "RASM_PLACE",
@@ -227,6 +227,113 @@
           }
         }
       ]
+    },
+    {
+      "id": "holding-a-placement-reports-work-held-under-defer-and-its-id",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DEFER_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "sec",
+                "rect": {
+                  "x": 0,
+                  "y": 900,
+                  "w": 1280,
+                  "h": 1200
+                }
+              }
+            ]
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "RASM_PENDING",
+                "payload": {
+                  "id": "defer:sec",
+                  "pending": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "id": "sec"
+      },
+      "entity": {
+        "id": "d",
+        "held": null
+      }
+    },
+    {
+      "id": "a-frame-after-forwarding-it-reports-no-work-held",
+      "steps": [
+        {
+          "from": "draining",
+          "event": "DEFER_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PENDING",
+                "payload": {
+                  "id": "defer:sec",
+                  "pending": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "id": "sec"
+      },
+      "entity": {
+        "id": "d",
+        "held": null
+      }
+    },
+    {
+      "id": "a-placement-while-draining-is-held-again-without-a-second-pending-report",
+      "steps": [
+        {
+          "from": "draining",
+          "event": "DEFER_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "sec",
+                "rect": {
+                  "x": 0,
+                  "y": 900,
+                  "w": 1280,
+                  "h": 1200
+                }
+              }
+            ]
+          },
+          "expect": {
+            "state": "waiting",
+            "emitCounts": {
+              "RASM_PENDING": 0
+            }
+          }
+        }
+      ],
+      "config": {
+        "id": "sec"
+      },
+      "entity": {
+        "id": "d",
+        "held": null
+      }
     }
   ]
 }

@@ -1,0 +1,49 @@
+{
+  "atom": "dev/atoms/std-perf-report.lolo",
+  "trait": "PerfLog",
+  "cases": [
+    {
+      "id": "the-log-boot-writes-nothing",
+      "entity": {
+        "id": "w"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "neverEmits": [
+              "PERF_NOT_KEPT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-window-that-could-not-be-kept-is-said",
+      "entity": {
+        "id": "w"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_SAVE_FAILED",
+          "payload": {
+            "error": "disk full"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_NOT_KEPT",
+                "payload": {
+                  "error": "disk full"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

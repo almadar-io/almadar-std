@@ -1,0 +1,555 @@
+{
+  "atom": "../ui/game/rules/atoms/std-board-chunks.lolo",
+  "trait": "ChunkWindow",
+  "orbital": "BoardChunksOrbital",
+  "cases": [
+    {
+      "id": "init-stays-active",
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-focus-takes-edges-at-exactly-reach-nearest-first",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 0,
+        "rows": 0
+      },
+      "entity": {
+        "id": "w",
+        "near": []
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 5,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,-1",
+                "-1,0",
+                "0,0",
+                "1,0",
+                "0,1"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [
+                    {
+                      "id": "0,0",
+                      "cx": 0,
+                      "cy": 0,
+                      "x": 0,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "0,-1",
+                      "cx": 0,
+                      "cy": -1,
+                      "x": 0,
+                      "y": -10,
+                      "size": 10
+                    },
+                    {
+                      "id": "-1,0",
+                      "cx": -1,
+                      "cy": 0,
+                      "x": -10,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "1,0",
+                      "cx": 1,
+                      "cy": 0,
+                      "x": 10,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "0,1",
+                      "cx": 0,
+                      "cy": 1,
+                      "x": 0,
+                      "y": 10,
+                      "size": 10
+                    }
+                  ],
+                  "removed": [],
+                  "near": [
+                    "0,-1",
+                    "-1,0",
+                    "0,0",
+                    "1,0",
+                    "0,1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-set-again-emits-nothing",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 0,
+        "rows": 0
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,-1",
+          "-1,0",
+          "0,0",
+          "1,0",
+          "0,1"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 5,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,-1",
+                "-1,0",
+                "0,0",
+                "1,0",
+                "0,1"
+              ]
+            },
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "bounded-world-drops-chunks-outside-it",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 2,
+        "rows": 2
+      },
+      "entity": {
+        "id": "w",
+        "near": []
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 5,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0",
+                "1,0",
+                "0,1"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [
+                    {
+                      "id": "0,0",
+                      "cx": 0,
+                      "cy": 0,
+                      "x": 0,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "1,0",
+                      "cx": 1,
+                      "cy": 0,
+                      "x": 10,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "0,1",
+                      "cx": 0,
+                      "cy": 1,
+                      "x": 0,
+                      "y": 10,
+                      "size": 10
+                    }
+                  ],
+                  "removed": [],
+                  "near": [
+                    "0,0",
+                    "1,0",
+                    "0,1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-chunk-within-reach-enters",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 3,
+        "rows": 1
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,0"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 5,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0",
+                "1,0"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [
+                    {
+                      "id": "1,0",
+                      "cx": 1,
+                      "cy": 0,
+                      "x": 10,
+                      "y": 0,
+                      "size": 10
+                    }
+                  ],
+                  "removed": [],
+                  "near": [
+                    "0,0",
+                    "1,0"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-near-chunk-stays-within-reach-plus-slack",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 3,
+        "rows": 1
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,0",
+          "1,0"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 3,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0",
+                "1,0"
+              ]
+            },
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-far-chunk-does-not-enter-inside-the-slack-band",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 3,
+        "rows": 1
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,0"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 3,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0"
+              ]
+            },
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-near-chunk-leaves-beyond-reach-plus-slack",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 3,
+        "rows": 1
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,0",
+          "1,0"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 2,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [],
+                  "removed": [
+                    "1,0"
+                  ],
+                  "near": [
+                    "0,0"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-jump-adds-and-removes-together",
+      "config": {
+        "size": 10,
+        "reach": 5,
+        "slack": 2,
+        "cols": 3,
+        "rows": 1
+      },
+      "entity": {
+        "id": "w",
+        "near": [
+          "0,0"
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 25,
+            "y": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "1,0",
+                "2,0"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [
+                    {
+                      "id": "2,0",
+                      "cx": 2,
+                      "cy": 0,
+                      "x": 20,
+                      "y": 0,
+                      "size": 10
+                    },
+                    {
+                      "id": "1,0",
+                      "cx": 1,
+                      "cy": 0,
+                      "x": 10,
+                      "y": 0,
+                      "size": 10
+                    }
+                  ],
+                  "removed": [
+                    "0,0"
+                  ],
+                  "near": [
+                    "1,0",
+                    "2,0"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-size-and-reach",
+      "config": {
+        "cols": 2,
+        "rows": 2
+      },
+      "entity": {
+        "id": "w",
+        "near": []
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CHUNK_FOCUS",
+          "payload": {
+            "x": 16,
+            "y": 16
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "near": [
+                "0,0",
+                "1,0",
+                "0,1",
+                "1,1"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHUNKS_NEAR",
+                "payload": {
+                  "added": [
+                    {
+                      "id": "0,0",
+                      "cx": 0,
+                      "cy": 0,
+                      "x": 0,
+                      "y": 0,
+                      "size": 32
+                    },
+                    {
+                      "id": "1,0",
+                      "cx": 1,
+                      "cy": 0,
+                      "x": 32,
+                      "y": 0,
+                      "size": 32
+                    },
+                    {
+                      "id": "0,1",
+                      "cx": 0,
+                      "cy": 1,
+                      "x": 0,
+                      "y": 32,
+                      "size": 32
+                    },
+                    {
+                      "id": "1,1",
+                      "cx": 1,
+                      "cy": 1,
+                      "x": 32,
+                      "y": 32,
+                      "size": 32
+                    }
+                  ],
+                  "removed": [],
+                  "near": [
+                    "0,0",
+                    "1,0",
+                    "0,1",
+                    "1,1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -6,13 +6,13 @@ app std-group-orders [
 ;; @synonyms "formation, squad, pack, group ai, battle line, phalanx"
 
 type GroupUnit = { id : string!, position : { x : number!, y : number! }!, team : string, health : number! }
-type GroupStep = { id : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, on : "always" | "near" | "nearLink" | "passed" | "hurt"!, within : number, after : number, pace : number, next : string! }
+type GroupStep = { id : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, on : "always" | "near" | "nearLink" | "passed" | "hurt"!, within : number, after : number, pace : number, stays : boolean, next : string! }
 type GroupPattern = { id : string!, passes : number, tether : number, steps : [GroupStep]! }
 type GroupCall = { id : string!, pattern : string!, members : [string]!, link : string! }
 type GroupSpot = { x : number!, y : number! }
 type GroupHome = { id : string!, x : number!, y : number! }
 type Group = { id : string!, pattern : string!, team : string!, members : [string]!, link : string!, step : string!, since : number!, passes : number!, targetId : string!, hurt : boolean!, strayed : boolean, homes : [GroupHome]! }
-type GroupOrder = { unitId : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, next : "wait" | "march" | "strike" | "rest" | "home"!, sure : boolean!, targetId : string!, goal : GroupSpot }
+type GroupOrder = { unitId : string!, order : "wait" | "march" | "strike" | "rest" | "home"!, next : "wait" | "march" | "strike" | "rest" | "home"!, sure : boolean!, targetId : string!, goal : GroupSpot, stays : boolean }
 type GroupTold = { id : string!, pattern : string!, members : [string]!, link : string!, step : string!, order : string!, next : string!, nextOrder : string!, targetId : string!, passes : number! }
 
 orbital GroupOrdersOrbital {
@@ -47,7 +47,7 @@ orbital GroupOrdersOrbital {
 
       UNITS_SYNC -> active
         (let ((moved : [string] (array/map (array/filter @entity.groups (fn g
-                (and (array/some @config.patterns (fn p (and (= @p.id @g.pattern) (> (default @p.tether 0) 0))))
+                (and (array/some @config.patterns (fn p (and (= @p.id @g.pattern) (> (default @p.tether 0) 0) (not (array/some @p.steps (fn s (and (= @s.id @g.step) (= @s.order "march"))))))))
                   (array/some ?units (fn u (and (array/includes @g.members @u.id) (array/some @entity.units (fn o (and (= @o.id @u.id) (or (!= @o.position.x @u.position.x) (!= @o.position.y @u.position.y)))))))))))
               (fn g @g.id))))
           (do
@@ -130,7 +130,9 @@ orbital GroupOrdersOrbital {
                   (if (= @step.order "home") { unitId: @u.id, order: @step.order, next: @after.order, sure: (= @step.on "always"), targetId: @g.targetId, goal: { x: @home.x, y: @home.y } }
                     (if (and (= @step.order "march") (> (math/abs @ahead) 1))
                       { unitId: @u.id, order: @step.order, next: @after.order, sure: (= @step.on "always"), targetId: @g.targetId, goal: { x: (+ @u.position.x (* (if (> @ahead 0) 1 -1) (math/min (default @step.pace 1) (- (math/abs @ahead) 1)))), y: @u.position.y } }
-                      { unitId: @u.id, order: @step.order, next: @after.order, sure: (= @step.on "always"), targetId: @g.targetId })))))))))) })
+                      (if (and (default @step.stays false) (= @u.id @g.link))
+                        { unitId: @u.id, order: @step.order, next: @after.order, sure: (= @step.on "always"), targetId: @g.targetId, stays: true }
+                        { unitId: @u.id, order: @step.order, next: @after.order, sure: (= @step.on "always"), targetId: @g.targetId }))))))))))) })
         (emit GROUPS_SHOW { })
 
       GROUPS_SHOW -> active
@@ -155,7 +157,7 @@ orbital GroupOrdersOrbital {
         @description "The link was lost, or nobody but the link was left: the members named are on their own from now on"
         @tier "domain"
       GROUP_STRAYED -> external { groupId : string!, members : [string]! }
-        @description "Members that ended further than the pattern's tether from the link: they are on their own from now on, the group goes on without them"
+        @description "Members that ended further than the pattern's tether from the link: they are on their own from now on, the group goes on without them. Nobody strays on a march, where the members walk one after another"
         @tier "domain"
       GROUP_PASSED -> external { groupId : string!, pattern : string!, link : string! }
         @description "The link was lost and another member took it on; the group starts again at its first step"

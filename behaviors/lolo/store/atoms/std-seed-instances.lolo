@@ -1,6 +1,6 @@
 app std-seed-instances [
   version: "1.0.0",
-  description: "std-seed-instances — writes the rows an app declares as an entity's authored `instances`, once, at boot. INIT reads the running program with program/self, builds one create per declared instance (an id-less instance takes `<Entity> Id N`, N counting the entity's id-less instances), and writes them one at a time. A row whose id already exists answers duplicate-id, which is counted as skipped and never overwrites the stored row. Stamps, `@now` defaults and field defaults are the ones a persist create gives. The store port is the kernel's; the decision to seed lives here, so a program that composes no seeding carries no authored rows. It needs no config: it seeds every entity of the program that declares `instances`. Compose once per program on a `boot` page: `uses SeedInstances from std/behaviors/std-seed-instances`, then `trait Seed = SeedInstances.traits.SeedInstances { }` (no entity rebind). InstancesSeeded { written, skipped, failed } fires when done; SeedInstancesFailed { error } fires when the program could not be read. It paints nothing, so it may sit on a boot page.",
+  description: "std-seed-instances — writes the rows an app declares as an entity's authored `instances`, once, at boot. INIT reads the running program with program/self, builds one create per declared instance (an id-less instance takes `<Entity> Id N`, N counting the entity's id-less instances), and writes them one at a time. A row whose id already exists answers duplicate-id, which is counted as skipped and never overwrites the stored row. Stamps, `@now` defaults and field defaults are the ones a persist create gives. The store port is the kernel's; the decision to seed lives here, so a program that composes no seeding carries no authored rows. With `seedEntities` unset it seeds every entity of the program that declares `instances`; set, the call site names the entities it writes and a row of any other entity is refused. Compose once per program on a `boot` page: `uses SeedInstances from std/behaviors/std-seed-instances`, then `trait Seed = SeedInstances.traits.SeedInstances { }` (no entity rebind). InstancesSeeded { written, skipped, failed } fires when done; SeedInstancesFailed { error } fires when the program could not be read. It paints nothing, so it may sit on a boot page.",
   egress: []
 ]
 ;; @capabilities "seed authored entity instances at boot, once by id, never overwrite an existing row"
@@ -41,6 +41,14 @@ orbital SeedInstancesOrbital {
   trait SeedInstances -> SeedInstancesRun {
     initial: idle
 
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+      seedEntities : [entity]?
+        @label "Seeded entities"
+        @description "The entities this seeder writes. The batch declares them as its targets, so only their invariants are owed and a row of any other entity is refused. Unset: every entity that declares instances."
+        @tier "policy"
+    }
+
     state idle {
       INIT -> reading
         (program/self { emit: { success: SeedProgramRead, failure: SeedFailed } })
@@ -75,6 +83,7 @@ orbital SeedInstancesOrbital {
           (do
             (emit InstanceSeeding { entity: @head.entity, id: (default (as (object/get @head.row "id" "") string) "") })
             (persist batch (array/map [@head] (fn h ["create" (object/get @h "entity") (object/get @h "row")])) {
+              targets: @config.seedEntities,
               emit: { success: SeedRowWritten, failure: SeedRowRefused }
             })))
       SeedRowWritten -> writing when (> (array/len @entity.queue) 1)
