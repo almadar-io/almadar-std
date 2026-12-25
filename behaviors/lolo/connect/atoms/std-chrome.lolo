@@ -67,6 +67,7 @@ orbital ChromeOrbital {
     keyName : string @description "The key of the PAGE_KEY in flight." = ""
     shift : boolean @description "Shift is held for the PAGE_KEY in flight." = false
     html : string? @description "The HTML of the PAGE_PRINT_PDF in flight."
+    keyPhase : string @description "The half of the press the PAGE_KEY in flight asks for: press, down or up." = "press"
     keyNav : boolean @description "The key of the PAGE_KEY in flight activates controls, so the press waits for a navigation." = false
     gestKind : string @description "What the pointer gesture in flight is: wheel, drag, pinch or press." = ""
     gestI : number @description "Which input command of the gesture in flight is next." = 0
@@ -534,9 +535,14 @@ orbital ChromeOrbital {
       PAGE_KEY -> ready when (= (object/get @config.keys @payload.keyName) null)
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the key name is not in the keys table" code: "unknown-key" })
-      PAGE_KEY -> busy when (!= (object/get @config.keys @payload.keyName) null)
+      PAGE_KEY -> busy when (and (!= (object/get @config.keys @payload.keyName) null) (= (default @payload.phase "press") "up"))
         (emit PAGE_CALL_OPENED { key: @payload.key })
-        (set @entity.op "key") (set @entity.callerKey @payload.key) (set @entity.stage "key-down") (set @entity.keyName @payload.keyName) (set @entity.shift (default @payload.shift false)) (set @entity.loadSeen false) (set @entity.navSeen false)
+        (set @entity.op "key") (set @entity.callerKey @payload.key) (set @entity.stage "key-up") (set @entity.keyName @payload.keyName) (set @entity.keyPhase "up") (set @entity.shift (default @payload.shift false)) (set @entity.keyNav false)
+        (let ((d (object/get @config.keys @payload.keyName)))
+          (emit CDP_COMMAND { key: "key-up" method: "Input.dispatchKeyEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: "keyUp" key: @d.key code: @d.code windowsVirtualKeyCode: @d.vk modifiers: (if (default @payload.shift false) 8 0) }) }))
+      PAGE_KEY -> busy when (and (!= (object/get @config.keys @payload.keyName) null) (!= (default @payload.phase "press") "up"))
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (set @entity.op "key") (set @entity.callerKey @payload.key) (set @entity.stage "key-down") (set @entity.keyName @payload.keyName) (set @entity.keyPhase (default @payload.phase "press")) (set @entity.shift (default @payload.shift false)) (set @entity.loadSeen false) (set @entity.navSeen false)
         (let ((d (object/get @config.keys @payload.keyName)))
           (do (set @entity.keyNav (default @d.nav false))
           (emit CDP_COMMAND { key: "key-down" method: "Input.dispatchKeyEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: (if (!= (default @d.text "") "") "keyDown" "rawKeyDown") key: @d.key code: @d.code windowsVirtualKeyCode: @d.vk modifiers: (if (default @payload.shift false) 8 0) text: (default @d.text "") }) })))
@@ -797,7 +803,9 @@ orbital ChromeOrbital {
         (emit PAGE_TYPED { key: @entity.callerKey })
       CHROME_REPLY -> ready when (= @payload.key "clear-storage")
         (emit PAGE_STORAGE_CLEARED { key: @entity.callerKey })
-      CHROME_REPLY -> busy when (= @payload.key "key-down")
+      CHROME_REPLY -> ready when (and (= @payload.key "key-down") (= @entity.keyPhase "down"))
+        (emit PAGE_KEY_SENT { key: @entity.callerKey })
+      CHROME_REPLY -> busy when (and (= @payload.key "key-down") (!= @entity.keyPhase "down"))
         (let ((d (object/get @config.keys @entity.keyName)))
           (do (set @entity.stage "key-up") (emit CDP_COMMAND { key: "key-up" method: "Input.dispatchKeyEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: "keyUp" key: @d.key code: @d.code windowsVirtualKeyCode: @d.vk modifiers: (if @entity.shift 8 0) }) })))
       CHROME_REPLY -> ready when (and (= @payload.key "key-up") (not @entity.keyNav))
@@ -1418,8 +1426,9 @@ orbital ChromeOrbital {
         key : string!
         keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End" | "KeyA" | "KeyB" | "KeyC" | "KeyD" | "KeyE" | "KeyF" | "KeyP" | "KeyQ" | "KeyR" | "KeyS" | "KeyV" | "KeyW" | "KeyX" | "KeyZ"!
         shift : boolean
+        phase : "press" | "down" | "up"
       }
-        @description "Press one key, with Shift when asked; answers PAGE_KEY_SENT."
+        @description "Press one key, with Shift when asked; answers PAGE_KEY_SENT. phase down presses it and leaves it held, up releases it; without a phase it is pressed and released."
         @synonyms "press key, keyboard"
       PAGE_WHEEL {
         key : string!

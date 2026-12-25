@@ -11119,6 +11119,160 @@
    ]
   },
 {"id":"screenshot-clip-scale-is-passed-to-capture","config":{"scriptDir":"node_modules/","profileDir":{"anchor":"cwd","path":"profile"},"downloadDir":{"anchor":"cwd","path":"downloads"},"preferencesDir":{"anchor":"cwd","path":"profile/Default"},"preferencesFile":{"anchor":"cwd","path":"profile/Default/Preferences"}},"defaults":[],"steps":[{"event":"PAGE_SCREENSHOT","payload":{"key":"k1","fullPage":false,"clip":{"x":0,"y":0,"width":800,"height":600,"scale":0.08}},"from":"ready","entity":{"id":"t","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","targetId":"F0FA88D58EEA3C0C49F9A7330DCEDF9D","url":"","downloadPath":"/work/downloads","browser":"Chrome/156"},"expect":{"state":"busy","emits":[{"event":"CDP_COMMAND","payload":{"key":"screenshot","method":"Page.captureScreenshot","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","paramsJson":"{\"format\":\"png\",\"captureBeyondViewport\":false,\"clip\":{\"x\":0,\"y\":0,\"width\":800,\"height\":600,\"scale\":0.08}}"}}]}}],"note":"a clip with a scale asks Chrome for the image at that scale"},
-{"id":"screenshot-control-clip-without-scale-captures-at-1","config":{"scriptDir":"node_modules/","profileDir":{"anchor":"cwd","path":"profile"},"downloadDir":{"anchor":"cwd","path":"downloads"},"preferencesDir":{"anchor":"cwd","path":"profile/Default"},"preferencesFile":{"anchor":"cwd","path":"profile/Default/Preferences"}},"defaults":[],"steps":[{"event":"PAGE_SCREENSHOT","payload":{"key":"k1","fullPage":false,"clip":{"x":10,"y":20,"width":30,"height":40}},"from":"ready","entity":{"id":"t","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","targetId":"F0FA88D58EEA3C0C49F9A7330DCEDF9D","url":"","downloadPath":"/work/downloads","browser":"Chrome/156"},"expect":{"state":"busy","emits":[{"event":"CDP_COMMAND","payload":{"key":"screenshot","method":"Page.captureScreenshot","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","paramsJson":"{\"format\":\"png\",\"captureBeyondViewport\":false,\"clip\":{\"x\":10,\"y\":20,\"width\":30,\"height\":40,\"scale\":1}}"}}]}}],"note":"a clip without a scale asks exactly what it did before"}
-]
+{"id":"screenshot-control-clip-without-scale-captures-at-1","config":{"scriptDir":"node_modules/","profileDir":{"anchor":"cwd","path":"profile"},"downloadDir":{"anchor":"cwd","path":"downloads"},"preferencesDir":{"anchor":"cwd","path":"profile/Default"},"preferencesFile":{"anchor":"cwd","path":"profile/Default/Preferences"}},"defaults":[],"steps":[{"event":"PAGE_SCREENSHOT","payload":{"key":"k1","fullPage":false,"clip":{"x":10,"y":20,"width":30,"height":40}},"from":"ready","entity":{"id":"t","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","targetId":"F0FA88D58EEA3C0C49F9A7330DCEDF9D","url":"","downloadPath":"/work/downloads","browser":"Chrome/156"},"expect":{"state":"busy","emits":[{"event":"CDP_COMMAND","payload":{"key":"screenshot","method":"Page.captureScreenshot","sessionId":"DFDA41ED83A525C0D0EE03D01D740968","paramsJson":"{\"format\":\"png\",\"captureBeyondViewport\":false,\"clip\":{\"x\":10,\"y\":20,\"width\":30,\"height\":40,\"scale\":1}}"}}]}}],"note":"a clip without a scale asks exactly what it did before"},
+    {
+      "id": "key-phase-down-holds-the-key",
+      "note": "a held key is pressed and answered without a release",
+      "config": {
+        "scriptDir": "node_modules/",
+        "profileDir": {
+          "anchor": "cwd",
+          "path": "profile"
+        },
+        "downloadDir": {
+          "anchor": "cwd",
+          "path": "downloads"
+        },
+        "preferencesDir": {
+          "anchor": "cwd",
+          "path": "profile/Default"
+        },
+        "preferencesFile": {
+          "anchor": "cwd",
+          "path": "profile/Default/Preferences"
+        }
+      },
+      "defaults": [],
+      "steps": [
+        {
+          "event": "PAGE_KEY",
+          "payload": {
+            "key": "k1",
+            "keyName": "ArrowRight",
+            "phase": "down"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "t",
+            "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+            "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+            "url": "",
+            "downloadPath": "/work/downloads",
+            "browser": "Chrome/156"
+          },
+          "expect": {
+            "state": "busy",
+            "emits": [
+              {
+                "event": "CDP_COMMAND",
+                "payload": {
+                  "key": "key-down",
+                  "method": "Input.dispatchKeyEvent",
+                  "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+                  "paramsJson": "{\"type\":\"rawKeyDown\",\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"windowsVirtualKeyCode\":39,\"modifiers\":0,\"text\":\"\"}"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CHROME_REPLY",
+          "payload": {
+            "key": "key-down",
+            "method": "Input.dispatchKeyEvent",
+            "frame": "{\"id\":17,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PAGE_KEY_SENT",
+                "payload": {
+                  "key": "k1"
+                }
+              }
+            ]
+          },
+          "from": "busy"
+        }
+      ]
+    },
+    {
+      "id": "key-phase-up-releases-the-key",
+      "note": "the release alone ends a held key",
+      "config": {
+        "scriptDir": "node_modules/",
+        "profileDir": {
+          "anchor": "cwd",
+          "path": "profile"
+        },
+        "downloadDir": {
+          "anchor": "cwd",
+          "path": "downloads"
+        },
+        "preferencesDir": {
+          "anchor": "cwd",
+          "path": "profile/Default"
+        },
+        "preferencesFile": {
+          "anchor": "cwd",
+          "path": "profile/Default/Preferences"
+        }
+      },
+      "defaults": [],
+      "steps": [
+        {
+          "event": "PAGE_KEY",
+          "payload": {
+            "key": "k1",
+            "keyName": "ArrowRight",
+            "phase": "up"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "t",
+            "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+            "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+            "url": "",
+            "downloadPath": "/work/downloads",
+            "browser": "Chrome/156"
+          },
+          "expect": {
+            "state": "busy",
+            "emits": [
+              {
+                "event": "CDP_COMMAND",
+                "payload": {
+                  "key": "key-up",
+                  "method": "Input.dispatchKeyEvent",
+                  "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+                  "paramsJson": "{\"type\":\"keyUp\",\"key\":\"ArrowRight\",\"code\":\"ArrowRight\",\"windowsVirtualKeyCode\":39,\"modifiers\":0}"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CHROME_REPLY",
+          "payload": {
+            "key": "key-up",
+            "method": "Input.dispatchKeyEvent",
+            "frame": "{\"id\":18,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PAGE_KEY_SENT",
+                "payload": {
+                  "key": "k1"
+                }
+              }
+            ]
+          },
+          "from": "busy"
+        }
+      ]
+    }
+  ]
 }
