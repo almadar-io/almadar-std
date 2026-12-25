@@ -315,6 +315,31 @@
       "now": 1760531445678
     },
     {
+      "id": "edge-and-minute-rows-wait-for-the-same-window-write",
+      "entity": { "id": "s", "unwritten": {}, "unwrittenEdges": {}, "unwrittenMinutes": {}, "writeAt": null },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "EDGES_CHANGED",
+          "payload": { "rows": [ { "key": "game|Log|store|persist", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 1000, "worstNs": 1000, "buckets": [1], "failed": 0 } ] },
+          "expect": { "fired": true, "neverEffects": ["persist"], "entity": { "writeAt": "2025-10-15T12:30:55.678Z" } }
+        },
+        {
+          "from": "ready",
+          "event": "MINUTES_CHANGED",
+          "payload": { "rows": [ { "key": "game|30", "side": "server", "behavior": "game", "minute": 1760531400000, "ops": 1, "failed": 0, "slow": 0, "totalNs": 1000, "buckets": [1] } ] },
+          "expect": { "fired": true, "neverEffects": ["persist"], "entity": { "writeAt": "2025-10-15T12:30:55.678Z" } }
+        },
+        {
+          "from": "ready",
+          "tick": "writeFigures",
+          "now": 1760531456000,
+          "expect": { "fired": true, "entity": { "unwrittenEdges": {}, "unwrittenMinutes": {}, "writeAt": null } }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
       "id": "a-click-that-changed-nothing-writes-no-operation-row",
       "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
       "steps": [

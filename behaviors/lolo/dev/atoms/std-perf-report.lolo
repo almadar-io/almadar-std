@@ -27,6 +27,8 @@ type TraceHopFigure = { kind : string!, count : number!, timed : number!, undecl
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
 type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant! }
 type TraceBar = { seq : number!, kind : string!, offsetNs : number!, durNs : number! }
+type TraceEdgeRow = { key : string!, side : "server" | "browser"!, behavior : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
+type TraceMinuteRow = { key : string!, side : "server" | "browser"!, behavior : string!, minute : number!, ops : number!, failed : number!, slow : number!, totalNs : number!, buckets : [number]! }
 
 type TraceOpRow = {id : string!, ring : "recent" | "slow" | "failed"!, place : number!, slot : number!, keptSeq : number!, opId : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, trait : string!, event : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, outcome : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string?, bars : [TraceBar]! }
 type TraceSlowest = { kind : string!, ns : number!, declaredBy : TraceDeclaredBy! }
@@ -228,6 +230,10 @@ orbital TraceStoreOrbital {
     writing : Map string TraceFigureRow = {}
     unwrittenBehaviors : Map string TraceBehaviorRow = {}
     writingBehaviors : Map string TraceBehaviorRow = {}
+    unwrittenEdges : Map string TraceEdgeRow = {}
+    writingEdges : Map string TraceEdgeRow = {}
+    unwrittenMinutes : Map string TraceMinuteRow = {}
+    writingMinutes : Map string TraceMinuteRow = {}
     writeAt : instant?
   }
 
@@ -322,6 +328,46 @@ orbital TraceStoreOrbital {
     lastAt : instant = "1970-01-01T00:00:00Z"
   }
 
+  ;; one row per dependency of a behavior, its id the key; access lines are TraceFigure's
+  entity TraceEdge [persistent: trace_edges] {
+    @read true
+    @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
+    @create (= @user.program true)
+    @update (= @user.program true)
+    @delete (= @user.program true)
+    id : string!
+    key : string = ""
+    side : "server" | "browser" = server
+    behavior : string = ""
+    from : string = ""
+    to : string = ""
+    kind : string = ""
+    count : number = 0
+    totalNs : number = 0
+    worstNs : number = 0
+    buckets : [number] = []
+    failed : number = 0
+  }
+
+  ;; fixed slot ids, one per side, behavior and minute of the kept span; access lines are TraceFigure's
+  entity TraceMinute [persistent: trace_minutes] {
+    @read true
+    @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
+    @create (= @user.program true)
+    @update (= @user.program true)
+    @delete (= @user.program true)
+    id : string!
+    key : string = ""
+    side : "server" | "browser" = server
+    behavior : string = ""
+    minute : number = 0
+    ops : number = 0
+    failed : number = 0
+    slow : number = 0
+    totalNs : number = 0
+    buckets : [number] = []
+  }
+
   ;; on a boot page only: no client may send any of its events (EXEC-FIELD-3)
   trait TraceStore -> TraceStoreStateData [server] {
     config {
@@ -351,6 +397,14 @@ orbital TraceStoreOrbital {
         @label "Behavior rows read back"
         @description "Equal to the maxBehaviorRows of TraceBehaviors; boot reads up to twice this, the server rows and the browser rows."
         @tier "policy"
+      keptEdges : number = 2000
+        @label "Edge rows read back"
+        @description "Equal to the maxEdgeRows of TraceEdges; boot reads up to twice this, the server rows and the browser rows."
+        @tier "policy"
+      keptMinutes : number = 15360
+        @label "Minute rows read back"
+        @description "Equal to keepMinutes times maxSeriesBehaviors of TraceSeries, on both sides together."
+        @tier "policy"
       figureWindowMs : number = 10000
         @label "Figure write window (ms)"
         @description "Changed figure rows are written once when the window that opened at the first change closes. Figures not yet written when the trait ends are lost."
@@ -361,6 +415,16 @@ orbital TraceStoreOrbital {
     state loading {
       INIT -> loading
         (fetch TraceFigure { limit: (* 2 @config.keptFigures),orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_READ, failure: TRACE_FIGURES_UNREAD } })
+        (fetch TraceEdge { limit: (* 2 @config.keptEdges), emit: { success: TRACE_EDGES_READ, failure: TRACE_EDGES_UNREAD } })
+        (fetch TraceMinute { limit: @config.keptMinutes, orderBy: "minute:desc", emit: { success: TRACE_MINUTES_READ, failure: TRACE_MINUTES_UNREAD } })
+      TRACE_EDGES_READ -> loading
+        (emit TRACE_EDGES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, behavior: @r.behavior, from: @r.from, to: @r.to, kind: @r.kind, count: @r.count, totalNs: @r.totalNs, worstNs: @r.worstNs, buckets: @r.buckets, failed: @r.failed } TraceEdgeRow))) })
+      TRACE_EDGES_UNREAD -> loading
+        (log (str/concat "trace.store edges not read: " ?error) error)
+      TRACE_MINUTES_READ -> loading
+        (emit TRACE_MINUTES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, behavior: @r.behavior, minute: @r.minute, ops: @r.ops, failed: @r.failed, slow: @r.slow, totalNs: @r.totalNs, buckets: @r.buckets } TraceMinuteRow))) })
+      TRACE_MINUTES_UNREAD -> loading
+        (log (str/concat "trace.store minutes not read: " ?error) error)
       TRACE_FIGURES_READ -> loading
         (emit TRACE_FIGURES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, level: @r.level, behavior: @r.behavior, page: @r.page, trait: @r.trait, event: @r.event, count: @r.count, timed: @r.timed, avgNs: @r.avgNs, maxNs: @r.maxNs, buckets: @r.buckets, split: @r.split, slow: @r.slow, errors: @r.errors, otherErrors: @r.otherErrors, lastAt: (default @r.lastAt @now) } TraceFigureRow))) })
         (fetch TraceBehavior { limit: (* 2 @config.keptBehaviors), orderBy: "lastAt:desc", emit: { success: TRACE_BEHAVIORS_READ, failure: TRACE_BEHAVIORS_UNREAD } })
@@ -485,18 +549,40 @@ orbital TraceStoreOrbital {
         (let ((rows : [TraceBehaviorRow] ?rows))
           (set @entity.unwrittenBehaviors (array/reduce @rows @entity.unwrittenBehaviors (fn acc r (object/set @acc @r.key @r)))))
         (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+      EDGES_CHANGED -> ready
+        (let ((rows : [TraceEdgeRow] ?rows))
+          (set @entity.unwrittenEdges (array/reduce @rows @entity.unwrittenEdges (fn acc r (object/set @acc @r.key @r)))))
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+      MINUTES_CHANGED -> ready
+        (let ((rows : [TraceMinuteRow] ?rows))
+          (set @entity.unwrittenMinutes (array/reduce @rows @entity.unwrittenMinutes (fn acc r (object/set @acc @r.key @r)))))
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+      TRACE_EDGES_READ -> ready
+        (emit TRACE_EDGES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, behavior: @r.behavior, from: @r.from, to: @r.to, kind: @r.kind, count: @r.count, totalNs: @r.totalNs, worstNs: @r.worstNs, buckets: @r.buckets, failed: @r.failed } TraceEdgeRow))) })
+      TRACE_EDGES_UNREAD -> ready
+        (log (str/concat "trace.store edges not read: " ?error) error)
+      TRACE_MINUTES_READ -> ready
+        (emit TRACE_MINUTES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, behavior: @r.behavior, minute: @r.minute, ops: @r.ops, failed: @r.failed, slow: @r.slow, totalNs: @r.totalNs, buckets: @r.buckets } TraceMinuteRow))) })
+      TRACE_MINUTES_UNREAD -> ready
+        (log (str/concat "trace.store minutes not read: " ?error) error)
       TRACE_STORE_FAILED -> ready
         (log (str/concat "trace.store not kept: " ?error) error)
         (emit TRACE_NOT_KEPT { error: ?error })
       FIGURES_WRITTEN -> ready
         (set @entity.writing {})
         (set @entity.writingBehaviors {})
+        (set @entity.writingEdges {})
+        (set @entity.writingMinutes {})
       ;; rows of a failed write wait for the next window; a row changed since then is the newer one
       FIGURES_UNWRITTEN -> ready
         (set @entity.unwritten (object/merge @entity.writing @entity.unwritten))
         (set @entity.writing {})
         (set @entity.unwrittenBehaviors (object/merge @entity.writingBehaviors @entity.unwrittenBehaviors))
         (set @entity.writingBehaviors {})
+        (set @entity.unwrittenEdges (object/merge @entity.writingEdges @entity.unwrittenEdges))
+        (set @entity.writingEdges {})
+        (set @entity.unwrittenMinutes (object/merge @entity.writingMinutes @entity.unwrittenMinutes))
+        (set @entity.writingMinutes {})
         (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
         (log (str/concat "trace.store not kept: " ?error) error)
         (emit TRACE_NOT_KEPT { error: ?error })
@@ -505,13 +591,17 @@ orbital TraceStoreOrbital {
     ticks {
       writeFigures at @entity.writeAt in ready [background]
         (do
-          (when (> (+ (array/len (object/keys @entity.unwritten)) (array/len (object/keys @entity.unwrittenBehaviors))) 0)
+          (when (> (+ (array/len (object/keys @entity.unwritten)) (array/len (object/keys @entity.unwrittenBehaviors)) (array/len (object/keys @entity.unwrittenEdges)) (array/len (object/keys @entity.unwrittenMinutes))) 0)
             (do
               (set @entity.writing (object/merge @entity.writing @entity.unwritten))
               (set @entity.writingBehaviors (object/merge @entity.writingBehaviors @entity.unwrittenBehaviors))
-              (persist batch (array/concat (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) (array/map (object/values @entity.unwrittenBehaviors) (fn b ["upsert" "TraceBehavior" (object/merge @b { id: @b.key })]))) { emit: { success: FIGURES_WRITTEN, failure: FIGURES_UNWRITTEN } })))
+              (set @entity.writingEdges (object/merge @entity.writingEdges @entity.unwrittenEdges))
+              (set @entity.writingMinutes (object/merge @entity.writingMinutes @entity.unwrittenMinutes))
+              (persist batch (array/concat (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) (array/map (object/values @entity.unwrittenBehaviors) (fn b ["upsert" "TraceBehavior" (object/merge @b { id: @b.key })])) (array/map (object/values @entity.unwrittenEdges) (fn e ["upsert" "TraceEdge" (object/merge @e { id: @e.key })])) (array/map (object/values @entity.unwrittenMinutes) (fn m ["upsert" "TraceMinute" (object/merge @m { id: @m.key })]))) { emit: { success: FIGURES_WRITTEN, failure: FIGURES_UNWRITTEN } })))
           (set @entity.unwritten {})
           (set @entity.unwrittenBehaviors {})
+          (set @entity.unwrittenEdges {})
+          (set @entity.unwrittenMinutes {})
           (set @entity.writeAt null))
     }
 
@@ -532,6 +622,14 @@ orbital TraceStoreOrbital {
         @tier "internal"
       TRACE_BEHAVIORS_LOAD -> internal {
         rows : [TraceBehaviorRow]!
+      }
+        @tier "internal"
+      TRACE_EDGES_LOAD -> internal {
+        rows : [TraceEdgeRow]!
+      }
+        @tier "internal"
+      TRACE_MINUTES_LOAD -> internal {
+        rows : [TraceMinuteRow]!
       }
         @tier "internal"
       TRACE_REPLAY -> internal {
@@ -576,6 +674,32 @@ orbital TraceStoreOrbital {
         @tier "internal"
       TRACE_BEHAVIORS_READ {
         data : [TraceBehavior]!
+      }
+        @tier "internal"
+      TraceEdges.EDGES_CHANGED -> EDGES_CHANGED
+      EDGES_CHANGED {
+        rows : [TraceEdgeRow]!
+      }
+        @tier "internal"
+      TraceSeries.MINUTES_CHANGED -> MINUTES_CHANGED
+      MINUTES_CHANGED {
+        rows : [TraceMinuteRow]!
+      }
+        @tier "internal"
+      TRACE_EDGES_READ {
+        data : [TraceEdge]!
+      }
+        @tier "internal"
+      TRACE_EDGES_UNREAD {
+        error : string!
+      }
+        @tier "internal"
+      TRACE_MINUTES_READ {
+        data : [TraceMinute]!
+      }
+        @tier "internal"
+      TRACE_MINUTES_UNREAD {
+        error : string!
       }
         @tier "internal"
       TRACE_BEHAVIORS_UNREAD {
@@ -628,5 +752,26 @@ orbital TraceStoreOrbital {
     }
   }
 
-  page boot as TraceStoreStart -> TraceStore, TraceFold, TraceFigures, TraceBehaviors
+  trait TraceEdges = TraceCost.traits.OpEdges {
+    listens {
+      HOPS_FOLD -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "The same hop batch TraceFold folds, counted by dependency."
+      TraceStore.TRACE_EDGES_LOAD -> EDGES_LOAD
+    }
+  }
+
+  trait TraceSeries = TraceCost.traits.OpSeries {
+    listens {
+      TraceFold.OPS_CLOSED -> OPS_CLOSED
+      TraceStore.TRACE_MINUTES_LOAD -> MINUTES_LOAD
+    }
+  }
+
+  page boot as TraceStoreStart -> TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries
 }

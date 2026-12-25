@@ -1,0 +1,66 @@
+{
+  "atom": "dev/atoms/std-trace-cost.lolo",
+  "trait": "OpEdges",
+  "cases": [
+    {
+      "id": "an-edge-above-the-cap-is-dropped-and-counted",
+      "config": { "maxEdgesPerBehavior": 1 },
+      "steps": [
+        {
+          "trait": "OpEdges",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Log", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Log", "event": "SAVED", "name": "fetch", "tInNs": 2000000, "tOutNs": 2300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "e", "rows": {}, "pend": {}, "order": [], "dropped": 0 },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dropped": 1,
+              "rows": {
+                "game|Log|store|persist": { "key": "game|Log|store|persist", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 300000, "worstNs": 300000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+              }
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-the-default-cap-keeps-both-edges-and-drops-none",
+      "steps": [
+        {
+          "trait": "OpEdges",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Log", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Log", "event": "SAVED", "name": "fetch", "tInNs": 2000000, "tOutNs": 2300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "e", "rows": {}, "pend": {}, "order": [], "dropped": 0 },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dropped": 0,
+              "rows": {
+                "game|Log|store|persist": { "key": "game|Log|store|persist", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 300000, "worstNs": 300000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
+                "game|Log|store|fetch": { "key": "game|Log|store|fetch", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "fetch", "count": 1, "totalNs": 300000, "worstNs": 300000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+              }
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    }
+  ]
+}

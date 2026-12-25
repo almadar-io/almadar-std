@@ -609,6 +609,26 @@ orbital Launchpad {
       TraceStore.TRACE_BEHAVIORS_LOAD -> BEHAVIORS_LOAD
     }
   }
+  trait TraceEdges = PerfReport.traits.TraceEdges {
+    listens {
+      GuestSession.GUEST_TRACED -> HOPS_FOLD
+      HOPS_FOLD -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "The same hop batch TraceFold folds, counted by dependency."
+      TraceStore.TRACE_EDGES_LOAD -> EDGES_LOAD
+    }
+  }
+  trait TraceSeries = PerfReport.traits.TraceSeries {
+    listens {
+      TraceFold.OPS_CLOSED -> OPS_CLOSED
+      TraceStore.TRACE_MINUTES_LOAD -> MINUTES_LOAD
+    }
+  }
   trait OperationsReader = TracesPage.traits.OperationsReader {}
   trait OperationsView = TracesPage.traits.OperationsView {
     listens {
@@ -616,6 +636,8 @@ orbital Launchpad {
       OperationsReader.TRACE_FIGURES_LISTED -> TRACE_FIGURES_LISTED
       OperationsReader.TRACE_BEHAVIORS_LISTED -> TRACE_BEHAVIORS_LISTED
       OperationsReader.TRACE_UNREAD -> TRACE_UNREAD
+      OperationsReader.TRACE_EDGES_LISTED -> TRACE_EDGES_LISTED
+      OperationsReader.TRACE_MINUTES_LISTED -> TRACE_MINUTES_LISTED
       TraceStore.TRACE_KEPT -> TRACE_REFRESH
       LaunchpadStage.APP_SHOWN -> TRACE_REFRESH when (= ?id "almadar-std/std-launchpad-traces")
       TraceStrip.TRACE_BEHAVIOR_OPEN -> BEHAVIOR_OPEN
@@ -909,19 +931,6 @@ orbital Launchpad {
                 ] }
               ] }
             ] },
-            { type: stack, direction: vertical, gap: md, children: [
-              { type: stack, direction: vertical, gap: xs, children: [
-                { type: typography, variant: h3, weight: bold, content: "The box" },
-                { type: typography, variant: caption, color: muted, content: "Local and remote central orb: containers, Postgres, backups, log shipping" }
-              ] },
-              @trait.FleetSummaryView
-            ] },
-            @trait.RunningView,
-            @trait.TraceStrip,
-            { type: stack, direction: vertical, gap: md, children: [
-              { type: typography, variant: h3, weight: bold, content: "Storage" },
-              @trait.BucketUsageView
-            ] },
             { type: stack, direction: vertical, gap: sm, children: [
               { type: typography, variant: h3, weight: bold, content: "This Mac" },
               { type: simple-grid, minChildWidth: 230, gap: md, children: [
@@ -948,51 +957,18 @@ orbital Launchpad {
                 (if (= (array/count ["version", "kernel", "process-uptime"] (fn k (object/has @entity.statsErrors @k))) 0) null { type: typography, content: (str/concat "Not read: " (str/join (array/map (array/filter ["version", "kernel", "process-uptime"] (fn k (object/has @entity.statsErrors @k))) (fn k (str/concat @k " (" (object/get @entity.statsErrors @k "") ")"))) "; ")), variant: caption, color: muted })
               ] }
             ] },
-            { type: box, className: "grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]", children: [
-              { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: end, children: [
-                  { type: stack, direction: vertical, gap: xs, children: [
-                    { type: typography, variant: overline, color: primary, className: "uppercase tracking-widest", content: "Apps" },
-                    { type: typography, variant: h3, weight: bold, content: "Everything you run, one click away" }
-                  ] },
-                  { type: typography, variant: caption, color: muted, content: (str/concat (array/len @entity.openTabs) " of " (array/len @config.boardList) " open") }
-                ] },
-                { type: simple-grid, minChildWidth: 260, gap: md, children: (array/map @config.boardList (fn b { type: box, action: APP_OPEN, actionPayload: { behavior: @b.id }, rounded: xl, border: true, padding: lg, className: "group cursor-pointer bg-card/60 border-border hover:bg-card hover:border-primary/50 hover:-translate-y-0.5 hover:shadow-elevation-card transition-all", children: [
-                  { type: stack, direction: vertical, gap: md, children: [
-                    { type: stack, direction: horizontal, justify: between, align: center, children: [
-                      { type: box, rounded: lg, className: "w-11 h-11 flex items-center justify-center bg-primary/10 group-hover:bg-primary/20 transition-colors", children: [{ type: icon, name: @b.icon, size: md, color: primary }] },
-                      (if (array/some @entity.openTabs (fn t (= @t.id @b.id))) { type: status-dot, status: online, pulse: true, size: sm, label: "Open" } { type: badge, variant: neutral, size: sm, label: @b.topic })
-                    ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
-                      { type: typography, variant: h4, weight: semibold, content: @b.label },
-                      { type: typography, variant: small, color: muted, className: "line-clamp-2", content: @b.description }
-                    ] },
-                    { type: stack, direction: horizontal, gap: xs, align: center, className: "text-primary opacity-70 group-hover:opacity-100 transition-opacity", children: [
-                      { type: typography, variant: caption, weight: semibold, content: (if (array/some @entity.openTabs (fn t (= @t.id @b.id))) "Bring to front" "Open") },
-                      { type: icon, name: arrow-right, size: xs }
-                    ] }
-                  ] }
-                ] })) }
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: stack, direction: vertical, gap: xs, children: [
+                { type: typography, variant: h3, weight: bold, content: "The box" },
+                { type: typography, variant: caption, color: muted, content: "Local and remote central orb: containers, Postgres, backups, log shipping" }
               ] },
-              { type: box, rounded: xl, border: true, padding: lg, className: "bg-card/40 border-border self-start", children: [
-                { type: stack, direction: vertical, gap: md, children: [
-                  { type: stack, direction: horizontal, gap: sm, align: center, children: [
-                    { type: icon, name: history, size: sm, color: primary },
-                    { type: typography, variant: h4, weight: semibold, content: "Recently opened" }
-                  ] },
-                  (if (= (array/len @entity.recents) 0)
-                    { type: typography, variant: small, color: muted, content: "Apps you open show up here." }
-                    { type: stack, direction: vertical, gap: xs, children: (array/map @entity.recents (fn r { type: box, action: APP_OPEN, actionPayload: { behavior: @r.behavior }, rounded: lg, padding: sm, className: "cursor-pointer hover:bg-primary/10 transition-colors", children: [
-                      { type: stack, direction: horizontal, gap: sm, align: center, children: [
-                        { type: box, rounded: md, className: "w-8 h-8 shrink-0 flex items-center justify-center bg-primary/10", children: [{ type: icon, name: (let ((a (array/find @config.boardList (fn x (= @x.id @r.behavior))))) (if (= @a null) "app-window" @a.icon)), size: xs, color: primary }] },
-                        { type: stack, direction: vertical, gap: none, className: "min-w-0", children: [
-                          { type: typography, variant: small, weight: semibold, className: "truncate", content: @r.label },
-                          { type: typography, variant: caption, color: muted, content: (time/relative @r.at) }
-                        ] }
-                      ] }
-                    ] })) })
-                ] }
-              ] }
+              @trait.FleetSummaryView
+            ] },
+            @trait.RunningView,
+            @trait.TraceStrip,
+            { type: stack, direction: vertical, gap: md, children: [
+              { type: typography, variant: h3, weight: bold, content: "Storage" },
+              @trait.BucketUsageView
             ] }
         ] })
       TABS_CHANGED -> ready
@@ -1360,7 +1336,7 @@ orbital Launchpad {
   page "/logs/:search" as LaunchpadLogsPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, LaunchpadLogsRoute, LogDiscoverLink [access: public]
   page "/ar/:package/:name" as LaunchpadBehaviorArPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
   page "/sl/:package/:name" as LaunchpadBehaviorSlPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
-  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceFold, TraceFigures, TraceBehaviors
+  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries
   page boot as GuestPlanBoot -> GuestPlan, GuestPlanStream
 }
 

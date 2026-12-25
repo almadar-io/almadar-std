@@ -29,6 +29,12 @@ type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "be
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
 type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant! }
+type TraceEdgeRow = { key : string!, side : "server" | "browser"!, behavior : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
+type TraceMinuteRow = { key : string!, side : "server" | "browser"!, behavior : string!, minute : number!, ops : number!, failed : number!, slow : number!, totalNs : number!, buckets : [number]! }
+type TraceEdgeHit = { from : string!, to : string!, kind : string!, ns : number!, timed : boolean! }
+type TraceEdgeNote = { key : string!, name : string!, ns : number! }
+type TraceEdgeAcc = { rows : Map string TraceEdgeRow!, pend : Map string TraceEdgeNote!, order : [string]!, dropped : number!, touched : Map string number! }
+type TraceSeriesAcc = { rows : Map string TraceMinuteRow!, dropped : number!, touched : Map string number! }
 
 orbital TraceCostOrbital {
   entity TraceCostTable [runtime] {
@@ -598,5 +604,248 @@ orbital TraceCostOrbital {
     }
   }
 
-  page boot as TraceCostStart -> TraceCost, OpFold, OpFigures, OpBehaviors
+  entity TraceEdgeTable [runtime] {
+    id : string!
+    rows : Map string TraceEdgeRow = {}
+    pend : Map string TraceEdgeNote = {}
+    order : [string] = []
+    dropped : number = 0
+  }
+
+  ;; one fixed-size row per dependency of a behavior: node names are trait names, fixed layer names and, as kinds, declared event, operator and service names, never row keys or values
+  trait OpEdges -> TraceEdgeTable {
+    config {
+      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
+        @label "Time buckets (ms)"
+        @description "Ascending upper bounds of the time buckets; one more bucket holds what is above the last."
+        @tier "policy"
+      maxEdgesPerBehavior : number = 100
+        @label "Most edges per behavior"
+        @description "Per side and behavior; a further edge is counted as dropped."
+        @tier "policy"
+      maxEdgeRows : number = 2000
+        @label "Most edges per side"
+        @description "Server edges and browser edges are capped separately at this many."
+        @tier "policy"
+      maxPending : number = 500
+        @label "Facts remembered between hops"
+        @description "Doors, fan-outs, asks, deferrals and publishes waiting for their pair; the oldest is forgotten first."
+        @tier "policy"
+      storeOperators : [string] = ["persist", "fetch", "ref", "deref", "swap!"]
+        @label "Store operators"
+        @description "An effect of one of these operators is an edge from its trait to the store."
+        @tier "policy"
+      failedOutcomes : [string] = ["refused", "failed", "dropped"]
+        @label "Failing outcomes"
+        @description "A hop with one of these outcomes counts its edge as failed."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      HOPS_FOLD -> ready
+        (let ((behavior : string ?behavior) (side : "server" | "browser" ?side) (hops : [TraceHop] ?hops))
+          (let ((owned : [TraceHop] (array/filter @hops (fn h (!= @h.op null))))
+                (pre (if (= @side "browser") "browser|" ""))
+                (noTouched : Map string number {}))
+            (let ((start : TraceEdgeAcc { rows: @entity.rows, pend: @entity.pend, order: @entity.order, dropped: @entity.dropped, touched: @noTouched }))
+              (let ((done : TraceEdgeAcc (array/reduce @owned @start (fn acc h
+                      (let ((id : TraceOpId (default @h.op { kernel: 0, n: 0 }))
+                            (actor (default @h.trait (default @h.declaredBy.trait "")))
+                            (timedHop (!= @h.tOutNs null))
+                            (ns (if (== @h.tOutNs null) 0 (- (default @h.tOutNs 0) @h.tInNs))))
+                        (let ((opKey (str/concat @side "|" @h.boot "|" @id.kernel "|" @id.n)))
+                          (let ((heardKey (str/concat "emit|" @opKey "|" (default @h.event "")))
+                                (doorKey (str/concat "door|" @opKey "|" @actor "|" (default @h.event "")))
+                                (askKey (str/concat "ask|" @opKey "|" @h.tInNs "|" @h.process.ordinal))
+                                (defKey (str/concat "def|" @side "|" @h.boot "|" @actor "|" (default @h.name "")))
+                                (pubKey (str/concat "pub|" @opKey "|" @actor "|" (default @h.event ""))))
+                            (let ((heard : TraceEdgeNote? (object/get @acc.pend @heardKey))
+                                  (doored : TraceEdgeNote? (object/get @acc.pend @doorKey))
+                                  (asked : TraceEdgeNote? (object/get @acc.pend @askKey))
+                                  (deferred : TraceEdgeNote? (object/get @acc.pend @defKey))
+                                  (published : TraceEdgeNote? (object/get @acc.pend @pubKey)))
+                              (let ((askName (if (== @asked null) (default @h.name "") (default @asked.name ""))))
+                                (let ((hit : TraceEdgeHit? (if (and (= @h.kind "door") (!= @actor "") (!= (default @h.reason "") "unrooted"))
+                                        (as { from: "browser", to: "door", kind: "door", ns: @ns, timed: @timedHop } TraceEdgeHit)
+                                        (if (and (= @h.kind "step") (!= @actor ""))
+                                          (if (!= @doored null)
+                                            (as { from: "door", to: @actor, kind: (default @h.event ""), ns: @ns, timed: @timedHop } TraceEdgeHit)
+                                            (if (and (!= @heard null) (!= (default @heard.name "") "") (!= (default @heard.name "") @actor))
+                                              (as { from: (default @heard.name ""), to: @actor, kind: (default @h.event ""), ns: @ns, timed: @timedHop } TraceEdgeHit)
+                                              null))
+                                          (if (and (= @h.kind "effect") (!= @actor "") (array/some @config.storeOperators (fn x (= @x (default @h.name "")))))
+                                            (as { from: @actor, to: "store", kind: (default @h.name ""), ns: @ns, timed: @timedHop } TraceEdgeHit)
+                                            (if (and (= @h.kind "answer") (!= @actor "") (!= @askName "") (!= @askName "rows"))
+                                              (as { from: @actor, to: (if (= @askName "leg") "server" @askName), kind: @askName, ns: @ns, timed: @timedHop } TraceEdgeHit)
+                                              (if (and (= @h.kind "completed") (!= @actor "") (!= @deferred null))
+                                                (as { from: @actor, to: "service", kind: (default @h.name ""), ns: (- @h.tInNs (default @deferred.ns 0)), timed: true } TraceEdgeHit)
+                                                (if (and (= @h.kind "delivered") (!= @actor ""))
+                                                  (as { from: @actor, to: "browser", kind: (default @h.event ""), ns: (if (== @published null) 0 (- @h.tInNs (default @published.ns 0))), timed: (!= @published null) } TraceEdgeHit)
+                                                  null)))))))
+                                      (note :TraceEdgeNote? (if (and (= @h.kind "door") (!= @actor "") (!= (default @h.reason "") "unrooted"))
+                                        (as { key: @doorKey, name: @actor, ns: @h.tInNs } TraceEdgeNote)
+                                        (if (and (= @h.kind "fanout") (!= @actor "") (> (default @h.listeners 0) 0))
+                                          (as { key: @heardKey, name: (if (or (== @heard null) (= (default @heard.name "") @actor)) @actor ""), ns: @h.tInNs } TraceEdgeNote)
+                                          (if (and (= @h.kind "ask") (!= @actor "") (!= (default @h.name "") ""))
+                                            (as { key: @askKey, name: (default @h.name ""), ns: @h.tInNs } TraceEdgeNote)
+                                            (if (and (= @h.kind "deferred") (!= @actor ""))
+                                              (as { key: @defKey, name: @actor, ns: @h.tInNs } TraceEdgeNote)
+                                              (if (and (= @h.kind "published") (!= @actor ""))
+                                                (as { key: @pubKey, name: @actor, ns: @h.tInNs } TraceEdgeNote)
+                                                null)))))))
+                                  (let ((rowKey (if (== @hit null) "" (str/concat @pre @behavior "|" (default @hit.from "") "|" (default @hit.to "") "|" (default @hit.kind "")))))
+                                    (let ((was : TraceEdgeRow? (if (== @hit null) null (object/get @acc.rows @rowKey))))
+                                      (let ((full (and (!= @hit null) (== @was null)
+                                                    (or (>= (array/len (array/filter (object/values @acc.rows) (fn r (and (= @r.side @side) (= @r.behavior @behavior))))) @config.maxEdgesPerBehavior)
+                                                        (>= (array/len (array/filter (object/values @acc.rows) (fn r (= @r.side @side)))) @config.maxEdgeRows))))
+                                            (hitNs (if (== @hit null) 0 (default @hit.ns 0)))
+                                            (hitTimed (if (== @hit null) false (default @hit.timed false))))
+                                        (let ((slot (array/len (array/filter @config.bucketsMs (fn b (> @hitNs (* @b 1000000)))))))
+                                          (let ((rows : Map string TraceEdgeRow (if (or (== @hit null) @full) @acc.rows
+                                                  (let ((row : TraceEdgeRow {
+                                                    key: @rowKey, side: @side, behavior: @behavior,
+                                                    from: (default @hit.from ""), to: (default @hit.to ""), kind: (default @hit.kind ""),
+                                                    count: (+ (if (== @was null) 0 (default @was.count 0)) 1),
+                                                    totalNs: (+ (if (== @was null) 0 (default @was.totalNs 0)) @hitNs),
+                                                    worstNs: (math/max (if (== @was null) 0 (default @was.worstNs 0)) @hitNs),
+                                                    buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if (== @was null) 0 (default (array/nth (default @was.buckets []) @i) 0)) (if (and @hitTimed (= @i @slot)) 1 0)))),
+                                                    failed: (+ (if (== @was null) 0 (default @was.failed 0)) (if (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) 1 0))
+                                                  })) (object/set @acc.rows @rowKey @row))))
+                                                (noteKey (if (== @note null) "" (default @note.key ""))))
+                                            (let ((grown : [string] (if (or (== @note null) (!= (object/get @acc.pend @noteKey) null)) @acc.order (array/append @acc.order @noteKey))))
+                                              (let ((excess (math/max 0 (- (array/len @grown) @config.maxPending))))
+                                                (let ((next : TraceEdgeAcc {
+                                                  rows: @rows,
+                                                  pend: (if (== @note null) @acc.pend (object/omit (object/set @acc.pend @noteKey @note) (array/take @grown @excess))),
+                                                  order: (array/drop @grown @excess),
+                                                  dropped: (+ @acc.dropped (if @full 1 0)),
+                                                  touched: (if (or (== @hit null) @full) @acc.touched (object/set @acc.touched @rowKey 1))
+                                                })) @next))))))))))))))))))
+                (do
+                  (set @entity.rows @done.rows)
+                  (set @entity.pend @done.pend)
+                  (set @entity.order @done.order)
+                  (set @entity.dropped @done.dropped)
+                  (when (> (array/len (object/keys @done.touched)) 0)
+                    (emit EDGES_CHANGED { rows: (array/filter (object/values @done.rows) (fn r (!= (object/get @done.touched @r.key) null))) })))))))
+      EDGES_LOAD -> ready
+        (let ((kept : [TraceEdgeRow] ?rows))
+          (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+    }
+
+    emits {
+      EDGES_CHANGED -> external {
+        rows : [TraceEdgeRow]!
+      }
+        @description "The dependency edges a hop batch touched, each whole."
+        @tier "domain"
+    }
+
+    listens {
+      HOPS_FOLD -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "The same hop batch OpFold folds, counted here by dependency."
+      EDGES_LOAD -> input {
+        rows : [TraceEdgeRow]!
+      }
+        @description "Restore kept edge rows, each replacing the row of its key."
+    }
+  }
+
+  entity TraceSeriesTable [runtime] {
+    id : string!
+    rows : Map string TraceMinuteRow = {}
+    dropped : number = 0
+  }
+
+  ;; one fixed slot per side, behavior and minute of the kept span: a newer minute replaces the oldest one in its slot
+  trait OpSeries -> TraceSeriesTable {
+    config {
+      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
+        @label "Time buckets (ms)"
+        @description "Ascending upper bounds of the time buckets; one more bucket holds what is above the last."
+        @tier "policy"
+      keepMinutes : number = 120
+        @label "Minutes kept"
+        @description "Slots per side and behavior, at least 1; the oldest minute is replaced."
+        @tier "policy"
+      maxSeriesBehaviors : number = 64
+        @label "Most behaviors with a series"
+        @description "Server and browser are capped separately; an operation of a further behavior is counted as dropped."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      OPS_CLOSED -> ready
+        (let ((ops : [TraceOpRecord] ?ops))
+          (let ((counted : [TraceOpRecord] (array/filter @ops (fn o (not @o.late))))
+                (keep (math/max 1 @config.keepMinutes))
+                (noTouched : Map string number {}))
+            (when (> (array/len @counted) 0)
+              (let ((start : TraceSeriesAcc { rows: @entity.rows, dropped: @entity.dropped, touched: @noTouched }))
+                (let ((done : TraceSeriesAcc (array/reduce @counted @start (fn acc o
+                        (let ((index (math/floor (default (/ (time/epoch-ms @o.startedAt) 60000) 0))))
+                          (let ((minute (* 60000 @index))
+                                (key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior "|" (math/mod @index @keep))))
+                            (let ((found : TraceMinuteRow? (object/get @acc.rows @key)))
+                              (let ((mine (array/filter (object/values @acc.rows) (fn r (= @r.side @o.side)))))
+                                (let ((refused (or (and (!= @found null) (> (default @found.minute 0) @minute))
+                                                 (and (== @found null)
+                                                      (not (array/some @mine (fn r (= @r.behavior @o.behavior))))
+                                                      (>= (array/len (array/unique (array/map @mine (fn r @r.behavior)))) @config.maxSeriesBehaviors))))
+                                      (same (if (== @found null) false (= (default @found.minute 0) @minute)))
+                                      (timedOp (not @o.incomplete))
+                                      (slot (array/len (array/filter @config.bucketsMs (fn b (> @o.totalNs (* @b 1000000)))))))
+                                  (let ((next : TraceSeriesAcc (if @refused
+                                          (as { rows: @acc.rows, dropped: (+ @acc.dropped 1), touched: @acc.touched } TraceSeriesAcc)
+                                          (let ((row : TraceMinuteRow {
+                                            key: @key, side: @o.side, behavior: @o.behavior, minute: @minute,
+                                            ops: (+ (if @same (default @found.ops 0) 0) 1),
+                                            failed: (+ (if @same (default @found.failed 0) 0) (if (!= @o.failed "") 1 0)),
+                                            slow: (+ (if @same (default @found.slow 0) 0) (if @o.slow 1 0)),
+                                            totalNs: (+ (if @same (default @found.totalNs 0) 0) (if @timedOp @o.totalNs 0)),
+                                            buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if @same (default (array/nth (default @found.buckets []) @i) 0) 0) (if (and @timedOp (= @i @slot)) 1 0))))
+                                          })) (as { rows: (object/set @acc.rows @key @row), dropped: @acc.dropped, touched: (object/set @acc.touched @key 1) } TraceSeriesAcc)))))
+                                    @next))))))))))
+                  (do
+                    (set @entity.rows @done.rows)
+                    (set @entity.dropped @done.dropped)
+                    (when (> (array/len (object/keys @done.touched)) 0)
+                      (emit MINUTES_CHANGED { rows: (array/filter (object/values @done.rows) (fn r (!= (object/get @done.touched @r.key) null))) }))))))))
+      MINUTES_LOAD -> ready
+        (let ((kept : [TraceMinuteRow] ?rows))
+          (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+    }
+
+    emits {
+      MINUTES_CHANGED -> external {
+        rows : [TraceMinuteRow]!
+      }
+        @description "The minute rows closed operations touched, each whole."
+        @tier "domain"
+    }
+
+    listens {
+      OpFold.OPS_CLOSED -> OPS_CLOSED
+      OPS_CLOSED {
+        ops : [TraceOpRecord]!
+      }
+        @tier "internal"
+      MINUTES_LOAD -> input {
+        rows : [TraceMinuteRow]!
+      }
+        @description "Restore kept minute rows, each replacing the row of its key."
+    }
+  }
+
+  page boot as TraceCostStart -> TraceCost, OpFold, OpFigures, OpBehaviors, OpEdges, OpSeries
 }
