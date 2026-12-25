@@ -1,0 +1,229 @@
+app std-rasm-panel-film [
+  version: "0.1.0",
+  description: "std-rasm-panel-film — a page of panels that plays like a film: panels arrive, grow, share the page, push each other aside and leave, each with its own camera over drawn layers, while lines write themselves underneath. Everything is declared in the reels knob, one reel after the other, each on its own clock in milliseconds. A panel's moves are its rect on the page over time, its shots where its camera looks and how near, its fades how lit it is (1 fully, 0 black); a layer has a depth (1 moves with the camera, less stays behind it), its own moves and its own fades, so a light can go out or a hand can reach inside a still panel. The first entry of every track is where it starts; each later entry leaves from the one before it at `at` and arrives `ms` later with a soft start and stop, and an `ms` of 1 is a cut. A line shows from `at` for `ms` and writes itself over `speakMs`, the length of its voice. A layer shows drawn marks, a picture, or both. The canvas plays a whole reel from one paint; when its time is over the next reel starts, and the last one stays. A press or the right arrow goes to the next line and after the last line to the next reel, or from the last reel back to the first; the left arrow goes to the line before, and before the first line to the reel before."
+]
+;; @capabilities "motion comic, animated storyboard, visual novel panels, panel transitions, camera moves, cinematic scene"
+
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, animation : RasmAnimation?, reveal : RasmReveal? }
+type RasmKeyframe = { at : number!, opacity : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]!, startMs : number }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type FilmKey = { at : number!, offsetX : number, offsetY : number, scale : number, opacity : number }
+type FilmPoint = { at : number!, ms : number!, x : number!, y : number!, s : number!, o : number! }
+type FilmTrack = { id : string!, kind : "move" | "camera" | "fade"!, points : [FilmPoint]! }
+type FilmPlay = { durationMs : number!, startMs : number!, loop : boolean!, keyframes : [FilmKey]! }
+type FilmMark = { d : string!, fill : string!, ink : string!, w : number! }
+type FilmMove = { at : number!, ms : number!, x : number!, y : number!, w : number!, h : number! }
+type FilmShot = { at : number!, ms : number!, x : number!, y : number!, zoom : number! }
+type FilmFade = { at : number!, ms : number!, to : number! }
+type FilmImage = { url : string!, x : number!, y : number!, w : number!, h : number! }
+type FilmLayer = { depth : number!, image : FilmImage?, marks : [FilmMark]!, moves : [FilmShot]!, fades : [FilmFade]! }
+type FilmPanel = { id : string!, z : number!, moves : [FilmMove]!, shots : [FilmShot]!, fades : [FilmFade]!, layers : [FilmLayer]! }
+type FilmLine = { at : number!, ms : number!, speakMs : number!, who : MessageKey?, text : string!, subKey : MessageKey? }
+type FilmReel = { id : string!, ms : number!, panels : [FilmPanel]!, lines : [FilmLine]! }
+
+orbital RasmPanelFilmOrbital {
+  entity RasmPanelFilmRun [runtime] {
+    id : string!
+    reel : number @description "The index of the reel playing." = 0
+    startMs : number @description "The epoch ms the film's clock counts from." = 0
+    w : number @description "The canvas width." = 0
+    h : number @description "The canvas height." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPanelFilm -> RasmPanelFilmRun [client] {
+    initial: playing
+
+    state playing {
+      INIT -> playing
+      RASM_RESIZE -> playing
+        (set @entity.startMs (if (= @entity.w 0) (time/epoch-ms @now) @entity.startMs))
+        (set @entity.w ?width)
+        (set @entity.h ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FILM_PAINT { n: @entity.paints })
+      RASM_POINTER -> playing when (= ?kind "down")
+        (emit FILM_STEP { by: 1 })
+      RASM_POINTER -> playing when (!= ?kind "down")
+      RASM_HOTKEY -> playing when (= ?code "ArrowRight")
+        (emit FILM_STEP { by: 1 })
+      RASM_HOTKEY -> playing when (= ?code "ArrowLeft")
+        (emit FILM_STEP { by: -1 })
+      RASM_HOTKEY -> playing
+      FILM_STEP -> playing when (> ?by 0)
+        (let ((t (- (time/epoch-ms @now) @entity.startMs)) (reels : [FilmReel] @config.reels) (reel : FilmReel? (array/nth @reels @entity.reel)) (lines : [FilmLine] (if (= @reel null) [] @reel.lines)) (next : FilmLine? (array/find @lines (fn l (> @l.at @t)))))
+          (do
+            (set @entity.reel (if (= @next null) (if (< (+ @entity.reel 1) (array/len @reels)) (+ @entity.reel 1) 0) @entity.reel))
+            (set @entity.startMs (- (time/epoch-ms @now) (if (= @next null) 0 @next.at)))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FILM_PAINT { n: @entity.paints })
+      FILM_STEP -> playing when (<= ?by 0)
+        (let ((t (- (time/epoch-ms @now) @entity.startMs)) (reels : [FilmReel] @config.reels) (reel : FilmReel? (array/nth @reels @entity.reel)) (lines : [FilmLine] (if (= @reel null) [] @reel.lines)) (before : FilmLine? (array/last (array/filter @lines (fn l (< @l.at (- @t 1500)))))))
+          (do
+            (set @entity.reel (if (and (= @before null) (< @t 2000) (> @entity.reel 0)) (- @entity.reel 1) @entity.reel))
+            (set @entity.startMs (- (time/epoch-ms @now) (if (= @before null) 0 @before.at)))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FILM_PAINT { n: @entity.paints })
+      FILM_TICK -> playing when (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take @config.reels (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms)))
+        (set @entity.reel (+ @entity.reel 1))
+        (set @entity.startMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FILM_PAINT { n: @entity.paints })
+      FILM_TICK -> playing
+      FILM_PAINT -> playing when (> @entity.w 0)
+        (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
+              (left (/ (- @entity.w (* @config.width @k)) 2))
+              (top (/ (- @entity.h (* @config.height @k)) 2))
+              (reels : [FilmReel] @config.reels)
+              (reel : FilmReel (default (array/nth @reels @entity.reel) { id: "", ms: 1, panels: [], lines: [] }))
+              (panels : [FilmPanel] @reel.panels)
+              (lines : [FilmLine] @reel.lines)
+              (total @reel.ms)
+              (per (default (/ 1 @reel.ms) 1))
+              (far 3200)
+              (edge @config.edgeWidth)
+              (tracks : [FilmTrack] (array/flatten (array/map @panels (fn p
+                (array/concat
+                  [{ id: (str/concat @p.id ":away"), kind: "move", points: (array/map @p.moves (fn (m i) (let ((none (or (= @m.w 0) (= @m.h 0)))) { at: (if (and @none (> @i 0)) (+ @m.at @m.ms) @m.at), ms: 1, x: (if @none (- 0 (* 3 @far)) 0), y: 0, s: 1, o: 1 }))) },
+                   { id: (str/concat @p.id ":tl"), kind: "move", points: (array/map @p.moves (fn m { at: @m.at, ms: @m.ms, x: @m.x, y: @m.y, s: 1, o: 1 })) },
+                   { id: (str/concat @p.id ":br"), kind: "move", points: (array/map @p.moves (fn m { at: @m.at, ms: @m.ms, x: @m.w, y: @m.h, s: 1, o: 1 })) },
+                   { id: (str/concat @p.id ":back"), kind: "move", points: (array/map @p.moves (fn m { at: @m.at, ms: @m.ms, x: (- 0 @m.w), y: (- 0 @m.h), s: 1, o: 1 })) },
+                   { id: (str/concat @p.id ":mid"), kind: "move", points: (array/map @p.moves (fn m { at: @m.at, ms: @m.ms, x: (/ @m.w -2), y: (/ @m.h -2), s: 1, o: 1 })) },
+                   { id: (str/concat @p.id ":fade"), kind: "fade", points: (array/map @p.fades (fn m { at: @m.at, ms: @m.ms, x: 0, y: 0, s: 1, o: (- 1 @m.to) })) }]
+                  (array/flatten (array/map @p.layers (fn (l j)
+                    [{ id: (str/concat @p.id ":" @j ":cam"), kind: "camera", points: (array/map @p.shots (fn m { at: @m.at, ms: @m.ms, x: (- 0 (* @m.x @l.depth)), y: (- 0 (* @m.y @l.depth)), s: @m.zoom, o: 1 })) },
+                     { id: (str/concat @p.id ":" @j ":move"), kind: "move", points: (array/map @l.moves (fn m { at: @m.at, ms: @m.ms, x: @m.x, y: @m.y, s: @m.zoom, o: 1 })) },
+                     { id: (str/concat @p.id ":" @j ":fade"), kind: "fade", points: (array/map @l.fades (fn m { at: @m.at, ms: @m.ms, x: 0, y: 0, s: 1, o: @m.to })) }]))))))))
+              (rest (as { durationMs: @total, startMs: @entity.startMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 1 }] } FilmPlay))
+              (lit (as { durationMs: @total, startMs: @entity.startMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 0 }] } FilmPlay))
+              (plays : Map string FilmPlay (array/reduce @tracks {} (fn (acc track)
+                (if (= (array/len @track.points) 0) @acc
+                  (let ((scaled (array/some @track.points (fn m (!= @m.s (array/reduce (array/take @track.points 1) 1 (fn (a q) @q.s))))))
+                        (steps : [FilmPoint] (array/flatten (array/map @track.points (fn (m i)
+                          (let ((was (if (= @i 0) @m (default (array/nth @track.points (- @i 1)) @m))))
+                            (array/map (array/range 0 17) (fn j
+                              (let ((u (/ @j 16)) (e (* (* @u @u) (- 3 (* 2 @u)))) (s (+ @was.s (* (- @m.s @was.s) @e))) (near (if (= @track.kind "camera") @s 1)))
+                                { at: (math/min 1 (* (+ @m.at (* @m.ms @u)) @per)), ms: 0, x: (* @near (+ @was.x (* (- @m.x @was.x) @e))), y: (* @near (+ @was.y (* (- @m.y @was.y) @e))), s: @s, o: (+ @was.o (* (- @m.o @was.o) @e)) }))))))))
+                        (held : [FilmPoint] (array/concat @steps (array/map (array/take (array/reverse @steps) 1) (fn m { at: 1, ms: 0, x: @m.x, y: @m.y, s: @m.s, o: @m.o })))))
+                    (object/set @acc @track.id { durationMs: @total, startMs: @entity.startMs, loop: false, keyframes: (let ((keys : [FilmKey] (if (= @track.kind "fade")
+                      (array/map @held (fn m { at: @m.at, opacity: @m.o }))
+                      (if @scaled
+                        (array/map @held (fn m { at: @m.at, offsetX: @m.x, offsetY: @m.y, scale: @m.s }))
+                        (array/map @held (fn m { at: @m.at, offsetX: @m.x, offsetY: @m.y })))))) @keys) })))))))
+          (emit RASM_PAINT {
+            n: @entity.paints,
+            id: @config.id,
+            z: @config.z,
+            nodes: [{ type: draw-shape, id: (str/concat @config.id ":page"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @entity.w, height: @entity.h, fill: @config.paper, hit: true },
+              { type: draw-group, id: (str/concat @config.id ":film"), position: { x: @left, y: @top, z: 1 }, scale: @k, clip: { x: 0, y: 0, width: @config.width, height: @config.height }, items: (array/map @panels (fn p
+                { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":away"), position: { x: 0, y: 0, z: @p.z }, animation: (object/get @plays (str/concat @p.id ":away") @rest), items: [
+                  { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":tl"), position: { x: 0, y: 0 }, animation: (object/get @plays (str/concat @p.id ":tl") @rest), clip: { x: 0, y: 0, width: @far, height: @far }, items: [
+                    { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":br"), position: { x: 0, y: 0 }, animation: (object/get @plays (str/concat @p.id ":br") @rest), clip: { x: (- 0 @far), y: (- 0 @far), width: @far, height: @far }, items: [
+                      { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":mid"), position: { x: 0, y: 0 }, animation: (object/get @plays (str/concat @p.id ":mid") @rest), items: (array/map @p.layers (fn (l j)
+                            (let ((level (array/reduce (array/take @p.shots 1) 1 (fn (a q) @q.zoom))) (zooms (array/some @p.shots (fn q (!= @q.zoom (array/reduce (array/take @p.shots 1) 1 (fn (a f) @f.zoom)))))) (drawn : [node] (array/concat (let ((im : FilmImage? @l.image)) (if (= @im null) [] [{ type: draw-sprite, id: (str/concat @config.id ":" @reel.id ":" @p.id ":" @j ":image"), asset: { url: @im.url }, fit: "fill", anchor: "top-left", position: { x: @im.x, y: @im.y, z: -1 }, width: @im.w, height: @im.h }])) (array/map @l.marks (fn (mark m) { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":" @j ":" @m), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @m }, d: @mark.d, fill: @mark.fill, stroke: @mark.ink, strokeWidth: @mark.w })))))
+                              { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":" @j ":fade"), position: { x: 0, y: 0, z: @j }, animation: (object/get @plays (str/concat @p.id ":" @j ":fade") @rest), items: [
+                                { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":" @j ":cam"), position: { x: 0, y: 0 }, scale: (if @zooms 1 @level), animation: (object/get @plays (str/concat @p.id ":" @j ":cam") @rest), items: (if (= (array/len @l.moves) 0) @drawn
+                                  [{ type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":" @j ":move"), position: { x: 0, y: 0 }, animation: (object/get @plays (str/concat @p.id ":" @j ":move") @rest), items: @drawn }]) }] }))) },
+                      { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":right"), shape: rect, anchor: "top-left", position: { x: (- 0 @edge), y: (- 0 @far), z: 0 }, width: @edge, height: @far, fill: @config.edge },
+                      { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":bottom"), shape: rect, anchor: "top-left", position: { x: (- 0 @far), y: (- 0 @edge), z: 0 }, width: @far, height: @edge, fill: @config.edge },
+                      { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":back"), position: { x: 0, y: 0, z: 1 }, animation: (object/get @plays (str/concat @p.id ":back") @rest), items: [
+                        { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":left"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @edge, height: @far, fill: @config.edge },
+                        { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":top"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @far, height: @edge, fill: @config.edge }] },
+                      { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":shade"), position: { x: 0, y: 0, z: 2 }, animation: (object/get @plays (str/concat @p.id ":fade") @lit), items: [{ type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":dark"), shape: rect, anchor: "top-left", position: { x: (- 0 @far), y: (- 0 @far), z: 0 }, width: @far, height: @far, fill: @config.paper }] }] }] }] })) }],
+            texts: (let ((out : [RasmText] (array/flatten (array/map @lines (fn (l i)
+              (let ((x (+ @left (* @k @config.lineInset))) (w (* @k (- @config.width (* 2 @config.lineInset))))
+                    (glyph (/ @l.speakMs (math/max 1 (str/len @l.text))))
+                    (show (as { durationMs: @total, startMs: @entity.startMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (* (- @l.at 1) @per), opacity: 0 }, { at: (* (+ @l.at 200) @per), opacity: 1 }, { at: (* (+ @l.at (- @l.ms 250)) @per), opacity: 1 }, { at: (* (+ @l.at @l.ms) @per), opacity: 0 }] } RasmAnimation)))
+                (array/concat
+                  [{ id: (str/concat @config.id ":" @reel.id ":line:" @i), text: @l.text, x: @x, y: (+ @top (* @k @config.lineY)), z: 5, align: "center", baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), wrap: true, width: @w, animation: @show, reveal: { startMs: (+ @entity.startMs @l.at), perGlyphMs: @glyph, durationMs: 160 } }]
+                  (if (= @l.who null) [] [{ id: (str/concat @config.id ":" @reel.id ":who:" @i), key: @l.who, x: @x, y: (+ @top (* @k (- @config.lineY 34))), z: 5, align: "center", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: @w, animation: @show }])
+                  (if (= @l.subKey null) [] [{ id: (str/concat @config.id ":" @reel.id ":sub:" @i), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 5, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w, animation: @show }]))))))))
+              @out)
+          }))
+      FILM_PAINT -> playing when (= @entity.w 0)
+    }
+
+    ticks {
+      filmTick every 200ms in playing when (and (> @entity.w 0) (< (+ @entity.reel 1) (array/len @config.reels)))
+        (emit FILM_TICK { })
+    }
+
+    emits {
+      FILM_TICK -> internal
+        @description "200 ms passed while another reel waits."
+        @tier "internal"
+      FILM_STEP -> internal { by : number! }
+        @description "Go to the next line, or with -1 to the line before."
+        @tier "internal"
+      FILM_PAINT -> internal { n : number! }
+        @description "Paint the whole film from its clock."
+        @tier "internal"
+      RASM_PAINT -> external { n : number!  id : string!  z : number!  nodes : [node]!  texts : [RasmText]! }
+        @description "The page, its panels and its lines, with every movement declared on the film's clock."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_RESIZE { width : number!  height : number! }
+        @description "Fit the page to the canvas; the first size starts the film."
+      RASM_HOTKEY { code : string! }
+        @description "The right arrow goes to the next line, the left arrow to the line before."
+      RASM_POINTER { kind : string! }
+        @description "A press goes to the next line."
+    }
+
+    config {
+      id : string = "panelFilm"
+        @label "Id"
+        @description "The id the film paints under."
+        @tier "policy"
+      z : number = 1
+        @label "Layer"
+        @description "The depth the film paints at."
+        @tier "presentation"
+      width : number = 1600
+        @label "Page width"
+        @description "The width of the page the panels' rects are declared on."
+        @tier "presentation"
+      height : number = 900
+        @label "Page height"
+        @description "The height of the page the panels' rects are declared on."
+        @tier "presentation"
+      lineY : number = 768
+        @label "Line height"
+        @description "Where on the page a line's text begins, from the top."
+        @tier "presentation"
+      lineInset : number = 220
+        @label "Line inset"
+        @description "The space left free on both sides of a line."
+        @tier "presentation"
+      paper : string = "#050608"
+        @label "Page colour"
+        @description "The colour between and behind the panels."
+        @tier "presentation"
+      edge : string = "#3a3d47"
+        @label "Panel edge"
+        @description "The colour of the thin frame round a panel."
+        @tier "presentation"
+      edgeWidth : number = 2
+        @label "Edge width"
+        @description "The width of the frame round a panel, on the page."
+        @tier "presentation"
+      ink : string = "#f1ede2"
+        @label "Line colour"
+        @description "The colour of a spoken line."
+        @tier "presentation"
+      dim : string = "#9a988f"
+        @label "Name and subtitle colour"
+        @description "The colour of the speaker's name and of the subtitle."
+        @tier "presentation"
+      reels : [FilmReel] = []
+        @label "Reels"
+        @description "The film's scenes in order: how long each runs, its panels with their moves, shots, fades and drawn layers, and its lines."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmPanelFilmStart -> RasmPanelFilm
+}
