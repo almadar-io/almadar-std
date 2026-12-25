@@ -1656,6 +1656,38 @@
       "now": 1760531445678
     },
     {
+      "id": "an_evicted_behaviors_summary_stays_and_names_its_worst_event",
+      "steps": [
+        {
+          "trait": "OpBehaviors",
+          "event": "FIGURES_DROPPED",
+          "payload": { "ids": [], "gone": [ { "key": "game", "origins": 3, "worstEvent": "Game.TAP", "worstEventNs": 5000000 } ] },
+          "entity": { "id": "v", "forgotten": 0, "rows": { "game": { "key": "game", "side": "server", "behavior": "game", "ops": 4, "timed": 4, "failed": 1, "slow": 2, "worstNs": 900000000, "p99Ns": 16000000, "buckets": [4], "hops": {}, "spikes": [], "lastAt": "2025-10-15T11:30:00.000Z" } } },
+          "expect": {
+            "fired": true,
+            "entity": { "forgotten": 0, "rows": { "game": { "key": "game", "side": "server", "behavior": "game", "ops": 4, "timed": 4, "failed": 1, "slow": 2, "worstNs": 900000000, "p99Ns": 16000000, "buckets": [4], "hops": {}, "spikes": [], "lastAt": "2025-10-15T11:30:00.000Z", "detail": false, "evictedAt": "2025-10-15T12:30:45.678Z", "origins": 3, "worstEvent": "Game.TAP", "worstEventNs": 5000000 } } }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "evicting_the_least_recently_active_behavior_removes_its_minutes",
+      "steps": [
+        {
+          "trait": "OpSeries",
+          "event": "BEHAVIORS_EVICTED",
+          "payload": { "behaviors": ["chat"] },
+          "entity": { "id": "s", "dropped": 0, "rows": { "chat|30": { "key": "chat|30", "side": "server", "behavior": "chat", "minute": 1760531400000, "ops": 1, "failed": 0, "slow": 0, "totalNs": 1000, "buckets": [1] } } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "MINUTES_DROPPED", "payload": { "ids": ["chat|30"] } }],
+            "entity": { "rows": {} }
+          }
+        }
+      ]
+    },
+    {
       "id": "a-hop-batch-is-figured-by-hop-kind",
       "steps": [
         {

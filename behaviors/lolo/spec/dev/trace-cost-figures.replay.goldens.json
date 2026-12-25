@@ -4,6 +4,81 @@
   "note": "A case's config reaches only steps of the file's trait, so a case that configures OpFigures lives here.",
   "cases": [
     {
+      "id": "a_fourth_behavior_still_gets_its_figure_rows_when_three_others_filled_theirs",
+      "config": { "maxRowsPerBehavior": 2 },
+      "steps": [
+        {
+          "trait": "OpFigures",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|1", "side": "server", "op": { "kernel": 1, "n": 1 }, "boot": "b", "behavior": "d", "page": "", "label": "door .", "startedAt": "2025-10-15T12:30:45.678Z", "tick": false, "changed": false, "totalNs": 2000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "entity": { "id": "f", "overflow": 0, "rows": {
+            "behavior|a": { "key": "behavior|a", "side": "server", "level": "behavior", "behavior": "a", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "page|a|/": { "key": "page|a|/", "side": "server", "level": "page", "behavior": "a", "page": "/", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "behavior|b": { "key": "behavior|b", "side": "server", "level": "behavior", "behavior": "b", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "page|b|/": { "key": "page|b|/", "side": "server", "level": "page", "behavior": "b", "page": "/", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "behavior|c": { "key": "behavior|c", "side": "server", "level": "behavior", "behavior": "c", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "page|c|/": { "key": "page|c|/", "side": "server", "level": "page", "behavior": "c", "page": "/", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" }
+          } },
+          "expect": {
+            "fired": true,
+            "entity": { "overflow": 0 },
+            "exactEmits": [
+              {
+                "event": "FIGURES_CHANGED",
+                "payload": {
+                  "rows": [
+                    { "key": "behavior|d", "side": "server", "level": "behavior", "behavior": "d", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": { "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0 }, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" },
+                    { "key": "origin|d||door/ > ", "side": "server", "level": "origin", "behavior": "d", "page": "", "trait": "", "event": "door/ > ", "count": 1, "timed": 1, "avgNs": 2000000, "maxNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "split": { "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0 }, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "evicting_the_least_recently_active_behavior_removes_its_figures_and_keeps_the_others",
+      "steps": [
+        {
+          "trait": "OpFigures",
+          "event": "BEHAVIORS_EVICTED",
+          "payload": { "behaviors": ["chat"] },
+          "entity": { "id": "f", "overflow": 0, "removed": 0, "overflowBy": {}, "rows": {
+            "event|chat|Chat|SEND": { "key": "event|chat|Chat|SEND", "side": "server", "level": "event", "behavior": "chat", "page": "", "trait": "Chat", "event": "SEND", "count": 1, "timed": 1, "avgNs": 5000000, "maxNs": 5000000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" },
+            "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" }
+          } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "FIGURES_DROPPED", "payload": { "ids": ["event|chat|Chat|SEND"], "gone": [ { "key": "chat", "origins": 0, "worstEvent": "Chat.SEND", "worstEventNs": 5000000 }, { "key": "browser|chat", "origins": 0, "worstEvent": "", "worstEventNs": 0 } ] } }],
+            "entity": { "removed": 1, "rows": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" } } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control_a_behavior_inside_the_detail_set_keeps_every_row",
+      "steps": [
+        {
+          "trait": "OpFigures",
+          "event": "BEHAVIORS_EVICTED",
+          "payload": { "behaviors": ["other"] },
+          "entity": { "id": "f", "overflow": 0, "removed": 0, "overflowBy": {}, "rows": {
+            "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" }
+          } },
+          "expect": {
+            "fired": true,
+            "entity": { "removed": 0, "rows": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:00.000Z" } } }
+          }
+        }
+      ]
+    },
+    {
       "id": "the_origin_labels_of_one_behavior_are_capped_and_the_rest_are_counted_as_other",
       "config": { "maxOrigins": 1 },
       "steps": [

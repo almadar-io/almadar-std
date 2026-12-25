@@ -12,7 +12,7 @@ type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceO
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
 type TraceBar = { seq : number!, kind : string!, offsetNs : number!, durNs : number! }
-type TraceBehaviorCell = { id : string!, behavior : string!, side : string!, ops : number!, failed : number!, slow : number!, tail : string!, worst : string!, worstNs : number! }
+type TraceBehaviorCell = { id : string!, behavior : string!, side : string!, ops : number!, failed : number!, slow : number!, tail : string!, worst : string!, worstNs : number!, detail : string! }
 type TracePlace = { kind : string!, band : string!, column : string! }
 type TraceColumn = { band : string!, column : string!, title : string! }
 type TracePairRow = { pair : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
@@ -82,6 +82,10 @@ orbital LaunchpadTracesOrbital {
     hops : Map string TraceHopFigure!
     spikes : [TraceSpike]!
     lastAt : instant
+    detail : boolean?
+    origins : number?
+    worstEvent : string?
+    worstEventNs : number?
   }
 
   expects entity TraceEdge [persistent] {
@@ -135,9 +139,9 @@ orbital LaunchpadTracesOrbital {
   trait OperationsReader -> OperationsPanel {
     config {
       shownOps : number = 200
-      shownFigures : number = 500
-      shownBehaviors : number = 128
-      shownEdges : number = 4000
+      shownFigures : number = 12800
+      shownBehaviors : number = 8192
+      shownEdges : number = 8000
       shownMinutes : number = 2000
     }
     initial: idle
@@ -354,6 +358,10 @@ orbital LaunchpadTracesOrbital {
         @label "Time chart window (minutes)"
         @description "Rows older than this before the newest one are left out; the recorder reuses its minute slots."
         @tier "policy"
+      detailBehaviors : number = 32
+        @label "Behaviors kept in detail"
+        @description "Equal to the maxBehaviors of the recorder; said on a behavior whose detail left."
+        @tier "policy"
     }
 
     initial: ready
@@ -423,8 +431,7 @@ orbital LaunchpadTracesOrbital {
               [{ type: button, label: "Refresh", icon: "refresh-cw", variant: secondary, size: sm, action: REFRESH_PRESSED }]) }
           ] },
           { type: stack, direction: vertical, gap: sm, children: (if (= @entity.error "") [] [{ type: alert, variant: error, title: "Traces not read", message: @entity.error }]) },
-          { type: stack, direction: vertical, gap: md, children: (if (= @entity.behavior "")
-            [{ type: stack, direction: vertical, gap: none, children: (if (= (array/len @entity.minutes) 0) [] [
+          { type: stack, direction: vertical, gap: none, children: (if (or (!= @entity.behavior "") (= (array/len @entity.minutes) 0)) [] [
               (let ((newest : number (array/reduce @entity.minutes 0 (fn m mm (math/max @m @mm.minute)))))
                 (let ((tallies : [TraceTally] (array/map (array/filter @entity.minutes (fn mm (> @mm.minute (- @newest (* 60000 @config.windowMinutes))))) (fn mm
                         (let ((tally : TraceTally { series: (if (= @mm.side "browser") (str/concat @mm.behavior " · browser") @mm.behavior), side: @mm.side, minute: @mm.minute, ops: @mm.ops, bad: (+ @mm.failed @mm.slow) }))
@@ -447,7 +454,8 @@ orbital LaunchpadTracesOrbital {
                               { name: @sd, data: (array/map @axis (fn mn { label: (str/concat (if (< (math/mod (math/floor (/ @mn 3600000)) 24) 10) "0" "") (math/mod (math/floor (/ @mn 3600000)) 24) ":" (if (< (math/mod (math/floor (/ @mn 60000)) 60) 10) "0" "") (math/mod (math/floor (/ @mn 60000)) 60)), value:(array/sum (array/map (array/filter @tallies (fn t (and (= @t.side @sd) (= @t.minute @mn)))) (fn t @t.bad))) })) })) }
                         ] }] }
                       ] })))) ]) },
-            (if (and @entity.behaviorsRead (= (array/len @entity.behaviors) 0))
+          { type: stack, direction: vertical, gap: none, children: (if (= @entity.behavior "")
+            [(if (and @entity.behaviorsRead (= (array/len @entity.behaviors) 0))
               { type: empty-state, icon: "activity", title: "No behavior is traced", description: "Open a behavior and use it; its operations show here." }
               { type: table-view, look: dense, itemClickEvent: BEHAVIOR_PICKED,
                 entity: (array/sort (array/map (object/keys (array/groupBy @entity.behaviors "behavior")) (fn name
@@ -455,12 +463,24 @@ orbital LaunchpadTracesOrbital {
                     (let ((r (array/first @own)))
                       (let ((cell : TraceBehaviorCell { id: @name, behavior: @name, side: @r.side, ops: @r.ops, failed: @r.failed, slow: @r.slow,
                           tail: (if (= @r.timed 0) "not timed" (str/concat "<= " (/ (math/round (/ @r.p99Ns 10000)) 100) " ms")),
-                          worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms"), worstNs: @r.worstNs }))
+                          worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms"), worstNs: @r.worstNs,
+                          detail: (if (array/some @own (fn w (!= (default @w.detail true) false))) "" "summary only") }))
                         @cell))))) "worstNs" "desc"),
-                columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "side", field: "side", label: "Side" }, { key: "ops", field: "ops", label: "Operations" }, { key: "failed", field: "failed", label: "Failed" }, { key: "slow", field: "slow", label: "Slow" }, { key: "tail", field: "tail", label: "Tail (p99)" }, { key: "worst", field: "worst", label: "Worst" }] })]
-            [
-              { type: tabs, activeTab: @entity.tab, tabChangeEvent: TAB_PICKED, tabs: [{ id: "overview", label: "Overview" }, { id: "operations", label: "Operations" }, { id: "figures", label: "Figures" }, { id: "undeclared", label: "Undeclared" }] },
-              { type: stack, direction: vertical, gap: lg, children: (if (= @entity.tab "overview")
+                columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "side", field: "side", label: "Side" }, { key: "ops", field: "ops", label: "Operations" }, { key: "failed", field: "failed", label: "Failed" }, { key: "slow", field: "slow", label: "Slow" }, { key: "tail", field: "tail", label: "Tail (p99)" }, { key: "worst", field: "worst", label: "Worst" }, { key: "detail", field: "detail", label: "Detail" }] })]
+            []) },
+          { type: stack, direction: vertical, gap: md, children: (if (and (array/some @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (not (array/some @entity.behaviors (fn b (and (= @b.behavior @entity.behavior) (!= (default @b.detail true) false))))))
+            (array/concat
+              (array/map (array/sort (array/filter @entity.behaviors (fn b (= @b.behavior @entity.behavior))) "side" "desc") (fn b
+                { type: typography, variant: body2, content: (str/concat @b.side " · " @b.ops " operations · " @b.failed " failed · " @b.slow " slow · worst " (/ (math/round (/ @b.worstNs 10000)) 100) " ms · p99 <= " (/ (math/round (/ @b.p99Ns 10000)) 100) " ms · " (default @b.origins 0) " without a trait"
+                  (if (= (default @b.worstEvent "") "") "" (str/concat " · worst event " (default @b.worstEvent "") " " (/ (math/round (/ (default @b.worstEventNs 0) 10000)) 100) " ms"))) }))
+              [{ type: typography, variant: caption, color: muted, content: (str/concat "Its detail left when " @config.detailBehaviors " newer behaviors were traced.") }])
+            []) },
+          { type: stack, direction: vertical, gap: none, children: (if (or (= @entity.behavior "") (and (array/some @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (not (array/some @entity.behaviors (fn b (and (= @b.behavior @entity.behavior) (!= (default @b.detail true) false)))))))
+            []
+            [{ type: tabs, activeTab: @entity.tab, tabChangeEvent: TAB_PICKED, tabs: [{ id: "overview", label: "Overview" }, { id: "operations", label: "Operations" }, { id: "figures", label: "Figures" }, { id: "undeclared", label: "Undeclared" }] }]) },
+          { type: stack, direction: vertical, gap: none, children: (if (or (= @entity.behavior "") (and (array/some @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (not (array/some @entity.behaviors (fn b (and (= @b.behavior @entity.behavior) (!= (default @b.detail true) false)))))))
+            []
+            [{ type: stack, direction: vertical, gap: lg, children: (if (= @entity.tab "overview")
                 (let ((own : [TraceBehavior] (array/sort (array/filter @entity.behaviors (fn b (= @b.behavior @entity.behavior))) "side" "desc")))
                   (let ((hopFigs : [TraceHopFigure] (array/flatten (array/map (array/filter @own (fn b (= @b.side "server"))) (fn b (object/values @b.hops)))))
                         (browserFigs : [TraceHopFigure] (array/flatten (array/map (array/filter @own (fn b (= @b.side "browser"))) (fn b (object/values @b.hops))))))

@@ -44,6 +44,49 @@
       ]
     },
     {
+      "id": "evicting_the_least_recently_active_behavior_removes_its_operations_and_tells_the_folds",
+      "config": { "maxBehaviors": 1 },
+      "entity": { "id": "s", "places": { "game": 0 }, "placeUsed": { "game": 2 }, "recentNext": { "game": 2 }, "slowNext": 0, "failedNext": 0, "seq": 2, "evictedBehaviors": 0, "droppedRows": 0, "slotOwner": { "recent|0|0": "game", "recent|0|1": "game" }, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|5", "tick": false, "changed": true, "side": "server", "op": { "kernel": 1, "n": 5 }, "boot": "b", "behavior": "shop", "page": "/", "label": "Shop.TAP", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000, "queueNs": 0, "stepNs": 1000, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "emits": [
+              { "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } },
+              { "event": "TRACE_EVICTED", "payload": { "behaviors": ["game"] } }
+            ],
+            "entity": { "places": { "shop": 0 }, "slotOwner": { "recent|0|0": "shop" }, "droppedRows": 1, "evictedBehaviors": 1 }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control_a_behavior_inside_the_detail_set_keeps_every_operation_row",
+      "config": { "maxBehaviors": 2 },
+      "entity": { "id": "s", "places": { "game": 0 }, "placeUsed": { "game": 1 }, "recentNext": { "game": 1 }, "slowNext": 0, "failedNext": 0, "seq": 1, "evictedBehaviors": 0, "droppedRows": 0, "slotOwner": { "recent|0|0": "game" }, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "b|1|5", "tick": false, "changed": true, "side": "server", "op": { "kernel": 1, "n": 5 }, "boot": "b", "behavior": "shop", "page": "/", "label": "Shop.TAP", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 1000, "queueNs": 0, "stepNs": 1000, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": false, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
+            "neverEmits": ["TRACE_EVICTED"],
+            "entity": { "slotOwner": { "recent|0|0": "game", "recent|1|0": "shop" }, "droppedRows": 0 }
+          }
+        }
+      ]
+    },
+    {
       "id": "a-slow-operation-takes-a-recent-and-a-slow-slot-and-queues-one-line",
       "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
       "steps": [
@@ -99,7 +142,7 @@
           "expect": {
             "fired": true,
             "neverEmits": ["TRACE_KEPT", "TRACE_SAY"],
-            "entity": { "places": {}, "seq": 0, "slowNext": 0, "failedNext": 0, "lines": [] }
+            "entity": { "places": { "game": 0 }, "seq": 1, "slowNext": 0, "failedNext": 0, "lines": [] }
           }
         }
       ]
@@ -191,7 +234,7 @@
           "expect": {
             "fired": true,
             "neverEmits": ["TRACE_KEPT", "TRACE_SAY"],
-            "entity": { "places": {}, "recentNext": {}, "seq": 0, "lines": [] }
+            "entity": { "places": { "game": 0 }, "recentNext": {}, "seq": 1, "lines": [] }
           }
         }
       ]
@@ -211,7 +254,7 @@
           "expect": {
             "fired": true,
             "neverEmits": ["TRACE_KEPT", "TRACE_SAY"],
-            "entity": { "places": {}, "recentNext": {}, "seq": 0, "lines": [] }
+            "entity": { "places": { "game": 0 }, "recentNext": {}, "seq": 1, "lines": [] }
           }
         }
       ]
@@ -359,7 +402,7 @@
           "expect": {
             "fired": true,
             "neverEmits": ["TRACE_KEPT", "TRACE_SAY"],
-            "entity": { "places": {}, "recentNext": {}, "seq": 0, "lines": [] }
+            "entity": { "places": { "game": 0 }, "recentNext": {}, "seq": 1, "lines": [] }
           }
         }
       ]

@@ -22,6 +22,7 @@ orbital LaunchpadTraceOrbital {
     slow : number!
     worstNs : number!
     lastAt : instant
+    detail : boolean?
   }
 
   expects entity TraceEdge [persistent] {
@@ -54,7 +55,7 @@ orbital LaunchpadTraceOrbital {
   trait TraceStripReader -> TraceStripPanel {
     config {
       shownBehaviors : number = 128
-      shownEdges : number = 4000
+      shownEdges : number = 8000
     }
     initial: idle
 
@@ -156,8 +157,8 @@ orbital LaunchpadTraceOrbital {
           [{ type: typography, variant: h3, weight: bold, content: "Traces" }]
           (if (= @entity.error "") [] [{ type: alert, variant: error, title: "Traces not read", message: @entity.error }])
           (if (and @entity.read (= (array/len @entity.behaviors) 0)) [{ type: typography, variant: caption, color: muted, content: "No operation is kept" }] [])
-          (array/map (array/sort (array/map (object/keys (array/groupBy @entity.behaviors "behavior")) (fn name
-              (array/first (array/sort (array/filter @entity.behaviors (fn b (= @b.behavior @name))) "side" "desc")))) "worstNs" "desc") (fn r
+          (array/map (array/sort (array/map (object/keys (array/groupBy (array/filter @entity.behaviors (fn b (!= (default @b.detail true) false))) "behavior")) (fn name
+              (array/first (array/sort (array/filter @entity.behaviors (fn b (and (= @b.behavior @name) (!= (default @b.detail true) false)))) "side" "desc")))) "worstNs" "desc") (fn r
             { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
               { type: button, variant: ghost, size: sm, label: @r.behavior, action: STRIP_PICKED, actionPayload: { behavior: @r.behavior } },
               { type: typography, variant: caption, color: muted, content: (str/concat @r.ops " operations · " @r.failed " failed · " @r.slow " slow · worst " (/ (math/round (/ @r.worstNs 10000)) 100) " ms") }

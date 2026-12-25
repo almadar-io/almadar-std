@@ -3,6 +3,24 @@
   "trait": "OpEdges",
   "cases": [
     {
+      "id": "evicting_the_least_recently_active_behavior_removes_its_edges",
+      "steps": [
+        {
+          "trait": "OpEdges",
+          "event": "BEHAVIORS_EVICTED",
+          "payload": { "behaviors": ["chat"] },
+          "entity": { "id": "e", "pend": {}, "order": [], "dropped": 0, "rows": {
+            "chat|Log|store|persist": { "key": "chat|Log|store|persist", "side": "server", "behavior": "chat", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 1000, "worstNs": 1000, "buckets": [1], "failed": 0 }
+          } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "EDGES_DROPPED", "payload": { "ids": ["chat|Log|store|persist"] } }],
+            "entity": { "rows": {} }
+          }
+        }
+      ]
+    },
+    {
       "id": "an-edge-above-the-cap-is-dropped-and-counted",
       "config": { "maxEdgesPerBehavior": 1 },
       "steps": [

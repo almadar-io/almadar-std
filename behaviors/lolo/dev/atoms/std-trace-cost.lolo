@@ -30,7 +30,9 @@ type TraceSample = { key : string!, side : "server" | "browser"!, level : "behav
 type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
-type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant! }
+type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant!, detail : boolean?, evictedAt : instant?, origins : number?, worstEvent : string?, worstEventNs : number? }
+;; what an evicted behavior's summary keeps of the detail that left, one per side
+type TraceGone = { key : string!, origins : number!, worstEvent : string!, worstEventNs : number! }
 type TraceEdgeRow = { key : string!, side : "server" | "browser"!, behavior : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
 type TraceMinuteRow = { key : string!, side : "server" | "browser"!, behavior : string!, minute : number!, ops : number!, failed : number!, slow : number!, totalNs : number!, buckets : [number]! }
 type TraceEdgeHit = { from : string!, to : string!, kind : string!, ns : number!, timed : boolean! }
@@ -402,6 +404,8 @@ orbital TraceCostOrbital {
     id : string!
     rows : Map string TraceFigureRow = {}
     overflow : number = 0
+    overflowBy : Map string number = {}
+    removed : number = 0
   }
 
   trait OpFigures -> TraceFigureTable {
@@ -410,9 +414,9 @@ orbital TraceCostOrbital {
         @label "Time buckets (ms)"
         @description "Ascending upper bounds of the time buckets; one more bucket holds what is above the last."
         @tier "policy"
-      maxRows : number = 500
-        @label "Most figure rows"
-        @description "Server rows and browser rows are capped separately at this many, so browser rows never take a server row's place. A server sample for a new row above it is counted as overflow."
+      maxRowsPerBehavior : number = 400
+        @label "Most figure rows per behavior"
+        @description "Per side and behavior. A sample for a new row above it is counted as overflow of that behavior."
         @tier "policy"
       maxErrorKinds : number = 16
         @label "Most error kinds per row"
@@ -466,7 +470,7 @@ orbital TraceCostOrbital {
               (do
                 (set @entity.rows (array/reduce @samples @entity.rows (fn acc s
                   (let ((found (object/get @acc @s.key)))
-                    (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (= @r.side @s.side)))) @config.maxRows)) @acc
+                    (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (and (= @r.side @s.side) (= @r.behavior @s.behavior))))) @config.maxRowsPerBehavior)) @acc
                       (let ((noErrors : Map string number {}))
                       (let ((blank : TraceFigureRow { key: @s.key, side: @s.side, level: @s.level, behavior: @s.behavior, page: @s.page, trait: @s.trait, event: @s.event, count: 0, timed: 0, avgNs: 0, maxNs: 0, buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0)), split: null, slow: 0, errors: @noErrors, otherErrors: 0, lastAt: @now }))
                       (let ((was : TraceFigureRow (default @found @blank))
@@ -494,10 +498,29 @@ orbital TraceCostOrbital {
                             lastAt: @now
                           })) (object/set @acc @s.key @row)))))))))))
                 (set @entity.overflow (+ @entity.overflow (array/len (array/filter @samples (fn s (and (= @s.side "server") (== (object/get @entity.rows @s.key) null)))))))
+                (set @entity.overflowBy (array/reduce (array/filter @samples (fn s (== (object/get @entity.rows @s.key) null))) @entity.overflowBy (fn acc s
+                  (let ((of : string (str/concat (if (= @s.side "browser") "browser|" "") @s.behavior)))
+                    (object/set @acc @of (+ (default (object/get @acc @of) 0) 1))))))
                 (emit FIGURES_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @samples (fn s (= @s.key @r.key))))) }))))))
       FIGURES_LOAD -> ready
         (let ((kept : [TraceFigureRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+      BEHAVIORS_EVICTED -> ready
+        (let ((names : [string] ?behaviors))
+          (let ((out : [TraceFigureRow] (array/filter (object/values @entity.rows) (fn r (array/includes @names @r.behavior)))))
+            (let ((ids : [string] (array/map @out (fn r @r.key)))
+                  (gone : [TraceGone] (array/flatten (array/map @names (fn n
+                    (array/map ["server", "browser"] (fn sd
+                      (let ((mine : [TraceFigureRow] (array/filter @out (fn r (and (= @r.behavior @n) (= @r.side @sd))))))
+                        (let ((worst : TraceFigureRow? (array/first (array/sort (array/filter @mine (fn r (= @r.level "event"))) "maxNs" "desc")))
+                              (origins : number (array/sum (array/map (array/filter @mine (fn r (= @r.level "origin"))) (fn r @r.count)))))
+                          (let ((one : TraceGone { key: (str/concat (if (= @sd "browser") "browser|" "") @n), origins: @origins, worstEvent: (if (== @worst null) "" (str/concat (default @worst.trait "") "." (default @worst.event ""))), worstEventNs: (if (== @worst null) 0 (default @worst.maxNs 0)) }))
+                            @one))))))))))
+              (do
+                (emit FIGURES_DROPPED { ids: @ids, gone: @gone })
+                (set @entity.removed (+ @entity.removed (array/len @ids)))
+                (set @entity.overflowBy (object/omit @entity.overflowBy (array/map @gone (fn g @g.key))))
+                (set @entity.rows (object/omit @entity.rows @ids))))))
     }
 
     emits {
@@ -505,6 +528,12 @@ orbital TraceCostOrbital {
         rows : [TraceFigureRow]!
       }
         @description "The figure rows the closed operations touched, each whole."
+        @tier "domain"
+      FIGURES_DROPPED -> external {
+        ids : [string]!
+        gone : [TraceGone]!
+      }
+        @description "The figure rows of evicted behaviors that were removed, and what each evicted side's summary keeps of them."
         @tier "domain"
     }
 
@@ -518,12 +547,17 @@ orbital TraceCostOrbital {
         rows : [TraceFigureRow]!
       }
         @description "Restore kept figure rows, each replacing the row of its key."
+      BEHAVIORS_EVICTED -> input {
+        behaviors : [string]!
+      }
+        @description "Remove every row of these behaviors, both sides."
     }
   }
 
   entity TraceBehaviorTable [runtime] {
     id : string!
     rows : Map string TraceBehaviorRow = {}
+    forgotten : number = 0
   }
 
   ;; one fixed-size row per side and behavior: its summary, one figure per hop kind and the slow and failed counts over time
@@ -533,9 +567,9 @@ orbital TraceCostOrbital {
         @label "Time buckets (ms)"
         @description "Ascending upper bounds of the time buckets; one more bucket holds what is above the last."
         @tier "policy"
-      maxBehaviorRows : number = 64
-        @label "Most behavior rows"
-        @description "Server rows and browser rows are capped separately at this many; a further behavior is not counted."
+      maxSummaries : number = 4096
+        @label "Most behavior summaries"
+        @description "Server and browser summaries are capped separately at this many; above it the oldest summary whose detail left is removed and counted."
         @tier "policy"
       spikeBucketMs : number = 60000
         @label "Spike bucket width (ms)"
@@ -555,8 +589,7 @@ orbital TraceCostOrbital {
           (let ((owned : [TraceHop] (array/filter @hops (fn h (!= @h.op null))))
                 (key (str/concat (if (= @side "browser") "browser|" "") @behavior)))
             (let ((found (object/get @entity.rows @key)))
-              (when (and (> (array/len @owned) 0)
-                         (or (!= @found null) (< (array/len (array/filter (object/values @entity.rows) (fn r (= @r.side @side)))) @config.maxBehaviorRows)))
+              (when (> (array/len @owned) 0)
                 (let ((noKinds : Map string TraceHopFigure {})
                       (noSpikes : [TraceSpike] [])
                       (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
@@ -597,7 +630,6 @@ orbital TraceCostOrbital {
                 (set @entity.rows (array/reduce @counted @entity.rows (fn acc o
                   (let ((key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior)))
                     (let ((found (object/get @acc @key)))
-                      (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (= @r.side @o.side)))) @config.maxBehaviorRows)) @acc
                         (let ((noKinds : Map string TraceHopFigure {})
                               (noSpikes : [TraceSpike] [])
                               (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
@@ -627,11 +659,28 @@ orbital TraceCostOrbital {
                                           hops: @was.hops,
                                           spikes: (array/sort (array/filter @all (fn s (> @s.atMs (- @newest (* @width @config.spikeBuckets))))) "atMs" "asc"),
                                           lastAt: @now
-                                        })) (object/set @acc @key @row))))))))))))))))
+                                        })) (object/set @acc @key @row)))))))))))))))
                 (emit BEHAVIORS_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @counted (fn o (= @r.key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior)))))) })))))
       BEHAVIORS_LOAD -> ready
         (let ((kept : [TraceBehaviorRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+      FIGURES_DROPPED -> ready
+        (let ((gone : [TraceGone] ?gone))
+          (let ((known : [TraceGone] (array/filter @gone (fn g (!= (object/get @entity.rows @g.key) null)))))
+            (let ((marked : Map string TraceBehaviorRow (array/reduce @known @entity.rows (fn acc g
+                    (let ((noKinds : Map string TraceHopFigure {}) (noSpikes : [TraceSpike] []) (found : TraceBehaviorRow? (object/get @acc @g.key)))
+                      (if (== @found null) @acc
+                        (object/set @acc @g.key (object/merge @found { detail: false, evictedAt: @now, origins: @g.origins, worstEvent: @g.worstEvent, worstEventNs: @g.worstEventNs, hops: @noKinds, spikes: @noSpikes }))))))))
+              (let ((old : [string] (array/flatten (array/map ["server", "browser"] (fn sd
+                      (let ((mine : [TraceBehaviorRow] (array/filter (object/values @marked) (fn r (= @r.side @sd)))))
+                        (array/map (array/take (array/sort (array/filter @mine (fn r (= (default @r.detail true) false))) "lastAt" "asc") (math/max 0 (- (array/len @mine) @config.maxSummaries))) (fn r @r.key))))))))
+                (do
+                  (set @entity.rows (object/omit @marked @old))
+                  (set @entity.forgotten (+ @entity.forgotten (array/len @old)))
+                  (when (> (array/len @known) 0)
+                    (emit BEHAVIORS_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @known (fn g (= @g.key @r.key))))) }))
+                  (when (> (array/len @old) 0)
+                    (emit BEHAVIORS_FORGOTTEN { ids: @old })))))))
     }
 
     emits {
@@ -639,6 +688,11 @@ orbital TraceCostOrbital {
         rows : [TraceBehaviorRow]!
       }
         @description "The behavior rows a hop batch or closed operations touched, each whole."
+        @tier "domain"
+      BEHAVIORS_FORGOTTEN -> external {
+        ids : [string]!
+      }
+        @description "The summaries removed because more than maxSummaries were held."
         @tier "domain"
     }
 
@@ -660,6 +714,12 @@ orbital TraceCostOrbital {
         rows : [TraceBehaviorRow]!
       }
         @description "Restore kept behavior rows, each replacing the row of its key."
+      OpFigures.FIGURES_DROPPED -> FIGURES_DROPPED
+      FIGURES_DROPPED {
+        ids : [string]!
+        gone : [TraceGone]!
+      }
+        @tier "internal"
     }
   }
 
@@ -681,10 +741,6 @@ orbital TraceCostOrbital {
       maxEdgesPerBehavior : number = 100
         @label "Most edges per behavior"
         @description "Per side and behavior, kernel stage rows apart; a further edge is counted as dropped."
-        @tier "policy"
-      maxEdgeRows : number = 2000
-        @label "Most edges per side"
-        @description "Server edges and browser edges are capped separately at this many."
         @tier "policy"
       maxPending : number = 500
         @label "Facts remembered between hops"
@@ -766,9 +822,8 @@ orbital TraceCostOrbital {
                                         (let ((counted : TraceEdgeAcc (array/reduce @hits @acc (fn a one
                                                 (let ((rowKey (str/concat @pre @behavior "|" @one.from "|" @one.to "|" @one.kind)))
                                                   (let ((was : TraceEdgeRow? (object/get @a.rows @rowKey)))
-                                                    (let ((full (and (== @was null)
-                                                                  (or (and (!= @one.kind "kernel-stage") (>= (array/len (array/filter (object/values @a.rows) (fn r (and (= @r.side @side) (= @r.behavior @behavior) (!= @r.kind "kernel-stage"))))) @config.maxEdgesPerBehavior))
-                                                                      (>= (array/len (array/filter (object/values @a.rows) (fn r (= @r.side @side)))) @config.maxEdgeRows))))
+                                                    (let ((full (and (== @was null) (!= @one.kind "kernel-stage")
+                                                                  (>= (array/len (array/filter (object/values @a.rows) (fn r (and (= @r.side @side) (= @r.behavior @behavior) (!= @r.kind "kernel-stage"))))) @config.maxEdgesPerBehavior)))
                                                           (slot (array/len (array/filter @config.bucketsMs (fn b (> @one.ns (* @b 1000000)))))))
                                                       (let ((rows : Map string TraceEdgeRow (if @full @a.rows
                                                               (let ((row : TraceEdgeRow {
@@ -805,6 +860,12 @@ orbital TraceCostOrbital {
       EDGES_LOAD -> ready
         (let ((kept : [TraceEdgeRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+      BEHAVIORS_EVICTED -> ready
+        (let ((names : [string] ?behaviors))
+          (let ((ids : [string] (array/map (array/filter (object/values @entity.rows) (fn r (array/includes @names @r.behavior))) (fn r @r.key))))
+            (do
+              (emit EDGES_DROPPED { ids: @ids })
+              (set @entity.rows (object/omit @entity.rows @ids)))))
     }
 
     emits {
@@ -812,6 +873,11 @@ orbital TraceCostOrbital {
         rows : [TraceEdgeRow]!
       }
         @description "The dependency edges a hop batch touched, each whole."
+        @tier "domain"
+      EDGES_DROPPED -> external {
+        ids : [string]!
+      }
+        @description "The edge rows of evicted behaviors that were removed."
         @tier "domain"
     }
 
@@ -828,6 +894,10 @@ orbital TraceCostOrbital {
         rows : [TraceEdgeRow]!
       }
         @description "Restore kept edge rows, each replacing the row of its key."
+      BEHAVIORS_EVICTED -> input {
+        behaviors : [string]!
+      }
+        @description "Remove every row of these behaviors, both sides."
     }
   }
 
@@ -896,6 +966,12 @@ orbital TraceCostOrbital {
       MINUTES_LOAD -> ready
         (let ((kept : [TraceMinuteRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+      BEHAVIORS_EVICTED -> ready
+        (let ((names : [string] ?behaviors))
+          (let ((ids : [string] (array/map (array/filter (object/values @entity.rows) (fn r (array/includes @names @r.behavior))) (fn r @r.key))))
+            (do
+              (emit MINUTES_DROPPED { ids: @ids })
+              (set @entity.rows (object/omit @entity.rows @ids)))))
     }
 
     emits {
@@ -903,6 +979,11 @@ orbital TraceCostOrbital {
         rows : [TraceMinuteRow]!
       }
         @description "The minute rows closed operations touched, each whole."
+        @tier "domain"
+      MINUTES_DROPPED -> external {
+        ids : [string]!
+      }
+        @description "The minute rows of evicted behaviors that were removed."
         @tier "domain"
     }
 
@@ -916,6 +997,10 @@ orbital TraceCostOrbital {
         rows : [TraceMinuteRow]!
       }
         @description "Restore kept minute rows, each replacing the row of its key."
+      BEHAVIORS_EVICTED -> input {
+        behaviors : [string]!
+      }
+        @description "Remove every row of these behaviors, both sides."
     }
   }
 
