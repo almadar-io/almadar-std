@@ -1604,6 +1604,198 @@
       }
     },
     {
+      "id": "depth-cap-required-object-is-filled-nullable-is-null-optional-is-omitted-walk-start",
+      "steps": [
+        {
+          "event": "WALK_START",
+          "payload": {
+            "spec": {
+              "name": "frame", "type": "object", "required": true, "nullable": false,
+              "properties": {
+                "a": { "type": "object", "required": true, "nullable": false, "properties": {
+                  "b": { "type": "object", "required": true, "nullable": false, "properties": {
+                    "filled": { "type": "object", "required": true, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                    "nothing": { "type": "object", "required": false, "nullable": true, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                    "skipped": { "type": "object", "required": false, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                    "list": { "type": "array", "required": true, "nullable": false, "items": { "type": "object", "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } } }
+                  } },
+                  "rows": { "type": "array", "required": true, "nullable": false, "items": { "type": "object", "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } } }
+                } }
+              }
+            },
+            "name": "frame",
+            "entityName": "E",
+            "index": 1,
+            "seeded": false,
+            "runtime": false,
+            "nowMs": "2023-11-14T22:13:20.000Z"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WALKED",
+                "payload": {
+                  "value": { "a": { "b": { "filled": { "label": "Shop" }, "list": [], "nothing": null }, "rows": [] } }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "depth-cap-required-object-is-filled-nullable-is-null-optional-is-omitted-walk-row",
+      "steps": [
+        {
+          "event": "WALK_ROW",
+          "payload": {
+            "fields": [
+              {
+                "name": "frame", "type": "object", "required": true, "nullable": false,
+                "properties": {
+                  "a": { "type": "object", "required": true, "nullable": false, "properties": {
+                    "b": { "type": "object", "required": true, "nullable": false, "properties": {
+                      "filled": { "type": "object", "required": true, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                      "nothing": { "type": "object", "required": false, "nullable": true, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                      "skipped": { "type": "object", "required": false, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } }
+                    } }
+                  } }
+                }
+              }
+            ],
+            "entityName": "E",
+            "index": 1,
+            "seeded": false,
+            "identity": false,
+            "runtime": false,
+            "nowMs": "1970-01-01T00:00:00.000Z"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "WALKED",
+                "payload": {
+                  "value": { "frame": { "a": { "b": { "filled": { "label": "Shop" }, "nothing": null } } } }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "depth-cap-required-object-is-filled-nullable-is-null-optional-is-omitted-sample-batch",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {
+            "jobs": [
+              {
+                "fields": [
+                  {
+                    "name": "frame", "type": "object", "required": true, "nullable": false,
+                    "properties": {
+                      "a": { "type": "object", "required": true, "nullable": false, "properties": {
+                        "b": { "type": "object", "required": true, "nullable": false, "properties": {
+                          "filled": { "type": "object", "required": true, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                          "nothing": { "type": "object", "required": false, "nullable": true, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                          "skipped": { "type": "object", "required": false, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } }
+                        } }
+                      } }
+                    }
+                  }
+                ],
+                "name": "E",
+                "count": 1,
+                "runtime": false,
+                "identity": false
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ROWS_BATCH_DONE",
+                "payload": {
+                  "rows": [[ { "id": "E-1", "frame": { "a": { "b": { "filled": { "label": "Shop" }, "nothing": null } } } } ]]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "depth-cap-required-object-is-filled-nullable-is-null-optional-is-omitted-seed-row",
+      "steps": [
+        {
+          "event": "SEED_STREAM",
+          "payload": { "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z" },
+          "expect": {
+            "emits": [
+              { "event": "STREAM_SEEDED", "payload": { "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z" } }
+            ]
+          }
+        },
+        {
+          "event": "SEED_ROW",
+          "payload": {
+            "fields": [
+              {
+                "name": "frame", "type": "object", "required": true, "nullable": false,
+                "properties": {
+                  "a": { "type": "object", "required": true, "nullable": false, "properties": {
+                    "b": { "type": "object", "required": true, "nullable": false, "properties": {
+                      "filled": { "type": "object", "required": true, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                      "nothing": { "type": "object", "required": false, "nullable": true, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                      "skipped": { "type": "object", "required": false, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } }
+                    } }
+                  } }
+                }
+              }
+            ],
+            "label": "wikiPage",
+            "n": 12,
+            "index": 1,
+            "identity": true,
+            "runtime": false,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SEED_ROW_DONE",
+                "payload": {
+                  "row": {
+                    "id": "WikiPage Id 12",
+                    "createdAt": "2026-02-28T21:27:22.569Z",
+                    "updatedAt": "2026-03-02T21:27:22.569Z",
+                    "frame": { "a": { "b": { "filled": { "label": "Shop" }, "nothing": null } } }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
       "id": "tuple-slots-share-the-row-index",
       "steps": [
         {

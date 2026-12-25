@@ -3,6 +3,65 @@
   "trait": "MockSeed",
   "cases": [
     {
+      "id": "plan-depth-cap-required-object-is-filled-nullable-is-null-optional-is-omitted",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "browser": true,
+                    "seedMock": true,
+                    "fields": [
+                      { "name": "id", "type": "string", "required": true },
+                      {
+                        "name": "frame", "type": "object", "required": true, "nullable": false,
+                        "properties": {
+                          "a": { "type": "object", "required": true, "nullable": false, "properties": {
+                            "b": { "type": "object", "required": true, "nullable": false, "properties": {
+                              "filled": { "type": "object", "required": true, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                              "nothing": { "type": "object", "required": false, "nullable": true, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } },
+                              "skipped": { "type": "object", "required": false, "nullable": false, "properties": { "label": { "type": "string", "default": "Shop", "required": true, "nullable": false } } }
+                            } }
+                          } }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "rows": [
+                    { "entity": "Note", "rows": [ { "frame": { "a": { "b": { "filled": { "label": "Shop" }, "nothing": null } } }, "id": "Note Id 1" } ] }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": ["DATASET_FAILED", "DATASET_DONE", "DS_WRITER", "DS_WRITE_NEXT", "DS_PROGRAM_FAILED"]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      },
+      "defaults": ["MockStream"]
+    },
+    {
       "id": "locale-empty-overrides-default",
       "steps": [
         {
