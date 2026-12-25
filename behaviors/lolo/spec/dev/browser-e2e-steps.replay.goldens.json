@@ -394,6 +394,306 @@
           }
         }
       ]
+    },
+    {
+      "id": "respond-arms-the-page-first",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "respond-arm"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "PAGE_KEY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-presses-the-key-once-armed",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond-arm"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problems\":[]}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "respond-key"
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "key": "e2e",
+                  "keyName": "KeyZ"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-with-nothing-to-watch-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond-arm"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"problems\":[\"no trait named FighterPlay\"]}"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "respond: no trait named FighterPlay"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_KEY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-reads-the-time-after-the-key",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond-key"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "respond"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "E2E_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-in-time-passes-and-keeps-the-time",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"ms\":64}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "KeyZ to FighterPlay.you 64 ms"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-too-late-fails-with-the-time",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"ms\":240}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "KeyZ to FighterPlay.you 240 ms"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "respond: KeyZ to FighterPlay.you took 240 ms, over 100"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-with-no-answer-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ",
+          "trait": "FighterPlay",
+          "field": "you",
+          "ms": 100
+        },
+        "stage": "respond",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"ms\":2000}"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "respond: FighterPlay.you never changed after KeyZ"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "respond-without-a-field-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "respond",
+          "keyName": "KeyZ"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a respond step names no key, trait or field"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
