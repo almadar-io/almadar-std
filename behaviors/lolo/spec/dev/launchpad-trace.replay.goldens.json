@@ -29,12 +29,13 @@
               {
                 "slot": "main",
                 "props": {
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.0.label": "tick Clock.BEAT",
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.0.label": "failed",
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "slow",
-                  "children.2.children.1.children.0.children.2.children.0.children.0.children.0.label": "step Game.TAP",
-                  "children.2.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms",
-                  "children.2.children.1.children.0.children.2.children.0.children.0.children.2.children.0.label": "ok",
+                  "children.2.children.1.children.0.content": "Recent",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.0.label": "tick Clock.BEAT",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.2.children.0.label": "failed",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "slow",
+                  "children.2.children.1.children.1.children.0.children.2.children.0.children.0.children.0.label": "step Game.TAP",
+                  "children.2.children.1.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms",
+                  "children.2.children.1.children.1.children.0.children.2.children.0.children.0.children.2.children.0.label": "ok",
                   "children.3.children.1.content": "Pick an operation"
                 }
               }
@@ -133,11 +134,11 @@
               {
                 "slot": "main",
                 "props": {
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.1.content": "2 ms",
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "server",
-                  "children.2.children.1.children.0.children.1.children.0.children.1.children.1.content": "5 ms",
-                  "children.2.children.1.children.0.children.1.children.0.children.1.children.2.children.1.label": "browser",
-                  "children.2.children.1.children.0.children.1.children.1.children.0.content": "Browser and server times come from different clocks and are never subtracted.",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.1.content": "2 ms",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "server",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.1.children.1.content": "5 ms",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.1.children.2.children.1.label": "browser",
+                  "children.2.children.1.children.1.children.0.children.1.children.1.children.0.content": "Browser and server times come from different clocks and are never subtracted.",
                   "children.3.children.3.children.0.children.1.children.0.children.0.content": "#1 door Game.TAP",
                   "children.3.children.3.children.0.children.2.children.0.children.0.content": "#2 paint-asked Game.TAP",
                   "children.3.children.3.children.2.children.1.children.0.children.0.content": "#1 door Game.TAP",
@@ -177,10 +178,10 @@
               {
                 "slot": "main",
                 "props": {
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.0.label": "door Game.TAP",
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.1.content": "5 ms",
-                  "children.2.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "browser",
-                  "children.2.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms"
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.0.label": "door Game.TAP",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.1.content": "5 ms",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.2.children.1.label": "browser",
+                  "children.2.children.1.children.1.children.0.children.2.children.0.children.0.children.1.content": "2 ms"
                 }
               }
             ]
@@ -238,11 +239,106 @@
           "entity": { "id": "r" },
           "expect": {
             "fired": true,
-            "exactEmits": [{ "event": "TRACE_OPS_LISTED", "payload": { "ops": [] } }, { "event": "TRACE_SHOWN", "payload": {} }]
+            "exactEmits": [{ "event": "TRACE_OPS_LISTED", "payload": { "ring": "recent", "ops": [] } }, { "event": "TRACE_SHOWN", "payload": {} }]
           }
         }
       ],
       "defaults": ["OperationsView"]
+    },
+    {
+      "id": "a-failed-operation-is-listed-above-a-recent-one",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 5, "opId": "b|1|5", "behavior": "game", "label": "step Game.TAP", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] },
+              { "id": "failed|0", "ring": "failed", "keptSeq": 2, "opId": "b|1|2", "behavior": "game", "label": "step Clock.BEAT", "totalNs": 3000000, "slow": false, "failed": "mailbox-full", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] }
+            ],
+            "figures": [],
+            "selected": "",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.0.content": "Failed",
+                  "children.2.children.1.children.1.children.0.children.1.children.0.children.0.children.0.label": "step Clock.BEAT",
+                  "children.2.children.2.children.0.content": "Recent",
+                  "children.2.children.2.children.1.children.0.children.1.children.0.children.0.children.0.label": "step Game.TAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-operation-kept-in-two-rings-is-listed-once-in-the-earlier-one",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_OPS_LISTED",
+          "payload": { "ring": "recent", "ops": [{ "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "b|1|2", "behavior": "game", "label": "step Clock.BEAT", "totalNs": 3000000, "slow": false, "failed": "mailbox-full", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] }] },
+          "entity": { "id": "v", "failedOps": [{ "id": "failed|0", "ring": "failed", "keptSeq": 2, "opId": "b|1|2", "behavior": "game", "label": "step Clock.BEAT", "totalNs": 3000000, "slow": false, "failed": "mailbox-full", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] }], "slowOps": [], "recentOps": [], "ops": [] },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_SHOWN", "payload": {} }],
+            "entity": { "ops": [{ "id": "failed|0", "ring": "failed", "keptSeq": 2, "opId": "b|1|2", "behavior": "game", "label": "step Clock.BEAT", "totalNs": 3000000, "slow": false, "failed": "mailbox-full", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [] }], "opsRead": true }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-mechanics-hop-says-so-and-a-handled-failure-names-its-handler",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "b|1|1", "behavior": "game", "label": "step Game.TAP", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hopsLeftOut": 0, "leftOutByKind": {}, "hops": [
+                { "seq": 1, "boot": "b", "kind": "sealed", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "mechanics" } },
+                { "seq": 2, "boot": "b", "kind": "effect", "process": { "kind": "session", "ordinal": 1 }, "trait": "Game", "event": "TAP", "tInNs": 0, "outcome": "failed", "handledBy": "ENV_UNREAD", "replay": 0, "declaredBy": { "kind": "effect", "trait": "Game" } },
+                { "seq": 3, "boot": "b", "kind": "tick", "process": { "kind": "program", "ordinal": 0 }, "trait": "Clock", "name": "beat", "tInNs": 0, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "tick", "trait": "Clock" } }
+              ] }
+            ],
+            "figures": [],
+            "selected": "b|1|1",
+            "opsRead": true,
+            "figuresRead": false,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.children.2.children.3.children.1.children.0.children.0.content": "#3 tick Clock.beat",
+                  "children.3.children.2.children.4.children.1.children.0.children.3.content": "mechanics, no decision",
+                  "children.3.children.2.children.4.children.2.children.0.children.1.label": "failed, handled by ENV_UNREAD"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

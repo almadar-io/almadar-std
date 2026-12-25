@@ -1,6 +1,6 @@
 app std-perf-report [
   version: "1.0.0",
-  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures. A second orbital, TraceStoreOrbital, keeps the kernel's traced operations: it composes std-trace-cost's OpFold (as TraceFold, fed HOPS_FOLD) and OpFigures (as TraceFigures), upserts each closed operation into fixed slot rows (TraceOp: the last operations of each behavior, plus the last slow and failed ones), keeps the figure rows (TraceFigure), and writes one trace.slow or trace.failed log line per slow or failed server operation; a browser operation is viewer-supplied and is kept in the recent slots only."
+  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures. A second orbital, TraceStoreOrbital, keeps the kernel's traced operations: it composes std-trace-cost's OpFold (as TraceFold, fed HOPS_FOLD) and OpFigures (as TraceFigures), upserts each closed operation into fixed slot rows (TraceOp: the last operations of each behavior, plus the last slow and failed ones), keeps the figure rows (TraceFigure), and writes one trace.slow or trace.failed log line per slow or failed server operation; a browser operation is viewer-supplied and is kept in the recent slots only. A tick firing takes a slot only when it was slow, failed or changed something."
 ]
 ;; @capabilities "report where the running page spends its time to the server log"
 uses PageTrace from "std/behaviors/std-page-trace"
@@ -17,9 +17,9 @@ type PerfCostRanked = { site : string!, trait : string!, event : string!, op : s
 type TraceOpId = { kernel : number!, n : number! }
 type TraceProcess = { kind : string!, ordinal : number! }
 type TraceDeclaredBy = { kind : string!, trait : string?, entity : string?, page : string?, event : string? }
-type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string? }
+type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string?, handledBy : string? }
 type TraceStepSample = { trait : string!, event : string!, ns : number!, measured : boolean! }
-type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, state : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string? }
+type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, state : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string?, tick : boolean!, changed : boolean! }
 type TraceSplit = { queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number! }
 type TraceFigureRow = { key : string!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
 
@@ -356,6 +356,8 @@ orbital TraceStoreOrbital {
                 (noLines : [TraceLine] []))
             (let ((start : TraceRingAcc { places: @entity.places, used: @entity.placeUsed, next: @entity.recentNext, slowNext: @entity.slowNext, failedNext: @entity.failedNext, seq: @entity.seq, evicted: @entity.evictedBehaviors, rows: @noRows, lines: @noLines }))
             (let ((done : TraceRingAcc (array/reduce @ops @start (fn acc o
+                  ;; a tick firing that was not slow, failed or a change takes no slot: its figures are all that is kept
+                  (if (and @o.tick (not @o.changed) (not @o.slow) (= @o.failed "")) @acc
                   (let ((seq (+ @acc.seq 1))
                         (mine : number? (object/get @acc.places @o.behavior))
                         (quietest : TraceQuiet? (array/first (array/sort (array/map (object/keys @acc.places) (fn k (as { name: @k, at: (default (object/get @acc.used @k) 0) } TraceQuiet))) "at" "asc"))))
@@ -397,7 +399,7 @@ orbital TraceStoreOrbital {
                                           (let ((line : TraceLine { failed: @failed, text: (str/concat (if @failed "trace.failed " "trace.slow ") (json/stringify @report)) }))
                                             (array/append @acc.lines @line))))
                                       @acc.lines)
-                                  })) @next))))))))))))))
+                                  })) @next)))))))))))))))
             (let ((quiet (= (array/len @entity.lines) 0))
                   (ids (object/keys @done.rows)))
               (do
@@ -408,9 +410,11 @@ orbital TraceStoreOrbital {
                 (set @entity.failedNext @done.failedNext)
                 (set @entity.seq @done.seq)
                 (set @entity.evictedBehaviors @done.evicted)
-                (persist batch (array/map (object/values @done.rows) (fn r ["upsert" "TraceOp" @r])) { emit: { failure: TRACE_STORE_FAILED } })
                 (set @entity.lines (array/concat @entity.lines @done.lines))
-                (emit TRACE_KEPT { ids: @ids })
+                (when (> (array/len @ids) 0)
+                  (do
+                    (persist batch (array/map (object/values @done.rows) (fn r ["upsert" "TraceOp" @r])) { emit: { failure: TRACE_STORE_FAILED } })
+                    (emit TRACE_KEPT { ids: @ids })))
                 (when (and @quiet (> (array/len @done.lines) 0)) (emit TRACE_SAY { left: (array/len @entity.lines) }))))))))
       TRACE_SAY -> ready when (and (> (array/len @entity.lines) 0) (= (default (array/first (array/map @entity.lines (fn l @l.failed))) false) true))
         (log (default (array/first (array/map @entity.lines (fn l @l.text))) "") error)

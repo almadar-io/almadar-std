@@ -1,6 +1,6 @@
 app std-trace-cost [
   version: "1.0.0",
-  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed server operations into rows per behavior, page, trait and event: count, running average, fixed buckets, worst and errors by reason, answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
+  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A failed hop that a declared failure route handled (handledBy) does not fail its operation. A record says whether it is a tick firing (tick, titled by the trait and tick name) and whether it changed something (changed: a step that moved state, a fanout with listeners or a publish).A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed server operations into rows per behavior, page, trait and event: count, running average, fixed buckets, worst and errors by reason, answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
 ]
 ;; @capabilities "fold the measured time and allocations of steps and effects into a ranked table", "fold the kernel's hop feed into operations and figures"
 uses Spec from "almadar-std/trace-cost"
@@ -15,13 +15,13 @@ type CostRanked = { site : string!, trait : string!, event : string!, op : strin
 type TraceOpId = { kernel : number!, n : number! }
 type TraceProcess = { kind : string!, ordinal : number! }
 type TraceDeclaredBy = { kind : string!, trait : string?, entity : string?, page : string?, event : string? }
-type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string? }
+type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string?, handledBy : string? }
 type TraceDropped = { n : number!, sinceSeq : number! }
 
 type TraceMark = { key : string!, opens : boolean!, ns : number!, seq : number!, at : string! }
 type TraceStepSample = { trait : string!, event : string!, ns : number!, measured : boolean! }
-type TraceOpAcc = { key : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, rootKind : string!, firstNs : number!, lastNs : number!, startedAt : instant!, lastSeenAt : instant!, dueAt : instant!, lastSeq : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishFromNs : number?, publishToNs : number?, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, marks : [TraceMark]!, samples : Map string TraceStepSample!, head : [TraceHop]!, bad : [TraceHop]!, tail : [TraceHop]!, leftOut : Map string number!, hopsLeftOut : number!, incomplete : boolean!, late : boolean!, side : "server" | "browser"!, clientRef : string? }
-type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, state : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string? }
+type TraceOpAcc = { key : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, rootKind : string!, firstNs : number!, lastNs : number!, startedAt : instant!, lastSeenAt : instant!, dueAt : instant!, lastSeq : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishFromNs : number?, publishToNs : number?, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, marks : [TraceMark]!, samples : Map string TraceStepSample!, head : [TraceHop]!, bad : [TraceHop]!, tail : [TraceHop]!, leftOut : Map string number!, hopsLeftOut : number!, incomplete : boolean!, late : boolean!, side : "server" | "browser"!, clientRef : string?, tick : boolean!, changed : boolean! }
+type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, state : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string?, tick : boolean!, changed : boolean! }
 
 type TraceSplit = { queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number! }
 type TraceSample = { key : string!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, ns : number!, timed : boolean!, slow : boolean!, error : string!, split : TraceSplit? }
@@ -165,7 +165,7 @@ orbital TraceCostOrbital {
         @tier "policy"
       failedOutcomes : [string] = ["refused", "failed", "dropped"]
         @label "Failing outcomes"
-        @description "A hop with one of these outcomes makes its operation failed and is never left out of the record."
+        @description "A hop with one of these outcomes is never left out of the record, and makes its operation failed unless a declared failure route handled it (handledBy)."
         @tier "policy"
       maxOpenOps : number = 100
         @label "Operations followed at once"
@@ -196,9 +196,12 @@ orbital TraceCostOrbital {
               (let ((id : TraceOpId (default @h.op { kernel: 0, n: 0 })))
                 (let ((key (str/concat (if (= @side "browser") "browser|" "") @h.boot "|" @id.kernel "|" @id.n)))
                   (let ((noMarks : [TraceMark] []) (noSamples : Map string TraceStepSample {}) (noHops : [TraceHop] []) (noLeftOut : Map string number {}))
-                  (let ((blank : TraceOpAcc { key: @key, op: @id, boot: @h.boot, behavior: @behavior, page: "", label: "", rootKind: "", firstNs: @h.tInNs, lastNs: @h.tInNs, startedAt: @at, lastSeenAt: @at, dueAt: @at, lastSeq: @h.seq, queueNs: 0, stepNs: 0, effectNs: 0, callNs: 0, publishFromNs: null, publishToNs: null, failed: "", stoppedAt: "", failedTrait: "", failedEvent: "", marks: @noMarks, samples: @noSamples, head: @noHops, bad: @noHops, tail: @noHops, leftOut: @noLeftOut, hopsLeftOut: 0, incomplete: false, late: (array/some @entity.closed (fn k (= @k @key))), side: @side, clientRef: null }))
+                  (let ((blank : TraceOpAcc { key: @key, op: @id, boot: @h.boot, behavior: @behavior, page: "", label: "", rootKind: "", firstNs: @h.tInNs, lastNs: @h.tInNs, startedAt: @at, lastSeenAt: @at, dueAt: @at, lastSeq: @h.seq, queueNs: 0, stepNs: 0, effectNs: 0, callNs: 0, publishFromNs: null, publishToNs: null, failed: "", stoppedAt: "", failedTrait: "", failedEvent: "", marks: @noMarks, samples: @noSamples, head: @noHops, bad: @noHops, tail: @noHops, leftOut: @noLeftOut, hopsLeftOut: 0, incomplete: false, late: (array/some @entity.closed (fn k (= @k @key))), side: @side, clientRef: null, tick: false, changed: false }))
                   (let ((was : TraceOpAcc (default (object/get @acc @key) @blank))
-                        (bad (array/some @config.failedOutcomes (fn x (= @x @h.outcome))))
+                        (failing (array/some @config.failedOutcomes (fn x (= @x @h.outcome))))
+                        (bad (and (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) (== @h.handledBy null)))
+                        (ticks (= @h.kind "tick"))
+                        (changes (or (and (= @h.kind "step") (= @h.outcome "ok") (!= @h.from @h.to)) (and (= @h.kind "fanout") (> (default @h.listeners 0) 0)) (= @h.kind "published")))
                         (opens (or (= @h.kind "ask") (= @h.kind "deferred") (and (or (= @h.kind "sent") (= @h.kind "called")) (= @h.outcome "ok"))))
                         (closes (or (= @h.kind "answer") (= @h.kind "completed") (= @h.kind "unit")))
                         (markKey (if (or (= @h.kind "ask") (= @h.kind "answer"))
@@ -219,8 +222,8 @@ orbital TraceCostOrbital {
                             (fresh (< (array/len @was.head) @config.firstHops))
                             (longer (array/append @was.tail @h))
                             (namedDoor (and (= @h.kind "door") (!= @h.trait null))))
-                        ;; the title hop: the door that names a trait, else the first step, else the first hop (rootKind "")
-                        (let ((titles (or (= @was.label "") (and @namedDoor (!= @was.rootKind "door")) (and (= @h.kind "step") (= @was.rootKind "")))))
+                        ;; the title hop: the tick firing, else the door that names a trait, else the first step, else the first hop (rootKind "")
+                        (let ((titles (or @ticks (and (!= @was.rootKind "tick") (or (= @was.label "") (and @namedDoor (!= @was.rootKind "door")) (and (= @h.kind "step") (= @was.rootKind "")))))))
                         (let ((sample (object/get @was.samples @sampleKey))
                               (over (and (not @fresh) (> (array/len @longer) @config.lastHops))))
                           (let ((out : TraceHop (default (array/first @longer) @h)))
@@ -228,8 +231,8 @@ orbital TraceCostOrbital {
                               (let ((next : TraceOpAcc {
                                 key: @was.key, op: @was.op, boot: @was.boot, behavior: @was.behavior,
                                 page: (if (= @was.page "") (default @h.declaredBy.page "") @was.page),
-                                label: (if @titles (str/concat (if (= @h.declaredBy.kind "tick") "tick" @h.kind) " " (default @h.trait "") "." (default @h.event "")) @was.label),
-                                rootKind: (if @titles (if @namedDoor "door" (if (= @h.kind "step") "step" "")) @was.rootKind),
+                                label: (if @titles (str/concat (if (= @h.declaredBy.kind "tick") "tick" @h.kind) " " (default @h.trait "") "." (if @ticks (default @h.name "") (default @h.event ""))) @was.label),
+                                rootKind: (if @titles (if @ticks "tick" (if @namedDoor "door" (if (= @h.kind "step") "step" ""))) @was.rootKind),
                                 firstNs: (math/min @was.firstNs @h.tInNs),
                                 lastNs: (math/max @was.lastNs (default @h.tOutNs @h.tInNs)),
                                 startedAt: @was.startedAt,
@@ -247,7 +250,7 @@ orbital TraceCostOrbital {
                                 failedTrait: (if (and @bad (= @was.failed "")) (default @h.trait "") @was.failedTrait),
                                 failedEvent: (if (and @bad (= @was.failed "")) (default @h.event "") @was.failedEvent),
                                 marks: @marks,
-                                samples: (if (and (!= @h.trait null) (or (= @h.kind "step") @bad))
+                                samples: (if (and (!= @h.trait null) (or (= @h.kind "step") @failing))
                                   (let ((sampled : TraceStepSample { trait: (default @h.trait ""), event: (default @h.event ""), ns: (+ (if (== @sample null) 0 (default @sample.ns 0)) (if (= @h.kind "step") @stepTime 0)), measured: (or (if (== @sample null) false (default @sample.measured false)) (and (= @h.kind "step") (!= @h.tOutNs null))) })) (object/set @was.samples @sampleKey @sampled))
                                   @was.samples),
                                 head: (if @fresh (array/append @was.head @h) @was.head),
@@ -258,7 +261,9 @@ orbital TraceCostOrbital {
                                 incomplete: @was.incomplete,
                                 late: @was.late,
                                 side: @was.side,
-                                clientRef: (if (and (== @was.clientRef null) (= @h.kind "door")) @h.clientRef @was.clientRef)
+                                clientRef: (if (and (== @was.clientRef null) (= @h.kind "door")) @h.clientRef @was.clientRef),
+                                tick: (or @was.tick @ticks),
+                                changed: (or @was.changed @changes)
                               })) (object/set @acc @key @next))))))))))))))))
             (when (!= @dropped null)
               (do
@@ -308,7 +313,9 @@ orbital TraceCostOrbital {
                               hopsLeftOut: @o.hopsLeftOut,
                               leftOutByKind: @o.leftOut,
                               side: @o.side,
-                              clientRef: @o.clientRef
+                              clientRef: @o.clientRef,
+                              tick: @o.tick,
+                              changed: @o.changed
                             })) @record))))))) (emit OPS_CLOSED { ops: @records })))
                     (set @entity.evicted (+ @entity.evicted @excess))
                     (set @entity.closed (let ((grown (array/concat @entity.closed @keys))) (array/drop @grown (math/max 0 (- (array/len @grown) @config.closedRemembered)))))
