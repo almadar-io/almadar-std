@@ -14,7 +14,8 @@ type StageFaceKey = { at : number!, ms : number!, shapes : Map string number, lo
 type StageHabit = { every : number!, keys : [StageFaceKey]! }
 type StageFace = { keys : [StageFaceKey]?, habit : string?, during : [StageSpan]? }
 type StageShift = { name : string!, by : number! }
-type StageActor = { id : string!, url : string!, tall : number!, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]? }
+type StageRole = { url : string!, tall : number!, tint : string? }
+type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]? }
 type StageStand = { id : string!, x : number!, y : number!, z : number!, yaw : number! }
 type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, map : string?, wgsl : string?, opacity : number? }
 type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]? }
@@ -131,9 +132,11 @@ orbital RasmStageFilmOrbital {
                         (playing (object/merge { anchor: (- (+ @entity.startMs @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
                           (if (= @was null) {} { from: { animation: @was.clip, anchor: (- (+ @entity.startMs @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } })))
                         (rest : Map string number {})
-                        (tinted (if (= @c.tint null) {} { tint: @c.tint }))
+                        (role : StageRole? (if (= @c.role null) null (object/get @config.roles (default @c.role "") null)))
+                        (tint : string (default @c.tint (if (= @role null) "" (default @role.tint ""))))
+                        (tinted (if (= @tint "") {} { tint: @tint }))
                         (shaped (if (= @c.faces null) {} { shapes: (array/reduce @shifts @rest (fn (acc q) (object/set @acc @q.name (math/max 0 (math/min 1 (+ (default (object/get @acc @q.name) 0) @q.by)))))) }))
-                        (body : [node] [(object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, anchor: "ground", asset: { url: @c.url, dimension: "3d" }, width: @c.tall, animation: @act.clip, play: @playing } @tinted) @shaped)]))
+                        (body : [node] [(object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, anchor: "ground", asset: { url: (default @c.url (if (= @role null) "" @role.url)), dimension: "3d" }, width: (default @c.tall (if (= @role null) 1 @role.tall)), animation: @act.clip, play: @playing } @tinted) @shaped)]))
                     { type: draw-group, id: (str/concat @config.id ":actor:" @c.id), position: { x: @st.x, y: @st.y, z: @st.z }, rotation: [0, (* @st.yaw 0.0174533), 0], items: @body })))))))))
           (emit RASM_PAINT {
             n: @entity.paints,
@@ -209,6 +212,10 @@ orbital RasmStageFilmOrbital {
         @label "Expressions"
         @description "Named expressions: the face shapes each one is made of. A face key names one as its look and wears it at a share of its strength."
         @tier "presentation"
+      roles : Map string StageRole = {}
+        @label "Cast table"
+        @description "Who can act: each role's model, how tall it stands and its tint. An actor names its role; a height or a tint of its own goes before the role's."
+        @tier "domain"
       habits : Map string StageHabit = {}
         @label "Habits of a face"
         @description "What a face does again and again by itself, such as blinking: keys that start over after the stated number of milliseconds. A face names one as its habit."

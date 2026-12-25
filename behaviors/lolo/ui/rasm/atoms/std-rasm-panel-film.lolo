@@ -29,6 +29,7 @@ orbital RasmPanelFilmOrbital {
     startMs : number @description "The epoch ms the film's clock counts from." = 0
     w : number @description "The canvas width." = 0
     h : number @description "The canvas height." = 0
+    left : boolean @description "Whether the film has already gone home." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -43,6 +44,9 @@ orbital RasmPanelFilmOrbital {
         (set @entity.h ?height)
         (set @entity.paints (+ @entity.paints 1))
         (emit FILM_PAINT { n: @entity.paints })
+      RASM_POINTER -> playing when (and (= ?kind "down") (= @config.leaves true) (< ?x (+ (/ (- @entity.w (* @config.width (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 320 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))) (< ?y (+ (/ (- @entity.h (* @config.height (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 28 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))))
+        (set @entity.left true)
+        (navigate @config.home)
       RASM_POINTER -> playing when (= ?kind "down")
         (emit FILM_STEP { by: 1 })
       RASM_POINTER -> playing when (!= ?kind "down")
@@ -50,6 +54,9 @@ orbital RasmPanelFilmOrbital {
         (emit FILM_STEP { by: 1 })
       RASM_HOTKEY -> playing when (= ?code "ArrowLeft")
         (emit FILM_STEP { by: -1 })
+      RASM_HOTKEY -> playing when (and (= ?code "Escape") (= @config.leaves true))
+        (set @entity.left true)
+        (navigate @config.home)
       RASM_HOTKEY -> playing
       FILM_STEP -> playing when (> ?by 0)
         (let ((t (- (time/epoch-ms @now) @entity.startMs)) (reels : [FilmReel] @config.reels) (reel : FilmReel? (array/nth @reels @entity.reel)) (lines : [FilmLine] (if (= @reel null) [] @reel.lines)) (next : FilmLine? (array/find @lines (fn l (> @l.at @t)))))
@@ -65,6 +72,10 @@ orbital RasmPanelFilmOrbital {
             (set @entity.startMs (- (time/epoch-ms @now) (if (= @before null) 0 @before.at)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FILM_PAINT { n: @entity.paints })
+      FILM_TICK -> playing when (and (= @config.leaves true) (>= (+ @entity.reel 1) (array/len @config.reels)) (= @entity.left false) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop @config.reels @entity.reel) 0 (fn (a r) @r.ms))))
+        (set @entity.left true)
+        (navigate @config.home)
+      FILM_TICK -> playing when (>= (+ @entity.reel 1) (array/len @config.reels))
       FILM_TICK -> playing when (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take @config.reels (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms)))
         (set @entity.reel (+ @entity.reel 1))
         (set @entity.startMs (time/epoch-ms @now))
@@ -131,27 +142,27 @@ orbital RasmPanelFilmOrbital {
                         { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":left"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @edge, height: @far, fill: @config.edge },
                         { type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":top"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: @far, height: @edge, fill: @config.edge }] },
                       { type: draw-group, id: (str/concat @config.id ":" @reel.id ":" @p.id ":shade"), position: { x: 0, y: 0, z: 2 }, animation: (object/get @plays (str/concat @p.id ":fade") @lit), items: [{ type: draw-shape, id: (str/concat @config.id ":" @reel.id ":" @p.id ":dark"), shape: rect, anchor: "top-left", position: { x: (- 0 @far), y: (- 0 @far), z: 0 }, width: @far, height: @far, fill: @config.paper }] }] }] }] })) }],
-            texts: (let ((out : [RasmText] (array/flatten (array/map @lines (fn (l i)
+            texts: (let ((out : [RasmText] (array/concat (if (= @config.leaves false) [] [{ id: (str/concat @config.id ":home"), text: @config.homeLabel, x: (+ @left (* @k 40)), y: (+ @top (* @k 3)), z: 50, align: "left", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 18 @k)) "px body"), width: (* @k 280) }]) (array/flatten (array/map @lines (fn (l i)
               (let ((x (+ @left (* @k @config.lineInset))) (w (* @k (- @config.width (* 2 @config.lineInset))))
                     (glyph (/ @l.speakMs (math/max 1 (str/len @l.text))))
                     (show (as { durationMs: @total, startMs: @entity.startMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (* (- @l.at 1) @per), opacity: 0 }, { at: (* (+ @l.at 200) @per), opacity: 1 }, { at: (* (+ @l.at (- @l.ms 250)) @per), opacity: 1 }, { at: (* (+ @l.at @l.ms) @per), opacity: 0 }] } RasmAnimation)))
                 (array/concat
                   [{ id: (str/concat @config.id ":" @reel.id ":line:" @i), text: @l.text, x: @x, y: (+ @top (* @k @config.lineY)), z: 5, align: "center", baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), wrap: true, width: @w, animation: @show, reveal: { startMs: (+ @entity.startMs @l.at), perGlyphMs: @glyph, durationMs: 160 } }]
                   (if (= @l.who null) [] [{ id: (str/concat @config.id ":" @reel.id ":who:" @i), key: @l.who, x: @x, y: (+ @top (* @k (- @config.lineY 34))), z: 5, align: "center", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: @w, animation: @show }])
-                  (if (= @l.subKey null) [] [{ id: (str/concat @config.id ":" @reel.id ":sub:" @i), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 5, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w, animation: @show }]))))))))
+                  (if (= @l.subKey null) [] [{ id: (str/concat @config.id ":" @reel.id ":sub:" @i), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 5, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w, animation: @show }])))))))))
               @out)
           }))
       FILM_PAINT -> playing when (= @entity.w 0)
     }
 
     ticks {
-      filmTick every 200ms in playing when (and (> @entity.w 0) (< (+ @entity.reel 1) (array/len @config.reels)))
+      filmTick every 200ms in playing when (and (> @entity.w 0) (or (< (+ @entity.reel 1) (array/len @config.reels)) (and (= @config.leaves true) (= @entity.left false))))
         (emit FILM_TICK { })
     }
 
     emits {
       FILM_TICK -> internal
-        @description "200 ms passed while another reel waits."
+        @description "200 ms passed while another reel, or the way home, waits."
         @tier "internal"
       FILM_STEP -> internal { by : number! }
         @description "Go to the next line, or with -1 to the line before."
@@ -168,9 +179,9 @@ orbital RasmPanelFilmOrbital {
       RASM_RESIZE { width : number!  height : number! }
         @description "Fit the page to the canvas; the first size starts the film."
       RASM_HOTKEY { code : string! }
-        @description "The right arrow goes to the next line, the left arrow to the line before."
-      RASM_POINTER { kind : string! }
-        @description "A press goes to the next line."
+        @description "The right arrow goes to the next line, the left arrow to the line before, Escape leaves the film."
+      RASM_POINTER { kind : string!  x : number  y : number }
+        @description "A press goes to the next line; a press on the way home, in the page's top left corner, leaves the film."
     }
 
     config {
@@ -217,6 +228,18 @@ orbital RasmPanelFilmOrbital {
       dim : string = "#9a988f"
         @label "Name and subtitle colour"
         @description "The colour of the speaker's name and of the subtitle."
+        @tier "presentation"
+      leaves : boolean = false
+        @label "Goes home"
+        @description "Whether the film goes back to its home page when it is over, on Escape, and on a press on the words in the top left corner; off stays on the last picture."
+        @tier "policy"
+      home : string = "/"
+        @label "Home page"
+        @description "The page the film goes back to when it leaves."
+        @tier "policy"
+      homeLabel : string = "‹"
+        @label "Way home"
+        @description "What stands in the top left corner when the film goes home."
         @tier "presentation"
       reels : [FilmReel] = []
         @label "Reels"
