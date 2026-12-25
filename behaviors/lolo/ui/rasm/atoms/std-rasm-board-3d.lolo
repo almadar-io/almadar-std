@@ -88,8 +88,8 @@ orbital RasmBoard3DOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       INIT -> ready
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
-        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id (if (= @config.placeId "") @config.id @config.placeId))))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id (if (= @config.placeId "") @config.id @config.placeId)))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_PLACE -> ready
@@ -490,6 +490,10 @@ orbital RasmBoard3DOrbital {
       id : string = "board"
         @label "Board id"
         @description "The RASM_PLACE key whose rect the scene fills, and the RASM_BOARD and RASM_BOARD_LOOK3D id it takes."
+        @tier "presentation"
+      placeId : string = ""
+        @label "Place id"
+        @description "The RASM_PLACE key whose rect the scene fills when it is not `id`: a scene laid over another board takes that board's key. Empty uses `id`."
         @tier "presentation"
       paintId : string = "board3d"
         @label "Paint id"
