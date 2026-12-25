@@ -193,6 +193,10 @@ orbital TraceCostOrbital {
         @label "Last hops kept"
         @description "The last hops of an operation kept in its record; the middle is counted by kind, failing hops excepted."
         @tier "policy"
+      foldChunk : number = 200
+        @label "Operations handed over at once"
+        @description "One OPS_CLOSED carries at most this many records, at least 1; the rest close at the next firing, at once."
+        @tier "policy"
       closedRemembered : number = 200
         @label "Closed operations remembered"
         @description "A hop for one of them opens a record marked late."
@@ -313,9 +317,11 @@ orbital TraceCostOrbital {
     ticks {
       closeQuiet at @entity.wakeAt in ready [background]
         (let ((all : [TraceOpAcc] (array/sort (object/values @entity.open) "lastSeenAt" "asc")))
-          (let ((excess (math/max 0 (- (array/len @all) @config.maxOpenOps))))
-            (let ((evictedOps : [TraceOpAcc] (array/take @all @excess)))
-              (let ((closing : [TraceOpAcc] (array/concat @evictedOps (array/filter (array/drop @all @excess) (fn o (>= (time/diff @now @o.dueAt "ms") 0))))))
+          (let ((excess (math/max 0 (- (array/len @all) @config.maxOpenOps)))
+                (chunk (math/max 1 @config.foldChunk)))
+            (let ((evictedOps : [TraceOpAcc] (array/take @all (math/min @excess @chunk)))
+                  (due : [TraceOpAcc] (array/concat (array/take @all @excess) (array/filter (array/drop @all @excess) (fn o (>= (time/diff @now @o.dueAt "ms") 0))))))
+              (let ((closing : [TraceOpAcc] (array/take @due @chunk)))
                 (let ((keys (array/map @closing (fn o @o.key))))
                   (do
                     (when (> (array/len @closing) 0)
@@ -363,11 +369,13 @@ orbital TraceCostOrbital {
                               tick: @o.tick,
                               changed: @o.changed
                             })) @record))))))) (emit OPS_CLOSED { ops: @records })))
-                    (set @entity.evicted (+ @entity.evicted @excess))
+                    (set @entity.evicted (+ @entity.evicted (array/len @evictedOps)))
                     (set @entity.closed (let ((grown (array/concat @entity.closed @keys))) (array/drop @grown (math/max 0 (- (array/len @grown) @config.closedRemembered)))))
                     (set @entity.open (object/omit @entity.open @keys))
-                    (set @entity.wakeAt (let ((next (array/first (array/sort (object/values @entity.open) "dueAt" "asc"))))
-                      (if (== @next null) null @next.dueAt)))))))))
+                    ;; what is over one chunk is closed by the next firing, at once
+                    (set @entity.wakeAt (if (> (array/len @due) @chunk) (time/add @now 1 "ms")
+                      (let ((next (array/first (array/sort (object/values @entity.open) "dueAt" "asc"))))
+                        (if (== @next null) null @next.dueAt))))))))))
     }
 
     emits {
@@ -455,53 +463,73 @@ orbital TraceCostOrbital {
                           (let ((traitSample : TraceSample { key: (str/concat @pre "trait|" @o.behavior "|" @t), side: @o.side, level: "trait", behavior: @o.behavior, page: "", trait: @t, event: "", ns: (array/reduce @measured 0 (fn sum s (+ @sum @s.ns))), timed: (and (not @o.incomplete) (> (array/len @measured) 0)), slow: false, error: (if (= @o.failedTrait @t) @o.failed ""), split: null })) @traitSample))))
                       (array/map @o.steps (fn s
                         (let ((eventSample : TraceSample { key: (str/concat @pre "event|" @o.behavior "|" @s.trait "|" @s.event), side: @o.side, level: "event", behavior: @o.behavior, page: "", trait: @s.trait, event: @s.event, ns: @s.ns, timed: (and (not @o.incomplete) @s.measured), slow: false, error: (if (and (= @o.failedTrait @s.trait) (= @o.failedEvent @s.event)) @o.failed ""), split: null })) @eventSample))))))))))
-                (none : [TraceSample] []))
-          ;; a label past maxOrigins of its side and behavior is counted under "other origins"
-          (let ((samples : [TraceSample] (array/reduce @raw @none (fn out s
-                  (if (or (!= @s.level "origin") (!= (object/get @entity.rows @s.key) null) (array/some @out (fn x (= @x.key @s.key))))
-                    (array/append @out @s)
+                (byRaw (array/groupBy @raw "key"))
+                (newOrigins : [string] (array/unique (array/map (array/filter @raw (fn s (and (= @s.level "origin") (== (object/get @entity.rows @s.key) null)))) (fn s @s.key))))
+                (noGate : Map string number {})
+                (blankSample : TraceSample { key: "", side: "server", level: "behavior", behavior: "", page: "", trait: "", event: "", ns: 0, timed: false, slow: false, error: "", split: null }))
+          ;; a label past maxOrigins of its side and behavior is counted under "other origins"; decided once per new label
+          (let ((gate : Map string number (array/reduce @newOrigins @noGate (fn gates k
+                  (let ((s : TraceSample (default (array/first (default (object/get @byRaw @k) [])) @blankSample)))
                     (let ((held (array/len (array/filter (object/values @entity.rows) (fn r (and (= @r.level "origin") (= @r.side @s.side) (= @r.behavior @s.behavior) (!= @r.event "other origins"))))))
-                          (fresh (array/len (array/unique (array/map (array/filter @out (fn x (and (= @x.level "origin") (= @x.side @s.side) (= @x.behavior @s.behavior) (!= @x.event "other origins") (== (object/get @entity.rows @x.key) null)))) (fn x @x.key))))))
-                      (if (< (+ @held @fresh) @config.maxOrigins)
-                        (array/append @out @s)
-                        (let ((other : TraceSample { key: (str/concat (if (= @s.side "browser") "browser|" "") "origin|" @s.behavior "||other origins"), side: @s.side, level: "origin", behavior: @s.behavior, page: "", trait: "", event: "other origins", ns: @s.ns, timed: @s.timed, slow: @s.slow, error: @s.error, split: @s.split }))
-                          (array/append @out @other)))))))))
+                          (countKey (str/concat "fresh|" @s.side "|" @s.behavior)))
+                      (let ((fresh : number (default (object/get @gates @countKey) 0)))
+                        (if (< (+ @held @fresh) @config.maxOrigins)
+                          (object/set @gates @countKey (+ @fresh 1))
+                          (object/set @gates (str/concat "no|" @k) 1)))))))))
+          (let ((samples : [TraceSample] (array/map @raw (fn s
+                  (if (== (object/get @gate (str/concat "no|" @s.key)) null) @s
+                    (let ((other : TraceSample { key: (str/concat (if (= @s.side "browser") "browser|" "") "origin|" @s.behavior "||other origins"), side: @s.side, level: "origin", behavior: @s.behavior, page: "", trait: "", event: "other origins", ns: @s.ns, timed: @s.timed, slow: @s.slow, error: @s.error, split: @s.split }))
+                      @other))))))
+            (let ((keys : [string] (array/unique (array/map @samples (fn s @s.key))))
+                  (groups (array/groupBy @samples "key")))
             (when (> (array/len @samples) 0)
               (do
-                (set @entity.rows (array/reduce @samples @entity.rows (fn acc s
-                  (let ((found (object/get @acc @s.key)))
+                ;; each touched row is merged once with everything the batch holds for its key
+                (set @entity.rows (array/reduce @keys @entity.rows (fn acc k
+                  (let ((group : [TraceSample] (default (object/get @groups @k) []))
+                        (found (object/get @acc @k)))
+                    (let ((s : TraceSample (default (array/first @group) @blankSample)))
                     (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (and (= @r.side @s.side) (= @r.behavior @s.behavior))))) @config.maxRowsPerBehavior)) @acc
                       (let ((noErrors : Map string number {}))
                       (let ((blank : TraceFigureRow { key: @s.key, side: @s.side, level: @s.level, behavior: @s.behavior, page: @s.page, trait: @s.trait, event: @s.event, count: 0, timed: 0, avgNs: 0, maxNs: 0, buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0)), split: null, slow: 0, errors: @noErrors, otherErrors: 0, lastAt: @now }))
                       (let ((was : TraceFigureRow (default @found @blank))
-                            (slot (array/len (array/filter @config.bucketsMs (fn b (> @s.ns (* @b 1000000)))))))
-                        (let ((timed (+ @was.timed (if @s.timed 1 0)))
-                              (known (and (!= @s.error "") (!= (object/get @was.errors @s.error) null)))
-                              (room (< (array/len (object/keys @was.errors)) @config.maxErrorKinds)))
+                            (times : [TraceSample] (array/filter @group (fn x @x.timed)))
+                            (faults : [TraceSample] (array/filter @group (fn x (!= @x.error "")))))
+                        (let ((n (array/len @times))
+                              (slots : [number] (array/map @times (fn x (array/len (array/filter @config.bucketsMs (fn b (> @x.ns (* @b 1000000))))))))
+                              (errors : Map string number (array/reduce @faults @was.errors (fn kinds x
+                                (if (or (!= (object/get @kinds @x.error) null) (< (array/len (object/keys @kinds)) @config.maxErrorKinds))
+                                  (object/set @kinds @x.error (+ (default (object/get @kinds @x.error) 0) 1))
+                                  @kinds)))))
                           (let ((row : TraceFigureRow {
                             key: @was.key, side: @was.side, level: @was.level, behavior: @was.behavior, page: @was.page, trait: @was.trait, event: @was.event,
-                            count: (+ @was.count 1),
-                            timed: @timed,
-                            avgNs: (if @s.timed (+ @was.avgNs (default (/ (- @s.ns @was.avgNs) @timed) 0)) @was.avgNs),
-                            maxNs: (if @s.timed (math/max @was.maxNs @s.ns) @was.maxNs),
-                            buckets: (if @s.timed (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (default (array/nth @was.buckets @i) 0) (if (= @i @slot) 1 0)))) @was.buckets),
-                            split: (if (or (== @s.split null) (not @s.timed)) @was.split
-                              (if (== @was.split null) @s.split
-                                (let ((mean : TraceSplit { queueNs: (+ @was.split.queueNs (default (/ (- @s.split.queueNs @was.split.queueNs) @timed) 0)),
-                                      stepNs: (+ @was.split.stepNs (default (/ (- @s.split.stepNs @was.split.stepNs) @timed) 0)),
-                                      effectNs: (+ @was.split.effectNs (default (/ (- @s.split.effectNs @was.split.effectNs) @timed) 0)),
-                                      callNs: (+ @was.split.callNs (default (/ (- @s.split.callNs @was.split.callNs) @timed) 0)),
-                                      publishNs: (+ @was.split.publishNs (default (/ (- @s.split.publishNs @was.split.publishNs) @timed) 0)) })) @mean))),
-                            slow: (+ @was.slow (if @s.slow 1 0)),
-                            errors: (if (and (!= @s.error "") (or @known @room)) (object/set @was.errors @s.error (+ (default (object/get @was.errors @s.error) 0) 1)) @was.errors),
-                            otherErrors: (+ @was.otherErrors (if (and (!= @s.error "") (not (or @known @room))) 1 0)),
+                            count: (+ @was.count (array/len @group)),
+                            timed: (+ @was.timed @n),
+                            avgNs: (array/reduce (array/range @n) @was.avgNs (fn avg i
+                              (let ((x : TraceSample (default (array/nth @times @i) @s)))
+                                (+ @avg (default (/ (- @x.ns @avg) (+ (+ @was.timed @i) 1)) 0))))),
+                            maxNs: (array/reduce @times @was.maxNs (fn top x (math/max @top @x.ns))),
+                            buckets: (if (= @n 0) @was.buckets (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (default (array/nth @was.buckets @i) 0) (array/len (array/filter @slots (fn at (= @at @i)))))))),
+                            split: (array/reduce (array/range @n) @was.split (fn mean i
+                              (let ((x : TraceSample (default (array/nth @times @i) @s))
+                                    (nth (+ (+ @was.timed @i) 1)))
+                                (if (== @x.split null) @mean
+                                  (if (== @mean null) @x.split
+                                    (let ((next : TraceSplit { queueNs: (+ @mean.queueNs (default (/ (- @x.split.queueNs @mean.queueNs) @nth) 0)),
+                                          stepNs: (+ @mean.stepNs (default (/ (- @x.split.stepNs @mean.stepNs) @nth) 0)),
+                                          effectNs: (+ @mean.effectNs (default (/ (- @x.split.effectNs @mean.effectNs) @nth) 0)),
+                                          callNs: (+ @mean.callNs (default (/ (- @x.split.callNs @mean.callNs) @nth) 0)),
+                                          publishNs: (+ @mean.publishNs (default (/ (- @x.split.publishNs @mean.publishNs) @nth) 0)) })) @next)))))),
+                            slow: (+ @was.slow (array/len (array/filter @group (fn x @x.slow)))),
+                            errors: @errors,
+                            otherErrors: (+ @was.otherErrors (- (array/len @faults) (- (array/sum (object/values @errors)) (array/sum (object/values @was.errors))))),
                             lastAt: @now
-                          })) (object/set @acc @s.key @row)))))))))))
+                          })) (object/set @acc @k @row))))))))))))
                 (set @entity.overflow (+ @entity.overflow (array/len (array/filter @samples (fn s (and (= @s.side "server") (== (object/get @entity.rows @s.key) null)))))))
                 (set @entity.overflowBy (array/reduce (array/filter @samples (fn s (== (object/get @entity.rows @s.key) null))) @entity.overflowBy (fn acc s
                   (let ((of : string (str/concat (if (= @s.side "browser") "browser|" "") @s.behavior)))
                     (object/set @acc @of (+ (default (object/get @acc @of) 0) 1))))))
-                (emit FIGURES_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @samples (fn s (= @s.key @r.key))))) }))))))
+                (emit FIGURES_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (!= (object/get @groups @r.key) null))) }))))))))
       FIGURES_LOAD -> ready
         (let ((kept : [TraceFigureRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
@@ -660,7 +688,9 @@ orbital TraceCostOrbital {
                                           spikes: (array/sort (array/filter @all (fn s (> @s.atMs (- @newest (* @width @config.spikeBuckets))))) "atMs" "asc"),
                                           lastAt: @now
                                         })) (object/set @acc @key @row)))))))))))))))
-                (emit BEHAVIORS_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @counted (fn o (= @r.key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior)))))) })))))
+                (let ((noKeys : Map string number {}))
+                (let ((touched : Map string number (array/reduce @counted @noKeys (fn keys o (object/set @keys (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior) 1)))))
+                  (emit BEHAVIORS_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (!= (object/get @touched @r.key) null))) })))))))
       BEHAVIORS_LOAD -> ready
         (let ((kept : [TraceBehaviorRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
@@ -939,11 +969,12 @@ orbital TraceCostOrbital {
                           (let ((minute (* 60000 @index))
                                 (key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior "|" (math/mod @index @keep))))
                             (let ((found : TraceMinuteRow? (object/get @acc.rows @key)))
-                              (let ((mine (array/filter (object/values @acc.rows) (fn r (= @r.side @o.side)))))
+                              ;; the other rows are scanned only for a key not held yet
                                 (let ((refused (or (and (!= @found null) (> (default @found.minute 0) @minute))
                                                  (and (== @found null)
-                                                      (not (array/some @mine (fn r (= @r.behavior @o.behavior))))
-                                                      (>= (array/len (array/unique (array/map @mine (fn r @r.behavior)))) @config.maxSeriesBehaviors))))
+                                                      (let ((mine (array/filter (object/values @acc.rows) (fn r (= @r.side @o.side)))))
+                                                        (and (not (array/some @mine (fn r (= @r.behavior @o.behavior))))
+                                                             (>= (array/len (array/unique (array/map @mine (fn r @r.behavior)))) @config.maxSeriesBehaviors))))))
                                       (same (if (== @found null) false (= (default @found.minute 0) @minute)))
                                       (timedOp (not @o.incomplete))
                                       (slot (array/len (array/filter @config.bucketsMs (fn b (> @o.totalNs (* @b 1000000)))))))
@@ -957,7 +988,7 @@ orbital TraceCostOrbital {
                                             totalNs: (+ (if @same (default @found.totalNs 0) 0) (if @timedOp @o.totalNs 0)),
                                             buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if @same (default (array/nth (default @found.buckets []) @i) 0) 0) (if (and @timedOp (= @i @slot)) 1 0))))
                                           })) (as { rows: (object/set @acc.rows @key @row), dropped: @acc.dropped, touched: (object/set @acc.touched @key 1) } TraceSeriesAcc)))))
-                                    @next))))))))))
+                                    @next)))))))))
                   (do
                     (set @entity.rows @done.rows)
                     (set @entity.dropped @done.dropped)
