@@ -81,6 +81,7 @@ orbital RasmSurfaceOrbital {
     pendingOrigins : Map string RasmOrigin @description "Origins announced in a parent origin the surface has not heard yet: each joins `origins` once its parent has, so the canvas only ever gets whole chains." = {}
     origins : Map string RasmOrigin @description "Every origin RASM_ORIGIN announced, by id: its position in the origin it sits in, the scale its children are drawn at there, and the rect (in that same space) that clips what is drawn in it. The canvas resolves the chains." = {}
     focused : string @description "The control id the last RASM_FOCUS named, empty for none: the surface draws the two-tone focus ring around the paint node of that id." = ""
+    down : [string] @description "With holdOnce, the hold keys pressed and not yet let go." = []
   }
 
   trait RasmSurface -> RasmSurfaceRun [client] {
@@ -88,6 +89,7 @@ orbital RasmSurfaceOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.down [])
         (set @entity.viewW @config.width)
         (set @entity.viewH @config.height)
         (set @entity.root @config.rootRect)
@@ -276,7 +278,7 @@ orbital RasmSurfaceOrbital {
           assetsEvent: "SURFACE_ASSETS"
           settledEvent: "SURFACE_SETTLED"
           keyMap: (object/merge { Tab: "KEY_NEXT", "Shift+Tab": "KEY_PREVIOUS", Enter: "KEY_ACTIVATE", Space: "KEY_ACTIVATE", ArrowRight: (if (= @entity.dir "rtl") "KEY_DECREASE" "KEY_INCREASE"), ArrowUp: "KEY_INCREASE", ArrowLeft: (if (= @entity.dir "rtl") "KEY_INCREASE" "KEY_DECREASE"), ArrowDown: "KEY_DECREASE", Escape: "KEY_ESCAPE", PageUp: "KEY_PAGE_UP", PageDown: "KEY_PAGE_DOWN", Home: "KEY_HOME", End: "KEY_END" } (array/reduce (array/range 0 (math/min 32 (array/len @config.hotkeys))) {} (fn acc i (object/set @acc (default (array/nth @config.hotkeys @i) "") (default (array/nth ["KEY_HOT_0", "KEY_HOT_1", "KEY_HOT_2", "KEY_HOT_3", "KEY_HOT_4", "KEY_HOT_5", "KEY_HOT_6", "KEY_HOT_7", "KEY_HOT_8", "KEY_HOT_9", "KEY_HOT_10", "KEY_HOT_11", "KEY_HOT_12", "KEY_HOT_13", "KEY_HOT_14", "KEY_HOT_15", "KEY_HOT_16", "KEY_HOT_17", "KEY_HOT_18", "KEY_HOT_19", "KEY_HOT_20", "KEY_HOT_21", "KEY_HOT_22", "KEY_HOT_23", "KEY_HOT_24", "KEY_HOT_25", "KEY_HOT_26", "KEY_HOT_27", "KEY_HOT_28", "KEY_HOT_29", "KEY_HOT_30", "KEY_HOT_31"] @i) "KEY_HOT_0")))))
-          keyUpMap: (object/merge {} (array/reduce (array/range 0 (math/min 8 (array/len @config.holdKeys))) {} (fn acc i (object/set @acc (default (array/nth @config.holdKeys @i) "") (default (array/nth ["KEY_UP_0", "KEY_UP_1", "KEY_UP_2", "KEY_UP_3", "KEY_UP_4", "KEY_UP_5", "KEY_UP_6", "KEY_UP_7"] @i) "KEY_UP_0")))))
+          keyUpMap: (object/merge {} (array/reduce (array/range 0 (math/min 16 (array/len @config.holdKeys))) {} (fn acc i (object/set @acc (default (array/nth @config.holdKeys @i) "") (default (array/nth ["KEY_UP_0", "KEY_UP_1", "KEY_UP_2", "KEY_UP_3", "KEY_UP_4", "KEY_UP_5", "KEY_UP_6", "KEY_UP_7", "KEY_UP_8", "KEY_UP_9", "KEY_UP_10", "KEY_UP_11", "KEY_UP_12", "KEY_UP_13", "KEY_UP_14", "KEY_UP_15"] @i) "KEY_UP_0")))))
           drawables: (array/concat (let ((g (if @config.ground (object/get @entity.looks "surface/ground/idle" null) null))) (let ((hidO : [string] (array/reduce (object/keys @entity.drawn.origins) (array/concat (default @entity.drawn.held []) (array/filter @entity.drawn.hidden (fn h (not (array/includes @entity.drawn.leaving @h))))) (fn acc k (array/concat @acc (array/filter (object/keys @entity.drawn.origins) (fn o (and (not (array/includes @acc @o)) (array/includes @acc (let ((oo : RasmOrigin (object/get @entity.drawn.origins @o { x: 0, y: 0, scale: 1, origin: "" }))) @oo.origin)))))))))) (let ((made (array/map (array/filter (array/sort (object/values @entity.drawn.paints) "z" "asc") (fn e (and (not (array/includes (default @entity.drawn.held []) @e.id)) (or (not (array/includes @entity.drawn.hidden @e.id)) (array/includes @entity.drawn.leaving @e.id)) (not (array/includes @hidO (if (object/has @entity.drawn.paintOrigins @e.id) (object/get @entity.drawn.paintOrigins @e.id "") (object/get @entity.drawn.placedIn @e.id "")))) (not (array/includes @hidO (object/get @entity.drawn.placedIn @e.id "")))))) (fn e { id: @e.id, z: @e.z, origin: (if (object/has @entity.drawn.paintOrigins @e.id) (object/get @entity.drawn.paintOrigins @e.id "") (object/get @entity.drawn.placedIn @e.id "")), items: (let ((raw (array/concat (let ((named : [RasmText] (array/filter (let ((ts : [RasmText] (default @e.texts []))) @ts) (fn t (!= @t.plateId null))))) (if (= (array/len @named) 0) @e.nodes (let ((bare : [string] (array/map (array/filter @named (fn t (= (str/trim (default (if (!= @t.text null) @t.text (i18n/t (default @t.key "") (as (default @t.params {}) RasmTextParams))) "")) ""))) (fn t (default @t.plateId ""))))) (if (= (array/len @bare) 0) @e.nodes (array/filter @e.nodes (fn n (not (array/includes @bare (default (object/get (default (as @n RasmNamedNode) {}) "id") ""))))))))) (array/map (let ((hrs : [RasmHitRegion] (default @e.hitRegions []))) @hrs) (fn g (let ((own (as (default @g.textParams {}) RasmTextParams))) (let ((hn : node { type: draw-shape, shape: "rect", id: @g.id, anchor: "top-left", position: { x: @g.x, y: @g.y, z: (default @g.z 0) }, width: @g.w, height: @g.h, fill: "rgba(0,0,0,0)", hit: true, hitText: (if (!= @g.text null) @g.text (i18n/t (default @g.textKey "") @own)) })) @hn)))) (array/map @e.texts (fn t (let ((said (default (if (!= @t.text null) @t.text (let ((own (as (if (= @t.paramKeys null) (default @t.params {}) (object/merge (default @t.params {}) (let ((pk : RasmParamKeys (default @t.paramKeys {}))) (object/fromEntries (array/map (object/keys @pk) (fn k [@k, (default (i18n/t (default (object/get @pk @k null) "")) "")])))))) RasmTextParams))) (i18n/t (default @t.key "") (as (if (= @t.locale null) @own (object/set @own "locale" (default @t.locale ""))) RasmTextParams)))) ""))) (let ((shown (if (= @t.vertical true) (str/join (array/map (array/range 0 (str/len @said)) (fn i (str/slice @said @i (+ @i 1)))) "\n") @said))) (let ((line : boolean (and (!= @t.maxWidth null) (!= (default @t.truncate true) false) (!= (default @t.fit "none") "shrink") (= @t.clip null) (= @t.travel null) (!= (default @t.vertical false) true)))) (let ((num : boolean (and (!= @t.width null) (= (default @t.wrap true) false) (= (default @t.truncate true) false) (= @t.maxLines null) (= (default @t.fit "none") "none") (= @t.reveal null) (!= (default @t.vertical false) true)))) (let ((made : node { type: draw-text, id: @t.id, text: @shown, anchor: "top-left", position: { x: (if @line (- @t.x (if (= @t.align "center") (/ (default @t.maxWidth 0) 2) (if (or (= @t.align "right") (= @t.align "end")) (default @t.maxWidth 0) 0))) (if @num (+ @t.x (if (= @t.align "center") (/ (default @t.width 0) 2) (if (or (= @t.align "right") (= @t.align "end")) (default @t.width 0) 0))) @t.x)), y: @t.y, z: @t.z }, truncate: (or @line (and (!= @t.width null) (!= (default @t.truncate true) false) (!= (default @t.fit "none") "shrink") (or (= (default @t.wrap true) false) (!= @t.maxLines null)))), maxLines: @t.maxLines, align: @t.align, baseline: @t.baseline, color: @t.color, font: @t.font, runs: @t.runs, spring: @t.spring, width: (if @line @t.maxWidth (if @num null @t.width)), wrap: (if @line false @t.wrap), measure: @t.measure, animation: @t.animation, reveal: @t.reveal, maxWidth: (if @line null (if @num @t.width @t.maxWidth)), height: @t.height, fit: @t.fit, minSize: @t.minSize, halo: @t.halo, hit: (default @t.hit false), selectionStart: (default @t.selectionStart 0), selectionEnd: (default @t.selectionEnd 0), selectionColor: @t.selectionColor, semantic: (if (= @t.role null) null { role: @t.role, name: @said, level: @t.level }) })) (let ((inner : node (if (or (= @t.rotate null) (= @t.rotate 0)) @made { type: draw-group, id: (str/concat @t.id ":rotate"), position: { x: (default @t.pivotX @t.x), y: (default @t.pivotY @t.y), z: @t.z }, rotate: @t.rotate, items: [{ type: draw-group, id: (str/concat @t.id ":origin"), position: { x: (- 0 (default @t.pivotX @t.x)), y: (- 0 (default @t.pivotY @t.y)) }, items: [@made] }] }))) (if (and (= @t.clip null) (= @t.travel null)) @inner { type: draw-group, id: (str/concat @t.id ":frame"), position: { x: 0, y: 0, z: @t.z }, clip: @t.clip, items: [(if (= @t.travel null) @inner { type: draw-group, id: (str/concat @t.id ":travel"), position: { x: 0, y: 0 }, animation: @t.travel, items: [@inner] })] }))))))))))) (far (* @entity.drawn.moveSign @config.transition.distance)) (dur @config.transition.durationMs)) (if (array/includes @entity.drawn.leaving @e.id) [{ type: draw-group, id: (str/concat @config.id ":leave:" @e.id), position: { x: 0, y: 0 }, animation: { startMs: @entity.drawn.movedMs, durationMs: @dur, loop: false, keyframes: [{ at: 0, opacity: 1, offsetX: 0 }, { at: 0.98, opacity: 0, offsetX: (- 0 @far) }, { at: 1, opacity: 0, offsetX: (- 0 (* @entity.drawn.moveSign (* 4 @entity.viewW))) }] }, items: @raw }] (if (array/includes @entity.drawn.entering @e.id) (let ((wait (* (array/indexOf @entity.drawn.entering @e.id) @config.transition.staggerMs))) [{ type: draw-group, id: (str/concat @config.id ":enter:" @e.id), position: { x: 0, y: 0 }, animation: { startMs: @entity.drawn.movedMs, durationMs: (+ @dur @wait), loop: false, keyframes: [{ at: 0, opacity: 0, offsetX: @far }, { at: (/ @wait (+ @dur @wait)), opacity: 0, offsetX: @far }, { at: 1, opacity: 1, offsetX: 0 }] }, items: @raw }]) @raw))) }))) (tid (array/flatten (array/map @config.targets (fn t @t.fragments))))) (array/concat (array/map @config.targets (fn t { type: draw-group, id: (str/concat @config.id ":target:" @t.id), position: { x: 0, y: 0 }, target: { id: @t.id, width: (math/max 1 (math/ceil @entity.viewW)), height: (math/max 1 (math/ceil (if @config.pageScroll (math/max @entity.viewH @entity.fillMin) @entity.viewH))) }, items: (array/flatten (array/map (array/filter @made (fn m (array/includes @t.fragments @m.id))) (fn m @m.items))) })) (if (= @g null) [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":ground"), position: { x: 0, y: 0 }, anchor: "top-left", width: @entity.viewW, height: @entity.viewH, fill: @g.fill, material: @g.material, spring: @g.spring, hit: false, fixed: @config.pageScroll }]) (array/flatten (array/map (array/filter @made (fn m (and (not (array/includes @tid @m.id)) (or (= @m.origin "") (object/has @entity.drawn.origins @m.origin))))) (fn m (let ((sc (array/find (object/values @entity.drawn.scrubs) (fn s (array/includes @s.paints @m.id))))) (let ((its (if (= @sc null) @m.items (let ((moved : [node] [{ type: draw-group, id: (str/concat @config.id ":scrub:" @m.id), position: { x: 0, y: 0 }, animation: { clock: "scroll", from: (default @sc.from 0), to: (default @sc.to 0), keyframes: (default @sc.keyframes []) }, items: @m.items }])) @moved)))) (let ((pin (and (array/includes @config.fixed @m.id) (or (= (array/len @config.fixedOn) 0) (array/includes @config.fixedOn @entity.breakpoint))))) (let ((placed : [node] (if @pin (let ((pinned : [node] [{ type: draw-group, id: (str/concat @config.id ":fixed:" @m.id), position: { x: 0, y: 0, z: @m.z }, fixed: true, items: @its }])) @pinned) @its))) (if (= @m.origin "") (if @pin @placed [{ type: draw-group, id: (str/concat @config.id ":z:" @m.id), position: { x: 0, y: 0, z: @m.z }, items: @placed }]) [{ type: draw-group, id: (str/concat @config.id ":in:" @m.id), position: { x: 0, y: 0, z: @m.z }, origin: @m.origin, items: @placed }])))))))))))) (let ((fp (if (= @entity.drawn.focused "") null (array/find (array/filter (object/values @entity.drawn.paints) (fn e (not (array/includes @entity.drawn.hidden @e.id)))) (fn e (array/some @e.nodes (fn n (= (let ((b (as @n RasmRingBox))) @b.id) @entity.drawn.focused)))))))) (let ((fe (if (= @fp null) null (array/find @fp.nodes (fn n (= (let ((b (as @n RasmRingBox))) @b.id) @entity.drawn.focused))))) (ro (object/get @entity.looks "focus/ring/outer" null)) (ri (object/get @entity.looks "focus/ring/inner" null))) (let ((ring : [node] (if (or (= @fe null) (= @ro null) (= @ri null)) [] (let ((b (as @fe RasmRingBox))) (let ((cn (default @b.corners { radius: [0, 0, 0, 0], kind: "round" }))) (array/map [{ d: 4, l: @ro, k: "outer" }, { d: 2, l: @ri, k: "inner" }] (fn s { type: draw-shape, id: (str/concat @config.id ":focus:" @s.k), shape: "rect", anchor: "top-left", position: { x: (- @b.position.x @s.d), y: (- @b.position.y @s.d), z: @b.position.z }, width: (+ (default @b.width 0) (* 2 @s.d)), height: (+ (default @b.height 0) (* 2 @s.d)), stroke: @s.l.stroke, strokeWidth: @s.l.strokeWidth, corners: { radius: (array/map (default @cn.radius [0, 0, 0, 0]) (fn r (+ @r @s.d))), kind: (default @cn.kind "round") }, hit: false })))))) (o (if (= @fp null) "" (if (object/has @entity.drawn.paintOrigins @fp.id) (object/get @entity.drawn.paintOrigins @fp.id "") (object/get @entity.drawn.placedIn @fp.id ""))))) (let ((held : [node] (if (and (and (!= @fp null) (> (array/len @ring) 0)) (and (array/includes @config.fixed @fp.id) (or (= (array/len @config.fixedOn) 0) (array/includes @config.fixedOn @entity.breakpoint)))) [{ type: draw-group, id: (str/concat @config.id ":focus:fixed"), position: { x: 0, y: 0 }, fixed: true, items: @ring }] @ring))) (if (= @o "") @held (if (object/has @entity.drawn.origins @o) [{ type: draw-group, id: (str/concat @config.id ":focus:in"), position: { x: 0, y: 0 }, origin: @o, items: @held }] [])))))))
         })
       POINTER_DOWN -> ready
@@ -331,89 +333,330 @@ orbital RasmSurfaceOrbital {
       KEY_END -> ready
         (emit RASM_KEY { key: "end" })
       KEY_HOT_0 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 0) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 0) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_1 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 1) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 1) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_2 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 2) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 2) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_3 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 3) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 3) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_4 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 4) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 4) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_5 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 5) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 5) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_6 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 6) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 6) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_7 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 7) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 7) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_8 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 8) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 8) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_9 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 9) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 9) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_10 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 10) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 10) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_11 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 11) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 11) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_12 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 12) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 12) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_13 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 13) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 13) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_14 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 14) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 14) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_15 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 15) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 15) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_16 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 16) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 16) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_17 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 17) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 17) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_18 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 18) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 18) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_19 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 19) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 19) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_20 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 20) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 20) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_21 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 21) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 21) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_22 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 22) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 22) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_23 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 23) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 23) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_24 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 24) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 24) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_25 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 25) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 25) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_26 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 26) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 26) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_27 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 27) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 27) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_28 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 28) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 28) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_29 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 29) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 29) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_30 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 30) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 30) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_31 -> ready
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 31) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 31) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_UP_0 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 0) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 0) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_1 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 1) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 1) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_2 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 2) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 2) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_3 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 3) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 3) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_4 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 4) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 4) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_5 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 5) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 5) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_6 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 6) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 6) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_7 -> ready
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 7) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 7) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_8 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 8) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_9 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 9) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_10 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 10) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_11 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 11) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_12 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 12) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_13 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 13) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_14 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 14) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_15 -> ready
+        (let ((code : string (default (array/nth @config.holdKeys 15) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
     }
 
     state dirty {
       INIT -> dirty
+        (set @entity.down [])
         (set @entity.viewW @config.width)
         (set @entity.viewH @config.height)
         (set @entity.root @config.rootRect)
@@ -599,7 +842,7 @@ orbital RasmSurfaceOrbital {
           assetsEvent: "SURFACE_ASSETS"
           settledEvent: "SURFACE_SETTLED"
           keyMap: (object/merge { Tab: "KEY_NEXT", "Shift+Tab": "KEY_PREVIOUS", Enter: "KEY_ACTIVATE", Space: "KEY_ACTIVATE", ArrowRight: (if (= @entity.dir "rtl") "KEY_DECREASE" "KEY_INCREASE"), ArrowUp: "KEY_INCREASE", ArrowLeft: (if (= @entity.dir "rtl") "KEY_INCREASE" "KEY_DECREASE"), ArrowDown: "KEY_DECREASE", Escape: "KEY_ESCAPE", PageUp: "KEY_PAGE_UP", PageDown: "KEY_PAGE_DOWN", Home: "KEY_HOME", End: "KEY_END" } (array/reduce (array/range 0 (math/min 32 (array/len @config.hotkeys))) {} (fn acc i (object/set @acc (default (array/nth @config.hotkeys @i) "") (default (array/nth ["KEY_HOT_0", "KEY_HOT_1", "KEY_HOT_2", "KEY_HOT_3", "KEY_HOT_4", "KEY_HOT_5", "KEY_HOT_6", "KEY_HOT_7", "KEY_HOT_8", "KEY_HOT_9", "KEY_HOT_10", "KEY_HOT_11", "KEY_HOT_12", "KEY_HOT_13", "KEY_HOT_14", "KEY_HOT_15", "KEY_HOT_16", "KEY_HOT_17", "KEY_HOT_18", "KEY_HOT_19", "KEY_HOT_20", "KEY_HOT_21", "KEY_HOT_22", "KEY_HOT_23", "KEY_HOT_24", "KEY_HOT_25", "KEY_HOT_26", "KEY_HOT_27", "KEY_HOT_28", "KEY_HOT_29", "KEY_HOT_30", "KEY_HOT_31"] @i) "KEY_HOT_0")))))
-          keyUpMap: (object/merge {} (array/reduce (array/range 0 (math/min 8 (array/len @config.holdKeys))) {} (fn acc i (object/set @acc (default (array/nth @config.holdKeys @i) "") (default (array/nth ["KEY_UP_0", "KEY_UP_1", "KEY_UP_2", "KEY_UP_3", "KEY_UP_4", "KEY_UP_5", "KEY_UP_6", "KEY_UP_7"] @i) "KEY_UP_0")))))
+          keyUpMap: (object/merge {} (array/reduce (array/range 0 (math/min 16 (array/len @config.holdKeys))) {} (fn acc i (object/set @acc (default (array/nth @config.holdKeys @i) "") (default (array/nth ["KEY_UP_0", "KEY_UP_1", "KEY_UP_2", "KEY_UP_3", "KEY_UP_4", "KEY_UP_5", "KEY_UP_6", "KEY_UP_7", "KEY_UP_8", "KEY_UP_9", "KEY_UP_10", "KEY_UP_11", "KEY_UP_12", "KEY_UP_13", "KEY_UP_14", "KEY_UP_15"] @i) "KEY_UP_0")))))
           drawables: (array/concat (let ((g (if @config.ground (object/get @entity.looks "surface/ground/idle" null) null))) (let ((hidO : [string] (array/reduce (object/keys @entity.drawn.origins) (array/concat (default @entity.drawn.held []) (array/filter @entity.drawn.hidden (fn h (not (array/includes @entity.drawn.leaving @h))))) (fn acc k (array/concat @acc (array/filter (object/keys @entity.drawn.origins) (fn o (and (not (array/includes @acc @o)) (array/includes @acc (let ((oo : RasmOrigin (object/get @entity.drawn.origins @o { x: 0, y: 0, scale: 1, origin: "" }))) @oo.origin)))))))))) (let ((made (array/map (array/filter (array/sort (object/values @entity.drawn.paints) "z" "asc") (fn e (and (not (array/includes (default @entity.drawn.held []) @e.id)) (or (not (array/includes @entity.drawn.hidden @e.id)) (array/includes @entity.drawn.leaving @e.id)) (not (array/includes @hidO (if (object/has @entity.drawn.paintOrigins @e.id) (object/get @entity.drawn.paintOrigins @e.id "") (object/get @entity.drawn.placedIn @e.id "")))) (not (array/includes @hidO (object/get @entity.drawn.placedIn @e.id "")))))) (fn e { id: @e.id, z: @e.z, origin: (if (object/has @entity.drawn.paintOrigins @e.id) (object/get @entity.drawn.paintOrigins @e.id "") (object/get @entity.drawn.placedIn @e.id "")), items: (let ((raw (array/concat (let ((named : [RasmText] (array/filter (let ((ts : [RasmText] (default @e.texts []))) @ts) (fn t (!= @t.plateId null))))) (if (= (array/len @named) 0) @e.nodes (let ((bare : [string] (array/map (array/filter @named (fn t (= (str/trim (default (if (!= @t.text null) @t.text (i18n/t (default @t.key "") (as (default @t.params {}) RasmTextParams))) "")) ""))) (fn t (default @t.plateId ""))))) (if (= (array/len @bare) 0) @e.nodes (array/filter @e.nodes (fn n (not (array/includes @bare (default (object/get (default (as @n RasmNamedNode) {}) "id") ""))))))))) (array/map (let ((hrs : [RasmHitRegion] (default @e.hitRegions []))) @hrs) (fn g (let ((own (as (default @g.textParams {}) RasmTextParams))) (let ((hn : node { type: draw-shape, shape: "rect", id: @g.id, anchor: "top-left", position: { x: @g.x, y: @g.y, z: (default @g.z 0) }, width: @g.w, height: @g.h, fill: "rgba(0,0,0,0)", hit: true, hitText: (if (!= @g.text null) @g.text (i18n/t (default @g.textKey "") @own)) })) @hn)))) (array/map @e.texts (fn t (let ((said (default (if (!= @t.text null) @t.text (let ((own (as (if (= @t.paramKeys null) (default @t.params {}) (object/merge (default @t.params {}) (let ((pk : RasmParamKeys (default @t.paramKeys {}))) (object/fromEntries (array/map (object/keys @pk) (fn k [@k, (default (i18n/t (default (object/get @pk @k null) "")) "")])))))) RasmTextParams))) (i18n/t (default @t.key "") (as (if (= @t.locale null) @own (object/set @own "locale" (default @t.locale ""))) RasmTextParams)))) ""))) (let ((shown (if (= @t.vertical true) (str/join (array/map (array/range 0 (str/len @said)) (fn i (str/slice @said @i (+ @i 1)))) "\n") @said))) (let ((line : boolean (and (!= @t.maxWidth null) (!= (default @t.truncate true) false) (!= (default @t.fit "none") "shrink") (= @t.clip null) (= @t.travel null) (!= (default @t.vertical false) true)))) (let ((num : boolean (and (!= @t.width null) (= (default @t.wrap true) false) (= (default @t.truncate true) false) (= @t.maxLines null) (= (default @t.fit "none") "none") (= @t.reveal null) (!= (default @t.vertical false) true)))) (let ((made : node { type: draw-text, id: @t.id, text: @shown, anchor: "top-left", position: { x: (if @line (- @t.x (if (= @t.align "center") (/ (default @t.maxWidth 0) 2) (if (or (= @t.align "right") (= @t.align "end")) (default @t.maxWidth 0) 0))) (if @num (+ @t.x (if (= @t.align "center") (/ (default @t.width 0) 2) (if (or (= @t.align "right") (= @t.align "end")) (default @t.width 0) 0))) @t.x)), y: @t.y, z: @t.z }, truncate: (or @line (and (!= @t.width null) (!= (default @t.truncate true) false) (!= (default @t.fit "none") "shrink") (or (= (default @t.wrap true) false) (!= @t.maxLines null)))), maxLines: @t.maxLines, align: @t.align, baseline: @t.baseline, color: @t.color, font: @t.font, runs: @t.runs, spring: @t.spring, width: (if @line @t.maxWidth (if @num null @t.width)), wrap: (if @line false @t.wrap), measure: @t.measure, animation: @t.animation, reveal: @t.reveal, maxWidth: (if @line null (if @num @t.width @t.maxWidth)), height: @t.height, fit: @t.fit, minSize: @t.minSize, halo: @t.halo, hit: (default @t.hit false), selectionStart: (default @t.selectionStart 0), selectionEnd: (default @t.selectionEnd 0), selectionColor: @t.selectionColor, semantic: (if (= @t.role null) null { role: @t.role, name: @said, level: @t.level }) })) (let ((inner : node (if (or (= @t.rotate null) (= @t.rotate 0)) @made { type: draw-group, id: (str/concat @t.id ":rotate"), position: { x: (default @t.pivotX @t.x), y: (default @t.pivotY @t.y), z: @t.z }, rotate: @t.rotate, items: [{ type: draw-group, id: (str/concat @t.id ":origin"), position: { x: (- 0 (default @t.pivotX @t.x)), y: (- 0 (default @t.pivotY @t.y)) }, items: [@made] }] }))) (if (and (= @t.clip null) (= @t.travel null)) @inner { type: draw-group, id: (str/concat @t.id ":frame"), position: { x: 0, y: 0, z: @t.z }, clip: @t.clip, items: [(if (= @t.travel null) @inner { type: draw-group, id: (str/concat @t.id ":travel"), position: { x: 0, y: 0 }, animation: @t.travel, items: [@inner] })] }))))))))))) (far (* @entity.drawn.moveSign @config.transition.distance)) (dur @config.transition.durationMs)) (if (array/includes @entity.drawn.leaving @e.id) [{ type: draw-group, id: (str/concat @config.id ":leave:" @e.id), position: { x: 0, y: 0 }, animation: { startMs: @entity.drawn.movedMs, durationMs: @dur, loop: false, keyframes: [{ at: 0, opacity: 1, offsetX: 0 }, { at: 0.98, opacity: 0, offsetX: (- 0 @far) }, { at: 1, opacity: 0, offsetX: (- 0 (* @entity.drawn.moveSign (* 4 @entity.viewW))) }] }, items: @raw }] (if (array/includes @entity.drawn.entering @e.id) (let ((wait (* (array/indexOf @entity.drawn.entering @e.id) @config.transition.staggerMs))) [{ type: draw-group, id: (str/concat @config.id ":enter:" @e.id), position: { x: 0, y: 0 }, animation: { startMs: @entity.drawn.movedMs, durationMs: (+ @dur @wait), loop: false, keyframes: [{ at: 0, opacity: 0, offsetX: @far }, { at: (/ @wait (+ @dur @wait)), opacity: 0, offsetX: @far }, { at: 1, opacity: 1, offsetX: 0 }] }, items: @raw }]) @raw))) }))) (tid (array/flatten (array/map @config.targets (fn t @t.fragments))))) (array/concat (array/map @config.targets (fn t { type: draw-group, id: (str/concat @config.id ":target:" @t.id), position: { x: 0, y: 0 }, target: { id: @t.id, width: (math/max 1 (math/ceil @entity.viewW)), height: (math/max 1 (math/ceil (if @config.pageScroll (math/max @entity.viewH @entity.fillMin) @entity.viewH))) }, items: (array/flatten (array/map (array/filter @made (fn m (array/includes @t.fragments @m.id))) (fn m @m.items))) })) (if (= @g null) [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":ground"), position: { x: 0, y: 0 }, anchor: "top-left", width: @entity.viewW, height: @entity.viewH, fill: @g.fill, material: @g.material, spring: @g.spring, hit: false, fixed: @config.pageScroll }]) (array/flatten (array/map (array/filter @made (fn m (and (not (array/includes @tid @m.id)) (or (= @m.origin "") (object/has @entity.drawn.origins @m.origin))))) (fn m (let ((sc (array/find (object/values @entity.drawn.scrubs) (fn s (array/includes @s.paints @m.id))))) (let ((its (if (= @sc null) @m.items (let ((moved : [node] [{ type: draw-group, id: (str/concat @config.id ":scrub:" @m.id), position: { x: 0, y: 0 }, animation: { clock: "scroll", from: (default @sc.from 0), to: (default @sc.to 0), keyframes: (default @sc.keyframes []) }, items: @m.items }])) @moved)))) (let ((pin (and (array/includes @config.fixed @m.id) (or (= (array/len @config.fixedOn) 0) (array/includes @config.fixedOn @entity.breakpoint))))) (let ((placed : [node] (if @pin (let ((pinned : [node] [{ type: draw-group, id: (str/concat @config.id ":fixed:" @m.id), position: { x: 0, y: 0, z: @m.z }, fixed: true, items: @its }])) @pinned) @its))) (if (= @m.origin "") (if @pin @placed [{ type: draw-group, id: (str/concat @config.id ":z:" @m.id), position: { x: 0, y: 0, z: @m.z }, items: @placed }]) [{ type: draw-group, id: (str/concat @config.id ":in:" @m.id), position: { x: 0, y: 0, z: @m.z }, origin: @m.origin, items: @placed }])))))))))))) (let ((fp (if (= @entity.drawn.focused "") null (array/find (array/filter (object/values @entity.drawn.paints) (fn e (not (array/includes @entity.drawn.hidden @e.id)))) (fn e (array/some @e.nodes (fn n (= (let ((b (as @n RasmRingBox))) @b.id) @entity.drawn.focused)))))))) (let ((fe (if (= @fp null) null (array/find @fp.nodes (fn n (= (let ((b (as @n RasmRingBox))) @b.id) @entity.drawn.focused))))) (ro (object/get @entity.looks "focus/ring/outer" null)) (ri (object/get @entity.looks "focus/ring/inner" null))) (let ((ring : [node] (if (or (= @fe null) (= @ro null) (= @ri null)) [] (let ((b (as @fe RasmRingBox))) (let ((cn (default @b.corners { radius: [0, 0, 0, 0], kind: "round" }))) (array/map [{ d: 4, l: @ro, k: "outer" }, { d: 2, l: @ri, k: "inner" }] (fn s { type: draw-shape, id: (str/concat @config.id ":focus:" @s.k), shape: "rect", anchor: "top-left", position: { x: (- @b.position.x @s.d), y: (- @b.position.y @s.d), z: @b.position.z }, width: (+ (default @b.width 0) (* 2 @s.d)), height: (+ (default @b.height 0) (* 2 @s.d)), stroke: @s.l.stroke, strokeWidth: @s.l.strokeWidth, corners: { radius: (array/map (default @cn.radius [0, 0, 0, 0]) (fn r (+ @r @s.d))), kind: (default @cn.kind "round") }, hit: false })))))) (o (if (= @fp null) "" (if (object/has @entity.drawn.paintOrigins @fp.id) (object/get @entity.drawn.paintOrigins @fp.id "") (object/get @entity.drawn.placedIn @fp.id ""))))) (let ((held : [node] (if (and (and (!= @fp null) (> (array/len @ring) 0)) (and (array/includes @config.fixed @fp.id) (or (= (array/len @config.fixedOn) 0) (array/includes @config.fixedOn @entity.breakpoint)))) [{ type: draw-group, id: (str/concat @config.id ":focus:fixed"), position: { x: 0, y: 0 }, fixed: true, items: @ring }] @ring))) (if (= @o "") @held (if (object/has @entity.drawn.origins @o) [{ type: draw-group, id: (str/concat @config.id ":focus:in"), position: { x: 0, y: 0 }, origin: @o, items: @held }] [])))))))
         })
       POINTER_DOWN -> dirty
@@ -651,85 +894,325 @@ orbital RasmSurfaceOrbital {
       KEY_END -> dirty
         (emit RASM_KEY { key: "end" })
       KEY_HOT_0 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 0) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 0) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_1 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 1) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 1) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_2 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 2) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 2) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_3 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 3) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 3) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_4 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 4) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 4) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_5 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 5) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 5) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_6 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 6) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 6) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_7 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 7) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 7) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_8 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 8) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 8) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_9 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 9) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 9) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_10 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 10) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 10) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_11 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 11) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 11) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_12 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 12) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 12) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_13 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 13) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 13) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_14 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 14) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 14) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_15 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 15) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 15) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_16 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 16) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 16) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_17 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 17) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 17) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_18 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 18) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 18) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_19 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 19) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 19) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_20 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 20) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 20) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_21 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 21) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 21) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_22 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 22) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 22) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_23 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 23) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 23) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_24 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 24) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 24) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_25 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 25) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 25) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_26 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 26) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 26) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_27 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 27) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 27) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_28 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 28) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 28) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_29 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 29) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 29) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_30 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 30) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 30) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_HOT_31 -> dirty
-        (emit RASM_HOTKEY { code: (default (array/nth @config.hotkeys 31) "") })
+        (let ((code : string (default (array/nth @config.hotkeys 31) "")))
+          (when (not (array/includes @entity.down @code))
+            (do
+              (emit RASM_HOTKEY { code: @code })
+              (when (and @config.holdOnce (array/includes @config.holdKeys @code))
+                (set @entity.down (array/append @entity.down @code))))))
       KEY_UP_0 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 0) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 0) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_1 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 1) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 1) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_2 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 2) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 2) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_3 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 3) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 3) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_4 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 4) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 4) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_5 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 5) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 5) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_6 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 6) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 6) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
       KEY_UP_7 -> dirty
-        (emit RASM_HOTKEY_UP { code: (default (array/nth @config.holdKeys 7) "") })
+        (let ((code : string (default (array/nth @config.holdKeys 7) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_8 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 8) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_9 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 9) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_10 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 10) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_11 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 11) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_12 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 12) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_13 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 13) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_14 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 14) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
+      KEY_UP_15 -> dirty
+        (let ((code : string (default (array/nth @config.holdKeys 15) "")))
+          (do
+            (emit RASM_HOTKEY_UP { code: @code })
+            (when (array/includes @entity.down @code)
+              (set @entity.down (array/filter @entity.down (fn k (!= @k @code)))))))
     }
 
     ticks {
@@ -1041,6 +1524,22 @@ orbital RasmSurfaceOrbital {
         @description "The hold key in place 6 of `holdKeys` was let go."
       KEY_UP_7 { }
         @description "The hold key in place 7 of `holdKeys` was let go."
+      KEY_UP_8 { }
+        @description "The hold key in place 8 of `holdKeys` was let go."
+      KEY_UP_9 { }
+        @description "The hold key in place 9 of `holdKeys` was let go."
+      KEY_UP_10 { }
+        @description "The hold key in place 10 of `holdKeys` was let go."
+      KEY_UP_11 { }
+        @description "The hold key in place 11 of `holdKeys` was let go."
+      KEY_UP_12 { }
+        @description "The hold key in place 12 of `holdKeys` was let go."
+      KEY_UP_13 { }
+        @description "The hold key in place 13 of `holdKeys` was let go."
+      KEY_UP_14 { }
+        @description "The hold key in place 14 of `holdKeys` was let go."
+      KEY_UP_15 { }
+        @description "The hold key in place 15 of `holdKeys` was let go."
     }
 
     config {
@@ -1106,7 +1605,11 @@ orbital RasmSurfaceOrbital {
         @tier "presentation"
       holdKeys : [string] = []
         @label "Hold keys"
-        @description "Up to eight key codes whose release emits RASM_HOTKEY_UP; list them in `hotkeys` too to hear the press."
+        @description "Up to sixteen key codes whose release emits RASM_HOTKEY_UP; list them in `hotkeys` too to hear the press."
+        @tier "presentation"
+      holdOnce : boolean = false
+        @label "Hold once"
+        @description "On, a press of a key in `holdKeys` that is already down (the system's key repeat) is dropped until its release is heard; other keys keep repeating. A release the page never hears (focus left while the key was down) costs that key's next press."
         @tier "presentation"
       fixed : [string] = []
         @label "Fixed paints"

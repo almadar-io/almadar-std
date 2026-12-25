@@ -1,0 +1,1025 @@
+{
+  "atom": "dev/atoms/std-browser-e2e.lolo",
+  "trait": "BrowserE2e",
+  "cases": [
+    {
+      "id": "smooth-arms-the-page-before-any-press",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-arm"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "PAGE_KEY",
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-without-a-figure-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a smooth step names no figure, or neither a key nor a stick"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_MEASURE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-without-a-key-or-stick-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "figure": "board:hero"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a smooth step names no figure, or neither a key nor a stick"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_MEASURE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-by-pixels-needs-no-figure",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "measure": "pixels"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-arm"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-holds-the-key-down-once-armed",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-arm"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problems\":[]}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-down"
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "key": "e2e",
+                  "keyName": "ArrowRight",
+                  "phase": "down"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-with-a-stick-reads-without-a-key",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "figure": "board:hero",
+          "x": 0.2,
+          "y": 0.8,
+          "x2": 0.3,
+          "y2": 0.8
+        },
+        "stage": "smooth-arm"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problems\":[]}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-record"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "PAGE_KEY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-with-nothing-to-record-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-arm"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"problems\":[\"nothing is drawn as board:hero\"]}"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth: nothing is drawn as board:hero"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_KEY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-reads-the-recording-once-the-key-is-down",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-down"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-record"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE"
+              }
+            ],
+            "neverEmits": [
+              "E2E_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-releases-the-key-after-recording",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-record"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]},{\"t\":312,\"f\":[7,0],\"c\":[]},{\"t\":328,\"f\":[8,0],\"c\":[]},{\"t\":344,\"f\":[9,0],\"c\":[]},{\"t\":360,\"f\":[10,0],\"c\":[]},{\"t\":376,\"f\":[11,0],\"c\":[]}]}"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stage": "smooth-up",
+              "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]},{\"t\":312,\"f\":[7,0],\"c\":[]},{\"t\":328,\"f\":[8,0],\"c\":[]},{\"t\":344,\"f\":[9,0],\"c\":[]},{\"t\":360,\"f\":[10,0],\"c\":[]},{\"t\":376,\"f\":[11,0],\"c\":[]}]}"
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "key": "e2e",
+                  "keyName": "ArrowRight",
+                  "phase": "up"
+                }
+              }
+            ],
+            "neverEmits": [
+              "E2E_DONE",
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-judges-after-the-release",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]},{\"t\":312,\"f\":[7,0],\"c\":[]},{\"t\":328,\"f\":[8,0],\"c\":[]},{\"t\":344,\"f\":[9,0],\"c\":[]},{\"t\":360,\"f\":[10,0],\"c\":[]},{\"t\":376,\"f\":[11,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_SMOOTH_JUDGE"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-steady-walk-passes",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]},{\"t\":312,\"f\":[7,0],\"c\":[]},{\"t\":328,\"f\":[8,0],\"c\":[]},{\"t\":344,\"f\":[9,0],\"c\":[]},{\"t\":360,\"f\":[10,0],\"c\":[]},{\"t\":376,\"f\":[11,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-uneven-frame-times-at-one-speed-pass",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":208,\"f\":[0.5,0],\"c\":[]},{\"t\":240,\"f\":[2.5,0],\"c\":[]},{\"t\":256,\"f\":[3.5,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 6 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-step-by-step-walk-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[0,0],\"c\":[]},{\"t\":232,\"f\":[0,0],\"c\":[]},{\"t\":248,\"f\":[0,0],\"c\":[]},{\"t\":264,\"f\":[0,0],\"c\":[]},{\"t\":280,\"f\":[4,0],\"c\":[]},{\"t\":296,\"f\":[4,0],\"c\":[]},{\"t\":312,\"f\":[4,0],\"c\":[]},{\"t\":328,\"f\":[4,0],\"c\":[]},{\"t\":344,\"f\":[4,0],\"c\":[]},{\"t\":360,\"f\":[8,0],\"c\":[]},{\"t\":376,\"f\":[8,0],\"c\":[]},{\"t\":392,\"f\":[8,0],\"c\":[]},{\"t\":408,\"f\":[8,0],\"c\":[]},{\"t\":424,\"f\":[8,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 15 frames, median 0/s, 2 jumps, longest stall 64 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure jumped 2 times, 0 cuts declared; figure stood still 64 ms, limit 50 (figure: 15 frames, median 0/s, 2 jumps, longest stall 64 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-stall-in-the-walk-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[4,0],\"c\":[]},{\"t\":296,\"f\":[4,0],\"c\":[]},{\"t\":312,\"f\":[4,0],\"c\":[]},{\"t\":328,\"f\":[4,0],\"c\":[]},{\"t\":344,\"f\":[5,0],\"c\":[]},{\"t\":360,\"f\":[6,0],\"c\":[]},{\"t\":376,\"f\":[7,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 64 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure stood still 64 ms, limit 50 (figure: 12 frames, median 62.5/s, 0 jumps, longest stall 64 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-control-a-stall-within-the-declared-limit-passes",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero",
+          "stallMs": 80
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[4,0],\"c\":[]},{\"t\":296,\"f\":[4,0],\"c\":[]},{\"t\":312,\"f\":[4,0],\"c\":[]},{\"t\":328,\"f\":[4,0],\"c\":[]},{\"t\":344,\"f\":[5,0],\"c\":[]},{\"t\":360,\"f\":[6,0],\"c\":[]},{\"t\":376,\"f\":[7,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 64 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-back-step-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[4,0],\"c\":[]},{\"t\":312,\"f\":[5,0],\"c\":[]},{\"t\":328,\"f\":[6,0],\"c\":[]},{\"t\":344,\"f\":[7,0],\"c\":[]},{\"t\":360,\"f\":[8,0],\"c\":[]},{\"t\":376,\"f\":[9,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 1 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure stepped back 1 times, 0 allowed (figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 1 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-control-an-allowed-back-step-passes",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero",
+          "back": 1
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[4,0],\"c\":[]},{\"t\":312,\"f\":[5,0],\"c\":[]},{\"t\":328,\"f\":[6,0],\"c\":[]},{\"t\":344,\"f\":[7,0],\"c\":[]},{\"t\":360,\"f\":[8,0],\"c\":[]},{\"t\":376,\"f\":[9,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 1 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-declared-cut-is-allowed",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero",
+          "cuts": 1
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[105,0],\"c\":[]},{\"t\":312,\"f\":[106,0],\"c\":[]},{\"t\":328,\"f\":[107,0],\"c\":[]},{\"t\":344,\"f\":[108,0],\"c\":[]},{\"t\":360,\"f\":[109,0],\"c\":[]},{\"t\":376,\"f\":[110,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 1 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-control-an-undeclared-cut-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[105,0],\"c\":[]},{\"t\":312,\"f\":[106,0],\"c\":[]},{\"t\":328,\"f\":[107,0],\"c\":[]},{\"t\":344,\"f\":[108,0],\"c\":[]},{\"t\":360,\"f\":[109,0],\"c\":[]},{\"t\":376,\"f\":[110,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 1 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure jumped 1 times, 0 cuts declared (figure: 12 frames, median 62.5/s, 1 jumps, longest stall 0 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-figure-that-never-moves-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[3,0],\"c\":[]},{\"t\":216,\"f\":[3,0],\"c\":[]},{\"t\":232,\"f\":[3,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[3,0],\"c\":[]},{\"t\":280,\"f\":[3,0],\"c\":[]},{\"t\":296,\"f\":[3,0],\"c\":[]},{\"t\":312,\"f\":[3,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 8 frames, median 0/s, 0 jumps, longest stall 112 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure never moved (figure: 8 frames, median 0/s, 0 jumps, longest stall 112 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-frames-before-the-settle-time-are-ignored",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":0,\"f\":[0,0],\"c\":[]},{\"t\":100,\"f\":[40,0],\"c\":[]},{\"t\":184,\"f\":[40,0],\"c\":[]},{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 5 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-too-few-frames-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 3 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: figure: too few frames after 200 ms (figure: 3 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-camera-that-steps-fails-beside-a-steady-figure",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero",
+          "camera": "board:scene"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[0,0]},{\"t\":216,\"f\":[1,0],\"c\":[0,0]},{\"t\":232,\"f\":[2,0],\"c\":[0,0]},{\"t\":248,\"f\":[3,0],\"c\":[0,0]},{\"t\":264,\"f\":[4,0],\"c\":[0,0]},{\"t\":280,\"f\":[5,0],\"c\":[5,0]},{\"t\":296,\"f\":[6,0],\"c\":[5,0]},{\"t\":312,\"f\":[7,0],\"c\":[5,0]},{\"t\":328,\"f\":[8,0],\"c\":[5,0]},{\"t\":344,\"f\":[9,0],\"c\":[5,0]},{\"t\":360,\"f\":[10,0],\"c\":[5,0]},{\"t\":376,\"f\":[11,0],\"c\":[5,0]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps",
+                "smooth ArrowRight camera: 12 frames, median 0/s, 1 jumps, longest stall 96 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth ArrowRight: camera jumped 1 times, 0 cuts declared; camera stood still 96 ms, limit 50 (figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps | camera: 12 frames, median 0/s, 1 jumps, longest stall 96 ms, 0 back-steps)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-control-a-gliding-camera-passes",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero",
+          "camera": "board:scene"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[0,0]},{\"t\":216,\"f\":[1,0],\"c\":[1,0]},{\"t\":232,\"f\":[2,0],\"c\":[2,0]},{\"t\":248,\"f\":[3,0],\"c\":[3,0]},{\"t\":264,\"f\":[4,0],\"c\":[4,0]},{\"t\":280,\"f\":[5,0],\"c\":[5,0]},{\"t\":296,\"f\":[6,0],\"c\":[6,0]},{\"t\":312,\"f\":[7,0],\"c\":[7,0]},{\"t\":328,\"f\":[8,0],\"c\":[8,0]},{\"t\":344,\"f\":[9,0],\"c\":[9,0]},{\"t\":360,\"f\":[10,0],\"c\":[10,0]},{\"t\":376,\"f\":[11,0],\"c\":[11,0]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps",
+                "smooth ArrowRight camera: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-by-pixels-judges-the-picture",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "measure": "pixels"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0],\"c\":[]},{\"t\":216,\"f\":[0.5],\"c\":[]},{\"t\":232,\"f\":[1],\"c\":[]},{\"t\":248,\"f\":[1.5],\"c\":[]},{\"t\":264,\"f\":[2],\"c\":[]},{\"t\":280,\"f\":[2.5],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth ArrowRight pixels: 6 frames, median 31.25/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-stick-walk-is-judged-the-same",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "figure": "board:hero",
+          "x": 0.2,
+          "y": 0.8,
+          "x2": 0.3,
+          "y2": 0.8
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":true,\"problem\":\"\",\"frames\":[{\"t\":200,\"f\":[0,0],\"c\":[]},{\"t\":216,\"f\":[1,0],\"c\":[]},{\"t\":232,\"f\":[2,0],\"c\":[]},{\"t\":248,\"f\":[3,0],\"c\":[]},{\"t\":264,\"f\":[4,0],\"c\":[]},{\"t\":280,\"f\":[5,0],\"c\":[]},{\"t\":296,\"f\":[6,0],\"c\":[]},{\"t\":312,\"f\":[7,0],\"c\":[]},{\"t\":328,\"f\":[8,0],\"c\":[]},{\"t\":344,\"f\":[9,0],\"c\":[]},{\"t\":360,\"f\":[10,0],\"c\":[]},{\"t\":376,\"f\":[11,0],\"c\":[]}]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "entity": {
+              "times": [
+                "smooth stick figure: 12 frames, median 62.5/s, 0 jumps, longest stall 0 ms, 0 back-steps"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "smooth-a-recording-that-broke-off-fails",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "cur": {
+          "do": "smooth",
+          "keyName": "ArrowRight",
+          "figure": "board:hero"
+        },
+        "stage": "smooth-up",
+        "recorded": "{\"ok\":false,\"problem\":\"nothing is drawn as board:hero\",\"frames\":[]}",
+        "times": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SMOOTH_JUDGE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "smooth: nothing is drawn as board:hero"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

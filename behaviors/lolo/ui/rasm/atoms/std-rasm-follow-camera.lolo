@@ -1,8 +1,8 @@
 app std-rasm-follow-camera [
   version: "0.1.0",
-  description: "std-rasm-follow-camera — keeps a focus point in the middle of a std-rasm-board with `camera` on, clamped so the view never leaves the world. CAMERA_FOCUS { x, y, width, height } names the point and the world size in board units (y up); CAMERA_FRAMED (the board's `framed` event) tells how many units the placed board shows. It answers RASM_BOARD_VIEW; a world smaller than the view is centred. CAMERA_KICK { strength, zoom } adds a short shake and zoom punch that decays back to the resting view; it needs a world, and is silent once RASM_MOTION asked for reduced motion."
+  description: "std-rasm-follow-camera — keeps a focus point in the middle of a std-rasm-board with `camera` on, clamped so the view never leaves the world. CAMERA_FOCUS { x, y, width, height } names the point and the world size in board units (y up); CAMERA_FRAMED (the board's `framed` event) tells how many units the placed board shows. It answers RASM_BOARD_VIEW; a world smaller than the view is centred. CAMERA_KICK { strength, zoom } adds a short shake and zoom punch that decays back to the resting view; it needs a world, and is silent once RASM_MOTION asked for reduced motion. `glideMs` eases the view to a new focus instead of cutting, `deadZone` lets the focus wander without moving the view, and `lookAhead` leads in the direction of travel; all run by the clock and are off by default. The first focus, a new world size, a resized board, a jump over `cutDistance` and reduced motion cut."
 ]
-;; @capabilities "follow camera, scrolling board, big world, clamp view, keep hero in view, camera shake, zoom punch, camera kick, reduced motion"
+;; @capabilities "follow camera, scrolling board, big world, clamp view, keep hero in view, camera shake, zoom punch, camera kick, camera glide, dead zone, look ahead, reduced motion"
 
 orbital RasmFollowCameraOrbital {
   entity RasmFollowCameraRun [runtime] {
@@ -19,9 +19,23 @@ orbital RasmFollowCameraOrbital {
     kicking : boolean = false
     kickAt : instant? @description "When the next frame of the running kick is due; null at rest, so nothing wakes."
     kickElapsed : number = 0
+    kickStart : number @description "When the running kick began, epoch ms." = 0
     kickShake : number = 0
     kickZoom : number = 0
     baseZoom : number = 1
+    seen : boolean @description "Whether a focus has arrived since boot." = false
+    snap : boolean @description "The next view cuts instead of gliding." = true
+    ax : number = 0
+    ay : number = 0
+    leadX : number = 0
+    leadY : number = 0
+    fromX : number = 0
+    fromY : number = 0
+    toX : number = 0
+    toY : number = 0
+    gliding : boolean = false
+    glideStart : number @description "When the running glide began, epoch ms." = 0
+    glideAt : instant? @description "When the next frame of the running glide is due; null at rest, so nothing wakes."
   }
 
   trait RasmFollowCamera -> RasmFollowCameraRun [client] {
@@ -31,27 +45,61 @@ orbital RasmFollowCameraOrbital {
       INIT -> ready when @entity.kicking
         (set @entity.kicking false)
         (set @entity.kickAt null)
+        (set @entity.seen false)
+        (set @entity.snap true)
         (emit CAMERA_APPLY { })
       INIT -> ready
+        (set @entity.seen false)
+        (set @entity.snap true)
       CAMERA_FOCUS -> ready
-        (set @entity.x ?x)
-        (set @entity.y ?y)
-        (set @entity.worldW ?width)
-        (set @entity.worldH ?height)
-        (emit CAMERA_APPLY { })
+        (let ((dx (- ?x @entity.x)) (dy (- ?y @entity.y)))
+          (let ((dist (math/hypot @dx @dy)))
+            (let ((jump (or (not @entity.seen) (!= ?width @entity.worldW) (!= ?height @entity.worldH) (and (> @config.cutDistance 0) (> @dist @config.cutDistance)))))
+              (do
+                (set @entity.snap (or @entity.snap @jump))
+                (set @entity.ax (if @jump ?x (math/max (- ?x @config.deadZone) (math/min (+ ?x @config.deadZone) @entity.ax))))
+                (set @entity.ay (if @jump ?y (math/max (- ?y @config.deadZone) (math/min (+ ?y @config.deadZone) @entity.ay))))
+                (set @entity.leadX (if (or @jump @entity.reduced (<= @config.lookAhead 0)) 0 (if (> @dist 0) (default (* @config.lookAhead (/ @dx @dist)) 0) @entity.leadX)))
+                (set @entity.leadY (if (or @jump @entity.reduced (<= @config.lookAhead 0)) 0 (if (> @dist 0) (default (* @config.lookAhead (/ @dy @dist)) 0) @entity.leadY)))
+                (set @entity.seen true)
+                (set @entity.x ?x)
+                (set @entity.y ?y)
+                (set @entity.worldW ?width)
+                (set @entity.worldH ?height)
+                (emit CAMERA_APPLY { })))))
       CAMERA_FRAMED -> ready when (= ?id @config.id)
+        (set @entity.snap (or @entity.snap (!= ?w @entity.viewW) (!= ?h @entity.viewH)))
         (set @entity.viewW ?w)
         (set @entity.viewH ?h)
         (emit CAMERA_APPLY { })
       CAMERA_FRAMED -> ready
       CAMERA_APPLY -> ready when (> @entity.worldW 0)
         (let ((vw (if (> @entity.viewW 0) @entity.viewW @config.width)) (vh (if (> @entity.viewH 0) @entity.viewH @config.height)))
-          (do
-            (set @entity.cx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) @entity.x))))
-            (set @entity.cy (if (<= (+ @entity.worldH (* 2 @config.marginY)) @vh) (/ @entity.worldH 2) (math/max (- (/ @vh 2) @config.marginY) (math/min (+ (- @entity.worldH (/ @vh 2)) @config.marginY) @entity.y))))
-            (set @entity.baseZoom (if (> @config.fitMargin 0) (math/min 1 (default (/ @vh (+ @entity.worldH (* 2 @config.fitMargin))) 1)) 1))
-            (emit CAMERA_SHOW { })))
+          (let ((gx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) (+ @entity.ax @entity.leadX)))))
+                (gy (if (<= (+ @entity.worldH (* 2 @config.marginY)) @vh) (/ @entity.worldH 2) (math/max (- (/ @vh 2) @config.marginY) (math/min (+ (- @entity.worldH (/ @vh 2)) @config.marginY) (+ @entity.ay @entity.leadY)))))
+                (nowMs (time/epoch-ms @now)))
+            (let ((p (if @entity.gliding (math/clamp (default (/ (- @nowMs @entity.glideStart) (math/max 1 @config.glideMs)) 1) 0 1) 1))
+                  (cut (or @entity.snap @entity.reduced (<= @config.glideMs 0))))
+              (let ((curX (if (< @p 1) (+ @entity.fromX (* (- @entity.toX @entity.fromX) @p)) @entity.toX))
+                    (curY (if (< @p 1) (+ @entity.fromY (* (- @entity.toY @entity.fromY) @p)) @entity.toY))
+                    (turned (or (!= @gx @entity.toX) (!= @gy @entity.toY))))
+                (let ((moving (and (not @cut) (or @turned (< @p 1)))))
+                  (do
+                    (set @entity.cx (if @cut @gx @curX))
+                    (set @entity.cy (if @cut @gy @curY))
+                    (set @entity.fromX (if @turned @curX @entity.fromX))
+                    (set @entity.fromY (if @turned @curY @entity.fromY))
+                    (set @entity.glideStart (if @turned @nowMs @entity.glideStart))
+                    (set @entity.toX @gx)
+                    (set @entity.toY @gy)
+                    (set @entity.gliding @moving)
+                    (set @entity.glideAt (if @moving (time/add (time/now) 16 "ms") null))
+                    (set @entity.snap false)
+                    (set @entity.baseZoom (if (> @config.fitMargin 0) (math/min 1 (default (/ @vh (+ @entity.worldH (* 2 @config.fitMargin))) 1)) 1))
+                    (emit CAMERA_SHOW { })))))))
       CAMERA_APPLY -> ready
+        (set @entity.gliding false)
+        (set @entity.glideAt null)
       CAMERA_SHOW -> ready when @entity.kicking
         (let ((left (- 1 (/ @entity.kickElapsed @config.kickMs))) (frame (math/floor (/ @entity.kickElapsed 16))))
           (let ((z (* @entity.baseZoom (+ 1 (* @entity.kickZoom @left)))) (dx (* (if (= (math/mod @frame 2) 0) 1 -1) (* @entity.kickShake @left))) (dy (* (if (< (math/mod @frame 4) 2) 1 -1) (* @entity.kickShake @left))))
@@ -64,19 +112,20 @@ orbital RasmFollowCameraOrbital {
         (set @entity.kicking true)
         (set @entity.kickAt (time/add (time/now) 16 "ms"))
         (set @entity.kickElapsed 0)
+        (set @entity.kickStart (time/epoch-ms @now))
         (set @entity.kickShake (* @config.shake (math/clamp ?strength 0 1)))
         (set @entity.kickZoom (* @config.punch (math/clamp ?zoom 0 1)))
         (emit CAMERA_APPLY { })
       CAMERA_KICK -> ready
-      CAMERA_KICK_FRAME -> ready when (< (+ @entity.kickElapsed 16) @config.kickMs)
-        (set @entity.kickElapsed (+ @entity.kickElapsed 16))
+      CAMERA_KICK_FRAME -> ready when (< (- (time/epoch-ms @now) @entity.kickStart) @config.kickMs)
+        (set @entity.kickElapsed (- (time/epoch-ms @now) @entity.kickStart))
         (set @entity.kickAt (time/add (time/now) 16 "ms"))
         (emit CAMERA_APPLY { })
       CAMERA_KICK_FRAME -> ready
         (set @entity.kicking false)
         (set @entity.kickAt null)
         (emit CAMERA_APPLY { })
-      RASM_MOTION -> ready when (and ?reduced @entity.kicking)
+      RASM_MOTION -> ready when (and ?reduced (or @entity.kicking @entity.gliding))
         (set @entity.reduced true)
         (set @entity.kicking false)
         (set @entity.kickAt null)
@@ -88,6 +137,8 @@ orbital RasmFollowCameraOrbital {
     ticks {
       kickTick at @entity.kickAt in ready
         (emit CAMERA_KICK_FRAME { })
+      glideTick at @entity.glideAt in ready
+        (emit CAMERA_APPLY { })
     }
 
     emits {
@@ -133,6 +184,22 @@ orbital RasmFollowCameraOrbital {
       fitMargin : number = 0
         @label "Room around the world"
         @description "Board units to keep free above and below a world that fills the view: the view zooms out until they fit, and not at all where they already do. 0 keeps the board's own zoom."
+        @tier "presentation"
+      glideMs : number = 0
+        @label "Glide duration"
+        @description "How long, in ms, the view takes to reach a new focus, at a steady speed by the clock. 0 cuts."
+        @tier "presentation"
+      deadZone : number = 0
+        @label "Dead zone"
+        @description "How far, in board units, the focus may wander from the view's aim along each axis before the view follows."
+        @tier "presentation"
+      lookAhead : number = 0
+        @label "Look ahead"
+        @description "How far, in board units, the view leads the focus in its direction of travel. Off under reduced motion."
+        @tier "presentation"
+      cutDistance : number = 4
+        @label "Cut distance"
+        @description "A focus that jumps farther than this, in board units, is a teleport and cuts instead of gliding. 0 never cuts by distance."
         @tier "presentation"
       kickMs : number = 240
         @label "Kick duration"
