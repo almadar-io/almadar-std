@@ -204,45 +204,32 @@ orbital LaunchpadRunningOrbital {
             { type: button, label: "Refresh", icon: refresh-cw, variant: secondary, size: sm, action: REFRESH_PRESSED }
           ] },
           { type: stack, direction: vertical, gap: sm, children: (array/concat
-            [{ type: typography, variant: h4, weight: semibold, content: "Served on this Mac" }]
+            [{ type: typography, variant: caption, weight: semibold, color: muted, content: (str/concat "Served on this Mac · " (array/len @entity.served)) }]
             (if (= @entity.servedError "") [] [{ type: alert, variant: error, title: "Served programs not read", message: @entity.servedError }])
             (if (= (array/len @entity.problems) 0) [] [{ type: alert, variant: warning, title: "Records not read", message: (str/join @entity.problems "; ") }])
             (if (and @entity.servedRead (and (= @entity.servedError "") (= (array/len @entity.served) 0))) [{ type: typography, variant: caption, color: muted, content: "Nothing is being served" }] [])
-            (array/map @entity.served (fn s { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
-              { type: stack, direction: vertical, gap: xs, children: [
-                { type: typography, variant: body, weight: semibold, content: @s.name },
-                { type: typography, variant: caption, color: muted, content: @s.source }
-              ] },
+            [{ type: simple-grid, minChildWidth: "160px", gap: sm, children: (array/map (array/sort (array/map @entity.served (fn p (object/merge @p { started: (default (str/to-number (default (array/nth (str/split @p.mark ":") 1) "0")) 0) }))) "started" "desc") (fn s
               (if (and (!= @s.host null) (and (!= @s.port null) (!= @s.host "0.0.0.0")))
-                { type: button, label: (str/concat "http://" (default @s.host "") ":" (default @s.port 0)), icon: "external-link", variant: secondary, size: sm, href: (str/concat "http://" (default @s.host "") ":" (default @s.port 0)) }
-                { type: typography, variant: caption, color: muted, content: (if (= @s.host null) "no address recorded" (str/concat "listening on " (default @s.host "") (if (= @s.port null) "" (str/concat ":" (default @s.port 0))))) })
-            ] }))) },
+                { type: button, label: @s.name, title: (str/concat "http://" (default @s.host "") ":" (default @s.port 0) " · " @s.source), variant: ghost, size: sm, className: "whitespace-normal break-all", href: (str/concat "http://" (default @s.host "") ":" (default @s.port 0)) }
+                { type: typography, variant: caption, color: muted, className: "px-3 py-1 text-center break-all", content: @s.name }))) }]) },
           { type: stack, direction: vertical, gap: sm, children: (array/concat
-            [{ type: typography, variant: h4, weight: semibold, content: "On the local box" }]
+            [{ type: typography, variant: caption, weight: semibold, color: muted, content: (str/concat "On the local box · " (array/len @entity.box)) }]
             (if (= @entity.boxError "") [] [{ type: alert, variant: error, title: "Local box not read", message: @entity.boxError }])
             (if @entity.boxRead [] [{ type: typography, variant: caption, color: muted, content: "The local box has not been read yet" }])
-            (array/map @entity.box (fn a { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
-              { type: stack, direction: vertical, gap: xs, children: [
-                { type: typography, variant: body, weight: semibold, content: @a.name },
-                { type: typography, variant: caption, color: muted, content: @a.release }
-              ] },
+            [{ type: simple-grid, minChildWidth: "160px", gap: sm, children: (array/map @entity.box (fn a
               (if (= @a.origin null)
-                { type: typography, variant: caption, color: muted, content: "no local address declared" }
-                { type: button, label: "Open", icon: "external-link", variant: secondary, size: sm, href: (default @a.origin "") })
-            ] }))) },
+                { type: typography, variant: caption, color: muted, className: "px-3 py-1 text-center break-all", content: @a.name }
+                { type: button, label: @a.name, title: @a.release, variant: ghost, size: sm, className: "whitespace-normal break-all", href: (default @a.origin "") }))) }]) },
           { type: stack, direction: vertical, gap: sm, children: (array/concat
-            [{ type: typography, variant: h4, weight: semibold, content: "Open here" }]
+            [{ type: typography, variant: caption, weight: semibold, color: muted, content: (str/concat "Open here · " (+ (array/len @entity.open) (if (= @entity.guestId "") 0 1))) }]
             (if (and (= (array/len @entity.open) 0) (= @entity.guestId "")) [{ type: typography, variant: caption, color: muted, content: "Nothing is open" }] [])
-            (array/map @entity.open (fn t { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
-              { type: typography, variant: body, weight: semibold, content: @t.label },
-              (let ((board (array/find @config.boards (fn b (= @b.id @t.id)))))
-                (if (= @board null)
-                  { type: typography, variant: caption, color: muted, content: "open" }
-                  { type: button, label: "Open", icon: "external-link", variant: secondary, size: sm, href: (str/concat "/" (default @board.path "")) }))
-            ] }))
-            (if (= @entity.guestId "") [] [{ type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: (array/concat
-              (if (= @entity.guestName null) [] [{ type: typography, variant: body, weight: semibold, content: (default @entity.guestName "") }])
-              [{ type: button, label: "Open in the playground", icon: "external-link", variant: secondary, size: sm, href: "/playground" }]) }])) }
+            [{ type: simple-grid, minChildWidth: "160px", gap: sm, children: (array/concat
+              (array/map @entity.open (fn t
+                (let ((board (array/find @config.boards (fn b (= @b.id @t.id)))))
+                  (if (= @board null)
+                    { type: typography, variant: caption, color: muted, className: "px-3 py-1 text-center break-all", content: @t.label }
+                    { type: button, label: @t.label, variant: ghost, size: sm, className: "whitespace-normal break-all", href: (str/concat "/" (default @board.path "")) }))))
+              (if (= @entity.guestId "") [] [{ type: button, label: (default @entity.guestName "Open in the playground"), title: "Open in the playground", variant: ghost, size: sm, className: "whitespace-normal break-all", href: "/playground" }])) }]) }
         ] })
     }
 
