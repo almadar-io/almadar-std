@@ -88,7 +88,19 @@
               }
             ]
           },
-          "session": "viewer-1"
+          "session": "viewer-1",
+          "entity": {
+            "id": "r",
+            "taskId": "c1",
+            "task": "do it",
+            "ownerId": "u1",
+            "planParsed": true,
+            "instructions": [
+              "a",
+              "b"
+            ],
+            "saveCursor": 0
+          }
         },
         {
           "event": "StepSaved",
@@ -2226,7 +2238,8 @@
         {
           "event": "AnswerGenerated",
           "payload": {
-            "content": "the answer"
+            "content": "the answer",
+            "key": "agent-coordinator"
           },
           "from": "synthesizing",
           "expect": {
@@ -2342,7 +2355,8 @@
         {
           "event": "AnswerGenerated",
           "payload": {
-            "content": " "
+            "content": " ",
+            "key": "agent-coordinator"
           },
           "from": "synthesizing",
           "expect": {
@@ -2476,7 +2490,8 @@
         {
           "event": "LlmFailed",
           "payload": {
-            "message": "timeout"
+            "message": "timeout",
+            "key": "agent-coordinator"
           },
           "from": "synthesizing",
           "expect": {
@@ -2588,7 +2603,8 @@
         {
           "event": "LlmFailed",
           "payload": {
-            "message": "401"
+            "message": "401",
+            "key": "agent-coordinator"
           },
           "from": "planning",
           "expect": {
@@ -3240,6 +3256,895 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "id": "init-in-idle-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "idle",
+          "entity": {
+            "id": "i-idle",
+            "taskId": "i-idle"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-loading-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "loading",
+          "entity": {
+            "id": "i-loading",
+            "taskId": "i-loading"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-planning-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "planning",
+          "entity": {
+            "id": "i-planning",
+            "taskId": "i-planning"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-starting-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "starting",
+          "entity": {
+            "id": "i-starting",
+            "taskId": "i-starting"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-working-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "working",
+          "entity": {
+            "id": "i-working",
+            "taskId": "i-working"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-storing-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "storing",
+          "entity": {
+            "id": "i-storing",
+            "taskId": "i-storing"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-synthesizing-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "synthesizing",
+          "entity": {
+            "id": "i-synthesizing",
+            "taskId": "i-synthesizing"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "init-in-failing-returns-to-idle",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "failing",
+          "entity": {
+            "id": "i-failing",
+            "taskId": "i-failing"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-loading-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "loading",
+          "entity": {
+            "id": "b-loading",
+            "taskId": "b-loading"
+          },
+          "payload": {
+            "taskId": "other-loading",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-loading",
+                  "index": -1,
+                  "error": "busy with task b-loading"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-planning-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "planning",
+          "entity": {
+            "id": "b-planning",
+            "taskId": "b-planning"
+          },
+          "payload": {
+            "taskId": "other-planning",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "planning",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-planning",
+                  "index": -1,
+                  "error": "busy with task b-planning"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-starting-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "starting",
+          "entity": {
+            "id": "b-starting",
+            "taskId": "b-starting"
+          },
+          "payload": {
+            "taskId": "other-starting",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "starting",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-starting",
+                  "index": -1,
+                  "error": "busy with task b-starting"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-storing-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "storing",
+          "entity": {
+            "id": "b-storing",
+            "taskId": "b-storing"
+          },
+          "payload": {
+            "taskId": "other-storing",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "storing",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-storing",
+                  "index": -1,
+                  "error": "busy with task b-storing"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-synthesizing-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "synthesizing",
+          "entity": {
+            "id": "b-synthesizing",
+            "taskId": "b-synthesizing"
+          },
+          "payload": {
+            "taskId": "other-synthesizing",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "synthesizing",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-synthesizing",
+                  "index": -1,
+                  "error": "busy with task b-synthesizing"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-start-in-failing-is-refused-as-busy",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "failing",
+          "entity": {
+            "id": "b-failing",
+            "taskId": "b-failing"
+          },
+          "payload": {
+            "taskId": "other-failing",
+            "task": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failing",
+            "emits": [
+              {
+                "event": "TASK_FAILED",
+                "payload": {
+                  "taskId": "other-failing",
+                  "index": -1,
+                  "error": "busy with task b-failing"
+                }
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "cancel-while-idle-stays-idle",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "idle",
+          "entity": {
+            "id": "x-idle",
+            "taskId": "x-idle"
+          },
+          "payload": {
+            "taskId": "x-idle"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "cancel-of-the-running-task-in-loading-frees-the-coordinator",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "loading",
+          "entity": {
+            "id": "x-loading",
+            "taskId": "x-loading"
+          },
+          "payload": {
+            "taskId": "x-loading"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "cancel-of-the-running-task-in-planning-frees-the-coordinator",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "planning",
+          "entity": {
+            "id": "x-planning",
+            "taskId": "x-planning"
+          },
+          "payload": {
+            "taskId": "x-planning"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "cancel-of-the-running-task-in-starting-frees-the-coordinator",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "starting",
+          "entity": {
+            "id": "x-starting",
+            "taskId": "x-starting"
+          },
+          "payload": {
+            "taskId": "x-starting"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "cancel-of-the-running-task-in-synthesizing-frees-the-coordinator",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "synthesizing",
+          "entity": {
+            "id": "x-synthesizing",
+            "taskId": "x-synthesizing"
+          },
+          "payload": {
+            "taskId": "x-synthesizing"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-cancel-for-another-task-in-loading-is-ignored",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "loading",
+          "entity": {
+            "id": "y-loading",
+            "taskId": "y-loading"
+          },
+          "payload": {
+            "taskId": "other-loading"
+          },
+          "expect": {
+            "fired": false,
+            "state": "loading"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-cancel-for-another-task-in-planning-is-ignored",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "planning",
+          "entity": {
+            "id": "y-planning",
+            "taskId": "y-planning"
+          },
+          "payload": {
+            "taskId": "other-planning"
+          },
+          "expect": {
+            "fired": false,
+            "state": "planning"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-cancel-for-another-task-in-starting-is-ignored",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "starting",
+          "entity": {
+            "id": "y-starting",
+            "taskId": "y-starting"
+          },
+          "payload": {
+            "taskId": "other-starting"
+          },
+          "expect": {
+            "fired": false,
+            "state": "starting"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-cancel-for-another-task-in-storing-is-ignored",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "storing",
+          "entity": {
+            "id": "y-storing",
+            "taskId": "y-storing"
+          },
+          "payload": {
+            "taskId": "other-storing"
+          },
+          "expect": {
+            "fired": false,
+            "state": "storing"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-cancel-for-another-task-in-synthesizing-is-ignored",
+      "steps": [
+        {
+          "event": "TASK_CANCEL",
+          "from": "synthesizing",
+          "entity": {
+            "id": "y-synthesizing",
+            "taskId": "y-synthesizing"
+          },
+          "payload": {
+            "taskId": "other-synthesizing"
+          },
+          "expect": {
+            "fired": false,
+            "state": "synthesizing"
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "control-steps-loaded-with-a-total-below-the-row-count-does-nothing",
+      "steps": [
+        {
+          "event": "StepsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "s-low",
+            "taskId": "s-low"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "s-low:0",
+                "taskId": "s-low",
+                "index": 0,
+                "instruction": "a",
+                "status": "pending",
+                "result": "",
+                "error": ""
+              }
+            ],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": false,
+            "state": "loading",
+            "neverEmits": [
+              "TASK_FAIL"
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "task-mark-failure-while-planning-fails-the-task",
+      "steps": [
+        {
+          "event": "TaskMarkFailed",
+          "from": "planning",
+          "entity": {
+            "id": "m-plan",
+            "taskId": "m-plan"
+          },
+          "payload": {
+            "error": "disk"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failing",
+            "entity": {
+              "failIndex": -1,
+              "failError": "the task could not be stored: disk"
+            },
+            "emits": [
+              {
+                "event": "TASK_FAIL",
+                "payload": {}
+              }
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ]
+    },
+    {
+      "id": "another-call-s-reply-is-not-the-final-answer",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "payload": {
+            "taskId": "c18",
+            "task": "do it"
+          },
+          "expect": {
+            "state": "loading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "StepsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c18:0",
+                "taskId": "c18",
+                "index": 0,
+                "instruction": "a",
+                "status": "done",
+                "result": "r0",
+                "error": ""
+              }
+            ],
+            "totalCount": 1
+          },
+          "from": "loading",
+          "expect": {
+            "state": "starting",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "TaskMarked",
+          "payload": {
+            "id": "c18"
+          },
+          "from": "starting",
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "STEP_NEXT",
+                "payload": {}
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "STEP_NEXT",
+          "payload": {},
+          "from": "working",
+          "expect": {
+            "state": "synthesizing"
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "AnswerGenerated",
+          "payload": {
+            "content": "1 2 3",
+            "key": "model-fit-probe"
+          },
+          "from": "synthesizing",
+          "expect": {
+            "fired": false,
+            "state": "synthesizing",
+            "neverEmits": [
+              "TASK_FAIL",
+              "TASK_DONE"
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ],
+      "defaults": [
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatHttp"
+      ]
+    },
+    {
+      "id": "another-call-s-failure-does-not-fail-the-final-answer",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "payload": {
+            "taskId": "c18",
+            "task": "do it"
+          },
+          "expect": {
+            "state": "loading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "StepsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c18:0",
+                "taskId": "c18",
+                "index": 0,
+                "instruction": "a",
+                "status": "done",
+                "result": "r0",
+                "error": ""
+              }
+            ],
+            "totalCount": 1
+          },
+          "from": "loading",
+          "expect": {
+            "state": "starting",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "TaskMarked",
+          "payload": {
+            "id": "c18"
+          },
+          "from": "starting",
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "STEP_NEXT",
+                "payload": {}
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "STEP_NEXT",
+          "payload": {},
+          "from": "working",
+          "expect": {
+            "state": "synthesizing"
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "LlmFailed",
+          "payload": {
+            "message": "timeout",
+            "key": "model-fit-probe"
+          },
+          "from": "synthesizing",
+          "expect": {
+            "fired": false,
+            "state": "synthesizing",
+            "neverEmits": [
+              "TASK_FAIL",
+              "TASK_DONE"
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ],
+      "defaults": [
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatHttp"
+      ]
+    },
+    {
+      "id": "another-call-s-failure-does-not-fail-the-plan",
+      "steps": [
+        {
+          "event": "TASK_START",
+          "payload": {
+            "taskId": "c20",
+            "task": "do it"
+          },
+          "expect": {
+            "state": "loading",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "StepsLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "from": "loading",
+          "expect": {
+            "state": "planning",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "TaskCreated",
+          "payload": {
+            "id": "c20"
+          },
+          "from": "planning",
+          "expect": {
+            "state": "planning",
+            "emits": [
+              {
+                "event": "LLM_EXTRACT",
+                "payload": {}
+              }
+            ]
+          },
+          "session": "viewer-1"
+        },
+        {
+          "event": "LlmFailed",
+          "payload": {
+            "message": "401",
+            "key": "model-fit-probe"
+          },
+          "from": "planning",
+          "expect": {
+            "fired": false,
+            "state": "planning",
+            "neverEmits": [
+              "TASK_FAIL",
+              "TASK_DONE"
+            ]
+          },
+          "session": "viewer-1"
+        }
+      ],
+      "defaults": [
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatHttp"
       ]
     }
   ]

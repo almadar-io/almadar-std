@@ -765,7 +765,8 @@
                 "tools": []
               }
             ],
-            "total": 2
+            "total": 2,
+            "saveCursor": 0
           },
           "payload": {},
           "expect": {
@@ -783,15 +784,20 @@
                   "id": [
                     "str/concat",
                     "@entity.taskId",
-                    ":0"
+                    ":",
+                    "@entity.saveCursor"
                   ],
                   "ownerId": "@entity.ownerId",
                   "taskId": "@entity.taskId",
-                  "index": 0,
+                  "index": "@entity.saveCursor",
                   "instruction": [
-                    "array/nth",
-                    "@entity.instructions",
-                    0
+                    "default",
+                    [
+                      "array/nth",
+                      "@entity.instructions",
+                      "@entity.saveCursor"
+                    ],
+                    ""
                   ],
                   "status": "pending",
                   "result": "",
@@ -806,7 +812,7 @@
                           [
                             "array/nth",
                             "@entity.stepRules",
-                            0
+                            "@entity.saveCursor"
                           ],
                           {
                             "hold": false,
@@ -829,7 +835,7 @@
                           [
                             "array/nth",
                             "@entity.stepRules",
-                            0
+                            "@entity.saveCursor"
                           ],
                           {
                             "hold": false,
@@ -852,7 +858,7 @@
                           [
                             "array/nth",
                             "@entity.stepRules",
-                            0
+                            "@entity.saveCursor"
                           ],
                           {
                             "hold": false,
@@ -1112,6 +1118,212 @@
           "expect": {
             "fired": false,
             "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-restart-while-the-plan-was-being-saved-saves-the-missing-steps-instead-of-dropping-them",
+      "defaults": [
+        "CoordContext",
+        "CoordLoop",
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatRequestDelay",
+        "CoordChatRequestDeadline",
+        "CoordChatHttp",
+        "CoordChatHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "StepsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "taskId": "t9",
+            "ownerId": "u1",
+            "task": "do it",
+            "declared": [
+              {
+                "instruction": "read",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "instruction": "check",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "instruction": "write",
+                "hold": true,
+                "limited": true,
+                "tools": []
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "t9:0",
+                "ownerId": "u1",
+                "taskId": "t9",
+                "index": 0,
+                "instruction": "read",
+                "status": "pending",
+                "result": "",
+                "error": "",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "planning",
+            "entity": {
+              "saveCursor": 1
+            },
+            "neverEmits": [
+              "TASK_DONE",
+              "STEP_NEXT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-fully-saved-plan-resumes-at-the-first-open-step",
+      "defaults": [
+        "CoordContext",
+        "CoordLoop",
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatRequestDelay",
+        "CoordChatRequestDeadline",
+        "CoordChatHttp",
+        "CoordChatHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "StepsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "r",
+            "taskId": "t9",
+            "ownerId": "u1",
+            "task": "do it",
+            "declared": [
+              {
+                "instruction": "read",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "instruction": "check",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "instruction": "write",
+                "hold": true,
+                "limited": true,
+                "tools": []
+              }
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "t9:0",
+                "ownerId": "u1",
+                "taskId": "t9",
+                "index": 0,
+                "instruction": "read",
+                "status": "done",
+                "result": "r",
+                "error": "",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "id": "t9:1",
+                "ownerId": "u1",
+                "taskId": "t9",
+                "index": 1,
+                "instruction": "check",
+                "status": "pending",
+                "result": "",
+                "error": "",
+                "hold": false,
+                "limited": true,
+                "tools": []
+              },
+              {
+                "id": "t9:2",
+                "ownerId": "u1",
+                "taskId": "t9",
+                "index": 2,
+                "instruction": "write",
+                "status": "pending",
+                "result": "",
+                "error": "",
+                "hold": true,
+                "limited": true,
+                "tools": []
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "state": "starting",
+            "entity": {
+              "index": 1,
+              "total": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-resumed-task-works-for-its-starter-not-for-whoever-resumed-it",
+      "defaults": [
+        "CoordContext",
+        "CoordLoop",
+        "CoordLlm",
+        "CoordChatRequest",
+        "CoordChatRequestDelay",
+        "CoordChatRequestDeadline",
+        "CoordChatHttp",
+        "CoordChatHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "TASK_START",
+          "from": "idle",
+          "identity": {
+            "id": "u2",
+            "role": "member"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "taskId": "t9",
+            "ownerId": "u1",
+            "task": "do it"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "ownerId": "u1"
+            }
           }
         }
       ]

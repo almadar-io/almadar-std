@@ -1,6 +1,6 @@
 app std-rasm-sketch [
   version: "0.1.0",
-  description: "std-rasm-sketch — a freehand drawing pad painted by one trait on the Rasm canvas. Once placed (RASM_PLACE for its id) it paints a pad in the sketch/pad/idle look and every stroke as a path in the sketch/stroke/idle look (its stroke colour and width). With `editable` on, a press on the pad starts a stroke, each move while pressed adds a point and the release ends it; every ended stroke announces the whole drawing as the configured `changed` event { id, strokes }, so a program saves it as rows. Points are kept as fractions of the pad (0 to 1 across and down), so a drawing replays at any size: RASM_SKETCH_SET { id, strokes } shows a saved drawing, and RASM_SKETCH_CLEAR { id } empties the pad. With `editable` off the pad only shows what it was set to. A move closer than `minStep` px to the stroke's last point is not kept, so a stroke stays small. Under rtl nothing mirrors: a drawing is a picture."
+  description: "std-rasm-sketch — a freehand drawing pad painted by one trait on the Rasm canvas. Once placed (RASM_PLACE for its id) it paints a pad in the sketch/pad/idle look and every stroke as a path in the sketch/stroke/idle look (its stroke colour and width). With `editable` on, a press on the pad starts a stroke, each move while pressed adds a point and the release ends it; every ended stroke announces the whole drawing as the configured `changed` event { id, strokes }, so a program saves it as rows. Points are kept as fractions of the pad (0 to 1 across and down), so a drawing replays at any size: RASM_SKETCH_SET { id, strokes } shows a saved drawing, and RASM_SKETCH_CLEAR { id } empties the pad, RASM_SKETCH_UNDO { id } takes back the last stroke, and RASM_SKETCH_TOOL { id, tool } swaps the pen for the eraser, which removes every whole stroke it touches, and RASM_SKETCH_INK { id, color } picks the color of the strokes drawn from then on. With `editable` off the pad only shows what it was set to. A move closer than `minStep` px to the stroke's last point is not kept, so a stroke stays small. Under rtl nothing mirrors: a drawing is a picture."
 ]
 ;; @capabilities "freehand drawing, sketch pad, draw with a finger, replay a drawing"
 
@@ -13,7 +13,7 @@ type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY :
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
 type RasmSketchPoint = { x : number!, y : number!, at : number? }
-type RasmSketchStroke = { points : [RasmSketchPoint]! }
+type RasmSketchStroke = { points : [RasmSketchPoint]!, color : string? }
 
 orbital RasmSketchOrbital {
   entity RasmSketchRun [runtime] {
@@ -22,6 +22,8 @@ orbital RasmSketchOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave the pad, null until placed." = null
     strokes : [RasmSketchStroke] @description "The drawing: each stroke's points as fractions of the pad." = []
     drawing : boolean @description "True while a press on the pad is drawing a stroke." = false
+    tool : "pen" | "eraser" @description "What a press on the pad does: draw a stroke, or remove the strokes it touches." = "pen"
+    ink : string @description "The color new strokes are drawn in; empty draws in the look's stroke color." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -38,19 +40,45 @@ orbital RasmSketchOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SKETCH_PAINT { n: @entity.paints })
-      RASM_POINTER -> ready when (and @config.editable (= ?id @config.id) (= ?kind "down") (!= @entity.rect null))
+      RASM_POINTER -> ready when (and @config.editable (= @entity.tool "eraser") (= ?id @config.id) (= ?kind "down") (!= @entity.rect null))
+        (set @entity.drawing true)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })))
+          (let ((left (array/filter @entity.strokes (fn st (not (array/some (array/range (array/len @st.points)) (fn k
+                  (let ((a (default (array/nth @st.points @k) { x: -9, y: -9 })) (b (default (array/nth @st.points (math/min (+ @k 1) (- (array/len @st.points) 1))) { x: -9, y: -9 })))
+                    (let ((ax (+ @r.x (* @a.x @r.w))) (ay (+ @r.y (* @a.y @r.h))) (dx (* (- @b.x @a.x) @r.w)) (dy (* (- @b.y @a.y) @r.h)))
+                      (let ((t (math/min 1 (math/max 0 (default (/ (+ (* (- ?x @ax) @dx) (* (- ?y @ay) @dy)) (math/max 0.0001 (+ (* @dx @dx) (* @dy @dy)))) 0)))))
+                        (<= (math/hypot (- ?x (+ @ax (* @t @dx))) (- ?y (+ @ay (* @t @dy)))) @config.eraserReach)))))))))))
+            (when (!= (array/len @left) (array/len @entity.strokes))
+              (do
+                (set @entity.strokes @left)
+                (set @entity.paints (+ @entity.paints 1))
+                (emit SKETCH_PAINT { n: @entity.paints })))))
+      RASM_POINTER -> ready when (and @config.editable @entity.drawing (= @entity.tool "eraser") (= ?id @config.id) (= ?kind "move") (!= @entity.rect null))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })))
+          (let ((left (array/filter @entity.strokes (fn st (not (array/some (array/range (array/len @st.points)) (fn k
+                  (let ((a (default (array/nth @st.points @k) { x: -9, y: -9 })) (b (default (array/nth @st.points (math/min (+ @k 1) (- (array/len @st.points) 1))) { x: -9, y: -9 })))
+                    (let ((ax (+ @r.x (* @a.x @r.w))) (ay (+ @r.y (* @a.y @r.h))) (dx (* (- @b.x @a.x) @r.w)) (dy (* (- @b.y @a.y) @r.h)))
+                      (let ((t (math/min 1 (math/max 0 (default (/ (+ (* (- ?x @ax) @dx) (* (- ?y @ay) @dy)) (math/max 0.0001 (+ (* @dx @dx) (* @dy @dy)))) 0)))))
+                        (<= (math/hypot (- ?x (+ @ax (* @t @dx))) (- ?y (+ @ay (* @t @dy)))) @config.eraserReach)))))))))))
+            (when (!= (array/len @left) (array/len @entity.strokes))
+              (do
+                (set @entity.strokes @left)
+                (set @entity.paints (+ @entity.paints 1))
+                (emit SKETCH_PAINT { n: @entity.paints })))))
+      RASM_POINTER -> ready when (and @config.editable (= @entity.tool "pen") (= ?id @config.id) (= ?kind "down") (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })))
           (do
             (set @entity.drawing true)
-            (set @entity.strokes (array/concat @entity.strokes [{ points: [(let ((px (/ (- ?x @r.x) (math/max 1 @r.w))) (py (/ (- ?y @r.y) (math/max 1 @r.h)))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))] }]))
+            (let ((points [(let ((px (/ (- ?x @r.x) (math/max 1 @r.w))) (py (/ (- ?y @r.y) (math/max 1 @r.h)))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))]))
+              (set @entity.strokes (array/append @entity.strokes (if (= @entity.ink "") { points: @points } { points: @points, color: @entity.ink }))))
             (set @entity.paints (+ @entity.paints 1))
             (emit SKETCH_PAINT { n: @entity.paints })))
-      RASM_POINTER -> ready when (and @config.editable @entity.drawing (= ?id @config.id) (= ?kind "move") (!= @entity.rect null))
+      RASM_POINTER -> ready when (and @config.editable @entity.drawing (= @entity.tool "pen") (= ?id @config.id) (= ?kind "move") (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (last (default (array/last @entity.strokes) { points: [] })))
           (let ((tip (default (array/last @last.points) { x: -1, y: -1 })))
             (when (>= (math/hypot (* (- (/ (- ?x @r.x) (math/max 1 @r.w)) @tip.x) @r.w) (* (- (/ (- ?y @r.y) (math/max 1 @r.h)) @tip.y) @r.h)) @config.minStep)
               (do
-                (set @entity.strokes (array/concat (array/take @entity.strokes (- (array/len @entity.strokes) 1)) [{ points: (array/concat @last.points [(let ((px (math/min 1 (math/max 0 (/ (- ?x @r.x) (math/max 1 @r.w))))) (py (math/min 1 (math/max 0 (/ (- ?y @r.y) (math/max 1 @r.h)))))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))]) }]))
+                (set @entity.strokes (array/concat (array/take @entity.strokes (- (array/len @entity.strokes) 1)) [(object/merge @last { points: (array/concat @last.points [(let ((px (math/min 1 (math/max 0 (/ (- ?x @r.x) (math/max 1 @r.w))))) (py (math/min 1 (math/max 0 (/ (- ?y @r.y) (math/max 1 @r.h)))))) (if @config.timed { x: @px, y: @py, at: (time/epoch-ms (time/now)) } { x: @px, y: @py }))]) })]))
                 (set @entity.paints (+ @entity.paints 1))
                 (emit SKETCH_PAINT { n: @entity.paints })))))
       RASM_POINTER -> ready when (and @config.editable @entity.drawing (or (= ?kind "up") (= ?kind "leave")))
@@ -69,6 +97,20 @@ orbital RasmSketchOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit SKETCH_PAINT { n: @entity.paints })
       RASM_SKETCH_CLEAR -> ready when (!= ?id @config.id)
+      RASM_SKETCH_UNDO -> ready when (= ?id @config.id)
+        (set @entity.strokes (array/take @entity.strokes (math/max 0 (- (array/len @entity.strokes) 1))))
+        (set @entity.drawing false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SKETCH_PAINT { n: @entity.paints })
+        (emit @config.changed { id: @config.id, strokes: @entity.strokes })
+      RASM_SKETCH_UNDO -> ready when (!= ?id @config.id)
+      RASM_SKETCH_TOOL -> ready when (= ?id @config.id)
+        (set @entity.tool ?tool)
+        (set @entity.drawing false)
+      RASM_SKETCH_TOOL -> ready when (!= ?id @config.id)
+      RASM_SKETCH_INK -> ready when (= ?id @config.id)
+        (set @entity.ink ?color)
+      RASM_SKETCH_INK -> ready when (!= ?id @config.id)
       SKETCH_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pad (default (object/get @entity.looks (str/concat @config.lookSet "/pad/idle") null) {})) (ink (default (object/get @entity.looks (str/concat @config.lookSet "/stroke/idle") null) {})))
           (emit RASM_PAINT {
@@ -77,7 +119,19 @@ orbital RasmSketchOrbital {
             texts: [],
             nodes: (array/concat
               [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @pad.fill, stroke: @pad.stroke, strokeWidth: @pad.strokeWidth, corners: @pad.corners, hit: @config.editable, semantic: { role: "img", name: @config.label } }]
-              (array/map (array/range (array/len @entity.strokes)) (fn i (let ((st (default (array/nth @entity.strokes @i) { points: [] }))) { type: draw-shape, id: (str/concat @config.id ":stroke:" @i), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/join (array/map (array/range (array/len @st.points)) (fn k (let ((pt (default (array/nth @st.points @k) { x: 0, y: 0 }))) (str/concat (if (= @k 0) "M " "L ") (+ @r.x (* @pt.x @r.w)) " " (+ @r.y (* @pt.y @r.h)))))) " "), fill: "", stroke: (default @ink.stroke "foreground"), strokeWidth: (default @ink.strokeWidth 4), opacity: 1, hit: false }))))
+              (array/flatten (array/map (array/range (array/len @entity.strokes)) (fn i
+                (let ((st (default (array/nth @entity.strokes @i) { points: [] })) (width (default @ink.strokeWidth 4)))
+                  (let ((at (array/map @st.points (fn p { x: (+ @r.x (* @p.x @r.w)), y: (+ @r.y (* @p.y @r.h)) }))) (end (- (array/len @st.points) 1)))
+                    (let ((color (default @st.color (default @ink.stroke "foreground"))) (first (default (array/first @at) { x: 0, y: 0 })) (last (default (array/last @at) { x: 0, y: 0 })))
+                      (let ((line : node { type: draw-shape, id: (str/concat @config.id ":stroke:" @i), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/join (array/map (array/range (array/len @at)) (fn k (let ((pt (default (array/nth @at @k) { x: 0, y: 0 })) (after (default (array/nth @at (+ @k 1)) { x: 0, y: 0 })))
+                            (if (and @config.smooth (> @k 0) (< @k @end))
+                              (str/concat "Q " @pt.x " " @pt.y " " (/ (+ @pt.x @after.x) 2) " " (/ (+ @pt.y @after.y) 2))
+                              (str/concat (if (= @k 0) "M " "L ") @pt.x " " @pt.y))))) " "), fill: "", stroke: @color, strokeWidth: @width, opacity: 1, hit: false }))
+                        (if (and @config.smooth (>= @end 0))
+                          [@line,
+                          { type: draw-shape, id: (str/concat @config.id ":stroke:" @i ":from"), shape: "rect", anchor: "top-left", position: { x: (- @first.x (/ @width 2)), y: (- @first.y (/ @width 2)), z: (+ @config.z 1) }, width: @width, height: @width, corners: { radius: [(/ @width 2), (/ @width 2), (/ @width 2), (/ @width 2)], kind: "round" }, fill: @color, opacity: 1, hit: false },
+                          { type: draw-shape, id: (str/concat @config.id ":stroke:" @i ":to"), shape: "rect", anchor: "top-left", position: { x: (- @last.x (/ @width 2)), y: (- @last.y (/ @width 2)), z: (+ @config.z 1) }, width: @width, height: @width, corners: { radius: [(/ @width 2), (/ @width 2), (/ @width 2), (/ @width 2)], kind: "round" }, fill: @color, opacity: 1, hit: false }]
+                          [@line])))))))))
           }))
       SKETCH_PAINT -> ready when (= @entity.rect null)
     }
@@ -100,7 +154,7 @@ orbital RasmSketchOrbital {
         id : string!
         strokes : [RasmSketchStroke]!
       }
-        @description "A stroke ended: the whole drawing so far, as fractions of the pad. The `changed` knob renames it."
+        @description "A stroke ended, was undone or was erased: the whole drawing so far, as fractions of the pad. The `changed` knob renames it."
         @tier "domain"
     }
 
@@ -115,6 +169,12 @@ orbital RasmSketchOrbital {
         @description "Show a saved drawing on the pad `id` names."
       RASM_SKETCH_CLEAR { id : string! }
         @description "Empty the pad `id` names."
+      RASM_SKETCH_UNDO { id : string! }
+        @description "Take back the last stroke on the pad `id` names."
+      RASM_SKETCH_TOOL { id : string!  tool : "pen" | "eraser"! }
+        @description "Draw with the pen, or remove whole strokes with the eraser, on the pad `id` names."
+      RASM_SKETCH_INK { id : string!  color : string! }
+        @description "Draw the next strokes on the pad `id` names in this color; empty goes back to the look's."
     }
 
     config {
@@ -141,6 +201,14 @@ orbital RasmSketchOrbital {
       minStep : number = 2
         @label "Smallest step"
         @description "A move closer than this many px to the stroke's last point is not kept."
+        @tier "presentation"
+      eraserReach : number = 12
+        @label "Eraser reach"
+        @description "How near, in px, the eraser must pass a stroke to remove it."
+        @tier "presentation"
+      smooth : boolean = false
+        @label "Smooth"
+        @description "Whether a stroke curves through its points and has round ends, and a tap leaves a dot; off joins the points with straight lines."
         @tier "presentation"
       timed : boolean = false
         @label "Timed"

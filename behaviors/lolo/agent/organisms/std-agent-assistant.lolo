@@ -341,6 +341,14 @@ orbital AgentAssistantOrbital {
       AsstChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
       AsstChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
       AsstChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      AsstFirstByte.ELAPSED -> LLM_FIRST_BYTE_ELAPSED
+    }
+  }
+
+  trait AsstFirstByte = Delay.traits.Delay [server] {
+    listens {
+      AssistantLlm.LLM_FIRST_BYTE_START -> START
+      AssistantLlm.LLM_FIRST_BYTE_STOP -> CANCEL
     }
   }
 
@@ -548,7 +556,7 @@ orbital AgentAssistantOrbital {
     }
   }
 
-  page "/assistant" as AssistantPage -> AssistantLayout, AssistantConversationModel, AssistantNavigate, AssistantThread, AssistantChatKeeper, AssistantContext, AssistantContextView, AssistantMemory, AssistantMemoryStore, AssistantMemoryView, AssistantLlm, AsstEmbedWait, AsstEmbedRequest, AsstEmbedRequestDelay, AsstEmbedRequestDeadline, AsstEmbedHttp, AsstEmbedHttpFrame, AsstChatRequest, AsstChatRequestDelay, AsstChatRequestDeadline, AsstChatHttp, AsstChatHttpFrame, AssistantLoop, AssistantIdentity, AssistantTrace [access: public]
+  page "/assistant" as AssistantPage -> AssistantLayout, AssistantConversationModel, AssistantNavigate, AssistantThread, AssistantChatKeeper, AssistantContext, AssistantContextView, AssistantMemory, AssistantMemoryStore, AssistantMemoryView, AssistantLlm, AsstFirstByte, AsstEmbedWait, AsstEmbedRequest, AsstEmbedRequestDelay, AsstEmbedRequestDeadline, AsstEmbedHttp, AsstEmbedHttpFrame, AsstChatRequest, AsstChatRequestDelay, AsstChatRequestDeadline, AsstChatHttp, AsstChatHttpFrame, AssistantLoop, AssistantIdentity, AssistantTrace [access: public]
     @label "Assistant"
   page boot as AssistantAgentSignInStart -> AgentSignIn, AgentBinding
 }

@@ -301,9 +301,59 @@
           }
         },
         {
-          "event": "WORKFLOW_APPROVED",
+          "event": "ApprovalGranted",
           "payload": {
-            "runId": "run-1"
+            "requestId": "run-1:2",
+            "payload": {
+              "runId": "run-1",
+              "index": 2
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          },
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2,
+            "awaitingFinal": false
+          }
+        },
+        {
+          "event": "AskRead",
+          "payload": {
+            "data": {
+              "id": "run-1:2",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
           },
           "expect": {
             "fired": true,
@@ -417,7 +467,7 @@
       },
       "steps": [
         {
-          "event": "WORKFLOW_DENIED",
+          "event": "ApprovalDenied",
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -439,8 +489,28 @@
             ]
           },
           "payload": {
-            "runId": "run-1",
+            "requestId": "run-1:1",
             "reason": "the amount is wrong"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "AskRead",
+          "payload": {
+            "data": {
+              "id": "run-1:1",
+              "status": "denied",
+              "requestedAt": "2026-12-25T09:00:00Z",
+              "notes": "the amount is wrong"
+            }
           },
           "expect": {
             "fired": true,
@@ -567,9 +637,48 @@
           }
         },
         {
-          "event": "WORKFLOW_APPROVED",
+          "event": "ApprovalGranted",
           "payload": {
-            "runId": "run-1"
+            "requestId": "run-1:1",
+            "payload": {
+              "runId": "run-1",
+              "index": 1
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          },
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": true
+              }
+            ],
+            "heldIndex": 1,
+            "awaitingFinal": true,
+            "finalAnswer": "Dear policyholder."
+          }
+        },
+        {
+          "event": "AskRead",
+          "payload": {
+            "data": {
+              "id": "run-1:1",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
           },
           "expect": {
             "fired": true,
@@ -827,7 +936,7 @@
                 "payload": {
                   "runId": "run-e",
                   "index": -1,
-                  "error": "the workflow declares no steps"
+                  "error": "an approval step approves the step before it, so it must follow a step the agent does"
                 }
               }
             ],
@@ -957,7 +1066,7 @@
                 "payload": {
                   "runId": "run-n",
                   "index": -1,
-                  "error": "the workflow declares no steps"
+                  "error": "an approval step approves the step before it, so it must follow a step the agent does"
                 }
               }
             ],
@@ -1043,6 +1152,11 @@
                   ],
                   "answer": "",
                   "error": "",
+                  "task": "@entity.task",
+                  "plan": "@entity.plan",
+                  "heldIndex": -1,
+                  "awaitingFinal": false,
+                  "pending": "",
                   "startedAt": [
                     "time/now"
                   ]
@@ -1172,52 +1286,6 @@
                   "taskId": "run-1"
                 }
               }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-stopping-another-run-leaves-the-run-in-progress-alone",
-      "config": {
-        "name": "Claims intake",
-        "steps": [
-          {
-            "title": "Read the documents",
-            "instructions": "Read.",
-            "tools": [],
-            "approval": false
-          },
-          {
-            "title": "Check the list",
-            "instructions": "Check.",
-            "tools": [],
-            "approval": true
-          },
-          {
-            "title": "Write the letter",
-            "instructions": "Write.",
-            "tools": [],
-            "approval": false
-          }
-        ]
-      },
-      "steps": [
-        {
-          "event": "WORKFLOW_CANCEL",
-          "from": "running",
-          "entity": {
-            "id": "w",
-            "runId": "run-1"
-          },
-          "payload": {
-            "runId": "run-2"
-          },
-          "expect": {
-            "fired": false,
-            "state": "running",
-            "neverEmits": [
-              "TASK_CANCEL"
             ]
           }
         }
@@ -1372,6 +1440,4262 @@
                   "runId": "run-1"
                 }
               }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-run-still-running-when-the-program-starts-is-handed-to-the-coordinator-again",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "running",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 1,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read the claim's documents.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check the claim against the checklist.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write the decision letter.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": -1,
+                "awaitingFinal": false,
+                "pending": "",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "TASK_START",
+                "payload": {
+                  "taskId": "run-9",
+                  "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                  "steps": [
+                    {
+                      "instruction": "Read the documents: Read the claim's documents.",
+                      "hold": false,
+                      "limited": true,
+                      "tools": []
+                    },
+                    {
+                      "instruction": "Check the list: Check the claim against the checklist.",
+                      "hold": false,
+                      "limited": true,
+                      "tools": []
+                    },
+                    {
+                      "instruction": "A person read the result of the step before this one and approved it.\nWrite the letter: Write the decision letter.",
+                      "hold": true,
+                      "limited": true,
+                      "tools": []
+                    }
+                  ],
+                  "ownerId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "TaskDone",
+          "payload": {
+            "taskId": "run-9",
+            "answer": "The letter.",
+            "steps": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_DONE",
+                "payload": {
+                  "runId": "run-9",
+                  "answer": "The letter."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-run-that-waited-for-approval-when-the-program-stopped-asks-again-and-goes-on-once-approved",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "awaitingApproval",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 1,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read the claim's documents.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check the claim against the checklist.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write the decision letter.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": 2,
+                "awaitingFinal": false,
+                "pending": "The list is complete.",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_APPROVAL_NEEDED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": 1,
+                  "title": "Check the list",
+                  "result": "The list is complete."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ApprovalGranted",
+          "payload": {
+            "requestId": "run-9:2",
+            "payload": {
+              "runId": "run-9",
+              "index": 2
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "AskRead",
+          "payload": {
+            "data": {
+              "id": "run-9:2",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "TASK_RELEASE",
+                "payload": {
+                  "taskId": "run-9",
+                  "index": 2
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "TaskReleased",
+          "payload": {
+            "stepId": "run-9:2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "TASK_START",
+                "payload": {
+                  "taskId": "run-9",
+                  "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                  "steps": [
+                    {
+                      "instruction": "Read the documents: Read the claim's documents.",
+                      "hold": false,
+                      "limited": true,
+                      "tools": []
+                    },
+                    {
+                      "instruction": "Check the list: Check the claim against the checklist.",
+                      "hold": false,
+                      "limited": true,
+                      "tools": []
+                    },
+                    {
+                      "instruction": "A person read the result of the step before this one and approved it.\nWrite the letter: Write the decision letter.",
+                      "hold": true,
+                      "limited": true,
+                      "tools": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-answer-that-waited-for-approval-when-the-program-stopped-is-the-runs-answer-once-approved",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "awaitingApproval",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 1,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read the claim's documents.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check the claim against the checklist.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write the decision letter.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": 3,
+                "awaitingFinal": true,
+                "pending": "The letter.",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_APPROVAL_NEEDED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": 2,
+                  "title": "Write the letter",
+                  "result": "The letter."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ApprovalGranted",
+          "payload": {
+            "requestId": "run-9:3",
+            "payload": {
+              "runId": "run-9",
+              "index": 3
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "AskRead",
+          "payload": {
+            "data": {
+              "id": "run-9:3",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_DONE",
+                "payload": {
+                  "runId": "run-9",
+                  "answer": "The letter."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-unfinished-run-leaves-the-runner-idle",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "TASK_START",
+              "WORKFLOW_APPROVAL_NEEDED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-row-saved-before-runs-kept-their-plan-is-not-taken-up",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "running",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 1,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "",
+                "plan": [],
+                "heldIndex": -1,
+                "awaitingFinal": false,
+                "pending": "",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "TASK_START",
+              "WORKFLOW_APPROVAL_NEEDED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unfinished-run-that-cannot-be-read-is-reported-and-the-runner-stays-idle",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoadFailed",
+          "from": "idle",
+          "payload": {
+            "error": "the store is down",
+            "code": "store"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_ROW_FAILED",
+                "payload": {
+                  "error": "the unfinished run could not be read: the store is down"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-rows-read-after-a-new-run-started-do-not-replace-it",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_RUN",
+          "from": "idle",
+          "payload": {
+            "runId": "run-1",
+            "input": {
+              "claimNumber": "C-2"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running"
+          }
+        },
+        {
+          "event": "RunsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "running",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 1,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "Claims intake\nHandle one insurance claim.\n\nclaimNumber: C-1",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read the claim's documents.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check the claim against the checklist.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write the decision letter.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": -1,
+                "awaitingFinal": false,
+                "pending": "",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        },
+        {
+          "event": "TaskDone",
+          "payload": {
+            "taskId": "run-9",
+            "answer": "x",
+            "steps": 3
+          },
+          "expect": {
+            "fired": false,
+            "state": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stop-for-a-run-the-runner-does-not-hold-reads-its-record-with-no-run-in-progress",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "runId": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "runId": ""
+            },
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unfinished-record-is-closed-as-cancelled-by-the-runner-with-no-run-in-progress",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "running",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "runId": ""
+            },
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "RunCancelled",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "id": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_CANCELLED",
+                "payload": {
+                  "runId": "run-9"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-waiting-for-approval-is-closed-as-cancelled-with-no-run-in-progress",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-finished-record-is-never-closed-as-cancelled-with-no-run-in-progress",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "done",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "runId": ""
+            },
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ],
+            "neverEmits": [
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-that-cannot-be-read-refuses-the-stop-with-no-run-in-progress",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunCloseFailed",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "error": "not found",
+            "code": "missing"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stop-for-a-run-the-runner-does-not-hold-reads-its-record-while-another-run-is-working",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "runId": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "runId": "run-1"
+            },
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unfinished-record-is-closed-as-cancelled-by-the-runner-while-another-run-is-working",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "running",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "runId": "run-1"
+            },
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "RunCancelled",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "id": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "WORKFLOW_CANCELLED",
+                "payload": {
+                  "runId": "run-9"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-waiting-for-approval-is-closed-as-cancelled-while-another-run-is-working",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-finished-record-is-never-closed-as-cancelled-while-another-run-is-working",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "done",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "runId": "run-1"
+            },
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ],
+            "neverEmits": [
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-that-cannot-be-read-refuses-the-stop-while-another-run-is-working",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunCloseFailed",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "error": "not found",
+            "code": "missing"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stop-for-a-run-the-runner-does-not-hold-reads-its-record-while-another-run-waits-for-approval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "runId": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "entity": {
+              "runId": "run-1"
+            },
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unfinished-record-is-closed-as-cancelled-by-the-runner-while-another-run-waits-for-approval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "running",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "entity": {
+              "runId": "run-1"
+            },
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ],
+            "neverEmits": [
+              "TASK_CANCEL",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "RunCancelled",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "id": "run-9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_CANCELLED",
+                "payload": {
+                  "runId": "run-9"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-waiting-for-approval-is-closed-as-cancelled-while-another-run-waits-for-approval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-finished-record-is-never-closed-as-cancelled-while-another-run-waits-for-approval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "done",
+              "ownerId": "u1"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "entity": {
+              "runId": "run-1"
+            },
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ],
+            "neverEmits": [
+              "WORKFLOW_CANCELLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-that-cannot-be-read-refuses-the-stop-while-another-run-waits-for-approval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunCloseFailed",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1"
+          },
+          "payload": {
+            "error": "not found",
+            "code": "missing"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "",
+                  "index": -1,
+                  "error": "no run is in progress"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-program-starting-reads-the-unfinished-run",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-finished-row-with-a-plan-is-not-taken-up",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u1",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "done",
+                "input": {
+                  "claimNumber": "C-1"
+                },
+                "stepIndex": 2,
+                "stepTotal": 3,
+                "answer": "The letter.",
+                "error": "",
+                "task": "Claims intake",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read the claim's documents.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check the claim against the checklist.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write the decision letter.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": -1,
+                "awaitingFinal": false,
+                "pending": "",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": false,
+            "state": "idle",
+            "neverEmits": [
+              "TASK_START",
+              "WORKFLOW_APPROVAL_NEEDED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-approval-with-no-run-waiting-is-refused",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalGranted",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "requestId": "run-9:0",
+            "payload": {
+              "runId": "run-9",
+              "index": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": -1,
+                  "error": "no run is waiting for approval"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TASK_RELEASE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-denial-with-no-run-waiting-does-nothing",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalDenied",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "requestId": "run-9:2",
+            "reason": "no"
+          },
+          "expect": {
+            "fired": false,
+            "state": "idle",
+            "neverEmits": [
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-saved-row-leaves-the-idle-runner-idle",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunSaved",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "id": "run-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-start-signal-while-a-run-works-leaves-it-working",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-read-while-a-run-works-leaves-it-working",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoadFailed",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "error": "the store is down",
+            "code": "store"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "WORKFLOW_ROW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-finished-step-is-reported-done-with-its-title",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskProgress",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "taskId": "run-1",
+            "index": 1,
+            "total": 3,
+            "status": "done"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "WORKFLOW_STEP",
+                "payload": {
+                  "runId": "run-1",
+                  "index": 1,
+                  "total": 3,
+                  "title": "Check the list",
+                  "status": "done"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-progress-of-another-task-is-not-reported",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskProgress",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "taskId": "other",
+            "index": 1,
+            "total": 3,
+            "status": "done"
+          },
+          "expect": {
+            "fired": false,
+            "state": "running",
+            "neverEmits": [
+              "WORKFLOW_STEP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-release-of-another-step-does-not-restart-the-coordinator",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskReleased",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "stepId": "other:2"
+          },
+          "expect": {
+            "fired": false,
+            "state": "running",
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failure-of-another-task-does-not-fail-the-run",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskFailed",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "taskId": "other",
+            "index": 0,
+            "error": "x"
+          },
+          "expect": {
+            "fired": false,
+            "state": "running",
+            "neverEmits": [
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-start-signal-while-a-run-waits-leaves-it-waiting",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows-read-while-a-run-waits-leave-it-waiting",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_START",
+              "WORKFLOW_APPROVAL_NEEDED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-read-while-a-run-waits-leaves-it-waiting",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoadFailed",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "error": "the store is down",
+            "code": "store"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "WORKFLOW_ROW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-run-while-one-waits-for-approval-is-refused-by-name",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_RUN",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "runId": "run-9",
+            "input": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-9",
+                  "index": -1,
+                  "error": "busy with run run-1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-approval-naming-another-run-releases-nothing",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalGranted",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "requestId": "run-9:2",
+            "payload": {
+              "runId": "run-9",
+              "index": 2
+            }
+          },
+          "expect": {
+            "fired": false,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-denial-naming-another-run-does-not-end-the-waiting-one",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalDenied",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "requestId": "run-9:2",
+            "reason": "no"
+          },
+          "expect": {
+            "fired": false,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-saved-row-leaves-the-waiting-run-waiting",
+      "config": {
+        "name": "Claims intake",
+        "instructions": "Handle one insurance claim.",
+        "inputFields": [
+          {
+            "name": "claimNumber",
+            "label": "Claim number",
+            "required": true
+          }
+        ],
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read the claim's documents.",
+            "tools": [
+              "Claims.ClaimManage.OPEN_CLAIM"
+            ],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check the claim against the checklist.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write the decision letter.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunSaved",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "heldIndex": 2,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read the claim's documents.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check the claim against the checklist.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write the decision letter.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "id": "run-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-held-step-opens-an-approval-request-naming-the-run-its-step-and-who-started-it",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskHeld",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "taskId": "run-1",
+            "index": 2,
+            "total": 3,
+            "result": "Every item is met."
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ApprovalRequest"
+              }
+            ],
+            "emits": [
+              {
+                "event": "WORKFLOW_APPROVAL_NEEDED",
+                "payload": {
+                  "runId": "run-1",
+                  "index": 1,
+                  "title": "Check the list"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-answer-that-waits-opens-an-approval-request-for-the-answer",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "TaskDone",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": true
+              }
+            ]
+          },
+          "payload": {
+            "taskId": "run-1",
+            "answer": "Dear policyholder.",
+            "steps": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ApprovalRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-approval-request-that-cannot-be-saved-fails-the-run-by-name",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "AskFailed",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2
+          },
+          "payload": {
+            "error": "the store is closed",
+            "code": "STORE"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              }
+            ],
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-1",
+                  "index": 1,
+                  "error": "the approval request could not be saved: the store is closed"
+                }
+              },
+              {
+                "event": "TASK_CANCEL",
+                "payload": {
+                  "taskId": "run-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stopping-a-run-that-waits-withdraws-its-open-approval-request",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2
+          },
+          "payload": {
+            "runId": "run-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ApprovalRequest"
+              }
+            ],
+            "emits": [
+              {
+                "event": "TASK_CANCEL",
+                "payload": {
+                  "taskId": "run-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-grant-for-another-step-of-the-waiting-run-releases-nothing",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalGranted",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2,
+            "awaitingFinal": false
+          },
+          "payload": {
+            "requestId": "run-1:1",
+            "payload": {
+              "runId": "run-1",
+              "index": 1
+            }
+          },
+          "expect": {
+            "fired": false,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "WORKFLOW_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-denial-of-another-step-of-the-waiting-run-does-not-end-it",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "ApprovalDenied",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2
+          },
+          "payload": {
+            "requestId": "run-1:1",
+            "reason": "no"
+          },
+          "expect": {
+            "fired": false,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-run-read-back-keeps-who-started-it",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunsLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "run-9",
+                "ownerId": "u7",
+                "workflow": "Claims intake",
+                "workflowId": "",
+                "status": "running",
+                "input": {},
+                "stepIndex": 0,
+                "stepTotal": 3,
+                "answer": "",
+                "error": "",
+                "task": "Claims intake",
+                "plan": [
+                  {
+                    "title": "Read the documents",
+                    "instruction": "Read the documents: Read.",
+                    "tools": [],
+                    "approval": false
+                  },
+                  {
+                    "title": "Check the list",
+                    "instruction": "Check the list: Check.",
+                    "tools": [],
+                    "approval": true
+                  },
+                  {
+                    "title": "Write the letter",
+                    "instruction": "Write the letter: Write.",
+                    "tools": [],
+                    "approval": false
+                  }
+                ],
+                "heldIndex": -1,
+                "awaitingFinal": false,
+                "pending": "",
+                "startedAt": "2026-12-25T08:00:00Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "runId": "run-9",
+              "ownerId": "u7"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "closing-a-waiting-record-the-runner-does-not-hold-withdraws-its-approval-request-from-idle",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "idle",
+          "entity": {
+            "id": "w",
+            "runId": ""
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1",
+              "heldIndex": 2
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ApprovalRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "closing-a-waiting-record-the-runner-does-not-hold-withdraws-its-approval-request-from-running",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "running",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": -1
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1",
+              "heldIndex": 2
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ApprovalRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "closing-a-waiting-record-the-runner-does-not-hold-withdraws-its-approval-request-from-awaitingApproval",
+      "config": {
+        "name": "Claims intake",
+        "steps": [
+          {
+            "title": "Read the documents",
+            "instructions": "Read.",
+            "tools": [],
+            "approval": false
+          },
+          {
+            "title": "Check the list",
+            "instructions": "Check.",
+            "tools": [],
+            "approval": true
+          },
+          {
+            "title": "Write the letter",
+            "instructions": "Write.",
+            "tools": [],
+            "approval": false
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "plan": [
+              {
+                "title": "Read the documents",
+                "instruction": "Read the documents: Read.",
+                "tools": [],
+                "approval": false
+              },
+              {
+                "title": "Check the list",
+                "instruction": "Check the list: Check.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write the letter",
+                "instruction": "Write the letter: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ],
+            "heldIndex": 2
+          },
+          "payload": {
+            "data": {
+              "id": "run-9",
+              "workflow": "Claims intake",
+              "status": "awaitingApproval",
+              "ownerId": "u1",
+              "heldIndex": 2
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "WorkflowRun"
+              },
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ApprovalRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-request-still-pending-keeps-the-run-waiting",
+      "steps": [
+        {
+          "event": "AskRead",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "data": {
+              "id": "run-1:1",
+              "status": "pending",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "TASK_START",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-approved-request-of-another-run-releases-nothing",
+      "steps": [
+        {
+          "event": "AskRead",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "data": {
+              "id": "run-2:1",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "neverEmits": [
+              "TASK_RELEASE",
+              "TASK_START",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-decision-made-while-the-program-was-down-is-read-from-the-saved-request",
+      "steps": [
+        {
+          "event": "AskRead",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "data": {
+              "id": "run-1:1",
+              "status": "approved",
+              "requestedAt": "2026-12-25T09:00:00Z"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "TASK_RELEASE",
+                "payload": {
+                  "taskId": "run-1",
+                  "index": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-waiting-run-with-no-saved-request-asks-again",
+      "steps": [
+        {
+          "event": "AskMissing",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "code": "not-found",
+            "error": "no row"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_ROW_FAILED",
+                "payload": {
+                  "error": "the approval request was not saved before; it is asked again"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ApprovalRequest"
+              }
+            ],
+            "neverEmits": [
+              "TASK_RELEASE",
+              "TASK_START",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-that-cannot-be-read-is-reported-and-the-run-keeps-waiting",
+      "steps": [
+        {
+          "event": "AskMissing",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "code": "store-failed",
+            "error": "disk"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "emits": [
+              {
+                "event": "WORKFLOW_ROW_FAILED",
+                "payload": {
+                  "error": "the approval request could not be read: disk"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TASK_RELEASE",
+              "TASK_START",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-that-already-exists-is-read-not-failed",
+      "steps": [
+        {
+          "event": "AskFailed",
+          "from": "awaitingApproval",
+          "entity": {
+            "id": "w",
+            "runId": "run-1",
+            "ownerId": "u1",
+            "heldIndex": 1,
+            "awaitingFinal": false,
+            "plan": [
+              {
+                "title": "Read",
+                "instruction": "Read: Read.",
+                "tools": [],
+                "approval": true
+              },
+              {
+                "title": "Write",
+                "instruction": "Write: Write.",
+                "tools": [],
+                "approval": false
+              }
+            ]
+          },
+          "payload": {
+            "code": "duplicate-id",
+            "error": "exists"
+          },
+          "expect": {
+            "fired": true,
+            "state": "awaitingApproval",
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "neverEmits": [
+              "TASK_RELEASE",
+              "TASK_START",
+              "WORKFLOW_DONE",
+              "WORKFLOW_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-workflow-that-starts-with-an-approval-is-refused",
+      "config": {
+        "name": "Misplaced",
+        "steps": [
+          {
+            "title": "Manager approval",
+            "kind": "approval"
+          },
+          {
+            "title": "Write",
+            "instructions": "Write.",
+            "kind": "agent"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_RUN",
+          "from": "idle",
+          "payload": {
+            "runId": "run-m",
+            "input": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-m",
+                  "index": -1,
+                  "error": "an approval step approves the step before it, so it must follow a step the agent does"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TASK_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-workflow-with-two-approvals-in-a-row-is-refused",
+      "config": {
+        "name": "Misplaced",
+        "steps": [
+          {
+            "title": "Read",
+            "instructions": "Read.",
+            "kind": "agent"
+          },
+          {
+            "title": "Manager approval",
+            "kind": "approval"
+          },
+          {
+            "title": "Manager approval",
+            "kind": "approval"
+          },
+          {
+            "title": "Write",
+            "instructions": "Write.",
+            "kind": "agent"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "WORKFLOW_RUN",
+          "from": "idle",
+          "payload": {
+            "runId": "run-m",
+            "input": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "WORKFLOW_FAILED",
+                "payload": {
+                  "runId": "run-m",
+                  "index": -1,
+                  "error": "an approval step approves the step before it, so it must follow a step the agent does"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TASK_START"
             ]
           }
         }

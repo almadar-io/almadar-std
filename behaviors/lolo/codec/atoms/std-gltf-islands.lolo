@@ -1,6 +1,6 @@
 app std-gltf-islands [
   version: "1.0.0",
-  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bone the skin does not have, a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. GLTF_DROP_BONE { tag, data, bone, beyond } drops instead, in the same way and with the same answers, every triangle whose three vertices all have the named bone of skin 0 as their greatest weight (JOINTS_0 and WEIGHTS_0; the first of equal weights counts); a triangle shared with another bone stays. beyond is an optional plane [x, y, z, d] in mesh coordinates: every triangle whose vertices all satisfy x px + y py + z pz > d goes too, whichever bone holds it, so a collar can stay while the chin and neck above it go. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
 ]
 ;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the body and its larger separate pieces"
 
@@ -8,7 +8,10 @@ type GiAccessor = { bufferView : number?, byteOffset : number?, componentType : 
 type GiBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
 type GiPrim = { attributes : Map string number, indices : number?, mode : number? }
 type GiMesh = { primitives : [GiPrim]! }
-type GiDoc = { accessors : [GiAccessor]?, bufferViews : [GiBufferView]?, meshes : [GiMesh]? }
+type GiNode = { name : string?, children : [number]? }
+type GiSkin = { joints : [number]! }
+type GiDoc = { accessors : [GiAccessor]?, bufferViews : [GiBufferView]?, meshes : [GiMesh]?, nodes : [GiNode]?, skins : [GiSkin]? }
+type GiField = { base : number!, stride : number!, width : number! }
 type GiKey = { k : number! }
 type GiKeyed = { v : number!, k : string! }
 
@@ -17,6 +20,15 @@ orbital GiOrbital {
     id : string!
     tag : string @description "The caller's name for the request in flight." = ""
     data : bytes @description "The whole .glb file." = ""
+    bone : string @description "The bone whose triangles go; empty when the small pieces go instead." = ""
+    joint : number @description "The bone's place in the skin, -1 when the skin does not have it." = -1
+    joints : GiField = { base: 0, stride: 0, width: 0 }
+    weights : GiField = { base: 0, stride: 0, width: 0 }
+    limb : boolean @description "The bone counts with every bone under it, and beyond then limits what goes instead of adding to it." = false
+    owners : [number] = []
+    beyond : [number] @description "A plane [x, y, z, d]: what lies wholly where x px + y py + z pz is above d goes as well; empty for none." = []
+    past : [boolean] @description "Per vertex: it lies beyond the plane." = []
+    held : [boolean] @description "Per vertex: the bone is the one with the greatest weight on it." = []
     doc : GiDoc?
     prim : GiPrim = { attributes: {} }
     jsonLen : number = 0
@@ -52,11 +64,21 @@ orbital GiOrbital {
       GLTF_ISLANDS -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.bone "")
+        (emit GI_OPEN { })
+      GLTF_DROP_BONE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.bone ?bone)
+        (set @entity.beyond (default ?beyond []))
+        (set @entity.limb (default ?limb false))
+        (emit GI_OPEN { })
+      GI_OPEN -> idle
         (set @entity.err "")
-        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.jsonLen (default (bytes/read-uint @entity.data 12 4 "le") 0))
         (set @entity.binStart (+ 28 @entity.jsonLen))
-        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GiDoc))
-        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice @entity.data 20 (+ 20 @entity.jsonLen))) "") GiDoc))
+        (set @entity.err (if (< (bytes/length @entity.data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint @entity.data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint @entity.data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint @entity.data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length @entity.data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint @entity.data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
         (emit GI_CHECKED { })
       GI_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -75,16 +97,38 @@ orbital GiOrbital {
         (set @entity.posStride (default @entity.posBv.byteStride 12))
         (set @entity.err (if (= (default (object/get (default @entity.prim.attributes {}) "POSITION") -1) -1) "glb: mesh 0 primitive 0 has no POSITION" (if (= (default @entity.prim.indices -1) -1) "glb: mesh 0 primitive 0 has no indices" (if (!= (default @entity.prim.mode 4) 4) "glb: primitive is not triangles" (if (!= @entity.posAcc.componentType 5126) "glb: POSITION is not float32" (if (!= @entity.posAcc.type "VEC3") "glb: POSITION is not VEC3" (if (= @entity.idxW 0) "glb: indices are not uint16 or uint32" (if (!= (math/mod @entity.idxCount 3) 0) "glb: index count is not a multiple of 3" (if (or (< @entity.vertCount 1) (>= @entity.vertCount 67108864)) "glb: vertex count is out of range" (if (or (= (default @entity.posAcc.bufferView -1) -1) (= (default @entity.idxAcc.bufferView -1) -1)) "glb: an accessor has no bufferView" (if (or (> (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12) (bytes/length @entity.data)) (> (+ @entity.idxBase (* @entity.idxCount @entity.idxW)) (bytes/length @entity.data))) "glb: an accessor runs past the BIN chunk" "")))))))))))
         (emit GI_PLANNED { })
+      GI_PLANNED -> idle when (and (= @entity.err "") (!= @entity.bone ""))
+        (set @entity.joint (let ((js (default (object/get (default (array/nth (default @entity.doc.skins []) 0) { joints: [] }) "joints") []))) (default (array/find (array/range 0 (array/len @js)) (fn k (= (default (object/get (default (array/nth (default @entity.doc.nodes []) (default (array/nth @js @k) -1)) { name: "" }) "name") "") @entity.bone))) -1)))
+        (set @entity.owners (let ((js (default (object/get (default (array/nth (default @entity.doc.skins []) 0) { joints: [] }) "joints") [])) (ns (default @entity.doc.nodes []))) (if (or (not @entity.limb) (= @entity.joint -1)) (list @entity.joint) (let ((under (array/reduce (array/range 0 (array/len @ns)) (list (default (array/nth @js @entity.joint) -1)) (fn acc i (if (< @i (array/len @acc)) (array/concat @acc (default (object/get (default (array/nth @ns (default (array/nth @acc @i) -1)) { name: "", children: [] }) "children") [])) @acc))))) (array/filter (array/range 0 (array/len @js)) (fn k (array/includes @under (default (array/nth @js @k) -1))))))))
+        (set @entity.joints (let ((a (default (array/nth (default @entity.doc.accessors []) (default (object/get (default @entity.prim.attributes {}) "JOINTS_0") (array/len (default @entity.doc.accessors [])))) { componentType: 0, count: 0, type: "" }))) (let ((v (default (array/nth (default @entity.doc.bufferViews []) (default @a.bufferView (array/len (default @entity.doc.bufferViews [])))) { buffer: 0, byteLength: 0 })) (w (if (or (!= @a.type "VEC4") (!= @a.count @entity.vertCount)) 0 (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 0))))) { base: (+ @entity.binStart (default @v.byteOffset 0) (default @a.byteOffset 0)), stride: (default @v.byteStride (* 4 @w)), width: @w })))
+        (set @entity.weights (let ((a (default (array/nth (default @entity.doc.accessors []) (default (object/get (default @entity.prim.attributes {}) "WEIGHTS_0") (array/len (default @entity.doc.accessors [])))) { componentType: 0, count: 0, type: "" }))) (let ((v (default (array/nth (default @entity.doc.bufferViews []) (default @a.bufferView (array/len (default @entity.doc.bufferViews [])))) { buffer: 0, byteLength: 0 })) (w (if (or (!= @a.type "VEC4") (!= @a.count @entity.vertCount)) 0 (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 (if (= @a.componentType 5126) 4 0)))))) { base: (+ @entity.binStart (default @v.byteOffset 0) (default @a.byteOffset 0)), stride: (default @v.byteStride (* 4 @w)), width: @w })))
+        (set @entity.err (if (= @entity.joint -1) (str/concat "glb: the skin has no bone named " @entity.bone) (if (or (= @entity.joints.width 0) (= @entity.weights.width 0)) "glb: mesh 0 primitive 0 has no JOINTS_0 and WEIGHTS_0 of four for each vertex" (if (or (> (+ @entity.joints.base (* (- @entity.vertCount 1) @entity.joints.stride) (* 4 @entity.joints.width)) (bytes/length @entity.data)) (> (+ @entity.weights.base (* (- @entity.vertCount 1) @entity.weights.stride) (* 4 @entity.weights.width)) (bytes/length @entity.data))) "glb: an accessor runs past the BIN chunk" ""))))
+        (emit GI_BONE { })
+      GI_BONE -> idle when (!= @entity.err "")
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_BONE -> idle
+        (emit GI_LOAD { })
+      GI_READ -> idle when (and (= @entity.err "") (!= @entity.bone ""))
+        (set @entity.held (array/map (array/range 0 @entity.vertCount) (fn v (let ((ws (array/map (array/range 0 4) (fn k (default (bytes/read-uint @entity.data (+ @entity.weights.base (* @v @entity.weights.stride) (* @k @entity.weights.width)) @entity.weights.width "le") 0))))) (let ((top (default (array/max @ws) 0))) (let ((k (default (array/find (array/range 0 4) (fn k (= (default (array/nth @ws @k) 0) @top))) 0))) (array/includes @entity.owners (default (bytes/read-uint @entity.data (+ @entity.joints.base (* @v @entity.joints.stride) (* @k @entity.joints.width)) @entity.joints.width "le") -1))))))))
+        (set @entity.past (if (!= (array/len @entity.beyond) 4) (array/map @entity.held (fn h false)) (let ((nx (default (array/nth @entity.beyond 0) 0)) (ny (default (array/nth @entity.beyond 1) 0)) (nz (default (array/nth @entity.beyond 2) 0)) (d (* 100000 (default (array/nth @entity.beyond 3) 0)))) (array/map (array/range 0 @entity.vertCount) (fn v (> (+ (* @nx (default (array/nth @entity.pq (* 3 @v)) 0)) (* @ny (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0)) (* @nz (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0))) @d))))))
+        (set @entity.held (if (and @entity.limb (= (array/len @entity.beyond) 4)) (array/map (array/range 0 @entity.vertCount) (fn v (and (default (array/nth @entity.held @v) false) (default (array/nth @entity.past @v) false)))) @entity.held))
+        (set @entity.past (if @entity.limb @entity.held @entity.past))
+        (set @entity.tl (array/map (array/range 0 @entity.triCount) (fn t (let ((a (default (array/nth @entity.idx (* 3 @t)) -1)) (b (default (array/nth @entity.idx (+ 1 (* 3 @t))) -1)) (c (default (array/nth @entity.idx (+ 2 (* 3 @t))) -1))) (if (or (and (default (array/nth @entity.held @a) false) (default (array/nth @entity.held @b) false) (default (array/nth @entity.held @c) false)) (and (default (array/nth @entity.past @a) false) (default (array/nth @entity.past @b) false) (default (array/nth @entity.past @c) false))) 1 0)))))
+        (set @entity.keep [0])
+        (set @entity.kept (array/count @entity.tl (fn x (= @x 0))))
+        (emit GI_RESOLVED { })
       GI_PLANNED -> idle when (!= @entity.err "")
         (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
       GI_PLANNED -> idle
+        (emit GI_LOAD { })
+      GI_LOAD -> idle
         (set @entity.idx (let ((region (bytes/slice @entity.data @entity.idxBase (+ @entity.idxBase (* @entity.idxCount @entity.idxW))))) (array/map (array/range 0 @entity.idxCount) (fn i (default (bytes/read-uint @region (* @i @entity.idxW) @entity.idxW "le") 0)))))
         (set @entity.err (if (array/some @entity.idx (fn i (>= @i @entity.vertCount))) "glb: an index is past the vertex count" ""))
+        (set @entity.pq (let ((region (bytes/slice @entity.data @entity.posBase (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12)))) (array/map (array/range 0 (* 3 @entity.vertCount)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @entity.posStride) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (+ 0 (math/round (* 100000 (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))))))
         (emit GI_READ { })
       GI_READ -> idle when (!= @entity.err "")
         (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
       GI_READ -> idle
-        (set @entity.pq (let ((region (bytes/slice @entity.data @entity.posBase (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12)))) (array/map (array/range 0 (* 3 @entity.vertCount)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @entity.posStride) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (+ 0 (math/round (* 100000 (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))))))
         (set @entity.order (array/sort (array/map (array/range 0 @entity.vertCount) (fn v { v: @v, k: (str/concat (default (array/nth @entity.pq (* 3 @v)) 0) "," (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) "," (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0)) })) "k" "asc"))
         (set @entity.edges (array/concat (array/flatten (array/map (array/range 0 @entity.triCount) (fn t (let ((a (default (array/nth @entity.idx (* 3 @t)) 0)) (b (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0)) (c (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0))) [(+ (* @a 67108864) @b) (+ (* @b 67108864) @c)])))) (array/map (array/filter (array/range 1 @entity.vertCount) (fn i (let ((o (default (array/nth @entity.order @i) { v: 0, k: "" })) (q (default (array/nth @entity.order (- @i 1)) { v: 0, k: "-" }))) (= @o.k @q.k)))) (fn i (let ((o (default (array/nth @entity.order @i) { v: 0, k: "" })) (q (default (array/nth @entity.order (- @i 1)) { v: 0, k: "" }))) (+ (* @q.v 67108864) @o.v))))))
         (set @entity.lab (array/range 0 @entity.vertCount))
@@ -127,6 +171,9 @@ orbital GiOrbital {
       }
         @description "The file could not be read or its mesh is not an indexed float32 triangle mesh."
         @tier "primary"
+      GI_OPEN -> internal { }
+      GI_LOAD -> internal { }
+      GI_BONE -> internal { }
       GI_CHECKED -> internal { }
       GI_PLANNED -> internal { }
       GI_READ -> internal { }
@@ -142,6 +189,15 @@ orbital GiOrbital {
       }
         @description "Drop the small disconnected pieces of mesh 0 primitive 0 of this .glb."
         @synonyms "remove floating fragments, keep largest connected component, mesh cleanup, stray geometry"
+      GLTF_DROP_BONE {
+        tag : string!
+        data : bytes!
+        bone : string!
+        beyond : [number]?
+        limb : boolean?
+      }
+        @description "Drop the triangles this bone holds alone, so another head, hand or foot can be attached to it. With limb the bones under it count as well, and beyond, a plane, limits what goes: a forearm and its hand from the cuff on."
+        @synonyms "cut off a head, remove a limb, make room for an attached part"
     }
   }
 

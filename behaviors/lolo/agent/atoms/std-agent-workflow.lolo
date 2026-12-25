@@ -1,6 +1,6 @@
 app std-agent-workflow [
   version: "1.0.0",
-  description: "std-agent-workflow — one business process as declared data, run step by step by an agent through a composed std-agent-coordinator. The knobs name the process (name, instructions), the fields a run asks for (inputFields, each with a name, a label and whether it is required) and the ordered steps: each step has a title, its instructions, the configured tools it may use (event addresses and entity names of the coordinator's tools; an empty list is a step that only reasons and writes its result), and whether a person must approve its result before the run goes on. WORKFLOW_RUN { runId, input } refuses a workflow with no steps and a run whose required field is missing (WORKFLOW_FAILED, index -1, naming the fields), otherwise stores a WorkflowRun row and emits TASK_START { taskId = runId, task, steps } for the coordinator: the task is the name, the instructions and the input, and the steps are the declared ones, each limited to its tools, the step after an approval step held. The plan is never a model's. A run may carry the workflow itself, WORKFLOW_RUN { runId, input, workflow: { id, name, instructions, steps } }: a composer that keeps workflows as rows runs the carried one in place of the configured one, under the same checks, and the run row keeps its id (workflowId). A step that runs after an approval is told so: the approvedNote knob is put before its instruction. The coordinator's TASK_PROGRESS is reported as WORKFLOW_STEP { runId, index, total, title, status started | done }. When the coordinator stops before a held step (TASK_HELD), the run waits in awaitingApproval and emits WORKFLOW_APPROVAL_NEEDED { runId, index, title, result } for the step before; WORKFLOW_APPROVED { runId } releases the held step (TASK_RELEASE, then TASK_START again once TASK_RELEASED answers) and WORKFLOW_DENIED { runId, reason } ends the run denied (WORKFLOW_FAILED with the step's index and `denied:` and the reason). A last step marked approval waits the same way on the coordinator's answer before the run is done. TASK_DONE ends the run with WORKFLOW_DONE { runId, answer }; TASK_FAILED with WORKFLOW_FAILED { runId, index, error }. WORKFLOW_CANCEL { runId } ends the run cancelled; the coordinator finishes the step it is on and its later answers are ignored. One run at a time: a WORKFLOW_RUN while another runs or waits is refused by name, never queued. The WorkflowRun row keeps the run's status, input, step, answer and error. Headless: the composer wires TASK_START and TASK_RELEASE to its coordinator and the coordinator's TASK_PROGRESS, TASK_HELD, TASK_RELEASED, TASK_DONE and TASK_FAILED back (TaskProgress, TaskHeld, TaskReleased, TaskDone, TaskFailed), gives the coordinator the tools the steps name, and decides who may approve (std-approval-gate); a workflow is composed into the program whose records it works on, so its tools are that program's own declared inputs."
+  description: "std-agent-workflow — one business process as declared data, run step by step by an agent through a composed std-agent-coordinator. The knobs name the process (name, instructions), the fields a run asks for (inputFields, each with a name, a label and whether it is required) and the ordered steps: each step has a title, its instructions, the configured tools it may use (event addresses and entity names of the coordinator's tools; an empty list is a step that only reasons and writes its result), and whether a person must approve its result before the run goes on. WORKFLOW_RUN { runId, input } refuses a workflow with no steps and a run whose required field is missing (WORKFLOW_FAILED, index -1, naming the fields), otherwise stores a WorkflowRun row and emits TASK_START { taskId = runId, task, steps } for the coordinator: the task is the name, the instructions and the input, and the steps are the declared ones, each limited to its tools, the step after an approval step held. The plan is never a model's. A run may carry the workflow itself, WORKFLOW_RUN { runId, input, workflow: { id, name, instructions, steps } }: a composer that keeps workflows as rows runs the carried one in place of the configured one, under the same checks, and the run row keeps its id (workflowId). A step that runs after an approval is told so: the approvedNote knob is put before its instruction. The coordinator's TASK_PROGRESS is reported as WORKFLOW_STEP { runId, index, total, title, status started | done }. When the coordinator stops before a held step (TASK_HELD), the run waits in awaitingApproval and emits WORKFLOW_APPROVAL_NEEDED { runId, index, title, result } for the step before; In the same step it opens an ApprovalRequest row of std-approval-gate (id runId:heldIndex, the step title as its subject, the run's starter as requestedBy, the held run and index as its payload), so who decides, when and why is the gate's record and the runner takes no approval of its own. The gate's ApprovalGranted for that run and index releases the held step (TASK_RELEASE, then TASK_START again once TASK_RELEASED answers) and its ApprovalDenied for that request ends the run denied (WORKFLOW_FAILED with the step's index and `denied:` and the reason). A last step marked approval waits the same way on the coordinator's answer before the run is done. TASK_DONE ends the run with WORKFLOW_DONE { runId, answer }; TASK_FAILED with WORKFLOW_FAILED { runId, index, error }. WORKFLOW_CANCEL { runId } ends the run cancelled and withdraws a request still open (saved denied, with the note that the run was stopped); a request that cannot be saved fails the run by name; the coordinator finishes the step it is on and its later answers are ignored. One run at a time: a WORKFLOW_RUN while another runs or waits is refused by name, never queued. The WorkflowRun row keeps all the run needs to go on (its status, input, step, task text, plan, held step and what waits for approval) and its answer and error, saved at every change. At INIT with no run in flight the newest row still running or awaiting approval is read back: a running one is handed to the coordinator again (TASK_START with no steps, which goes on from its stored steps) and a waiting one asks for its approval again (WORKFLOW_APPROVAL_NEEDED), so a restart loses no run. A composer that wants one runner for the whole program states stepOwner program. Headless: the composer wires TASK_START and TASK_RELEASE to its coordinator and the coordinator's TASK_PROGRESS, TASK_HELD, TASK_RELEASED, TASK_DONE and TASK_FAILED back (TaskProgress, TaskHeld, TaskReleased, TaskDone, TaskFailed), gives the coordinator the tools the steps name, composes std-approval-gate's ApprovalGateModel with the payload type WorkflowHeld and wires its ApprovalGranted and ApprovalDenied to the runner, and states who may approve by that gate's approverRoles and blockSelfApproval; a workflow is composed into the program whose records it works on, so its tools are that program's own declared inputs."
 ]
 ;; @capabilities "run a declared business process step by step with an agent, limit each step to named tools, stop for a person's approval, resume, record each run"
 uses Spec from "almadar-std/agent-workflow"
@@ -11,11 +11,30 @@ type WorkflowPlanned = { title : string!, instruction : string!, tools : [string
 type WorkflowDeclared = { instruction : string!, hold : boolean, limited : boolean, tools : [string] }
 type WorkflowInput = Map string string
 type WorkflowStored = { id : string, name : string, instructions : string, steps : [WorkflowStep] }
+type WorkflowHeld = { runId : string!, index : number! }
 
 orbital AgentWorkflowOrbital {
+  expects entity ApprovalRequest [persistent] {
+    id : string!
+    gatedEvent : string = ""
+    subjectLabel : string = ""
+    subjectId : string = ""
+    requestedBy : string = ""
+    requestedByName : string = ""
+    status : "pending" | "approved" | "denied" | "escalated" = pending
+    reviewer : string = ""
+    requestedAt : instant
+    decidedAt : instant?
+    escalatedAt : number = 0
+    notes : string = ""
+    payload : string = ""
+    page : number @intrinsic = 1
+  }
+
   entity WorkflowView [runtime] {
     id : string!
     runId : string @description "The run in flight; empty when none is." = ""
+    ownerId : string @description "Who started the run in flight; the approval request names them as the requester." = ""
     task : string @description "The task text handed to the coordinator, sent again when the run resumes." = ""
     heldIndex : number @description "The step the coordinator stopped before; the step total when the answer itself waits for approval." = -1
     awaitingFinal : boolean @description "The run waits for approval of its answer, not of a step." = false
@@ -39,6 +58,11 @@ orbital AgentWorkflowOrbital {
     stepTotal : number @description "How many steps the workflow declares." = 0
     answer : string @description "The run's answer, set when it is done." = ""
     error : string @description "Why the run failed or was denied." = ""
+    task : string @description "The task text handed to the coordinator, sent again when the run goes on after a restart." = ""
+    plan : [WorkflowPlanned] @description "The steps the agent does, in order, as the run planned them." = []
+    heldIndex : number @description "The step the coordinator stopped before; the step total when the answer itself waits; -1 when nothing waits." = -1
+    awaitingFinal : boolean @description "The run waits for approval of its answer, not of a step." = false
+    pending : string @description "What waits for approval: the step's result, or the answer." = ""
     startedAt : instant! @description "When the run started."
     finishedAt : instant? @description "When the run ended." = null
   }
@@ -71,31 +95,77 @@ orbital AgentWorkflowOrbital {
 
     state idle {
       INIT -> idle
+        (fetch WorkflowRun {
+          emit: { success: RunsLoaded, failure: RunsLoadFailed }
+          filter: (or (= (object/get @entity status) "running") (= (object/get @entity status) "awaitingApproval"))
+          orderBy: "startedAt:desc"
+          limit: 1
+        })
+      RunsLoadFailed -> idle
+        (log (str/concat "std-agent-workflow: the unfinished run could not be read: " (default ?error "")) "warn")
+        (emit WORKFLOW_ROW_FAILED { error: (str/concat "the unfinished run could not be read: " (default ?error "")) })
+      RunsLoaded -> idle when (= (array/len (array/filter ?data (fn r (> (array/len (default @r.plan [])) 0)))) 0)
+      RunsLoaded -> running when (> (array/len (array/filter ?data (fn r (and (> (array/len (default @r.plan [])) 0) (= @r.status "running"))))) 0)
+        (set @entity.runId (default (array/nth (array/map ?data (fn r @r.id)) 0) ""))
+        (set @entity.ownerId (default (array/nth (array/map ?data (fn r @r.ownerId)) 0) ""))
+        (set @entity.task (default (array/nth (array/map ?data (fn r (default @r.task ""))) 0) ""))
+        (set @entity.plan (default (array/nth (array/map ?data (fn r (default @r.plan []))) 0) []))
+        (set @entity.heldIndex -1)
+        (set @entity.awaitingFinal false)
+        (set @entity.finalAnswer "")
+        (emit TASK_START { taskId: @entity.runId, ownerId: @entity.ownerId, task: @entity.task, steps: (array/map (array/range 0 (array/len @entity.plan) 1) (fn i (let ((p : WorkflowPlanned (default (array/nth @entity.plan @i) { title: "", instruction: "", tools: [], approval: false }))) { instruction: (if (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false) (str/concat @config.approvedNote "\n" @p.instruction) @p.instruction), hold: (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false), limited: true, tools: @p.tools }))) })
+      RunsLoaded -> awaitingApproval when (> (array/len (array/filter ?data (fn r (and (> (array/len (default @r.plan [])) 0) (= @r.status "awaitingApproval"))))) 0)
+        (set @entity.runId (default (array/nth (array/map ?data (fn r @r.id)) 0) ""))
+        (set @entity.ownerId (default (array/nth (array/map ?data (fn r @r.ownerId)) 0) ""))
+        (set @entity.task (default (array/nth (array/map ?data (fn r (default @r.task ""))) 0) ""))
+        (set @entity.plan (default (array/nth (array/map ?data (fn r (default @r.plan []))) 0) []))
+        (set @entity.heldIndex (default (array/nth (array/map ?data (fn r (default @r.heldIndex -1))) 0) -1))
+        (set @entity.awaitingFinal (default (array/nth (array/map ?data (fn r (default @r.awaitingFinal false))) 0) false))
+        (set @entity.finalAnswer (if @entity.awaitingFinal (default (array/nth (array/map ?data (fn r (default @r.pending ""))) 0) "") ""))
+        (emit WORKFLOW_APPROVAL_NEEDED { runId: @entity.runId, index: (- @entity.heldIndex 1), title: (if (> @entity.heldIndex 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- @entity.heldIndex 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), result: (default (array/nth (array/map ?data (fn r (default @r.pending ""))) 0) "") })
+        (fetch ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), emit: { success: AskRead, failure: AskMissing } })
+      WORKFLOW_RUN -> idle when (> (array/count (array/range 0 (array/len (default ?workflow.steps @config.steps)) 1) (fn i (and (= (default (object/get (default (array/nth (default ?workflow.steps @config.steps) @i) { title: "", instructions: "", tools: [], approval: false, kind: "agent" }) kind) "agent") "approval") (if (= @i 0) true (= (default (object/get (default (array/nth (default ?workflow.steps @config.steps) (- @i 1)) { title: "", instructions: "", tools: [], approval: false, kind: "agent" }) kind) "agent") "approval"))))) 0)
+        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "an approval step approves the step before it, so it must follow a step the agent does" })
       WORKFLOW_RUN -> idle when (= (array/len (array/filter (default ?workflow.steps @config.steps) (fn s (!= (default @s.kind "agent") "approval")))) 0)
         (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "the workflow declares no steps" })
       WORKFLOW_RUN -> idle when (and (> (array/len (array/filter (default ?workflow.steps @config.steps) (fn s (!= (default @s.kind "agent") "approval")))) 0) (> (array/len (array/filter @config.inputFields (fn f (and @f.required (= (default (object/get ?input @f.name) "") ""))))) 0))
         (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: (str/concat "a required field is missing: " (str/join (array/map (array/filter @config.inputFields (fn f (and @f.required (= (default (object/get ?input @f.name) "") "")))) (fn f @f.label)) ", ")) })
-      WORKFLOW_RUN -> running when (and (> (array/len (array/filter (default ?workflow.steps @config.steps) (fn s (!= (default @s.kind "agent") "approval")))) 0) (= (array/len (array/filter @config.inputFields (fn f (and @f.required (= (default (object/get ?input @f.name) "") ""))))) 0))
+      WORKFLOW_RUN -> running
         (set @entity.runId ?runId)
+        (set @entity.ownerId @user.id)
         (set @entity.heldIndex -1)
         (set @entity.awaitingFinal false)
         (set @entity.finalAnswer "")
         (set @entity.plan (array/map (array/filter (array/range 0 (array/len (default ?workflow.steps @config.steps)) 1) (fn i (let ((s : WorkflowStep (default (array/nth (default ?workflow.steps @config.steps) @i) { title: "", instructions: "", tools: [], approval: false, kind: "agent" }))) (!= (default @s.kind "agent") "approval")))) (fn i (let ((s : WorkflowStep (default (array/nth (default ?workflow.steps @config.steps) @i) { title: "", instructions: "", tools: [], approval: false, kind: "agent" }))) { title: @s.title, instruction: (str/concat @s.title ": " (default @s.instructions "")), tools: (default @s.tools []), approval: (or (default @s.approval false) (if (< (+ @i 1) (array/len (default ?workflow.steps @config.steps))) (let ((n : WorkflowStep (default (array/nth (default ?workflow.steps @config.steps) (+ @i 1)) { title: "", instructions: "", tools: [], approval: false, kind: "agent" }))) (= (default @n.kind "agent") "approval")) false)) }))))
         (set @entity.task (str/concat (default ?workflow.name @config.name) "\n" (default ?workflow.instructions @config.instructions) "\n\n" (str/join (array/map (object/entries ?input) (fn kv (str/concat (default (array/nth @kv 0) "") ": " (default (array/nth @kv 1) "")))) "\n")))
-        (persist create WorkflowRun { id: ?runId, ownerId: @user.id, workflow: (default ?workflow.name @config.name), workflowId: (default ?workflow.id ""), status: "running", input: ?input, stepIndex: 0, stepTotal: (array/len @entity.plan), answer: "", error: "", startedAt: (time/now) } {
+        (persist create WorkflowRun { id: ?runId, ownerId: @user.id, workflow: (default ?workflow.name @config.name), workflowId: (default ?workflow.id ""), status: "running", input: ?input, stepIndex: 0, stepTotal: (array/len @entity.plan), answer: "", error: "", task: @entity.task, plan: @entity.plan, heldIndex: -1, awaitingFinal: false, pending: "", startedAt: (time/now) } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
         (emit TASK_START {
           taskId: ?runId
+          ownerId: @entity.ownerId
           task: (str/concat (default ?workflow.name @config.name) "\n" (default ?workflow.instructions @config.instructions) "\n\n" (str/join (array/map (object/entries ?input) (fn kv (str/concat (default (array/nth @kv 0) "") ": " (default (array/nth @kv 1) "")))) "\n"))
           steps: (array/map (array/range 0 (array/len @entity.plan) 1) (fn i (let ((p : WorkflowPlanned (default (array/nth @entity.plan @i) { title: "", instruction: "", tools: [], approval: false }))) { instruction: (if (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false) (str/concat @config.approvedNote "\n" @p.instruction) @p.instruction), hold: (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false), limited: true, tools: @p.tools })))
         })
-      WORKFLOW_APPROVED -> idle
-        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "no run is waiting for approval" })
-      WORKFLOW_DENIED -> idle
-        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "no run is waiting for approval" })
+      ApprovalGranted -> idle
+        (emit WORKFLOW_FAILED { runId: ?payload.runId, index: -1, error: "no run is waiting for approval" })
       WORKFLOW_CANCEL -> idle
-        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "no run is in progress" })
+        (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
+      RunToClose -> idle when (= ?data.status "running")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+      RunToClose -> idle when (= ?data.status "awaitingApproval")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+        (persist update ApprovalRequest { id: (str/concat ?data.id ":" (default ?data.heldIndex -1)), status: "denied", notes: "the run was stopped", decidedAt: (time/now) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+      RunToClose -> idle
+        (emit WORKFLOW_FAILED { runId: ?data.id, index: -1, error: "no run is in progress" })
+      RunCloseFailed -> idle
+        (emit WORKFLOW_FAILED { runId: "", index: -1, error: "no run is in progress" })
       RunCancelled -> idle
         (emit WORKFLOW_CANCELLED { runId: ?id })
       RunSaved -> idle
@@ -106,6 +176,8 @@ orbital AgentWorkflowOrbital {
 
     state running {
       INIT -> running
+      RunsLoaded -> running
+      RunsLoadFailed -> running
       WORKFLOW_RUN -> running
         (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: (str/concat "busy with run " @entity.runId) })
       TaskProgress -> running when (and (= ?taskId @entity.runId) (= ?status "running"))
@@ -118,12 +190,15 @@ orbital AgentWorkflowOrbital {
       TaskHeld -> awaitingApproval when (= ?taskId @entity.runId)
         (set @entity.heldIndex ?index)
         (set @entity.awaitingFinal false)
-        (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval", stepIndex: (- ?index 1) } {
+        (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval", stepIndex: (- ?index 1), heldIndex: ?index, awaitingFinal: false, pending: ?result } {
           emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" ?index), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (if (> ?index 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- ?index 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: ?index }) } {
+          emit: { success: RunSaved, failure: AskFailed }
         })
         (emit WORKFLOW_APPROVAL_NEEDED { runId: @entity.runId, index: (- ?index 1), title: (if (> ?index 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- ?index 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), result: ?result })
       TaskReleased -> running when (= ?stepId (str/concat @entity.runId ":" @entity.heldIndex))
-        (emit TASK_START { taskId: @entity.runId, task: @entity.task, steps: [] })
+        (emit TASK_START { taskId: @entity.runId, ownerId: @entity.ownerId, task: @entity.task, steps: (array/map (array/range 0 (array/len @entity.plan) 1) (fn i (let ((p : WorkflowPlanned (default (array/nth @entity.plan @i) { title: "", instruction: "", tools: [], approval: false }))) { instruction: (if (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false) (str/concat @config.approvedNote "\n" @p.instruction) @p.instruction), hold: (if (> @i 0) (let ((q : WorkflowPlanned (default (array/nth @entity.plan (- @i 1)) { title: "", instruction: "", tools: [], approval: false }))) @q.approval) false), limited: true, tools: @p.tools }))) })
       TaskDone -> idle when (and (= ?taskId @entity.runId) (not (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.approval)))
         (persist update WorkflowRun { id: @entity.runId, status: "done", answer: ?answer, finishedAt: (time/now) } {
           emit: { success: RunSaved, failure: RunSaveFailed }
@@ -134,8 +209,11 @@ orbital AgentWorkflowOrbital {
         (set @entity.heldIndex (array/len @entity.plan))
         (set @entity.awaitingFinal true)
         (set @entity.finalAnswer ?answer)
-        (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval" } {
+        (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval", heldIndex: (array/len @entity.plan), awaitingFinal: true, pending: ?answer } {
           emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" (array/len @entity.plan)), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.title), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: (array/len @entity.plan) }) } {
+          emit: { success: RunSaved, failure: AskFailed }
         })
         (emit WORKFLOW_APPROVAL_NEEDED { runId: @entity.runId, index: (- (array/len @entity.plan) 1), title: (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.title), result: ?answer })
       TaskFailed -> idle when (= ?taskId @entity.runId)
@@ -150,6 +228,23 @@ orbital AgentWorkflowOrbital {
         })
         (emit TASK_CANCEL { taskId: @entity.runId })
         (set @entity.runId "")
+      WORKFLOW_CANCEL -> running
+        (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
+      RunToClose -> running when (= ?data.status "running")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+      RunToClose -> running when (= ?data.status "awaitingApproval")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+        (persist update ApprovalRequest { id: (str/concat ?data.id ":" (default ?data.heldIndex -1)), status: "denied", notes: "the run was stopped", decidedAt: (time/now) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+      RunToClose -> running
+        (emit WORKFLOW_FAILED { runId: ?data.id, index: -1, error: "no run is in progress" })
+      RunCloseFailed -> running
+        (emit WORKFLOW_FAILED { runId: "", index: -1, error: "no run is in progress" })
       RunCancelled -> running
         (emit WORKFLOW_CANCELLED { runId: ?id })
       RunSaved -> running
@@ -160,31 +255,74 @@ orbital AgentWorkflowOrbital {
 
     state awaitingApproval {
       INIT -> awaitingApproval
+      RunsLoaded -> awaitingApproval
+      RunsLoadFailed -> awaitingApproval
       WORKFLOW_RUN -> awaitingApproval
         (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: (str/concat "busy with run " @entity.runId) })
-      WORKFLOW_APPROVED -> running when (and (= ?runId @entity.runId) (not @entity.awaitingFinal))
-        (persist update WorkflowRun { id: @entity.runId, status: "running", stepIndex: @entity.heldIndex } {
+      ApprovalGranted -> awaitingApproval when (= ?requestId (str/concat @entity.runId ":" @entity.heldIndex))
+        (fetch ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), emit: { success: AskRead, failure: AskMissing } })
+      ApprovalDenied -> awaitingApproval when (= ?requestId (str/concat @entity.runId ":" @entity.heldIndex))
+        (fetch ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), emit: { success: AskRead, failure: AskMissing } })
+      AskRead -> running when (and (= ?data.id (str/concat @entity.runId ":" @entity.heldIndex)) (= ?data.status "approved") (not @entity.awaitingFinal))
+        (persist update WorkflowRun { id: @entity.runId, status: "running", stepIndex: @entity.heldIndex, pending: "" } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
         (emit TASK_RELEASE { taskId: @entity.runId, index: @entity.heldIndex })
-      WORKFLOW_APPROVED -> idle when (and (= ?runId @entity.runId) @entity.awaitingFinal)
+      AskRead -> idle when (and (= ?data.id (str/concat @entity.runId ":" @entity.heldIndex)) (= ?data.status "approved") @entity.awaitingFinal)
         (persist update WorkflowRun { id: @entity.runId, status: "done", answer: @entity.finalAnswer, finishedAt: (time/now) } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
         (emit WORKFLOW_DONE { runId: @entity.runId, answer: @entity.finalAnswer })
         (set @entity.runId "")
-      WORKFLOW_DENIED -> idle when (= ?runId @entity.runId)
-        (persist update WorkflowRun { id: @entity.runId, status: "denied", error: (default ?reason ""), finishedAt: (time/now) } {
+      AskRead -> idle when (and (= ?data.id (str/concat @entity.runId ":" @entity.heldIndex)) (= ?data.status "denied"))
+        (persist update WorkflowRun { id: @entity.runId, status: "denied", error: (default ?data.notes ""), finishedAt: (time/now) } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
-        (emit WORKFLOW_FAILED { runId: @entity.runId, index: (- @entity.heldIndex 1), error: (str/concat "denied: " (default ?reason "")) })
+        (emit WORKFLOW_FAILED { runId: @entity.runId, index: (- @entity.heldIndex 1), error: (str/concat "denied: " (default ?data.notes "")) })
+        (set @entity.runId "")
+      AskRead -> awaitingApproval
+      AskMissing -> awaitingApproval when (!= ?code "not-found")
+        (emit WORKFLOW_ROW_FAILED { error: (str/concat "the approval request could not be read: " (default ?error "the store gave no reason")) })
+      AskMissing -> awaitingApproval
+        (emit WORKFLOW_ROW_FAILED { error: "the approval request was not saved before; it is asked again" })
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (if (> @entity.heldIndex 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- @entity.heldIndex 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: @entity.heldIndex }) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+      AskFailed -> awaitingApproval when (= ?code "duplicate-id")
+        (fetch ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), emit: { success: AskRead, failure: AskMissing } })
+      AskFailed -> idle
+        (persist update WorkflowRun { id: @entity.runId, status: "failed", error: (str/concat "the approval request could not be saved: " (default ?error "")), finishedAt: (time/now) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+        (emit WORKFLOW_FAILED { runId: @entity.runId, index: (- @entity.heldIndex 1), error: (str/concat "the approval request could not be saved: " (default ?error "")) })
+        (emit TASK_CANCEL { taskId: @entity.runId })
         (set @entity.runId "")
       WORKFLOW_CANCEL -> idle when (= ?runId @entity.runId)
         (persist update WorkflowRun { id: @entity.runId, status: "cancelled", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
+        (persist update ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), status: "denied", notes: "the run was stopped", decidedAt: (time/now) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
         (emit TASK_CANCEL { taskId: @entity.runId })
         (set @entity.runId "")
+      WORKFLOW_CANCEL -> awaitingApproval
+        (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
+      RunToClose -> awaitingApproval when (= ?data.status "running")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+      RunToClose -> awaitingApproval when (= ?data.status "awaitingApproval")
+        (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
+          emit: { success: RunCancelled, failure: RunSaveFailed }
+        })
+        (persist update ApprovalRequest { id: (str/concat ?data.id ":" (default ?data.heldIndex -1)), status: "denied", notes: "the run was stopped", decidedAt: (time/now) } {
+          emit: { success: RunSaved, failure: RunSaveFailed }
+        })
+      RunToClose -> awaitingApproval
+        (emit WORKFLOW_FAILED { runId: ?data.id, index: -1, error: "no run is in progress" })
+      RunCloseFailed -> awaitingApproval
+        (emit WORKFLOW_FAILED { runId: "", index: -1, error: "no run is in progress" })
       RunCancelled -> awaitingApproval
         (emit WORKFLOW_CANCELLED { runId: ?id })
       RunSaved -> awaitingApproval
@@ -196,10 +334,11 @@ orbital AgentWorkflowOrbital {
     emits {
       TASK_START -> external {
         taskId : string!
+        ownerId : string! @description "Who started the run; the coordinator works for them, whoever resumed it."
         task : string!
         steps : [WorkflowDeclared]!
       }
-        @description "Hand the run to std-agent-coordinator: the declared steps for a new run, none when a held run resumes."
+        @description "Hand the run to std-agent-coordinator with its declared steps, for a new run and for one that goes on after a stop or a restart."
         @tier "internal"
       TASK_RELEASE -> external {
         taskId : string!
@@ -222,7 +361,7 @@ orbital AgentWorkflowOrbital {
         title : string!
         result : string!
       }
-        @description "The run waits for a person: `result` is what step `index` produced. Answer with WORKFLOW_APPROVED or WORKFLOW_DENIED."
+        @description "The run waits for a person: `result` is what step `index` produced. An ApprovalRequest row with the id runId:heldIndex is open in std-approval-gate; its decision is the answer."
         @synonyms "needs sign-off, waiting for approval"
         @tier "domain"
       WORKFLOW_DONE -> external {
@@ -257,11 +396,44 @@ orbital AgentWorkflowOrbital {
         id : string
       }
         @tier "internal"
+      RunsLoaded {
+        data : [WorkflowRun]!
+        totalCount : number!
+      }
+        @tier "internal"
+      RunsLoadFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
       RunCancelled {
         id : string!
       }
         @tier "internal"
+      RunToClose {
+        data : WorkflowRun!
+      }
+        @tier "internal"
+      RunCloseFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
       RunSaveFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      AskRead {
+        data : ApprovalRequest!
+      }
+        @tier "internal"
+      AskMissing {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      AskFailed {
         error : string
         code : string
       }
@@ -276,21 +448,20 @@ orbital AgentWorkflowOrbital {
       }
         @description "Start one run of the workflow with the fields it asks for. The steps are the declared ones; the run stops and asks for approval where a step says so."
         @synonyms "run the workflow, start the process, do the intake"
-      WORKFLOW_APPROVED -> input {
-        runId : string! @description "The run that is waiting"
+      ApprovalGranted {
+        requestId : string
+        payload : WorkflowHeld!
       }
-        @description "Approve what the waiting step produced, so the run goes on."
-        @synonyms "approve, sign off, looks good, continue"
-      WORKFLOW_DENIED -> input {
-        runId : string! @description "The run that is waiting"
-        reason : string? @description "Why it is not approved, in the person's words"
+        @description "The composed std-approval-gate decided the request of the waiting step. The runner reads the saved request and goes on only when it says approved."
+      ApprovalDenied {
+        requestId : string
+        reason : string
       }
-        @description "Do not approve what the waiting step produced; the run ends denied with the reason."
-        @synonyms "deny, reject, stop the run"
+        @description "The composed std-approval-gate decided the request of the waiting step. The runner reads the saved request; the run ends denied with the reason saved on it."
       WORKFLOW_CANCEL -> input {
         runId : string! @description "The run to stop"
       }
-        @description "Stop a run that is in progress."
+        @description "Stop a run that is in progress, or close the record of one that stopped before it finished."
         @synonyms "cancel, abort"
       TaskProgress {
         taskId : string!

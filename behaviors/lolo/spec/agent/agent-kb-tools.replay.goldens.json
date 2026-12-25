@@ -425,6 +425,438 @@
           }
         }
       ]
+    },
+    {
+      "id": "control-a-document-read-keyed-for-another-call-is-not-added",
+      "steps": [
+        {
+          "event": "DOC_TEXT",
+          "from": "kbDocument",
+          "entity": {
+            "id": "k",
+            "callId": "c6",
+            "reqKey": "agent:c6",
+            "kbPath": "policy.pdf",
+            "sha": "abc123"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "method": "text",
+            "pages": [
+              {
+                "page": 1,
+                "text": "Page one."
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "state": "kbDocument",
+            "neverEmits": [
+              "KB_ADD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-document-that-cannot-be-read-fails-the-call-with-its-code-and-reason",
+      "steps": [
+        {
+          "event": "DOC_TEXT_FAILED",
+          "from": "kbDocument",
+          "entity": {
+            "id": "k",
+            "callId": "c6",
+            "reqKey": "agent:c6",
+            "kbPath": "policy.pdf",
+            "sha": "abc123"
+          },
+          "payload": {
+            "key": "agent:c6",
+            "error": "the file could not be read",
+            "code": "doc_unreadable"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c6",
+                  "error": "doc_unreadable: the file could not be read"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KB_ADD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-document-failure-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "DOC_TEXT_FAILED",
+          "from": "kbDocument",
+          "entity": {
+            "id": "k",
+            "callId": "c6",
+            "reqKey": "agent:c6",
+            "kbPath": "policy.pdf",
+            "sha": "abc123"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "error": "Stale.",
+            "code": "doc_unreadable"
+          },
+          "expect": {
+            "fired": false,
+            "state": "kbDocument",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting-again-while-a-document-is-being-read-returns-to-ready",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "kbDocument",
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting-again-while-the-knowledge-base-is-awaited-returns-to-ready",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "kbWaiting",
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-added-answer-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "KB_ADDED",
+          "from": "kbWaiting",
+          "entity": {
+            "id": "k",
+            "callId": "c6",
+            "reqKey": "agent:c6",
+            "op": "add",
+            "kbPath": "policy.pdf",
+            "docMethod": "text"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "docId": "abc123",
+            "chunks": 3
+          },
+          "expect": {
+            "fired": false,
+            "state": "kbWaiting",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-add-with-no-chunks-says-the-document-adds-nothing",
+      "steps": [
+        {
+          "event": "KB_ADDED",
+          "from": "kbWaiting",
+          "entity": {
+            "id": "k",
+            "callId": "c6",
+            "reqKey": "agent:c6",
+            "op": "add",
+            "kbPath": "policy.pdf",
+            "docMethod": "text"
+          },
+          "payload": {
+            "key": "agent:c6",
+            "docId": "abc123",
+            "chunks": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c6",
+                  "result": "policy.pdf adds no chunks: document abc123 is already in the knowledge base unchanged, or has no text (read by text)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-knowledge-base-failure-keyed-for-another-call-is-ignored",
+      "steps": [
+        {
+          "event": "KB_FAILED",
+          "from": "kbWaiting",
+          "entity": {
+            "id": "k",
+            "callId": "c4",
+            "reqKey": "agent:c4",
+            "op": "ask"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "error": "Stale."
+          },
+          "expect": {
+            "fired": false,
+            "state": "kbWaiting",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-passages-keyed-for-another-call-are-ignored",
+      "steps": [
+        {
+          "event": "KB_HITS",
+          "from": "kbWaiting",
+          "entity": {
+            "id": "k",
+            "callId": "c3",
+            "reqKey": "agent:c3",
+            "op": "search"
+          },
+          "payload": {
+            "key": "agent:c0",
+            "hits": [
+              {
+                "docId": "d1",
+                "source": "policy.pdf",
+                "kind": "pdf",
+                "page": 2,
+                "text": "Stale.",
+                "score": 0.8
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "state": "kbWaiting",
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting-again-while-a-file-is-being-read-returns-to-ready",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "readingFile",
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-file-that-cannot-be-read-fails-the-call-with-its-reason",
+      "steps": [
+        {
+          "event": "KB_FILE_FAILED",
+          "from": "readingFile",
+          "entity": {
+            "id": "k",
+            "callId": "c7",
+            "reqKey": "agent:c7",
+            "kbPath": "policy.pdf"
+          },
+          "payload": {
+            "error": "not found"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c7",
+                  "error": "not found"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DOC_TEXT_READ"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-read-file-is-hashed-and-handed-to-the-document-reader",
+      "config": {
+        "rootDir": "docs/"
+      },
+      "steps": [
+        {
+          "event": "KB_FILE_READ",
+          "from": "readingFile",
+          "entity": {
+            "id": "k",
+            "callId": "c7",
+            "reqKey": "agent:c7",
+            "kbPath": "policy.pdf"
+          },
+          "payload": {
+            "value": {
+              "data": "aGVsbG8="
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "kbDocument",
+            "emits": [
+              {
+                "event": "DOC_TEXT_READ",
+                "payload": {
+                  "key": "agent:c7",
+                  "path": "docs/policy.pdf"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting-while-ready-stays-ready",
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "ready",
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-path-inside-the-workspace-is-read-as-a-file",
+      "config": {
+        "rootDir": "docs/"
+      },
+      "steps": [
+        {
+          "event": "KB_ADD_FILE",
+          "from": "ready",
+          "payload": {
+            "key": "tool-call:c5",
+            "path": "policy.pdf"
+          },
+          "expect": {
+            "fired": true,
+            "state": "readingFile"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-search-is-sent-to-the-knowledge-base-under-the-call-key",
+      "steps": [
+        {
+          "event": "SEARCH_KB",
+          "from": "ready",
+          "payload": {
+            "key": "tool-call:c3",
+            "query": "claims deadline",
+            "k": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "kbWaiting",
+            "emits": [
+              {
+                "event": "KB_SEARCH",
+                "payload": {
+                  "key": "agent:c3",
+                  "query": "claims deadline",
+                  "k": 3
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-empty-query-fails-the-call-and-searches-nothing",
+      "steps": [
+        {
+          "event": "SEARCH_KB",
+          "from": "ready",
+          "payload": {
+            "key": "tool-call:c3",
+            "query": "  "
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c3",
+                  "error": "the query is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KB_SEARCH"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -118,6 +118,7 @@ type ToolArguments = Map string JsonValue
 type ToolCall = { id : string!, name : string!, arguments : ToolArguments }
 
 uses Llm from "std/behaviors/std-llm"
+uses Delay from "std/behaviors/std-delay"
 uses Req from "std/behaviors/std-http-request"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
@@ -200,6 +201,14 @@ orbital AgentCoordinatorOrbital {
       CoordChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
       CoordChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
       CoordChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      CoordFirstByte.ELAPSED -> LLM_FIRST_BYTE_ELAPSED
+    }
+  }
+
+  trait CoordFirstByte = Delay.traits.Delay [server] {
+    listens {
+      CoordLlm.LLM_FIRST_BYTE_START -> START
+      CoordLlm.LLM_FIRST_BYTE_STOP -> CANCEL
     }
   }
 
@@ -321,16 +330,17 @@ orbital AgentCoordinatorOrbital {
       INIT -> idle
       TASK_CANCEL -> idle
       TASK_RELEASE -> idle
+        (set @entity.taskId ?taskId)
         (persist update AgentTaskStep { id: (str/concat ?taskId ":" ?index), hold: false } {
           emit: { failure: StepReleaseFailed, success: StepReleased }
         })
       StepReleased -> idle
         (emit TASK_RELEASED { stepId: ?id })
       StepReleaseFailed -> idle
-        (emit TASK_FAILED { taskId: "", index: -1, error: (str/concat "the held step could not be released: " (default ?error "")) })
+        (emit TASK_FAILED { taskId: @entity.taskId, index: -1, error: (str/concat "the held step could not be released: " (default ?error "")) })
       TASK_START -> loading
         (set @entity.taskId ?taskId)
-        (set @entity.ownerId @user.id)
+        (set @entity.ownerId (default ?ownerId @user.id))
         (set @entity.task ?task)
         (set @entity.declared (default ?steps []))
         (set @entity.instructions [])
@@ -360,11 +370,12 @@ orbital AgentCoordinatorOrbital {
         (set @entity.failIndex -1)
         (set @entity.failError (str/concat "the task has " ?totalCount " steps, over the maxSteps cap of " @config.maxSteps))
         (emit TASK_FAIL {})
-      StepsLoaded -> planning when (and (= ?totalCount (array/len ?data)) (= (array/len ?data) 0))
+      StepsLoaded -> planning when (and (= ?totalCount (array/len ?data)) (or (= (array/len ?data) 0) (< (array/len ?data) (array/len @entity.declared))))
+        (set @entity.saveCursor (array/len ?data))
         (persist create AgentTask { id: @entity.taskId, ownerId: @entity.ownerId, task: @entity.task, status: "planning", answer: "", error: "" } {
           emit: { failure: TaskCreateFailed, success: TaskCreated }
         })
-      StepsLoaded -> starting when (and (= ?totalCount (array/len ?data)) (> (array/len ?data) 0))
+      StepsLoaded -> starting when (and (= ?totalCount (array/len ?data)) (> (array/len ?data) 0) (>= (array/len ?data) (array/len @entity.declared)))
         (let ((open (array/findIndex ?data (fn s (!= @s.status "done")))))
           (do
             (set @entity.total (array/len ?data))
@@ -386,7 +397,7 @@ orbital AgentCoordinatorOrbital {
         (persist update AgentTask { id: @entity.taskId, task: @entity.task, status: "planning", answer: "", error: "" } {
           emit: { failure: TaskMarkFailed, success: TaskCreated }
         })
-      TaskCreateFailed -> failing when (!= ?code "duplicate-id")
+      TaskCreateFailed -> failing
         (set @entity.failIndex -1)
         (set @entity.failError (str/concat "the task could not be stored: " ?error))
         (emit TASK_FAIL {})
@@ -399,13 +410,13 @@ orbital AgentCoordinatorOrbital {
         (set @entity.instructions (array/map @entity.declared (fn d @d.instruction)))
         (set @entity.stepRules (array/map @entity.declared (fn d { hold: (default @d.hold false), limited: (default @d.limited false), tools: (default @d.tools []) })))
         (emit PLAN_READ {})
-      TaskCreated -> planning when (= (array/len @entity.declared) 0)
+      TaskCreated -> planning
         (emit LLM_EXTRACT {
           text: (str/concat @config.planInstructions "\n\nAt most " @config.maxSteps " steps.\n\nTask:\n" @entity.task)
           schema: "{\"type\":\"object\",\"properties\":{\"steps\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}},\"required\":[\"steps\"],\"additionalProperties\":false}"
           key: "agent-coordinator"
         })
-      LlmFailed -> failing
+      LlmFailed -> failing when (= ?key "agent-coordinator")
         (set @entity.failIndex -1)
         (set @entity.failError (str/concat "the task could not be planned: " ?message))
         (emit TASK_FAIL {})
@@ -429,10 +440,9 @@ orbital AgentCoordinatorOrbital {
         (set @entity.failIndex -1)
         (set @entity.failError "the plan has an empty step")
         (emit TASK_FAIL {})
-      PLAN_READ -> planning when (and @entity.planParsed (> (array/len @entity.instructions) 0) (<= (array/len @entity.instructions) @config.maxSteps) (= (array/count @entity.instructions (fn s (= (str/trim @s) ""))) 0))
+      PLAN_READ -> planning
         (set @entity.total (array/len @entity.instructions))
-        (set @entity.saveCursor 0)
-        (persist create AgentTaskStep { id: (str/concat @entity.taskId ":0"), ownerId: @entity.ownerId, taskId: @entity.taskId, index: 0, instruction: (array/nth @entity.instructions 0), status: "pending", result: "", error: "", hold: (let ((r : CoordStepRule (default (array/nth @entity.stepRules 0) { hold: false, limited: false, tools: [] }))) @r.hold), limited: (let ((r : CoordStepRule (default (array/nth @entity.stepRules 0) { hold: false, limited: false, tools: [] }))) @r.limited), tools: (let ((r : CoordStepRule (default (array/nth @entity.stepRules 0) { hold: false, limited: false, tools: [] }))) @r.tools) } {
+        (persist create AgentTaskStep { id: (str/concat @entity.taskId ":" @entity.saveCursor), ownerId: @entity.ownerId, taskId: @entity.taskId, index: @entity.saveCursor, instruction: (default (array/nth @entity.instructions @entity.saveCursor) ""), status: "pending", result: "", error: "", hold: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.hold), limited: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.limited), tools: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.tools) } {
           emit: { failure: StepSaveFailed, success: StepSaved }
         })
       StepSaveFailed -> failing
@@ -444,7 +454,7 @@ orbital AgentCoordinatorOrbital {
         (persist create AgentTaskStep { id: (str/concat @entity.taskId ":" @entity.saveCursor), ownerId: @entity.ownerId, taskId: @entity.taskId, index: @entity.saveCursor, instruction: (default (array/nth @entity.instructions @entity.saveCursor) ""), status: "pending", result: "", error: "", hold: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.hold), limited: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.limited), tools: (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.saveCursor) { hold: false, limited: false, tools: [] }))) @r.tools) } {
           emit: { failure: StepSaveFailed, success: StepSaved }
         })
-      StepSaved -> starting when (>= (+ @entity.saveCursor 1) @entity.total)
+      StepSaved -> starting
         (set @entity.index 0)
         (emit TASK_PROGRESS { taskId: @entity.taskId, index: 0, total: @entity.total, status: "planned" })
         (persist update AgentTask { id: @entity.taskId, status: "working", error: "" } {
@@ -479,7 +489,7 @@ orbital AgentCoordinatorOrbital {
         })
       STEP_NEXT -> idle when (and (< @entity.index @entity.total) (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.index) { hold: false, limited: false, tools: [] }))) @r.hold))
         (emit TASK_HELD { taskId: @entity.taskId, index: @entity.index, total: @entity.total, result: (default (array/last @entity.results) "") })
-      STEP_NEXT -> working when (and (< @entity.index @entity.total) (not (let ((r : CoordStepRule (default (array/nth @entity.stepRules @entity.index) { hold: false, limited: false, tools: [] }))) @r.hold)))
+      STEP_NEXT -> working
         (emit TASK_PROGRESS { taskId: @entity.taskId, index: @entity.index, total: @entity.total, status: "running" })
         (emit COMPACT {
           messages: (let ((history (as [{ role: "user", content: (str/concat (if (> @entity.index 0) (str/concat "Earlier steps are finished, each by you working through your tools. Their results, as context only (do not repeat them):\n\n" (str/join (array/map (array/range 0 @entity.index 1) (fn j (str/concat "Step " (+ @j 1) " (" (default (array/nth @entity.instructions @j) "") "):\n" (default (array/nth @entity.results @j) "")))) "\n\n") "\n\nNow do this step, calling the tools it needs.\n\n") "") "Step " (+ @entity.index 1) ": " (default (array/nth @entity.instructions @entity.index) "")) }] AgentChatMessages))) (default @history []))
@@ -491,7 +501,7 @@ orbital AgentCoordinatorOrbital {
         (set @entity.failIndex @entity.index)
         (set @entity.failError "the step produced an empty result")
         (emit TASK_FAIL {})
-      StepReplied -> storing when (!= (str/trim ?reply) "")
+      StepReplied -> storing
         (set @entity.pendingResult ?reply)
         (persist update AgentTaskStep { id: (str/concat @entity.taskId ":" @entity.index), status: "done", result: ?reply, error: "" } {
           emit: { failure: StepStoreFailed, success: StepStored }
@@ -525,11 +535,11 @@ orbital AgentCoordinatorOrbital {
       TASK_CANCEL -> idle when (= ?taskId @entity.taskId)
       TASK_START -> synthesizing
         (emit TASK_FAILED { taskId: ?taskId, index: -1, error: (str/concat "busy with task " @entity.taskId) })
-      AnswerGenerated -> failing when (= (str/trim ?content) "")
+      AnswerGenerated -> failing when (and (= ?key "agent-coordinator") (= (str/trim ?content) ""))
         (set @entity.failIndex -1)
         (set @entity.failError "the final answer is empty")
         (emit TASK_FAIL {})
-      AnswerGenerated -> synthesizing when (!= (str/trim ?content) "")
+      AnswerGenerated -> synthesizing when (= ?key "agent-coordinator")
         (set @entity.pendingResult ?content)
         (persist update AgentTask { id: @entity.taskId, status: "done", answer: ?content, error: "" } {
           emit: { failure: AnswerStoreFailed, success: AnswerStored }
@@ -540,7 +550,7 @@ orbital AgentCoordinatorOrbital {
         (set @entity.failIndex -1)
         (set @entity.failError (str/concat "the answer could not be stored: " (default ?error "the store gave no reason")))
         (emit TASK_FAIL {})
-      LlmFailed -> failing
+      LlmFailed -> failing when (= ?key "agent-coordinator")
         (set @entity.failIndex -1)
         (set @entity.failError (str/concat "the final answer could not be generated: " ?message))
         (emit TASK_FAIL {})
@@ -554,7 +564,7 @@ orbital AgentCoordinatorOrbital {
         (persist update AgentTaskStep { id: (str/concat @entity.taskId ":" @entity.failIndex), status: "failed", error: @entity.failError } {
           emit: { failure: StepFlagFailed, success: StepRowFlagged }
         })
-      TASK_FAIL -> failing when (< @entity.failIndex 0)
+      TASK_FAIL -> failing
         (persist update AgentTask { id: @entity.taskId, status: "failed", error: @entity.failError } {
           emit: { failure: TaskFlagFailed, success: TaskRowFlagged }
         })
@@ -643,6 +653,7 @@ orbital AgentCoordinatorOrbital {
     listens {
       TASK_START {
         taskId : string!
+        ownerId : string? @description "Who the task works for, when the sender resumes someone else's task; left out, the sender's own user."
         task : string!
         steps : [CoordDeclaredStep]?
       }
@@ -666,7 +677,7 @@ orbital AgentCoordinatorOrbital {
         @synonyms "start task, run job, long task, resume task"
       CoordLlm.LLM_EXTRACT_RESULT -> PlanExtracted
       CoordLlm.LLM_GENERATE_RESULT -> AnswerGenerated
-      CoordLlm.LLM_FAILED -> LlmFailed when (= ?key "agent-coordinator")
+      CoordLlm.LLM_FAILED -> LlmFailed
       CoordContext.CONTEXT_NOTICE -> CONTEXT_NOTICE
       CoordLoop.ASSISTANT_REPLIED -> StepReplied
       CoordLoop.ASSISTANT_REPLY_FAILED -> StepReplyFailed
@@ -679,10 +690,12 @@ orbital AgentCoordinatorOrbital {
       }
       AnswerGenerated {
         content : string!
+        key : string
       }
       LlmFailed {
         code : string
         message : string!
+        key : string
       }
       StepReplied {
         reply : string!
@@ -750,5 +763,5 @@ orbital AgentCoordinatorOrbital {
     }
   }
 
-  page boot as AgentCoordinatorPage -> AgentCoordinator, CoordContext, CoordLoop, CoordLlm, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame
+  page boot as AgentCoordinatorPage -> AgentCoordinator, CoordContext, CoordLoop, CoordLlm, CoordFirstByte, CoordChatRequest, CoordChatRequestDelay, CoordChatRequestDeadline, CoordChatHttp, CoordChatHttpFrame
 }

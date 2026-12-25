@@ -22,10 +22,13 @@ type RasmLook3D = { kind : "standard" | "toon" | "neon"!, flat : boolean!, segme
 type RasmKey3D = { at : number!, offsetX : number!, offsetZ : number!, rotateZ : number!, scale : number!, opacity : number! }
 type RasmLimbKey = { at : number!, rotateZ : number! }
 type RasmSkyLight3D = { color : string!, groundColor : string!, intensity : number! }
+type RasmArtLamp3D = { ahead : number!, side : number!, z : number!, color : string!, intensity : number!, distance : number! }
+type RasmLampFar3D = { d : number!, lamp : RasmLamp3D! }
 type RasmLamp3D = { x : number!, y : number!, z : number!, color : string!, intensity : number!, distance : number, follow : string }
 type RasmVignette3D = { offset : number!, darkness : number! }
 type RasmFog3D = { color : string!, near : number!, far : number! }
 type RasmSky3D = { top : string!, bottom : string! }
+type RasmLight3D = { sun : RasmVec3!, sunColor : string!, key : number!, ambientColor : string!, ambient : number!, skyLight : RasmSkyLight3D!, sky : RasmSky3D!, fog : RasmFog3D!, lamps : number! }
 type RasmAreaDisc3D = { radius : number! }
 type RasmAreaRect3D = { w : number!, h : number! }
 type RasmArea3D = RasmAreaDisc3D | RasmAreaRect3D
@@ -48,8 +51,12 @@ orbital RasmBoard3DOrbital {
     terrains : Map string RasmTerrain3D @description "The height grid of each ground chunk that has one." = {}
     camera : RasmCamera3D? @description "The camera the last RASM_BOARD_CAMERA set; null frames with `camera`." = null
     look : RasmLook3D? @description "The look the last RASM_BOARD_LOOK3D carried; null draws with `look`." = null
+    light : RasmLight3D? @description "The light the last RASM_BOARD_LIGHT carried; null lights with the config and the look." = null
     plays : Map string RasmPlayed3D @description "What each playing actor plays, by its id, and the play before it, which the new one takes over from." = {}
     clip : string @description "The preview clip every mesh actor plays in all facings; empty plays each actor's state clip." = ""
+    reachX : number @description "Where the camera's target stood when the ground was last picked by artReach." = 0
+    reachY : number @description "The same, y." = 0
+    groundLamps : [RasmLamp3D] @description "The lamps of the ground art nearest the camera's target, by artLamps." = []
     groundNodes : [node] @description "The ground tiles as scene nodes, built when the ground or the look changes." = []
     actorNodes : [node] @description "The actors as scene nodes, built when the actors or the look change." = []
     actorIds : [string] @description "The id behind each of actorNodes, in the same order." = []
@@ -149,6 +156,11 @@ orbital RasmBoard3DOrbital {
         (emit BOARD3D_BUILD { n: @entity.paints, part: "ground" })
         (emit BOARD3D_BUILD { n: (+ @entity.paints 0.5), part: "actors" })
       RASM_BOARD_LOOK3D -> ready
+      RASM_BOARD_LIGHT -> ready when (= ?id @config.id)
+        (set @entity.light ?light)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD_LIGHT -> ready
       RASM_BOARD3D_CLIP -> ready
         (set @entity.clip ?clip)
         (set @entity.paints (+ @entity.paints 1))
@@ -215,11 +227,32 @@ orbital RasmBoard3DOrbital {
                                           @mesh)))))
                                 (object/set @acc @k (array/concat @ground (array/slice @nodes @off (+ @off (array/len (default (object/get @chunks @k null) []))))))))))))
                       @entity.chunkNodes)))
+                (let ((target (let ((cm (default @entity.camera @config.camera))) (default (array/find @entity.actors (fn a (= @a.id @cm.follow))) { id: "", x: 0, y: 0, w: 1, h: 1, tone: "", groundX: @cm.x, groundY: @cm.y, rotate: 0 })))
+                      (picks (and @gnd (or (> (array/len (object/keys @config.artReach)) 0) (> (array/len (object/keys @config.artLamps)) 0)))))
+                (let ((tx (default @target.groundX 0)) (ty (default @target.groundY 0)))
+                (let ((again (or @isGround (and @picks (>= (math/hypot (- @tx @entity.reachX) (- @ty @entity.reachY)) @config.reachStep)))))
                 (do
                   (set @entity.chunkNodes @built)
-                  (set @entity.groundNodes (if @isGround (array/flatten (array/map (object/keys @built) (fn k (default (object/get @built @k null) [])))) @entity.groundNodes))
+                  (when @again (set @entity.reachX @tx))
+                  (when @again (set @entity.reachY @ty))
+                  (set @entity.groundNodes (if @again (array/flatten (array/map (object/keys @built) (fn k
+                    (let ((ns : [node] (default (object/get @built @k null) [])) (placed : [RasmBoardActor] (default (object/get @chunks @k null) [])))
+                      (if (not @picks) @ns
+                        (let ((first (- (array/len @ns) (array/len @placed))))
+                          (array/flatten (array/map @ns (fn (n i)
+                            (let ((none : [node] []) (one : [node] [@n]) (a (array/nth @placed (- @i @first))))
+                              (if (or (< @i @first) (= @a null)) @one
+                                (let ((reach (object/get @config.artReach (default @a.art "") null)))
+                                  (if (or (= @reach null) (<= (math/hypot (- (default @a.groundX 0) @tx) (- (default @a.groundY 0) @ty)) (+ (default @reach 0) @config.reachStep))) @one @none))))))))))))) @entity.groundNodes))
+                  (when (and @again (> (array/len (object/keys @config.artLamps)) 0))
+                    (let ((near : [RasmLampFar3D] (array/flatten (array/map (array/flatten (array/map (object/keys @built) (fn k (default (object/get @chunks @k null) [])))) (fn a
+                            (let ((none : [RasmLampFar3D] []) (al : RasmArtLamp3D? (object/get @config.artLamps (default @a.art "") null)) (h : number (+ 1.5708 (default @a.rotate 0))))
+                              (if (= @al null) @none
+                                (let ((lx : number (+ (default @a.groundX 0) (- (* (math/cos @h) @al.ahead) (* (math/sin @h) @al.side)))) (ly : number (+ (default @a.groundY 0) (+ (* (math/sin @h) @al.ahead) (* (math/cos @h) @al.side)))))
+                                  (let ((one : [RasmLampFar3D] [{ d: (math/hypot (- @lx @tx) (- @ly @ty)), lamp: { x: @lx, y: @ly, z: (+ (default @a.lift 0) @al.z), color: @al.color, intensity: @al.intensity, distance: @al.distance } }])) @one)))))))))
+                      (set @entity.groundLamps (array/map (array/take (array/sort @near "d" "asc") 8) (fn f @f.lamp)))))
                   (set @entity.actorNodes (if @isGround @entity.actorNodes @nodes))
-                  (set @entity.actorIds (if @isGround @entity.actorIds (array/map @entity.actors (fn a @a.id))))))))))))
+                  (set @entity.actorIds (if @isGround @entity.actorIds (array/map @entity.actors (fn a @a.id)))))))))))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       BOARD3D_PAINT -> ready when (!= @entity.rect null)
@@ -238,7 +271,9 @@ orbital RasmBoard3DOrbital {
               (set @entity.viewPos @view.pos)
               (set @entity.viewTarget @view.target)
               (let ((centred (and (> @config.shadowReach 0) (!= @lk.kind "neon"))))
-                (let ((sc (default (/ @config.shadowReach 5) 1)) (sun @config.sun) (hemi : RasmSkyLight3D? @config.skyLight) (vg : RasmVignette3D? @config.vignette) (backdrop : RasmSky3D? @config.sky) (mist : RasmFog3D? @config.fog)
+                (let ((sc (default (/ @config.shadowReach 5) 1)) (sun (if (= @entity.light null) @config.sun @entity.light.sun)) (hemi : RasmSkyLight3D? (if (= @entity.light null) @config.skyLight @entity.light.skyLight)) (vg : RasmVignette3D? @config.vignette) (backdrop : RasmSky3D? (if (= @entity.light null) @config.sky @entity.light.sky)) (mist : RasmFog3D? (if (= @entity.light null) @config.fog @entity.light.fog))
+                      (sunColor : string (if (= @entity.light null) @config.sunColor @entity.light.sunColor)) (key : number (if (= @entity.light null) @lk.key @entity.light.key)) (ambientColor : string (if (= @entity.light null) @config.ambientColor @entity.light.ambientColor)) (ambient : number (if (= @entity.light null) @lk.ambient @entity.light.ambient)) (burn : number (if (= @entity.light null) 1 @entity.light.lamps))
+                      (lamps : [RasmLamp3D] (if (and (= @config.layout "ground") (> (+ (array/len @config.lamps) (array/len @entity.groundLamps)) 8)) (let ((far : [RasmLampFar3D] (array/map (array/concat @config.lamps @entity.groundLamps) (fn l { d: (if (= (default @l.follow "") "") (math/hypot (- @l.x @view.target.x) (- @l.y @view.target.y)) 0), lamp: @l })))) (array/map (array/take (array/sort @far "d" "asc") 8) (fn f @f.lamp))) (array/concat @config.lamps @entity.groundLamps)))
                       (air : [node] (array/map @config.ambient (fn (m i) (let ((e @m.emitter)) (object/merge (object/merge { type: draw-emitter, position: { x: (if (= @config.layout "ground") @m.x (- @m.x (/ @config.width 2))), y: (if (= @config.layout "ground") @m.y 0), z: (if (= @config.layout "ground") @m.z (+ @m.y @m.z)) }, orientation: (default @e.orientation "camera"), template: @e.template, lifetime: @e.lifetime, rate: (default @e.rate 0), burst: (default @e.burst 0), speed: @e.speed, spread: (default @e.spread [0, 6.2832]), gravity: (default @e.gravity 0), seed: (+ (default @e.seed 0) @i), over: (default @e.over {}) } (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))))))
                       (drawn : [node] (array/concat @entity.groundNodes (if (= @m "first") (array/flatten (array/map @entity.actorNodes (fn (n i) (let ((none : [node] []) (one : [node] [@n])) (if (= (array/nth @entity.actorIds @i) @cm.follow) @none @one))))) @entity.actorNodes))))
               (emit RASM_PAINT {
@@ -246,19 +281,19 @@ orbital RasmBoard3DOrbital {
                 id: @config.paintId,
                 z: @config.z,
                 texts: [],
-                nodes: [(object/merge (object/merge { type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
+                nodes: [(object/merge (object/merge (object/merge { type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
                   scene: (object/merge (object/merge (object/merge (if (= @backdrop null) { backgroundColor: @lk.background } { background: { top: @backdrop.top, bottom: @backdrop.bottom } }) (if (= @mist null) {} { fog: { color: @mist.color, near: @mist.near, far: @mist.far } })) { shadows: (!= @lk.kind "neon"), post: (object/merge { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } } (if (= @vg null) {} { vignette: { offset: @vg.offset, darkness: @vg.darkness } })),
                     camera: (object/merge (object/merge { mode: "perspective", pos: @view.pos, target: @view.target, controls: false } (if @orth { projection: "orthographic", height: (/ (default @cm.span @config.height) @zm) } { fov: @fv })) (let ((rl (if (and (= @m "down") (!= @entity.viewTurn 0)) (- (default @cm.roll 0) @entity.viewTurn) @cm.roll))) (if (= @rl null) {} { roll: @rl }))),
-                    lighting: (object/merge (object/merge (object/merge (object/merge { ambient: { color: @config.ambientColor, intensity: @lk.ambient }, directional: (if @centred { color: @config.sunColor, intensity: @lk.key, position: [(+ @view.target.x (* @sun.x @sc)), (+ @view.target.z (* @sun.z @sc)), (+ @view.target.y (* @sun.y @sc))], target: [@view.target.x, @view.target.z, @view.target.y], shadowExtent: @config.shadowReach } { color: @config.sunColor, intensity: @lk.key, position: [@sun.x, @sun.z, @sun.y] }) }
+                    lighting: (object/merge (object/merge (object/merge (object/merge { ambient: { color: @ambientColor, intensity: @ambient }, directional: (if @centred { color: @sunColor, intensity: @key, position: [(+ @view.target.x (* @sun.x @sc)), (+ @view.target.z (* @sun.z @sc)), (+ @view.target.y (* @sun.y @sc))], target: [@view.target.x, @view.target.z, @view.target.y], shadowExtent: @config.shadowReach } { color: @sunColor, intensity: @key, position: [@sun.x, @sun.z, @sun.y] }) }
                       (if (= @hemi null) {} { hemisphere: { color: @hemi.color, groundColor: @hemi.groundColor, intensity: @hemi.intensity } }))
-                      (if (= (array/len @config.lamps) 0) {} { points: (array/map @config.lamps (fn l (let ((who : string (default @l.follow "")))
+                      (if (or (= (array/len @lamps) 0) (<= @burn 0)) {} { points: (array/map @lamps (fn l (let ((who : string (default @l.follow "")))
                         (let ((bearer (default (array/find @entity.actors (fn a (= @a.id @who))) { id: "", x: 0, y: 0, w: 1, h: 1, tone: "", groundX: 0, groundY: 0, rotate: -1.5708 })))
                           (let ((lh : number (+ 1.5708 (default @bearer.rotate 0))) (bx : number (default @bearer.groundX 0)) (by : number (default @bearer.groundY 0)))
-                            { color: @l.color, intensity: (if (and (!= @who "") (= @bearer.id "")) 0 @l.intensity), distance: (default @l.distance 0), position: (if (= @who "") [@l.x, @l.y, @l.z] [(+ @bx (+ (* (math/cos @lh) @l.x) (* (math/sin @lh) @l.y))), (+ @by (- (* (math/cos @lh) @l.y) (* (math/sin @lh) @l.x))), (+ (default @bearer.lift 0) @l.z)]) }))))) }))
+                            { color: @l.color, intensity: (if (and (!= @who "") (= @bearer.id "")) 0 (* @l.intensity @burn)), distance: (default @l.distance 0), position: (if (= @who "") [@l.x, @l.y, @l.z] [(+ @bx (+ (* (math/cos @lh) @l.x) (* (math/sin @lh) @l.y))), (+ @by (- (* (math/cos @lh) @l.y) (* (math/sin @lh) @l.x))), (+ (default @bearer.lift 0) @l.z)]) }))))) }))
                       (if (= @config.toneMapping "none") { toneMapping: "none" } {}))
                       (if (= @config.environment "room") { environment: "room" } {})),
                     glide: (if (> @config.glideMs 0) { ms: @config.glideMs, ids: (array/map (array/filter @entity.actors (fn a (not (array/includes @config.groundKinds (default @a.art ""))))) (fn a (str/concat @config.paintId ":" @a.id))), camera: true } null),
-                    drawables: (array/concat (array/concat @drawn (array/map @entity.fxRuns (fn r (object/merge (object/merge { type: draw-emitter, position: { x: @r.x, y: @r.y, z: @r.z }, orientation: (default @r.emitter.orientation "camera"), template: @r.emitter.template, lifetime: @r.emitter.lifetime, rate: (default @r.emitter.rate 0), burst: (default @r.emitter.burst 0), speed: @r.emitter.speed, spread: (default @r.emitter.spread [0, 6.2832]), gravity: (default @r.emitter.gravity 0), seed: (+ (default @r.emitter.seed 0) @r.n), over: (if (= @r.color null) (default @r.emitter.over {}) (object/merge (default @r.emitter.over {}) { color: [@r.color] })), startMs: @r.start } (if (= @r.emitter.area null) {} { area: @r.emitter.area })) (if (= @r.emitter.sizeJitter null) {} { sizeJitter: @r.emitter.sizeJitter }))))) @air) }) (if @centred { worldWidth: 1, worldHeight: 1 } {})) } (if (or @config.playerTurn @config.playerTilt) { drag: true } {})) (if @config.playerZoom { wheel: true } {}))]
+                    drawables: (array/concat (array/concat @drawn (array/map @entity.fxRuns (fn r (object/merge (object/merge { type: draw-emitter, position: { x: @r.x, y: @r.y, z: @r.z }, orientation: (default @r.emitter.orientation "camera"), template: @r.emitter.template, lifetime: @r.emitter.lifetime, rate: (default @r.emitter.rate 0), burst: (default @r.emitter.burst 0), speed: @r.emitter.speed, spread: (default @r.emitter.spread [0, 6.2832]), gravity: (default @r.emitter.gravity 0), seed: (+ (default @r.emitter.seed 0) @r.n), over: (if (= @r.color null) (default @r.emitter.over {}) (object/merge (default @r.emitter.over {}) { color: [@r.color] })), startMs: @r.start } (if (= @r.emitter.area null) {} { area: @r.emitter.area })) (if (= @r.emitter.sizeJitter null) {} { sizeJitter: @r.emitter.sizeJitter }))))) @air) }) (if @centred { worldWidth: 1, worldHeight: 1 } {})) } (if (or @config.playerTurn @config.playerTilt) { drag: true } {})) (if @config.playerZoom { wheel: true } {})) (if (= @config.pixelRatio 2) {} { pixelRatio: @config.pixelRatio }))]
               })))))))))))))))
       BOARD3D_PAINT -> ready
       FX_CUE -> ready when (and (= ?id @config.id) @config.sceneFx (!= (object/get @config.emitters ?preset null) null))
@@ -462,6 +497,10 @@ orbital RasmBoard3DOrbital {
         @description "An art kit's 3D look for this board: draw with it from now on."
         @tier "domain"
         @synonyms "switch style, change skin, art kit"
+      RASM_BOARD_LIGHT { id : string!  light : RasmLight3D! }
+        @description "Light the board so from now on, in place of its own sun, sky, fog and the look's strengths: key and ambient are the sun's and the ambient light's strength, lamps multiplies every lamp (0 is out). A neon look keeps its flat shading."
+        @tier "domain"
+        @synonyms "daylight, time of day, night, sunset, lighting"
       RASM_BOARD3D_CLIP { clip : string! }
         @description "Preview one animation clip on every mesh actor in all facings; an empty clip restores per-state playback."
         @tier "domain"
@@ -637,7 +676,23 @@ orbital RasmBoard3DOrbital {
         @tier "presentation"
       lamps : [RasmLamp3D] = []
         @label "Lamps"
-        @description "Point lights on the scene's axes (z up); distance 0 or absent is unbounded. The renderer draws at most 8. follow names an actor of a ground layout: x then counts ahead of it along its heading, y to its side and z above its feet; while that actor is absent the lamp is out."
+        @description "Point lights on the scene's axes (z up); distance 0 or absent is unbounded. The renderer draws at most 8; on a ground layout with more, the 8 nearest the camera's target burn. follow names an actor of a ground layout: x then counts ahead of it along its heading, y to its side and z above its feet; while that actor is absent the lamp is out."
+        @tier "presentation"
+      artLamps : Map string RasmArtLamp3D = {}
+        @label "Art lamps"
+        @description "On a ground layout, a lamp every ground actor of the named art kind carries, ahead cells along its heading, side to its left and z above it: street lamps, lit signs. The 8 nearest the camera's target burn, picked again each reachStep."
+        @tier "presentation"
+      artReach : Map string number = {}
+        @label "Art reach"
+        @description "On a ground layout, how far from the camera's target ground of each named art kind is still drawn, in cells; a kind not named is always drawn."
+        @tier "presentation"
+      reachStep : number = 8
+        @label "Reach step"
+        @description "The target moves this far before artReach and artLamps are looked at again; nothing leaves nearer than its reach."
+        @tier "presentation"
+      pixelRatio : number = 2
+        @label "Pixel ratio"
+        @description "Scene pixels painted per screen pixel, each way. 2 paints four times the screen and scales it down for smoother edges; 1 paints the screen's own pixels at a quarter of the cost."
         @tier "presentation"
       shadowReach : number = 0
         @label "Shadow reach"

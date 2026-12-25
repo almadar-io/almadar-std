@@ -1,13 +1,15 @@
 app std-gltf-write [
   version: "1.0.0",
   fs: { cwd: ".orbital/**": [write, create] },
-  description: "std-gltf-write — appends animations to a binary glTF (.glb) and writes the file, in .lolo. GLTF_WRITE { tag, path, data, animations, matte, attach } takes the original .glb bytes and animations { name, channels: [{ node, path: rotation | translation, times, values }] }, asks for every float to be encoded (GLTF_WRITE_ENCODE { tag, values } answered by std-f32 as GLTF_ENCODED { bits, rounded, tag }), appends the little-endian binary32 bytes to the BIN chunk and adds bufferViews, accessors (input accessors carry min and max), LINEAR samplers, channels and animations to the JSON chunk. matte sets metallicFactor 0 on every material. The buffer byteLength, the JSON chunk (padded with spaces) and the BIN chunk (padded with zeros) are rewritten to 4-byte lengths and the header length recomputed, then os/write-file writes it. Answers GLTF_WRITE_DONE { tag, path, bytes, animations, accessors } or GLTF_WRITE_FAILED { tag, message }. attach is an optional list of GltfAttach { data, bone, translation, rotation, scale }: data is a whole second static .glb whose first mesh is merged into the output (its BIN bytes appended 4-byte aligned after the new animation floats, bufferViews re-offset, accessors, bufferViews, images, samplers, textures, materials and the mesh appended with every cross reference re-indexed), a node named prop:<index> carrying translation, rotation (quaternion x y z w) and uniform scale is added, and its index is appended to the children of the node whose name equals bone, so the prop follows that bone rigidly (an animation channel may target a prop node: its index is the file node count plus the attach index); a bone not found answers GLTF_WRITE_FAILED naming it; matte also applies to the merged materials; the prop own scene and node transforms are ignored. Fields the typed document does not name (extras, extensions) are not carried over."
+  description: "std-gltf-write — appends animations to a binary glTF (.glb) and writes the file, in .lolo. GLTF_WRITE { tag, path, data, animations, matte, attach } takes the original .glb bytes and animations { name, channels: [{ node, path: rotation | translation, times, values }] }, asks for every float to be encoded (GLTF_WRITE_ENCODE { tag, values } answered by std-f32 as GLTF_ENCODED { bits, rounded, tag }), appends the little-endian binary32 bytes to the BIN chunk and adds bufferViews, accessors (input accessors carry min and max), LINEAR samplers, channels and animations to the JSON chunk. matte sets metallicFactor 0 on every material. The buffer byteLength, the JSON chunk (padded with spaces) and the BIN chunk (padded with zeros) are rewritten to 4-byte lengths and the header length recomputed, then os/write-file writes it. Answers GLTF_WRITE_DONE { tag, path, bytes, animations, accessors } or GLTF_WRITE_FAILED { tag, message }. attach is an optional list of GltfAttach { data, bone, translation, rotation, scale }: data is a whole second static .glb whose meshes are all merged into the output (its BIN bytes appended 4-byte aligned after the new animation floats, bufferViews re-offset, accessors, bufferViews, images, samplers, textures, materials and the meshes, their face shapes (targets) and sparse accessors included, appended with every cross reference re-indexed), a node named prop:<index> carrying the first mesh, translation, rotation (quaternion x y z w) and uniform scale is added, every further mesh hangs under it as prop:<index>/<mesh> after the last prop node, and its index is appended to the children of the node whose name equals bone, so the prop follows that bone rigidly (an animation channel may target a prop node: its index is the file node count plus the attach index); a bone not found answers GLTF_WRITE_FAILED naming it; an attach with skinned true is a part with one mesh and one skin that bends with the model: it stands in the model's own rest pose, its joints are bound to the bones of the same names, its node prop:<index> is added to the scene and bone, translation, rotation and scale are not read; a joint the model does not have is refused by name. GLTF_ADD_BONES { tag, data, part } adds the joints such a part has and the model does not (fingers under a hand) with their rest under the bones they hang on and answers GLTF_BONES_DONE { tag, data, added }, so they can be given animations before the part is attached; matte also applies to the merged materials; the prop own scene and node transforms are ignored. Fields the typed document does not name (extras such as targetNames, extensions) are copied as they are; an index inside one is not re-indexed."
 ]
 ;; @capabilities "append animations to a .glb 3D model file and write it"
 
 type GwAsset = { version : string!, generator : string?, copyright : string? }
 type GwScene = { name : string?, nodes : [number]? }
-type GwAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, normalized : boolean?, count : number!, type : string!, max : [number]?, min : [number]?, name : string? }
+type GwSparsePart = { bufferView : number!, byteOffset : number?, componentType : number? }
+type GwSparse = { count : number!, indices : GwSparsePart!, values : GwSparsePart! }
+type GwAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, normalized : boolean?, count : number!, type : string!, max : [number]?, min : [number]?, sparse : GwSparse?, name : string? }
 type GwBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number?, target : number?, name : string? }
 type GwBuffer = { byteLength : number!, uri : string?, name : string? }
 type GwTexRef = { index : number!, texCoord : number?, scale : number?, strength : number? }
@@ -16,7 +18,7 @@ type GwMaterial = { name : string?, pbrMetallicRoughness : GwPbr?, normalTexture
 type GwImage = { name : string?, uri : string?, mimeType : string?, bufferView : number? }
 type GwTexture = { name : string?, sampler : number?, source : number? }
 type GwSampler = { magFilter : number?, minFilter : number?, wrapS : number?, wrapT : number? }
-type GwPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number? }
+type GwPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number?, targets : [Map string number]? }
 type GwMesh = { name : string?, primitives : [GwPrimitive]!, weights : [number]? }
 type GwNode = { name : string?, mesh : number?, skin : number?, camera : number?, children : [number]?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]?, weights : [number]? }
 type GwSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
@@ -28,8 +30,8 @@ type GwDoc = { asset : GwAsset!, scene : number?, scenes : [GwScene]?, nodes : [
 type GwInChannel = { node : number!, path : string!, times : [number]!, values : [number]! }
 type GwInAnim = { name : string!, channels : [GwInChannel]! }
 type GwChan = { anim : number!, node : number!, path : string!, comps : number!, times : [number]!, values : [number]! }
-type GltfAttach = { data : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number! }
-type GwProp = { k : number!, doc : GwDoc?, bin : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number! }
+type GltfAttach = { data : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number!, skinned : boolean? }
+type GwProp = { k : number!, doc : GwDoc?, bin : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number!, skinned : boolean! }
 
 orbital GwOrbital {
   entity GwRun [runtime] {
@@ -53,6 +55,9 @@ orbital GwOrbital {
     attach : [GltfAttach] = []
     props : [GwProp] = []
     propBytes : bytes = ""
+    partDoc : GwDoc?
+    fresh : [number] @description "The joints of the part, by their place in it, that the model does not have." = []
+    hung : [string] @description "The name of the bone each of them hangs on in the part." = []
     err : string = ""
   }
 
@@ -67,14 +72,36 @@ orbital GwOrbital {
         (set @entity.matte (default ?matte false))
         (set @entity.data ?data)
         (set @entity.attach (default ?attach []))
-        (set @entity.props (array/map (array/range 0 (array/len @entity.attach)) (fn k (let ((a (default (array/nth @entity.attach @k) { data: (bytes/from-string ""), bone: "", translation: (list 0), rotation: (list 0), scale: 1 })) (jl (default (bytes/read-uint @a.data 12 4 "le") 0)) (bl (default (bytes/read-uint @a.data (+ 20 @jl) 4 "le") 0))) { k: @k, doc: (json/parse (default (bytes/to-string (default (bytes/slice @a.data 20 (+ 20 @jl)) (bytes/from-string ""))) "") GwDoc), bin: (default (bytes/slice @a.data (+ 28 @jl) (+ 28 @jl @bl)) (bytes/from-string "")), bone: @a.bone, translation: @a.translation, rotation: @a.rotation, scale: @a.scale }))))
+        (set @entity.props (array/map (array/range 0 (array/len @entity.attach)) (fn k (let ((a (default (array/nth @entity.attach @k) { data: (bytes/from-string ""), bone: "", translation: (list 0), rotation: (list 0), scale: 1 })) (jl (default (bytes/read-uint @a.data 12 4 "le") 0)) (bl (default (bytes/read-uint @a.data (+ 20 @jl) 4 "le") 0))) { k: @k, doc: (json/parse (default (bytes/to-string (default (bytes/slice @a.data 20 (+ 20 @jl)) (bytes/from-string ""))) "") GwDoc), bin: (default (bytes/slice @a.data (+ 28 @jl) (+ 28 @jl @bl)) (bytes/from-string "")), bone: @a.bone, translation: @a.translation, rotation: @a.rotation, scale: @a.scale, skinned: (default @a.skinned false) }))))
         (set @entity.anims ?animations)
         (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
         (set @entity.binLen (default (bytes/read-uint ?data (+ 20 @entity.jsonLen) 4 "le") 0))
         (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
         (set @entity.chans (array/flatten (array/map (array/range 0 (array/len ?animations)) (fn ai (array/map (default (object/get (default (array/nth ?animations @ai) { name: "", channels: [] }) "channels") []) (fn c { anim: @ai, node: @c.node, path: @c.path, comps: (if (= @c.path "rotation") 4 (if (or (= @c.path "translation") (= @c.path "scale")) 3 0)), times: @c.times, values: @c.values }))))))
-        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (!= (default (bytes/read-uint ?data (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.buffers [])) 1) "glb: the file does not hold exactly one buffer" (if (array/some @entity.chans (fn c (or (= @c.comps 0) (!= (array/len @c.values) (* @c.comps (array/len @c.times))) (< (array/len @c.times) 1) (< @c.node 0) (>= @c.node (+ (array/len (default @entity.doc.nodes [])) (array/len @entity.attach))))))  "animation channel has an unknown path, mismatched times and values, an empty track or a node outside the file" (if (array/some @entity.props (fn p (or (= @p.doc null) (!= (array/len @p.translation) 3) (!= (array/len @p.rotation) 4) (< (array/len (default @p.doc.meshes [])) 1)))) "attach: a prop is not a glb with a mesh, or its translation is not 3 numbers or its rotation not 4" (let ((miss (array/find @entity.props (fn p (= (array/some (default @entity.doc.nodes []) (fn n (= @n.name @p.bone))) false))))) (if (= @miss null) "" (str/concat "attach: bone not found in the model: " @miss.bone))))))))))))
+        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (!= (default (bytes/read-uint ?data (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.buffers [])) 1) "glb: the file does not hold exactly one buffer" (if (array/some @entity.chans (fn c (or (= @c.comps 0) (!= (array/len @c.values) (* @c.comps (array/len @c.times))) (< (array/len @c.times) 1) (< @c.node 0) (>= @c.node (+ (array/len (default @entity.doc.nodes [])) (array/len @entity.attach))))))  "animation channel has an unknown path, mismatched times and values, an empty track or a node outside the file" (if (array/some @entity.props (fn p (or (= @p.doc null) (!= (array/len @p.translation) 3) (!= (array/len @p.rotation) 4) (< (array/len (default @p.doc.meshes [])) 1)))) "attach: a prop is not a glb with a mesh, or its translation is not 3 numbers or its rotation not 4" (let ((miss (array/find @entity.props (fn p (and (not @p.skinned) (= (array/some (default @entity.doc.nodes []) (fn n (= @n.name @p.bone))) false)))))) (if (!= @miss null) (str/concat "attach: bone not found in the model: " @miss.bone) (if (array/some @entity.props (fn p (and @p.skinned (or (!= (array/len (default @p.doc.meshes [])) 1) (!= (array/len (default @p.doc.skins [])) 1))))) "attach: a skinned part is not a glb with one skin and one mesh" (let ((lost (array/find (array/flatten (array/map (array/filter @entity.props (fn p @p.skinned)) (fn p (let ((pn (default @p.doc.nodes [])) (sk (default (array/nth (default @p.doc.skins []) 0) { joints: [] }))) (array/map @sk.joints (fn i (default (object/get (default (array/nth @pn @i) { }) "name") ""))))))) (fn j (not (array/some (default @entity.doc.nodes []) (fn n (= @n.name @j)))))))) (if (= @lost null) "" (str/concat "attach: joint not found in the model: " @lost)))))))))))))))
         (emit GW_CHECKED { })
+      GLTF_ADD_BONES -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
+        (set @entity.partDoc (json/parse (default (bytes/to-string (bytes/slice ?part 20 (+ 20 (default (bytes/read-uint ?part 12 4 "le") 0)))) "") GwDoc))
+        (set @entity.fresh (let ((have (default @entity.doc.nodes [])) (pn (default @entity.partDoc.nodes [])) (sk (default (array/nth (default @entity.partDoc.skins []) 0) { joints: [] }))) (array/filter @sk.joints (fn i (let ((name (default (object/get (default (array/nth @pn @i) { }) "name") ""))) (not (array/some @have (fn n (= @n.name @name)))))))))
+        (set @entity.hung (let ((pn (default @entity.partDoc.nodes []))) (array/map @entity.fresh (fn i (default (object/get (default (array/find @pn (fn n (array/includes (default @n.children []) @i))) { }) "name") "")))))
+        (set @entity.err (if (or (= @entity.doc null) (= @entity.partDoc null)) "bones: the model or the part is not a glTF document of the expected shape" (let ((have (default @entity.doc.nodes [])) (pn (default @entity.partDoc.nodes []))) (let ((lost (array/find (array/range 0 (array/len @entity.fresh)) (fn k (let ((up (default (array/nth @entity.hung @k) ""))) (not (or (array/some @have (fn n (= @n.name @up))) (array/some @entity.fresh (fn i (and (!= @up "") (= (default (object/get (default (array/nth @pn @i) { }) "name") "") @up)))))))))) ) (if (= @lost null) "" (str/concat "bones: the part hangs on a bone the model does not have: " (default (object/get (default (array/nth @pn (default (array/nth @entity.fresh @lost) -1)) { }) "name") "")))))))
+        (emit GW_BONES { })
+      GW_BONES -> idle when (!= @entity.err "")
+        (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: @entity.err })
+      GW_BONES -> idle
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })) (pn (default @entity.partDoc.nodes [])))
+          (let ((have (default @d.nodes [])) (base (array/len (default @d.nodes []))))
+            (let ((nodes (array/concat
+                (array/map @have (fn n (let ((add (array/map (array/filter (array/range 0 (array/len @entity.fresh)) (fn k (= (default (array/nth @entity.hung @k) "") (default @n.name "")))) (fn k (+ @base @k))))) (if (= (array/len @add) 0) @n (object/merge @n { children: (array/concat (default @n.children []) @add) })))))
+                (array/map @entity.fresh (fn i (let ((n (default (array/nth @pn @i) { }))) (if (= @n.children null) @n (object/merge @n { children: (array/map (array/filter (default @n.children []) (fn c (array/includes @entity.fresh @c))) (fn c (+ @base (array/indexOf @entity.fresh @c)))) }))))))))
+              (set @entity.jsonBytes (bytes/from-string (json/stringify (object/merge @d { nodes: @nodes })))))))
+        (let ((pad (math/mod (- 4 (math/mod (bytes/length @entity.jsonBytes) 4)) 4)) (rest (bytes/slice @entity.data (+ 20 @entity.jsonLen) (bytes/length @entity.data))))
+          (let ((jlen (+ (bytes/length @entity.jsonBytes) @pad)))
+            (emit GLTF_BONES_DONE { tag: @entity.tag, added: (array/len @entity.fresh), data: (bytes/concat (list (bytes/slice @entity.data 0 8) (default (bytes/write-uint (+ 20 @jlen (bytes/length @rest)) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (bytes/slice @entity.data 16 20) @entity.jsonBytes (bytes/from-string (str/repeat " " @pad)) @rest)) })))
       GW_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: @entity.err })
       GW_CHECKED -> idle when (= @entity.err "")
@@ -94,8 +121,8 @@ orbital GwOrbital {
         (let ((d (default @entity.doc { asset: { version: "2.0" } })) (fl (bytes/length @entity.floatBytes)) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))
               (lens (array/map @entity.props (fn p (let ((l (bytes/length @p.bin))) (+ @l (math/mod (- 4 (math/mod @l 4)) 4))))))
               (pbytes (bytes/concat (array/map @entity.props (fn p (let ((l (bytes/length @p.bin))) (bytes/concat (list @p.bin (bytes/slice @zero 0 (math/mod (- 4 (math/mod @l 4)) 4)))))))))
-              (cnts (array/map @entity.props (fn p (let ((pd (default @p.doc { asset: { version: "2.0" } }))) { bv: (array/len (default @pd.bufferViews [])), acc: (array/len (default @pd.accessors [])), img: (array/len (default @pd.images [])), smp: (array/len (default @pd.samplers [])), tex: (array/len (default @pd.textures [])), mat: (array/len (default @pd.materials [])) }))))
-              (pb (array/map @entity.props (fn p { k: @p.k, doc: (default @p.doc { asset: { version: "2.0" } }), bone: @p.bone, translation: @p.translation, rotation: @p.rotation, scale: @p.scale, start: (+ @entity.binLen @fl (array/sum (array/slice @lens 0 @p.k))), bv: (+ (array/len (default @d.bufferViews [])) (array/len @entity.views) (array/sum (array/slice @cnts 0 @p.k) "bv")), acc: (+ (array/len (default @d.accessors [])) (array/len @entity.accs) (array/sum (array/slice @cnts 0 @p.k) "acc")), img: (+ (array/len (default @d.images [])) (array/sum (array/slice @cnts 0 @p.k) "img")), smp: (+ (array/len (default @d.samplers [])) (array/sum (array/slice @cnts 0 @p.k) "smp")), tex: (+ (array/len (default @d.textures [])) (array/sum (array/slice @cnts 0 @p.k) "tex")), mat: (+ (array/len (default @d.materials [])) (array/sum (array/slice @cnts 0 @p.k) "mat")) })))
+              (cnts (array/map @entity.props (fn p (let ((pd (default @p.doc { asset: { version: "2.0" } }))) { bv: (array/len (default @pd.bufferViews [])), acc: (array/len (default @pd.accessors [])), img: (array/len (default @pd.images [])), smp: (array/len (default @pd.samplers [])), tex: (array/len (default @pd.textures [])), mat: (array/len (default @pd.materials [])), msh: (array/len (default @pd.meshes [])) }))))
+              (pb (array/map @entity.props (fn p { k: @p.k, doc: (default @p.doc { asset: { version: "2.0" } }), bone: @p.bone, translation: @p.translation, rotation: @p.rotation, scale: @p.scale, skinned: @p.skinned, skn: (+ (array/len (default @d.skins [])) (array/count (array/slice @entity.props 0 @p.k) (fn b @b.skinned))), start: (+ @entity.binLen @fl (array/sum (array/slice @lens 0 @p.k))), bv: (+ (array/len (default @d.bufferViews [])) (array/len @entity.views) (array/sum (array/slice @cnts 0 @p.k) "bv")), acc: (+ (array/len (default @d.accessors [])) (array/len @entity.accs) (array/sum (array/slice @cnts 0 @p.k) "acc")), img: (+ (array/len (default @d.images [])) (array/sum (array/slice @cnts 0 @p.k) "img")), smp: (+ (array/len (default @d.samplers [])) (array/sum (array/slice @cnts 0 @p.k) "smp")), tex: (+ (array/len (default @d.textures [])) (array/sum (array/slice @cnts 0 @p.k) "tex")), mat: (+ (array/len (default @d.materials [])) (array/sum (array/slice @cnts 0 @p.k) "mat")), msh: (+ (array/len (default @d.meshes [])) (array/sum (array/slice @cnts 0 @p.k) "msh")), more: (- (default (object/get (default (array/nth @cnts @p.k) { msh: 1 }) "msh") 1) 1), kid: (+ (array/len (default @d.nodes [])) (array/len @entity.props) (- (array/sum (array/slice @cnts 0 @p.k) "msh") @p.k)) })))
               (binTotal (+ @entity.binLen @fl (bytes/length @pbytes)))
               (d2 (object/merge @d { materials: (array/map (default @d.materials []) (fn m (if @entity.matte (object/merge @m { pbrMetallicRoughness: (object/merge (default @m.pbrMetallicRoughness { }) { metallicFactor: 0 }) }) @m))), accessors: (array/concat (default @d.accessors []) @entity.accs), bufferViews: (array/concat (default @d.bufferViews []) @entity.views), buffers: (list { byteLength: (+ @binTotal (math/mod (- 4 (math/mod @binTotal 4)) 4)) }), animations: (array/concat (default @d.animations []) @entity.newAnims) }))
               (nmat (array/flatten (array/map @pb (fn q (array/map (default @q.doc.materials []) (fn m
@@ -109,16 +136,19 @@ orbital GwOrbital {
                   (if (and (= @m3.pbrMetallicRoughness null) (not @entity.matte)) @m3 (object/merge @m3 { pbrMetallicRoughness: @r3 })))))))))
               (nodeBase (array/len (default @d.nodes []))))
           (do (set @entity.propBytes @pbytes)
-          (set @entity.jsonBytes (bytes/from-string (json/stringify (if (= (array/len @pb) 0) @d2 (object/merge @d2 {
-            accessors: (array/concat @d2.accessors (array/flatten (array/map @pb (fn q (array/map (default @q.doc.accessors []) (fn a (if (= @a.bufferView null) @a (object/merge @a { bufferView: (+ @a.bufferView @q.bv) })))))))),
+          (set @entity.jsonBytes (bytes/from-string (json/stringify (let ((d3 (if (= (array/len @pb) 0) @d2 (object/merge @d2 {
+            accessors: (array/concat @d2.accessors (array/flatten (array/map @pb (fn q (array/map (default @q.doc.accessors []) (fn a (let ((a1 (if (= @a.bufferView null) @a (object/merge @a { bufferView: (+ @a.bufferView @q.bv) })))) (if (= @a1.sparse null) @a1 (let ((sp (default @a1.sparse { count: 0, indices: { bufferView: 0 }, values: { bufferView: 0 } }))) (object/merge @a1 { sparse: (object/merge @sp { indices: (object/merge @sp.indices { bufferView: (+ @sp.indices.bufferView @q.bv) }), values: (object/merge @sp.values { bufferView: (+ @sp.values.bufferView @q.bv) }) }) })))))))))),
             bufferViews: (array/concat @d2.bufferViews (array/flatten (array/map @pb (fn q (array/map (default @q.doc.bufferViews []) (fn v (object/merge @v { buffer: 0, byteOffset: (+ @q.start (default @v.byteOffset 0)) }))))))),
             images: (array/concat (default @d.images []) (array/flatten (array/map @pb (fn q (array/map (default @q.doc.images []) (fn i (if (= @i.bufferView null) @i (object/merge @i { bufferView: (+ @i.bufferView @q.bv) })))))))),
             samplers: (array/concat (default @d.samplers []) (array/flatten (array/map @pb (fn q (default @q.doc.samplers []))))),
             textures: (array/concat (default @d.textures []) (array/flatten (array/map @pb (fn q (array/map (default @q.doc.textures []) (fn t (let ((t1 (if (= @t.sampler null) @t (object/merge @t { sampler: (+ @t.sampler @q.smp) })))) (if (= @t1.source null) @t1 (object/merge @t1 { source: (+ @t1.source @q.img) }))))))))),
             materials: (array/concat @d2.materials @nmat),
-            meshes: (array/concat (default @d.meshes []) (array/map @pb (fn q (let ((m (default (array/nth (default @q.doc.meshes []) 0) { primitives: [] }))) (object/merge @m { primitives: (array/map @m.primitives (fn pr (let ((p1 (object/merge @pr { attributes: (array/reduce (object/keys (default @pr.attributes { })) { } (fn (acc key) (object/set @acc @key (+ (default (object/get (default @pr.attributes { }) @key) 0) @q.acc)))) })) (p2 (if (= @pr.indices null) @p1 (object/merge @p1 { indices: (+ @pr.indices @q.acc) })))) (if (= @pr.material null) @p2 (object/merge @p2 { material: (+ @pr.material @q.mat) }))))) }))))),
-            nodes: (array/concat (array/map (default @d.nodes []) (fn n (let ((add (array/map (array/filter @pb (fn q (= @q.bone @n.name))) (fn q (+ @nodeBase @q.k))))) (if (= (array/len @add) 0) @n (object/merge @n { children: (array/concat (default @n.children []) @add) }))))) (array/map @pb (fn q { name: (str/concat "prop:" @q.k), mesh: (+ (array/len (default @d.meshes [])) @q.k), translation: @q.translation, rotation: @q.rotation, scale: (list @q.scale @q.scale @q.scale) })))
-          })))))))
+            meshes: (array/concat (default @d.meshes []) (array/flatten (array/map @pb (fn q (array/map (default @q.doc.meshes []) (fn m (object/merge @m { primitives: (array/map @m.primitives (fn pr (let ((p1 (object/merge @pr { attributes: (array/reduce (object/keys (default @pr.attributes { })) { } (fn (acc key) (object/set @acc @key (+ (default (object/get (default @pr.attributes { }) @key) 0) @q.acc)))) })) (p2 (if (= @pr.indices null) @p1 (object/merge @p1 { indices: (+ @pr.indices @q.acc) })))) (let ((p3 (if (= @pr.material null) @p2 (object/merge @p2 { material: (+ @pr.material @q.mat) })))) (if (= @pr.targets null) @p3 (object/merge @p3 { targets: (array/map (default @pr.targets []) (fn t (array/reduce (object/keys @t) { } (fn (acc key) (object/set @acc @key (+ (default (object/get @t @key) 0) @q.acc)))))) })))))) }))))))),
+            nodes: (array/concat (array/map (default @d.nodes []) (fn n (let ((add (array/map (array/filter @pb (fn q (and (not @q.skinned) (= @q.bone @n.name)))) (fn q (+ @nodeBase @q.k))))) (if (= (array/len @add) 0) @n (object/merge @n { children: (array/concat (default @n.children []) @add) }))))) (array/map @pb (fn q (if @q.skinned { name: (str/concat "prop:" @q.k), mesh: @q.msh, skin: @q.skn } (let ((n { name: (str/concat "prop:" @q.k), mesh: @q.msh, translation: @q.translation, rotation: @q.rotation, scale: (list @q.scale @q.scale @q.scale) })) (if (= @q.more 0) @n (object/merge @n { children: (array/range @q.kid (+ @q.kid @q.more)) })))))) (array/flatten (array/map @pb (fn q (array/map (array/range 0 @q.more) (fn i { name: (str/concat "prop:" @q.k "/" (+ @i 1)), mesh: (+ @q.msh @i 1) }))))))
+          }))) (bent (array/filter @pb (fn q @q.skinned)))) (if (= (array/len @bent) 0) @d3 (object/merge @d3 {
+            scenes: (array/map (array/range 0 (array/len (default @d.scenes []))) (fn si (let ((sc (default (array/nth (default @d.scenes []) @si) { }))) (if (= @si (default @d.scene 0)) (object/merge @sc { nodes: (array/concat (default @sc.nodes []) (array/map @bent (fn q (+ @nodeBase @q.k)))) }) @sc)))),
+            skins: (array/concat (default @d.skins []) (array/map @bent (fn q (let ((pn (default @q.doc.nodes [])) (sk (default (array/nth (default @q.doc.skins []) 0) { joints: [] }))) (let ((js (array/map (array/map @sk.joints (fn i (default (object/get (default (array/nth @pn @i) { }) "name") ""))) (fn j (array/findIndex (default @d.nodes []) (fn n (= @n.name @j))))))) (if (= @sk.inverseBindMatrices null) { joints: @js } { joints: @js, inverseBindMatrices: (+ @sk.inverseBindMatrices @q.acc) }))))))
+          }))))))))
         (emit GW_SERIALIZED { })
       GW_SERIALIZED -> idle
         (let ((jpad (math/mod (- 4 (math/mod (bytes/length @entity.jsonBytes) 4)) 4)) (bpad (math/mod (- 4 (math/mod (+ @entity.binLen (bytes/length @entity.floatBytes) (bytes/length @entity.propBytes)) 4)) 4)))
@@ -153,6 +183,14 @@ orbital GwOrbital {
       }
         @description "The animations could not be appended or the file could not be written."
         @tier "primary"
+      GLTF_BONES_DONE -> external {
+        tag : string!
+        data : bytes!
+        added : number!
+      }
+        @description "The model with the bones of the part added; the rest of the file is as it was."
+        @tier "primary"
+      GW_BONES -> internal { }
       GW_CHECKED -> internal { }
       GW_FLOATS -> internal { }
       GW_BUILT -> internal { }
@@ -169,6 +207,12 @@ orbital GwOrbital {
         attach : [GltfAttach]?
       }
         @description "Append these animations to the .glb bytes and write the result to this path."
+      GLTF_ADD_BONES {
+        tag : string!
+        data : bytes!
+        part : bytes!
+      }
+        @description "Add the joints this skinned part has and the model does not, under the bones they hang on."
       GW_ENCODED {
         bits : [number]!
         rounded : [number]!

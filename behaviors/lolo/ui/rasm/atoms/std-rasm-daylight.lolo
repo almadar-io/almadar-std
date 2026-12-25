@@ -1,0 +1,81 @@
+app std-rasm-daylight [
+  version: "0.1.0",
+  description: "std-rasm-daylight — headless daylight for a 3D board: DAYLIGHT_AT { minute } blends between the two declared stops around that minute of the day, across midnight from the last to the first, and RASM_BOARD_LIGHT tells a std-rasm-board-3d which light to use."
+]
+;; @capabilities "daylight, time of day, day and night cycle, sunrise, sunset, light for a 3d board"
+
+type RasmVec3 = { x : number!, y : number!, z : number! }
+type RasmSkyLight3D = { color : string!, groundColor : string!, intensity : number! }
+type RasmFog3D = { color : string!, near : number!, far : number! }
+type RasmSky3D = { top : string!, bottom : string! }
+type RasmLight3D = { sun : RasmVec3!, sunColor : string!, key : number!, ambientColor : string!, ambient : number!, skyLight : RasmSkyLight3D!, sky : RasmSky3D!, fog : RasmFog3D!, lamps : number! }
+type RasmDayStop = { at : number!, light : RasmLight3D! }
+
+orbital RasmDaylightOrbital {
+  entity RasmDaylightRun [runtime] {
+    id : string!
+    minute : number @description "The minute of the day last lit, -1 before the first." = -1
+  }
+
+  trait RasmDaylight -> @rebindable RasmDaylightRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      DAYLIGHT_AT -> ready when (and (> (array/len @config.stops) 0) (!= ?minute @entity.minute))
+        (let ((m : number ?minute)
+              (none : RasmDayStop { at: 0, light: { sun: { x: 0, y: 0, z: 0 }, sunColor: "#000000", key: 0, ambientColor: "#000000", ambient: 0, skyLight: { color: "#000000", groundColor: "#000000", intensity: 0 }, sky: { top: "#000000", bottom: "#000000" }, fog: { color: "#000000", near: 0, far: 0 }, lamps: 0 } }))
+          (let ((a : RasmDayStop (default (array/last (array/filter @config.stops (fn s (<= @s.at @m)))) (default (array/last @config.stops) @none)))
+                (b : RasmDayStop (default (array/find @config.stops (fn s (> @s.at @m))) (default (array/first @config.stops) @none))))
+            (let ((ahead : number (- @b.at @a.at))
+                  (since : number (- @m @a.at)))
+              (let ((span : number (if (<= @ahead 0) (+ @ahead 1440) @ahead))
+                    (gone : number (if (< @since 0) (+ @since 1440) @since)))
+                (let ((t : number (math/clamp (default (/ @gone @span) 0) 0 1))
+                      (digits : [string] (str/split "0123456789abcdef" "")))
+                  (let ((alpha : number (math/round (* @t 255)))
+                        (from : RasmLight3D @a.light)
+                        (to : RasmLight3D @b.light))
+                    (let ((alphaHex : string (str/concat (default (array/nth @digits (math/floor (default (/ @alpha 16) 0))) "0") (default (array/nth @digits (default (math/mod @alpha 16) 0)) "0"))))
+                      (let ((mixed : [string] (array/map [{ under: @from.sunColor, over: @to.sunColor }, { under: @from.ambientColor, over: @to.ambientColor }, { under: @from.skyLight.color, over: @to.skyLight.color }, { under: @from.skyLight.groundColor, over: @to.skyLight.groundColor }, { under: @from.sky.top, over: @to.sky.top }, { under: @from.sky.bottom, over: @to.sky.bottom }, { under: @from.fog.color, over: @to.fog.color }] (fn p (color/composite (str/concat @p.over @alphaHex) @p.under)))))
+                        (do
+                          (set @entity.minute @m)
+                          (emit RASM_BOARD_LIGHT { id: @config.id, light: {
+                            sun: { x: (math/lerp @from.sun.x @to.sun.x @t), y: (math/lerp @from.sun.y @to.sun.y @t), z: (math/lerp @from.sun.z @to.sun.z @t) },
+                            sunColor: (default (array/nth @mixed 0) @from.sunColor),
+                            key: (math/lerp @from.key @to.key @t),
+                            ambientColor: (default (array/nth @mixed 1) @from.ambientColor),
+                            ambient: (math/lerp @from.ambient @to.ambient @t),
+                            skyLight: { color: (default (array/nth @mixed 2) @from.skyLight.color), groundColor: (default (array/nth @mixed 3) @from.skyLight.groundColor), intensity: (math/lerp @from.skyLight.intensity @to.skyLight.intensity @t) },
+                            sky: { top: (default (array/nth @mixed 4) @from.sky.top), bottom: (default (array/nth @mixed 5) @from.sky.bottom) },
+                            fog: { color: (default (array/nth @mixed 6) @from.fog.color), near: (math/lerp @from.fog.near @to.fog.near @t), far: (math/lerp @from.fog.far @to.fog.far @t) },
+                            lamps: (math/lerp @from.lamps @to.lamps @t)
+                          } }))))))))))
+      DAYLIGHT_AT -> ready
+    }
+
+    emits {
+      RASM_BOARD_LIGHT -> external { id : string!  light : RasmLight3D! }
+        @description "The light the named board takes at this minute."
+        @tier "domain"
+    }
+
+    listens {
+      DAYLIGHT_AT { minute : number! }
+        @description "Minutes since midnight, 0 to 1440."
+    }
+
+    config {
+      id : string = "board"
+        @label "Board"
+        @description "The board lit."
+        @tier "domain"
+      stops : [RasmDayStop] = []
+        @label "Stops"
+        @description "In rising order of `at`; blends from each to the next and from the last to the first across midnight; a single stop is constant; none leaves the board its own light."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmDaylightStart -> RasmDaylight
+}

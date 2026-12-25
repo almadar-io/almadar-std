@@ -481,6 +481,1205 @@
           }
         }
       ]
+    },
+    {
+      "id": "undo-takes-back-the-last-stroke-and-announces-it",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.2
+              },
+              {
+                "x": 0.9,
+                "y": 0.2
+              }
+            ]
+          },
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_UNDO",
+          "payload": {
+            "id": "pad"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.2
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.2
+                    }
+                  ]
+                }
+              ]
+            },
+            "emitCounts": {
+              "SKETCH_CHANGED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undo-on-an-empty-pad-keeps-it-empty",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_UNDO",
+          "payload": {
+            "id": "pad"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undo-for-another-pad-keeps-the-drawing",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.2
+              },
+              {
+                "x": 0.9,
+                "y": 0.2
+              }
+            ]
+          },
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_UNDO",
+          "payload": {
+            "id": "other"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.2
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.2
+                    }
+                  ]
+                },
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.8
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.8
+                    }
+                  ]
+                }
+              ]
+            },
+            "emitCounts": {
+              "SKETCH_CHANGED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-eraser-removes-a-stroke-pressed-between-its-points",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.2
+              },
+              {
+                "x": 0.9,
+                "y": 0.2
+              }
+            ]
+          },
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ],
+        "tool": "eraser"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "pad",
+            "x": 100,
+            "y": 24
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.8
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.8
+                    }
+                  ]
+                }
+              ],
+              "drawing": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-eraser-removes-a-stroke-it-is-dragged-over",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.2
+              },
+              {
+                "x": 0.9,
+                "y": 0.2
+              }
+            ]
+          },
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ],
+        "tool": "eraser",
+        "drawing": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "move",
+            "id": "pad",
+            "x": 100,
+            "y": 78
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.2
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-eraser-away-from-every-stroke-keeps-them",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.2
+              },
+              {
+                "x": 0.9,
+                "y": 0.2
+              }
+            ]
+          },
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ],
+        "tool": "eraser"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "pad",
+            "x": 100,
+            "y": 50
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.2
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.2
+                    }
+                  ]
+                },
+                {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0.8
+                    },
+                    {
+                      "x": 0.9,
+                      "y": 0.8
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "lifting-the-eraser-announces-what-is-left",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.8
+              },
+              {
+                "x": 0.9,
+                "y": 0.8
+              }
+            ]
+          }
+        ],
+        "tool": "eraser",
+        "drawing": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "up",
+            "id": "pad",
+            "x": 100,
+            "y": 24
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "drawing": false
+            },
+            "emitCounts": {
+              "SKETCH_CHANGED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tool-is-picked-for-the-pad",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_TOOL",
+          "payload": {
+            "id": "pad",
+            "tool": "eraser"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "tool": "eraser"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-tool-picked-for-another-pad-changes-nothing",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_TOOL",
+          "payload": {
+            "id": "other",
+            "tool": "eraser"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "tool": "pen"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-smooth-stroke-curves-through-its-points-with-round-ends",
+      "config": {
+        "id": "pad",
+        "smooth": true
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "looks": {
+          "sketch/stroke/idle": {
+            "stroke": "foreground",
+            "strokeWidth": 5
+          }
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 0.1,
+                "y": 0.4
+              },
+              {
+                "x": 0.3,
+                "y": 0.4
+              },
+              {
+                "x": 0.5,
+                "y": 0
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SKETCH_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pad",
+                  "z": 2,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "pad",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 2
+                      },
+                      "width": 200,
+                      "height": 100,
+                      "hit": true,
+                      "semantic": {
+                        "role": "img",
+                        "name": ""
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0",
+                      "shape": "path",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 3
+                      },
+                      "d": "M 0 0 Q 20 40 40 40 Q 60 40 80 20 L 100 0",
+                      "fill": "",
+                      "stroke": "foreground",
+                      "strokeWidth": 5,
+                      "opacity": 1,
+                      "hit": false
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0:from",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": -2.5,
+                        "y": -2.5,
+                        "z": 3
+                      },
+                      "width": 5,
+                      "height": 5,
+                      "corners": {
+                        "radius": [
+                          2.5,
+                          2.5,
+                          2.5,
+                          2.5
+                        ],
+                        "kind": "round"
+                      },
+                      "fill": "foreground",
+                      "opacity": 1,
+                      "hit": false
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0:to",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 97.5,
+                        "y": -2.5,
+                        "z": 3
+                      },
+                      "width": 5,
+                      "height": 5,
+                      "corners": {
+                        "radius": [
+                          2.5,
+                          2.5,
+                          2.5,
+                          2.5
+                        ],
+                        "kind": "round"
+                      },
+                      "fill": "foreground",
+                      "opacity": 1,
+                      "hit": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-plain-stroke-joins-its-points-with-straight-lines",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "looks": {
+          "sketch/stroke/idle": {
+            "stroke": "foreground",
+            "strokeWidth": 5
+          }
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 0.1,
+                "y": 0.4
+              },
+              {
+                "x": 0.3,
+                "y": 0.4
+              },
+              {
+                "x": 0.5,
+                "y": 0
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SKETCH_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pad",
+                  "z": 2,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "pad",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 2
+                      },
+                      "width": 200,
+                      "height": 100,
+                      "hit": true,
+                      "semantic": {
+                        "role": "img",
+                        "name": ""
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0",
+                      "shape": "path",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 3
+                      },
+                      "d": "M 0 0 L 20 40 L 60 40 L 100 0",
+                      "fill": "",
+                      "stroke": "foreground",
+                      "strokeWidth": 5,
+                      "opacity": 1,
+                      "hit": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-tap-with-a-smooth-pen-leaves-a-dot",
+      "config": {
+        "id": "pad",
+        "smooth": true
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "looks": {
+          "sketch/stroke/idle": {
+            "stroke": "foreground",
+            "strokeWidth": 5
+          }
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0.1,
+                "y": 0.4
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SKETCH_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pad",
+                  "z": 2,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "pad",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 2
+                      },
+                      "width": 200,
+                      "height": 100,
+                      "hit": true,
+                      "semantic": {
+                        "role": "img",
+                        "name": ""
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0",
+                      "shape": "path",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 3
+                      },
+                      "d": "M 20 40",
+                      "fill": "",
+                      "stroke": "foreground",
+                      "strokeWidth": 5,
+                      "opacity": 1,
+                      "hit": false
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0:from",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 17.5,
+                        "y": 37.5,
+                        "z": 3
+                      },
+                      "width": 5,
+                      "height": 5,
+                      "corners": {
+                        "radius": [
+                          2.5,
+                          2.5,
+                          2.5,
+                          2.5
+                        ],
+                        "kind": "round"
+                      },
+                      "fill": "foreground",
+                      "opacity": 1,
+                      "hit": false
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0:to",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 17.5,
+                        "y": 37.5,
+                        "z": 3
+                      },
+                      "width": 5,
+                      "height": 5,
+                      "corners": {
+                        "radius": [
+                          2.5,
+                          2.5,
+                          2.5,
+                          2.5
+                        ],
+                        "kind": "round"
+                      },
+                      "fill": "foreground",
+                      "opacity": 1,
+                      "hit": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-ink-is-picked-for-the-pad",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_INK",
+          "payload": {
+            "id": "pad",
+            "color": "#AA0000"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "ink": "#AA0000"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-ink-for-another-pad-changes-nothing",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SKETCH_INK",
+          "payload": {
+            "id": "other",
+            "color": "#AA0000"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "ink": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-new-stroke-takes-the-picked-ink",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "ink": "#AA0000"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "pad",
+            "x": 50,
+            "y": 25
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "color": "#AA0000",
+                  "points": [
+                    {
+                      "x": 0.25,
+                      "y": 0.25
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stroke-keeps-its-ink-when-the-ink-changes-under-it",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "ink": "#0000AA",
+        "drawing": true,
+        "strokes": [
+          {
+            "color": "#AA0000",
+            "points": [
+              {
+                "x": 0.25,
+                "y": 0.25
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "move",
+            "id": "pad",
+            "x": 100,
+            "y": 50
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "strokes": [
+                {
+                  "color": "#AA0000",
+                  "points": [
+                    {
+                      "x": 0.25,
+                      "y": 0.25
+                    },
+                    {
+                      "x": 0.5,
+                      "y": 0.5
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-colored-stroke-paints-in-its-own-ink",
+      "config": {
+        "id": "pad"
+      },
+      "entity": {
+        "id": "x",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        },
+        "looks": {
+          "sketch/stroke/idle": {
+            "stroke": "foreground",
+            "strokeWidth": 5
+          }
+        },
+        "strokes": [
+          {
+            "points": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 0.1,
+                "y": 0.4
+              },
+              {
+                "x": 0.3,
+                "y": 0.4
+              },
+              {
+                "x": 0.5,
+                "y": 0
+              }
+            ],
+            "color": "#AA0000"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SKETCH_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pad",
+                  "z": 2,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "pad",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 2
+                      },
+                      "width": 200,
+                      "height": 100,
+                      "hit": true,
+                      "semantic": {
+                        "role": "img",
+                        "name": ""
+                      }
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "pad:stroke:0",
+                      "shape": "path",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 3
+                      },
+                      "d": "M 0 0 L 20 40 L 60 40 L 100 0",
+                      "fill": "",
+                      "stroke": "#AA0000",
+                      "strokeWidth": 5,
+                      "opacity": 1,
+                      "hit": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

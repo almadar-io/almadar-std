@@ -1,8 +1,9 @@
 app std-workflow-document-check [
   version: "1.0.0",
-  description: "std-workflow-document-check — the workflow that checks a document or a request against the policy documents, as declared data: read the request, check it against the policy documents and cite the source, a person approves the finding, then write the outcome note. It composes std-workflow-definition with key document-check, so a catalog or picker asks DEFINITION_ASK and gets WORKFLOW_DEFINED, and a std-agent-workflow runs the steps. The document-reading step names the reach word documents; the composer maps it to its own tools."
+  description: "std-workflow-document-check — the workflow that checks a file against a requirement list, as declared data: list the requirements from the documents, check the file against each one with a verdict (met, not met, missing, unclear), the quoted words and the source and page, flag the gaps, a person approves the finding, then write the outcome note. The requirement list and the file are both documents the composer has learned. It composes std-workflow-definition with key document-check, so a catalog or picker asks DEFINITION_ASK and gets WORKFLOW_DEFINED, and a std-agent-workflow runs the steps. The two reading steps name the reach word documents; the composer maps it to its own tools."
 ]
-;; @capabilities "check a document or request against policy documents, cite the source of every finding, get a person's approval of the finding, write the outcome note"
+;; @capabilities "check a file against a requirement list one requirement at a time, give each a verdict with its source and page, flag the gaps, get a person's approval of the finding, write the outcome note"
+;; @synonyms "compliance check, requirements check, bid check, tender conditions check, certification file check, checklist review, gap list"
 uses WorkflowDefinition from "std/behaviors/std-workflow-definition"
 
 type WorkflowField = { name : string!, label : string!, required : boolean! }
@@ -16,16 +17,16 @@ orbital WorkflowDocumentCheckOrbital {
   trait WorkflowDefinition = WorkflowDefinition.traits.WorkflowDefinition {
     config {
         key: "document-check"
-        name: "Check a document"
-        summary: "Check a document or a request against the policy documents and get a cited finding a person approves."
-        instructions: "Check one document or request against the policy documents. Say what matches, what does not and what is missing. Every finding names its source. A person approves the finding before the outcome note is written."
+        name: "Check a file against its requirements"
+        summary: "Check a file against a requirement list, one requirement at a time, with the source of every finding and the gaps flagged for a person to approve."
+        instructions: "Check one file against one requirement list, both among the documents. Go through the requirements one at a time. Every finding names its source and page. Flag what is not met, missing or unclear as a gap. A person approves the finding before the outcome note is written; nothing is decided or sent for them."
         audience: []
-        inputFields: [{ name: "request", label: "The document or request to check", required: true }]
+        inputFields: [{ name: "request", label: "The file to check and the requirement list to check it against", required: true }]
         steps: [
-          { title: "Read the request", instructions: "Read the document or request. Write what it says in three short lines: what is asked, who asks, and which rules it touches. Do not judge it yet.", tools: [], approval: false, kind: "agent" },
-          { title: "Check it against the policy documents", instructions: "Find the policy documents that apply. For each rule it touches, say if the request meets it, breaks it or is unclear, in one line. Quote the rule in a few words. End your result with one line per document used: Source: <file>, page <n>.", tools: ["documents"], approval: false, kind: "agent" },
+          { title: "List the requirements", instructions: "Find in the documents the requirement list the request names: a tender's conditions, a customer's requirements, a standard's clauses, a rule book or a checklist. Write every requirement as one numbered line, in a few of its own words. Leave none out and add none. Do not judge anything yet. End your result with one line per document used: Source: <file>, page <n>.", tools: ["documents"], approval: false, kind: "agent" },
+          { title: "Check the file against each requirement", instructions: "Find in the documents the file the request asks to check. For every numbered requirement write one line: its number, one verdict word (met, not met, missing or unclear), a few words quoted from the file that show it, and Source: <file>, page <n>. Write missing when the file says nothing about the requirement, and unclear when you cannot tell. Never guess a verdict. Then write the heading Gaps and under it every requirement that is not met, missing or unclear, one per line with what is needed to close it. Write Gaps: none when there are none.", tools: ["documents"], approval: false, kind: "agent" },
           { title: "Approve the finding", instructions: "", tools: [], approval: false, kind: "approval" },
-          { title: "Write the outcome note", instructions: "Write a short outcome note from the approved finding: the outcome in the first line, then each reason in one line. Keep every Source line from the finding.", tools: [], approval: false, kind: "agent" }
+          { title: "Write the outcome note", instructions: "Write a short outcome note from the approved finding: in the first line how many requirements are met out of how many, then each gap in one line with what is needed to close it. Keep every Source line from the finding. Decide nothing the finding does not say.", tools: [], approval: false, kind: "agent" }
         ]
     }
   }
