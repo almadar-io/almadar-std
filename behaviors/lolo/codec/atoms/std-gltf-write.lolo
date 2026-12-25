@@ -31,6 +31,8 @@ type GwInChannel = { node : number!, path : string!, times : [number]!, values :
 type GwInAnim = { name : string!, channels : [GwInChannel]! }
 type GwChan = { anim : number!, node : number!, path : string!, comps : number!, times : [number]!, values : [number]! }
 type GltfAttach = { data : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number!, skinned : boolean? }
+type GltfBasePicture = { image : number!, materials : [number]!, names : [string]!, mime : string!, data : bytes! }
+type GltfAddedPicture = { use : string!, materials : [number]!, mime : string!, data : bytes! }
 type GwProp = { k : number!, doc : GwDoc?, bin : bytes!, bone : string!, translation : [number]!, rotation : [number]!, scale : number!, skinned : boolean! }
 
 orbital GwOrbital {
@@ -58,6 +60,7 @@ orbital GwOrbital {
     partDoc : GwDoc?
     fresh : [number] @description "The joints of the part, by their place in it, that the model does not have." = []
     hung : [string] @description "The name of the bone each of them hangs on in the part." = []
+    pics : [GltfAddedPicture] = []
     err : string = ""
   }
 
@@ -79,6 +82,10 @@ orbital GwOrbital {
         (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
         (set @entity.chans (array/flatten (array/map (array/range 0 (array/len ?animations)) (fn ai (array/map (default (object/get (default (array/nth ?animations @ai) { name: "", channels: [] }) "channels") []) (fn c { anim: @ai, node: @c.node, path: @c.path, comps: (if (= @c.path "rotation") 4 (if (or (= @c.path "translation") (= @c.path "scale")) 3 0)), times: @c.times, values: @c.values }))))))
         (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (!= (default (bytes/read-uint ?data (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.buffers [])) 1) "glb: the file does not hold exactly one buffer" (if (array/some @entity.chans (fn c (or (= @c.comps 0) (!= (array/len @c.values) (* @c.comps (array/len @c.times))) (< (array/len @c.times) 1) (< @c.node 0) (>= @c.node (+ (array/len (default @entity.doc.nodes [])) (array/len @entity.attach))))))  "animation channel has an unknown path, mismatched times and values, an empty track or a node outside the file" (if (array/some @entity.props (fn p (or (= @p.doc null) (!= (array/len @p.translation) 3) (!= (array/len @p.rotation) 4) (< (array/len (default @p.doc.meshes [])) 1)))) "attach: a prop is not a glb with a mesh, or its translation is not 3 numbers or its rotation not 4" (let ((miss (array/find @entity.props (fn p (and (not @p.skinned) (= (array/some (default @entity.doc.nodes []) (fn n (= @n.name @p.bone))) false)))))) (if (!= @miss null) (str/concat "attach: bone not found in the model: " @miss.bone) (if (array/some @entity.props (fn p (and @p.skinned (or (!= (array/len (default @p.doc.meshes [])) 1) (!= (array/len (default @p.doc.skins [])) 1))))) "attach: a skinned part is not a glb with one skin and one mesh" (let ((lost (array/find (array/flatten (array/map (array/filter @entity.props (fn p @p.skinned)) (fn p (let ((pn (default @p.doc.nodes [])) (sk (default (array/nth (default @p.doc.skins []) 0) { joints: [] }))) (array/map @sk.joints (fn i (default (object/get (default (array/nth @pn @i) { }) "name") ""))))))) (fn j (not (array/some (default @entity.doc.nodes []) (fn n (= @n.name @j)))))))) (if (= @lost null) "" (str/concat "attach: joint not found in the model: " @lost)))))))))))))))
+        (let ((lost (array/find (default ?bare []) (fn b (not (array/some (default @entity.doc.nodes []) (fn n (= @n.name @b))))))))
+          (when (and (= @entity.err "") (!= @lost null)) (set @entity.err (str/concat "bare: the model has no part named " @lost))))
+        (when (and (= @entity.err "") (> (array/len (default ?bare [])) 0))
+          (set @entity.doc (object/merge (default @entity.doc { asset: { version: "2.0" } }) { nodes: (array/map (default @entity.doc.nodes []) (fn n (if (array/some (default ?bare []) (fn b (= @b @n.name))) (object/omit @n ["mesh", "skin"]) @n))) })))
         (emit GW_CHECKED { })
       GLTF_ADD_BONES -> idle
         (set @entity.tag ?tag)
@@ -102,6 +109,45 @@ orbital GwOrbital {
         (let ((pad (math/mod (- 4 (math/mod (bytes/length @entity.jsonBytes) 4)) 4)) (rest (bytes/slice @entity.data (+ 20 @entity.jsonLen) (bytes/length @entity.data))))
           (let ((jlen (+ (bytes/length @entity.jsonBytes) @pad)))
             (emit GLTF_BONES_DONE { tag: @entity.tag, added: (array/len @entity.fresh), data: (bytes/concat (list (bytes/slice @entity.data 0 8) (default (bytes/write-uint (+ 20 @jlen (bytes/length @rest)) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (bytes/slice @entity.data 16 20) @entity.jsonBytes (bytes/from-string (str/repeat " " @pad)) @rest)) })))
+      GLTF_PICTURES -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
+        (emit GW_LISTED { })
+      GW_LISTED -> idle when (= @entity.doc null)
+        (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: "pictures: the model is not a glTF document of the expected shape" })
+      GW_LISTED -> idle
+        (let ((ms (default @entity.doc.materials [])) (ts (default @entity.doc.textures [])) (vs (default @entity.doc.bufferViews [])) (start (+ 28 @entity.jsonLen)))
+          (let ((from (array/map @ms (fn m (let ((t (default (object/get (default (object/get (default @m.pbrMetallicRoughness { }) "baseColorTexture") { index: (array/len @ts) }) "index") (array/len @ts)))) (default (object/get (default (array/nth @ts @t) { }) "source") -1))))))
+            (emit GLTF_PICTURES_DONE { tag: @entity.tag, pictures: (array/map (array/filter (array/range 0 (array/len (default @entity.doc.images []))) (fn i (and (array/includes @from @i) (!= (object/get (default (array/nth (default @entity.doc.images []) @i) { }) "bufferView") null)))) (fn i (let ((im (default (array/nth (default @entity.doc.images []) @i) { })) (mine (array/filter (array/range 0 (array/len @ms)) (fn k (= (default (array/nth @from @k) -1) @i))))) (let ((v (default (array/nth @vs (default @im.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 }))) { image: @i, materials: @mine, names: (array/map @mine (fn k (default (object/get (default (array/nth @ms @k) { }) "name") ""))), mime: (default @im.mimeType ""), data: (bytes/slice @entity.data (+ @start (default @v.byteOffset 0)) (+ @start (default @v.byteOffset 0) @v.byteLength)) })))) })))
+      GLTF_ADD_PICTURES -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.pics ?pictures)
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.binLen (default (bytes/read-uint ?data (+ 20 @entity.jsonLen) 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
+        (set @entity.err (if (= @entity.doc null) "pictures: the model is not a glTF document of the expected shape" (if (array/some @entity.pics (fn q (not (array/includes ["normal", "surface"] @q.use)))) "pictures: a use is normal or surface" (if (array/some @entity.pics (fn q (array/some @q.materials (fn k (or (< @k 0) (>= @k (array/len (default @entity.doc.materials [])))))))) "pictures: a material is outside the file" ""))))
+        (emit GW_PICTURED { })
+      GW_PICTURED -> idle when (!= @entity.err "")
+        (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: @entity.err })
+      GW_PICTURED -> idle
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })) (count (array/len @entity.pics)) (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (none { use: "", materials: [], mime: "", data: (bytes/from-string "") }))
+          (let ((ms (default @d.materials [])) (ts (default @d.textures [])) (im0 (array/len (default @d.images []))) (vw0 (array/len (default @d.bufferViews []))) (bin0 (+ @entity.binLen (math/mod (- 4 (math/mod @entity.binLen 4)) 4)))
+                (lens (array/map @entity.pics (fn q (let ((l (bytes/length @q.data))) (+ @l (math/mod (- 4 (math/mod @l 4)) 4)))))))
+            (let ((total (+ @bin0 (array/sum @lens))) (tex0 (array/len @ts)))
+              (do (set @entity.jsonBytes (bytes/from-string (json/stringify (object/merge @d {
+                buffers: [{ byteLength: @total }],
+                bufferViews: (array/concat (default @d.bufferViews []) (array/map (array/range 0 @count) (fn i { buffer: 0, byteOffset: (+ @bin0 (array/sum (array/slice @lens 0 @i))), byteLength: (bytes/length (object/get (default (array/nth @entity.pics @i) @none) "data")) }))),
+                images: (array/concat (default @d.images []) (array/map (array/range 0 @count) (fn i { mimeType: (object/get (default (array/nth @entity.pics @i) @none) "mime"), bufferView: (+ @vw0 @i) }))),
+                textures: (array/concat @ts (array/map (array/range 0 @count) (fn i (let ((m (default (array/nth @ms (default (array/nth (object/get (default (array/nth @entity.pics @i) @none) "materials") 0) (array/len @ms))) { }))) (let ((base (default (array/nth @ts (default (object/get (default (object/get (default @m.pbrMetallicRoughness { }) "baseColorTexture") { index: (array/len @ts) }) "index") (array/len @ts))) { }))) (if (= @base.sampler null) { source: (+ @im0 @i) } { source: (+ @im0 @i), sampler: @base.sampler })))))),
+                materials: (array/map (array/range 0 (array/len @ms)) (fn k (let ((m (default (array/nth @ms @k) { })) (n (array/findIndex @entity.pics (fn q (and (= @q.use "normal") (array/includes @q.materials @k))))) (f (array/findIndex @entity.pics (fn q (and (= @q.use "surface") (array/includes @q.materials @k)))))) (let ((one (if (< @n 0) @m (object/merge @m { normalTexture: { index: (+ @tex0 @n), scale: 1 } })))) (if (< @f 0) @one (object/merge @one { pbrMetallicRoughness: (object/merge (default @m.pbrMetallicRoughness { }) { metallicRoughnessTexture: { index: (+ @tex0 @f) }, metallicFactor: 1, roughnessFactor: 1 }) }))))))
+              }))))
+              (set @entity.propBytes (bytes/concat (array/concat (list (bytes/slice @entity.data (+ 28 @entity.jsonLen) (+ 28 @entity.jsonLen @entity.binLen)) (bytes/slice @zeros 0 (- @bin0 @entity.binLen))) (array/flatten (array/map @entity.pics (fn q (list @q.data (bytes/slice @zeros 0 (math/mod (- 4 (math/mod (bytes/length @q.data) 4)) 4)))))))))))))
+        (let ((pad (math/mod (- 4 (math/mod (bytes/length @entity.jsonBytes) 4)) 4)))
+          (let ((jlen (+ (bytes/length @entity.jsonBytes) @pad)) (blen (bytes/length @entity.propBytes)))
+            (emit GLTF_PICTURES_ADDED { tag: @entity.tag, data: (bytes/concat (list (bytes/slice @entity.data 0 8) (default (bytes/write-uint (+ 28 @jlen @blen) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (bytes/slice @entity.data 16 20) @entity.jsonBytes (bytes/from-string (str/repeat " " @pad)) (default (bytes/write-uint @blen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 5130562 4 "le") (bytes/from-string "")) @entity.propBytes)) })))
       GW_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: @entity.err })
       GW_CHECKED -> idle when (= @entity.err "")
@@ -124,7 +170,7 @@ orbital GwOrbital {
               (cnts (array/map @entity.props (fn p (let ((pd (default @p.doc { asset: { version: "2.0" } }))) { bv: (array/len (default @pd.bufferViews [])), acc: (array/len (default @pd.accessors [])), img: (array/len (default @pd.images [])), smp: (array/len (default @pd.samplers [])), tex: (array/len (default @pd.textures [])), mat: (array/len (default @pd.materials [])), msh: (array/len (default @pd.meshes [])) }))))
               (pb (array/map @entity.props (fn p { k: @p.k, doc: (default @p.doc { asset: { version: "2.0" } }), bone: @p.bone, translation: @p.translation, rotation: @p.rotation, scale: @p.scale, skinned: @p.skinned, skn: (+ (array/len (default @d.skins [])) (array/count (array/slice @entity.props 0 @p.k) (fn b @b.skinned))), start: (+ @entity.binLen @fl (array/sum (array/slice @lens 0 @p.k))), bv: (+ (array/len (default @d.bufferViews [])) (array/len @entity.views) (array/sum (array/slice @cnts 0 @p.k) "bv")), acc: (+ (array/len (default @d.accessors [])) (array/len @entity.accs) (array/sum (array/slice @cnts 0 @p.k) "acc")), img: (+ (array/len (default @d.images [])) (array/sum (array/slice @cnts 0 @p.k) "img")), smp: (+ (array/len (default @d.samplers [])) (array/sum (array/slice @cnts 0 @p.k) "smp")), tex: (+ (array/len (default @d.textures [])) (array/sum (array/slice @cnts 0 @p.k) "tex")), mat: (+ (array/len (default @d.materials [])) (array/sum (array/slice @cnts 0 @p.k) "mat")), msh: (+ (array/len (default @d.meshes [])) (array/sum (array/slice @cnts 0 @p.k) "msh")), more: (- (default (object/get (default (array/nth @cnts @p.k) { msh: 1 }) "msh") 1) 1), kid: (+ (array/len (default @d.nodes [])) (array/len @entity.props) (- (array/sum (array/slice @cnts 0 @p.k) "msh") @p.k)) })))
               (binTotal (+ @entity.binLen @fl (bytes/length @pbytes)))
-              (d2 (object/merge @d { materials: (array/map (default @d.materials []) (fn m (if @entity.matte (object/merge @m { pbrMetallicRoughness: (object/merge (default @m.pbrMetallicRoughness { }) { metallicFactor: 0 }) }) @m))), accessors: (array/concat (default @d.accessors []) @entity.accs), bufferViews: (array/concat (default @d.bufferViews []) @entity.views), buffers: (list { byteLength: (+ @binTotal (math/mod (- 4 (math/mod @binTotal 4)) 4)) }), animations: (array/concat (default @d.animations []) @entity.newAnims) }))
+              (d2 (object/merge @d { materials: (array/map (default @d.materials []) (fn m (if @entity.matte (object/merge @m { pbrMetallicRoughness: (object/merge (default @m.pbrMetallicRoughness { }) { metallicFactor: 0 }) }) @m))), accessors: (array/concat (default @d.accessors []) @entity.accs), bufferViews: (array/concat (default @d.bufferViews []) @entity.views), buffers: (list { byteLength: (+ @binTotal (math/mod (- 4 (math/mod @binTotal 4)) 4)) }), animations: (array/concat (array/filter (default @d.animations []) (fn old (not (array/some @entity.newAnims (fn n (= @n.name @old.name)))))) @entity.newAnims) }))
               (nmat (array/flatten (array/map @pb (fn q (array/map (default @q.doc.materials []) (fn m
                 (let ((m1 (if (= @m.normalTexture null) @m (object/merge @m { normalTexture: (object/merge @m.normalTexture { index: (+ (default @m.normalTexture.index 0) @q.tex) }) })))
                       (m2 (if (= @m1.occlusionTexture null) @m1 (object/merge @m1 { occlusionTexture: (object/merge @m1.occlusionTexture { index: (+ (default @m1.occlusionTexture.index 0) @q.tex) }) })))
@@ -190,6 +236,20 @@ orbital GwOrbital {
       }
         @description "The model with the bones of the part added; the rest of the file is as it was."
         @tier "primary"
+      GLTF_PICTURES_DONE -> external {
+        tag : string!
+        pictures : [GltfBasePicture]!
+      }
+        @description "The colour pictures held in the file, each with the materials that use it."
+        @tier "primary"
+      GLTF_PICTURES_ADDED -> external {
+        tag : string!
+        data : bytes!
+      }
+        @description "The model with the pictures in its materials; the rest of the file is as it was."
+        @tier "primary"
+      GW_LISTED -> internal { }
+      GW_PICTURED -> internal { }
       GW_BONES -> internal { }
       GW_CHECKED -> internal { }
       GW_FLOATS -> internal { }
@@ -205,6 +265,7 @@ orbital GwOrbital {
         animations : [GwInAnim]!
         matte : boolean?
         attach : [GltfAttach]?
+        bare : [string]? @description "The parts of the model, by name, that are written without their mesh, such as a weapon in the hand; none left out."
       }
         @description "Append these animations to the .glb bytes and write the result to this path."
       GLTF_ADD_BONES {
@@ -213,6 +274,18 @@ orbital GwOrbital {
         part : bytes!
       }
         @description "Add the joints this skinned part has and the model does not, under the bones they hang on."
+      GLTF_PICTURES {
+        tag : string!
+        data : bytes!
+      }
+        @description "Hand out the colour pictures of this model."
+      GLTF_ADD_PICTURES {
+        tag : string!
+        data : bytes!
+        pictures : [GltfAddedPicture]!
+      }
+        @description "Put these pictures into the materials they name: normal for relief, surface for roughness and metal."
+        @synonyms "add a normal map to a glb, add a roughness map, change model textures"
       GW_ENCODED {
         bits : [number]!
         rounded : [number]!

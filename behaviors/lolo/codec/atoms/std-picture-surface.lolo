@@ -1,0 +1,205 @@
+app std-picture-surface [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-picture-surface — reads surface detail out of a colour picture, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. PICTURE_SURFACE { tag, width, height, rgba, tones, grain } takes raw 8-bit RGBA rows top to bottom and 1 to 16 tones, each { name, colour, relief, roughness }: every pixel weighs the tones by how near its colour lies to theirs, so cloth, hair and skin of one picture each get their own relief (0 none, 1 strong) and roughness (0 mirror, 1 matte). Detail is what is lighter or darker than its surroundings, grain pixels wide: lighter stands out, darker lies deeper and is a little rougher; a neighbour of quite another brightness belongs to another piece of the picture and does not count, so the seams of a texture leave no mark. Answers PICTURE_SURFACE_DONE { tag, width, height, normal, surface }, both raw RGBA of the same size: normal is a glTF normal picture (red leans along u, green against v), surface a glTF metallic-roughness picture (green the roughness, blue 0, no metal). A picture larger than 2048 by 2048 pixels, a size that does not match the bytes, or a tone outside its ranges answers PICTURE_SURFACE_FAILED { tag, message }, as does a device that fails."
+]
+;; @capabilities "derive a normal map and a roughness map from a colour texture by declared tones, on the GPU"
+
+type SurfaceTone = { name : string!, colour : [number]!, relief : number!, roughness : number! }
+
+orbital PsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PsRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    rgba : bytes = ""
+    tones : [SurfaceTone] = []
+    grain : number = 8
+    stepped : boolean @description "Whether the blur and the slopes are asked for after the first pass." = false
+    err : string = ""
+  }
+
+  trait PictureSurface -> @rebindable PsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_SURFACE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.rgba ?rgba)
+        (set @entity.tones ?tones)
+        (set @entity.grain ?grain)
+        (set @entity.stepped false)
+        (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< (array/len ?tones) 1) (> (array/len ?tones) 16)) "tones: 1 to 16 tones" (if (array/some ?tones (fn t (or (!= (array/len @t.colour) 3) (< @t.relief 0) (> @t.relief 1) (< @t.roughness 0) (> @t.roughness 1)))) "tones: a colour is 3 numbers, relief and roughness are 0 to 1" (if (or (< ?grain 1) (> ?grain 32)) "grain: 1 to 32 pixels" ""))))))
+        (emit PS_CHECKED { })
+      PS_CHECKED -> idle when (!= @entity.err "")
+        (emit PICTURE_SURFACE_FAILED { tag: @entity.tag, message: @entity.err })
+      PS_CHECKED -> idle
+        (emit PS_OPEN { })
+      PS_OPENED -> idle
+        (let ((need (* 4 (+ 144 (* 5 @entity.width @entity.height)))) (toneWords (array/flatten (array/map @entity.tones (fn t (list (math/round (default (array/nth @t.colour 0) 0)) (math/round (default (array/nth @t.colour 1) 0)) (math/round (default (array/nth @t.colour 2) 0)) (math/round (* 1000 @t.relief)) (math/round (* 1000 @t.roughness)) 0 0 0))))))
+          (let ((zeros (array/reduce (array/range 0 28) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc i (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
+            (emit PS_RUN { a: (bytes/slice (bytes/concat [@entity.rgba, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat (list 1 0 0 0 @entity.width @entity.height (array/len @entity.tones) (math/round (* 1000 @entity.grain)) 0 0 0 0 0 0 0 0) @toneWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+      PS_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PS_STEP { params: (array/map (list 2 3 4) (fn p (default (bytes/write-uint @p 4 "le") (bytes/from-string "")))) })
+      PS_RESULT -> idle
+        (let ((size (* 4 @entity.width @entity.height)))
+          (emit PICTURE_SURFACE_DONE { tag: @entity.tag, width: @entity.width, height: @entity.height, normal: (bytes/slice ?data 0 @size), surface: (bytes/slice ?data @size (* 2 @size)) }))
+        (set @entity.rgba (bytes/from-string ""))
+        (emit PS_CLOSE { })
+      PS_FAILED -> idle
+        (set @entity.rgba (bytes/from-string ""))
+        (emit PICTURE_SURFACE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PS_CLOSE { })
+    }
+
+    emits {
+      PICTURE_SURFACE_DONE -> external {
+        tag : string!
+        width : number!
+        height : number!
+        normal : bytes!
+        surface : bytes!
+      }
+        @description "The normal picture and the roughness picture, raw RGBA of the size of the colour picture."
+        @tier "primary"
+      PICTURE_SURFACE_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PS_CHECKED -> internal { }
+      PS_OPEN -> internal { }
+      PS_RUN -> internal { a : bytes!, b : bytes! }
+      PS_STEP -> internal { params : [bytes]! }
+      PS_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_SURFACE {
+        tag : string!
+        width : number!
+        height : number!
+        rgba : bytes!
+        tones : [SurfaceTone]!
+        grain : number!
+      }
+        @description "Read the surface detail out of this colour picture."
+        @synonyms "normal map, roughness map, bump map from a texture, surface detail, fabric relief, pbr maps"
+      Gpu.GPU_OPENED -> PS_OPENED
+      PS_OPENED { }
+      Gpu.GPU_RESULT -> PS_RESULT
+      PS_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PS_FAILED
+      PS_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// picture surface: every pass in one program; word 0 of buffer b names the pass
+// A: the colour picture;  B: 16 parameters, 16 tones of 8 words, then five planes;  O: normal picture, surface picture
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn nW() -> u32 { return B[4]; }
+fn nH() -> u32 { return B[5]; }
+fn nPix() -> u32 { return B[4] * B[5]; }
+fn grain() -> f32 { return f32(B[7]) / 1000.0; }
+fn plane(k : u32, i : u32) -> u32 { return 144u + k * nPix() + i; }
+fn at(x : i32, y : i32) -> u32 {
+  return u32(clamp(y, 0, i32(nH()) - 1)) * nW() + u32(clamp(x, 0, i32(nW()) - 1));
+}
+
+// 1: light, relief and roughness of each pixel, the tones weighed by nearness
+fn passTones(i : u32) {
+  let c = unpack4x8unorm(A[i]).rgb * 255.0;
+  var sum = 0.0; var relief = 0.0; var rough = 0.0;
+  for (var t = 0u; t < B[6]; t = t + 1u) {
+    let o = 16u + t * 8u;
+    let d = c - vec3<f32>(f32(B[o]), f32(B[o + 1u]), f32(B[o + 2u]));
+    let q = dot(d, d) + 60.0;
+    let w = 1.0e4 / (q * q);
+    sum = sum + w;
+    relief = relief + w * f32(B[o + 3u]);
+    rough = rough + w * f32(B[o + 4u]);
+  }
+  B[plane(0u, i)] = pack4x8unorm(vec4<f32>(dot(c, vec3<f32>(0.3, 0.59, 0.11)) / 255.0, relief / sum / 1000.0, rough / sum / 1000.0, 0.0));
+}
+
+fn bell(d : i32, sigma : f32) -> f32 { let x = f32(d) / sigma; return exp(-0.5 * x * x); }
+
+// 2 and 3: light over one pixel and over the grain, relief and roughness over one and a half grains; across, then down
+fn passBlur(i : u32, down : bool) {
+  let x = i32(i % nW()); let y = i32(i / nW());
+  let fine = 0.8; let wide = grain(); let soft = grain() * 1.5;
+  let reach = i32(ceil(soft * 3.0));
+  let own = unpack4x8unorm(B[plane(0u, i)]).x;
+  var v = vec4<f32>(0.0); var w = vec3<f32>(0.0);
+  for (var d = -reach; d <= reach; d = d + 1) {
+    let j = select(at(x + d, y), at(x, y + d), down);
+    var s : vec4<f32>;
+    if (down) { s = vec4<f32>(unpack2x16unorm(B[plane(1u, j)]), unpack2x16unorm(B[plane(2u, j)])); }
+    else { s = unpack4x8unorm(B[plane(0u, j)]).xxyz; }
+    // a neighbour of another brightness is another piece of the picture and does not count
+    let far = (unpack4x8unorm(B[plane(0u, j)]).x - own) / 0.12;
+    let g = vec3<f32>(bell(d, fine), bell(d, wide), bell(d, soft)) * (exp(-0.5 * far * far) + 1.0e-4);
+    w = w + g;
+    v = v + s * g.xyzz;
+  }
+  v = v / w.xyzz;
+  let to = select(1u, 3u, down);
+  B[plane(to, i)] = pack2x16unorm(v.xy);
+  B[plane(to + 1u, i)] = pack2x16unorm(v.zw);
+}
+
+// how far the light at a pixel stands out of its surroundings, -1 to 1
+fn standing(i : u32) -> f32 {
+  let l = unpack2x16unorm(B[plane(3u, i)]);
+  return clamp((l.x - l.y) * 12.75, -1.0, 1.0);
+}
+
+// 4: the slopes as a normal, and the roughness
+fn passSlopes(i : u32) {
+  let x = i32(i % nW()); let y = i32(i / nW());
+  let kept = unpack2x16unorm(B[plane(4u, i)]);
+  let k = 3.0 * kept.x;
+  let n = normalize(vec3<f32>((standing(at(x - 1, y)) - standing(at(x + 1, y))) * k, (standing(at(x, y + 1)) - standing(at(x, y - 1))) * k, 1.0));
+  O[i] = pack4x8unorm(vec4<f32>(n * 0.5 + 0.5, 1.0));
+  O[nPix() + i] = pack4x8unorm(vec4<f32>(0.0, clamp(kept.y - standing(i) * 0.12, 0.3, 1.0), 0.0, 1.0));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u;
+  for (var i = gid.x; i < nPix(); i = i + st) {
+    if (B[0] == 1u) { passTones(i); }
+    else if (B[0] == 2u) { passBlur(i, false); }
+    else if (B[0] == 3u) { passBlur(i, true); }
+    else { passSlopes(i); }
+  }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureSurface.PS_OPEN -> GPU_OPEN
+      PictureSurface.PS_RUN -> GPU_RUN
+      PictureSurface.PS_STEP -> GPU_STEP
+      PictureSurface.PS_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureSurfacePage -> PictureSurface, Gpu
+}

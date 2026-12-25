@@ -1,0 +1,840 @@
+{
+ "atom": "codec/atoms/std-picture-surface.lolo",
+ "trait": "PictureSurface",
+ "note": "rgba and the answers are standard base64. The GPU passes are not replayed here: the numbers are pinned by the proof runs.",
+ "cases": [
+  {
+   "id": "a picture of one pixel is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 1,
+      "height": 1,
+      "rgba": "AQID/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "size: a picture is 2 by 2 to 2048 by 2048 pixels"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "size: a picture is 2 by 2 to 2048 by 2048 pixels"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a picture over the limit is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 4096,
+      "height": 4096,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "size: a picture is 2 by 2 to 2048 by 2048 pixels"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "size: a picture is 2 by 2 to 2048 by 2048 pixels"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bytes that do not fit the size are refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 3,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "rgba: the bytes are not 4 * width * height"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "rgba: the bytes are not 4 * width * height"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no tones are refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "tones: 1 to 16 tones"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "tones: 1 to 16 tones"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "seventeen tones are refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       },
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "tones: 1 to 16 tones"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "tones: 1 to 16 tones"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a colour of two numbers is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         1,
+         2
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a relief over 1 is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 1.5,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a roughness below 0 is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": -0.1
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "tones: a colour is 3 numbers, relief and roughness are 0 to 1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a grain of 0 is refused",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 0
+     },
+     "expect": {
+      "entity": {
+       "err": "grain: 1 to 32 pixels"
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "grain: 1 to 32 pixels"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a good picture runs the four passes and answers both pictures",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "entity": {
+       "err": ""
+      },
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PS_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_OPENED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PS_RUN",
+        "payload": {
+         "a": "yJZ4/zwoHv/Ilnj/PCge/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+         "b": "AQAAAAAAAAAAAAAAAAAAAAIAAAACAAAAAQAAAKAPAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMgAAACWAAAAeAAAAGQAAAC8AgAAAAAAAAAAAAAAAAAA"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     },
+     "expect": {
+      "entity": {
+       "stepped": true
+      },
+      "emits": [
+       {
+        "event": "PS_STEP",
+        "payload": {
+         "params": [
+          "AgAAAA==",
+          "AwAAAA==",
+          "BAAAAA=="
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "AQEBAQEBAQEBAQEBAQEBAQICAgICAgICAgICAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_DONE",
+        "payload": {
+         "tag": "t",
+         "width": 2,
+         "height": 2,
+         "normal": "AQEBAQEBAQEBAQEBAQEBAQ==",
+         "surface": "AgICAgICAgICAgICAgICAg=="
+        }
+       },
+       {
+        "event": "PS_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a device that fails is told to the caller",
+   "steps": [
+    {
+     "event": "PICTURE_SURFACE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "rgba": "yJZ4/zwoHv/Ilnj/PCge/w==",
+      "tones": [
+       {
+        "name": "skin",
+        "colour": [
+         200,
+         150,
+         120
+        ],
+        "relief": 0.1,
+        "roughness": 0.7
+       }
+      ],
+      "grain": 4
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PS_FAILED",
+     "from": "idle",
+     "payload": {
+      "error": "lost",
+      "kind": "device"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_SURFACE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "gpu: lost (device)"
+        }
+       },
+       {
+        "event": "PS_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a boot changes nothing",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "emits": []
+     }
+    }
+   ]
+  }
+ ]
+}
