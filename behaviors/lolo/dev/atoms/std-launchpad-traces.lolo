@@ -16,7 +16,8 @@ type TraceBehaviorCell = { id : string!, behavior : string!, side : string!, ops
 type TracePlace = { kind : string!, band : string!, column : string! }
 type TraceColumn = { band : string!, column : string!, title : string! }
 type TracePairRow = { pair : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
-type TraceLink = { id : string!, from : string!, to : string!, kinds : string!, count : number!, totalNs : number!, failed : number!, typical : string!, tail : string!, worst : string! }
+type TraceStage = { name : string!, column : number! }
+type TraceLink = { id : string!, rank : number!, from : string!, to : string!, kinds : string!, count : number!, totalNs : number!, failed : number!, typical : string!, tail : string!, worst : string! }
 type TraceMark = { name : string!, column : number!, label : string! }
 type TraceNode = { id : string!, label : string!, x : number!, y : number!, group : string! }
 type TraceArc = { source : string!, target : string!, label : string!, weight : number!, color : string! }
@@ -323,6 +324,24 @@ orbital LaunchpadTracesOrbital {
         @label "Time buckets (ms)"
         @description "The bucket bounds the recorder's figures were counted with."
         @tier "policy"
+      kernelStages : [TraceStage] = [
+        { name: "door", column: 0 },
+        { name: "mailbox wait", column: 1 },
+        { name: "step", column: 2 },
+        { name: "effects", column: 3 },
+        { name: "asks", column: 4 },
+        { name: "fan-out", column: 4 },
+        { name: "frame sealed", column: 5 },
+        { name: "published", column: 6 },
+        { name: "delivered", column: 7 },
+        { name: "withheld", column: 7 },
+        { name: "applied", column: 8 },
+        { name: "paint asked", column: 9 },
+        { name: "other", column: 1 }
+      ]
+        @label "Kernel path stages"
+        @description "The kernel's stages in upstream order and the graph column of each."
+        @tier "policy"
       graphEdges : number = 40
         @label "Most drawn dependencies"
         @description "The graph draws this many, largest total time first; the table lists all."
@@ -450,7 +469,8 @@ orbital LaunchpadTracesOrbital {
                       { type: stack, direction: vertical, gap: lg, children: (let ((depSides : [string] (array/filter ["server", "browser"] (fn sd (array/some @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd))))))))
                         (let ((shownDeps : [string] (if (= (array/len @depSides) 0) ["server"] @depSides)))
                           (array/map @shownDeps (fn sd
-                            (let ((cells : [TracePairRow] (array/map (array/filter @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd)))) (fn ed
+                            { type: stack, direction: vertical, gap: lg, children: (array/map ["stages", "deps"] (fn part
+                            (let ((cells : [TracePairRow] (array/map (array/filter @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd) (= (= @ed.kind "kernel-stage") (= @part "stages"))))) (fn ed
                                     (let ((target : string (if (= @ed.to "browser") "frames" @ed.to)))
                                       (let ((cell : TracePairRow { pair: (str/concat @ed.from "|" @target), from: @ed.from, to: @target, kind: @ed.kind, count: @ed.count, totalNs: @ed.totalNs, worstNs: @ed.worstNs, buckets: @ed.buckets, failed: @ed.failed }))
                                         @cell))))))
@@ -463,22 +483,27 @@ orbital LaunchpadTracesOrbital {
                                               (let ((mid : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.5 @timed)))))))
                                                     (top : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.99 @timed)))))))
                                                     (worstNs : number (array/reduce @mine 0 (fn m c (math/max @m @c.worstNs)))))
-                                                (let ((link : TraceLink { id: @pk, from: @head.from, to: @head.to, kinds: (str/join (array/unique (array/map @mine (fn c @c.kind))) ", "),
+                                                (let ((link : TraceLink { id: @pk, rank: (if (= @part "stages") (let ((st : TraceStage? (array/find @config.kernelStages (fn s (= @s.name @head.to))))) (if (== @st null) 5 (default @st.column 5))) 0), from: @head.from, to: @head.to, kinds: (str/join (array/unique (array/map @mine (fn c @c.kind))) ", "),
                                                     count: (array/sum (array/map @mine (fn c @c.count))), totalNs: (array/sum (array/map @mine (fn c @c.totalNs))),
                                                     failed: (array/sum (array/map @mine (fn c @c.failed))),
                                                     typical: (if (= @timed 0) "untimed" (if (< @mid (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @mid) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @mid 1)) 0) "ms"))),
                                                     tail: (if (= @timed 0) "untimed" (if (< @top (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @top) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @top 1)) 0) "ms"))),
                                                     worst: (str/concat (/ (math/round (/ @worstNs 10000)) 100) " ms") }))
                                                   @link)))))))
-                                        "totalNs" "desc")))
+                                        (if (= @part "stages") "rank" "totalNs") (if (= @part "stages") "asc" "desc"))))
                                   (let ((drawn : [TraceLink] (array/take @links @config.graphEdges)))
-                                    (let ((names : [string] (array/unique (array/concat (array/map @drawn (fn l @l.from)) (array/map @drawn (fn l @l.to))))))
+                                    (let ((names : [string] (let ((ends : [string] (array/unique (array/concat (array/map @drawn (fn l @l.from)) (array/map @drawn (fn l @l.to))))))
+                                            (if (= @part "stages")
+                                              (array/concat
+                                                (array/filter (array/map @config.kernelStages (fn s @s.name)) (fn nm (array/some @ends (fn e (= @e @nm)))))
+                                                (array/filter @ends (fn e (not (array/some @config.kernelStages (fn s (= @s.name @e)))))))
+                                              @ends))))
                                       (let ((marks : [TraceMark] (array/map @names (fn nm
-                                              (let ((column : number (if (= @nm "browser") 0 (if (= @nm "door") 1 (if (array/some ["store", "service", "os", "guest", "host", "server", "frames"] (fn d (= @d @nm))) 3 2))))
-                                                    (incoming : [TraceLink] (array/filter @drawn (fn l (= @l.to @nm)))))
-                                                (let ((used : [TraceLink] (if (= (array/len @incoming) 0) (array/filter @drawn (fn l (= @l.from @nm))) @incoming)))
-                                                  (let ((mark : TraceMark { name: @nm, column: @column, label: (str/concat (if (= @nm "frames") "frames to browser" @nm) " · " (array/sum (array/map @used (fn l @l.count))) "x " (/ (math/round (/ (array/sum (array/map @used (fn l @l.totalNs))) 10000)) 100) "ms") }))
-                                                    @mark)))))))
+                                              (let ((column : number (if (= @part "stages")
+                                                      (let ((st : TraceStage? (array/find @config.kernelStages (fn s (= @s.name @nm))))) (if (== @st null) 5 (default @st.column 5)))
+                                                      (if (= @nm "browser") 0 (if (= @nm "door") 1 (if (array/some ["store", "service", "os", "guest", "host", "server", "frames"] (fn d (= @d @nm))) 3 2))))))
+                                                (let ((mark : TraceMark { name: @nm, column: @column, label: (if (= @nm "frames") "frames to browser" (if (> (str/len @nm) 22) (str/concat (str/slice @nm 0 21) "…") @nm)) }))
+                                                  @mark))))))
                                         (let ((rowsOf : [number] (array/map (array/range (array/len @marks)) (fn i
                                                 (let ((mk : TraceMark (default (array/nth @marks @i) { name: "", column: 0, label: "" })))
                                                   (array/len (array/filter (array/take @marks @i) (fn p (= @p.column @mk.column)))))))))
@@ -486,7 +511,7 @@ orbital LaunchpadTracesOrbital {
                                                   (let ((mk : TraceMark (default (array/nth @marks @i) { name: "", column: 0, label: "" }))
                                                         (row: number (default (array/nth @rowsOf @i) 0)))
                                                     (let ((y : number (+ 60 (* 80 @row))))
-                                                      (let ((node : TraceNode { id: (str/concat @mk.name "|" @y "|" @mk.label), label: @mk.label, x: (+ 90 (* 240 @mk.column)), y: @y, group: (if (= @mk.column 0) "Browser" (if (= @mk.column 1) "Host door" (if (= @mk.column 2) "Kernel traits" "Dependencies"))) }))
+                                                      (let ((node : TraceNode { id: (str/concat @mk.name "|" @y "|" @mk.label), label: @mk.label, x: (+ 90 (* (if (= @part "stages") 170 240) @mk.column)), y: @y, group: (if (= @part "stages") (if (= @mk.name "door") "Host door" (if (array/some @config.kernelStages (fn s (= @s.name @mk.name))) "Kernel" "Dependencies")) (if (= @mk.column 0) "Browser" (if (= @mk.column 1) "Host door" (if (= @mk.column 2) "Kernel traits" "Dependencies")))) }))
                                                         @node))))))
                                                 (busiest : number (array/reduce @drawn 1 (fn m l (math/max @m @l.count)))))
                                             (let ((arcs : [TraceArc] (array/map @drawn (fn l
@@ -495,23 +520,23 @@ orbital LaunchpadTracesOrbital {
                                                       (let ((arc : TraceArc { source: @source, target: @target, label: (str/concat @l.count "x " @l.typical " / " @l.tail (if (> @l.failed 0) (str/concat " · " @l.failed " failed") "")), weight: (default (/ @l.count @busiest) 0),color: (if (> @l.failed 0) "var(--color-error)" "var(--color-muted-foreground)") }))
                                                         @arc))))))
                                               { type: stack, direction: vertical, gap: sm, children: [
-                                                { type: typography, variant: h4, weight: semibold, content: (str/concat "Dependencies, upstream to downstream · " @sd) },
-                                                { type: stack, direction: vertical, gap: none, children: (if (= (array/len @links) 0) [{ type: typography, variant: caption, color: muted, content: "No dependency is recorded" }] []) },
+                                                { type: typography, variant: h4, weight: semibold, content: (str/concat (if (= @part "stages") "Kernel path" "Dependencies") ", upstream to downstream · " @sd) },
+                                                { type: stack, direction: vertical, gap: none, children: (if (= (array/len @links) 0) [{ type: typography, variant: caption, color: muted, content: (if (= @part "stages") "No kernel stage is recorded" "No dependency is recorded") }] []) },
                                                 { type: stack, direction: vertical, gap: sm, children: (if (= (array/len @links) 0) [] [{ type: stack, direction: vertical, gap: sm, children: [
-                                                  { type: graph-canvas, layout: grid, draggable: false, linkOpacity: 0.7, height: (+ 80 (* 80 (array/reduce @rowsOf 0 (fn m r (math/max @m (+ @r 1)))))), nodes: @nodes, edges: @arcs, description: "Browser, host door, kernel traits and dependencies from left to right; each line is labelled with its count, typical and tail time." },
-                                                  { type: typography, variant: caption, color: muted, content: (str/concat "Left is upstream. Node: calls and total time. Line: calls, typical / tail. Red lines had failures." (if (> (array/len @links) (array/len @drawn)) (str/concat " " (- (array/len @links) (array/len @drawn)) " smaller dependencies are only in the table.") "")) },
+                                                  { type: graph-canvas, layout: grid, draggable: false, linkOpacity: 0.7, height: (+ 80 (* 80 (array/reduce @rowsOf 0 (fn m r (math/max @m (+ @r 1)))))), nodes: @nodes, edges: @arcs, description: (if (= @part "stages") "The kernel's stages of an operation from left to right; each line is labelled with the count, typical and tail time of the stage it enters." "Browser, host door, kernel traits and dependencies from left to right; each line is labelled with its count, typical and tail time.") },
+                                                  { type: typography, variant: caption, color: muted, content: (str/concat (if (= @part "stages") "Left is upstream. A line shows calls, typical / tail of the stage it enters, from that stage's own hops; stages overlap. Red lines had failures." "Left is upstream. Line: calls, typical / tail. Red lines had failures.") (if (> (array/len @links) (array/len @drawn)) (str/concat " " (- (array/len @links) (array/len @drawn)) " smaller dependencies are only in the table.") "")) },
                                                   { type: stack, direction: vertical, gap: xs, children: (array/map @links (fn l
                                                       { type: stack, direction: horizontal, justify: between, align: center, gap: sm, wrap: true, children: [
                                                         { type: typography, variant: body2, content: @l.from },
                                                         { type: typography, variant: body2, content: @l.to },
-                                                        { type: typography, variant: caption, color: muted, content: @l.kinds },
+                                                        { type: typography, variant: caption, color: muted, content: (if (= @part "stages") "" @l.kinds) },
                                                         { type: typography, variant: caption, color: muted, content: (str/concat @l.count " calls") },
                                                         { type: typography, variant: caption, color: muted, content: (str/concat "typical " @l.typical) },
                                                         { type: typography, variant: caption, color: muted, content: (str/concat "tail " @l.tail) },
                                                         { type: typography, variant: caption, color: muted, content: (str/concat "worst " @l.worst) },
                                                         { type: typography, variant: caption, color: muted, content: (str/concat @l.failed " failed") }
                                                       ] })) }] }]) }
-                                              ] }))))))))))))) },
+                                              ] }))))))))))) })))) },
                       { type: simple-grid, minChildWidth: 360, maxCols: 2, gap: md, children: (let ((chartSides : [string] (array/filter ["server", "browser"] (fn sd (or (array/some @entity.minutes (fn mm (and (= @mm.behavior @entity.behavior) (= @mm.side @sd)))) (array/some @entity.figures (fn ff (and (= @ff.behavior @entity.behavior) (= @ff.side @sd)))))))))
                         (let ((shownCharts : [string] (if (= (array/len @chartSides) 0) ["server"] @chartSides))
                               (bounds : [string] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn j (if (< @j (array/len @config.bucketsMs)) (str/concat "" (default (array/nth @config.bucketsMs @j) 0)) (str/concat (default (array/nth @config.bucketsMs (- @j 1)) 0) "+"))))))
@@ -545,7 +570,7 @@ orbital LaunchpadTracesOrbital {
                                                     (fn h @h.totalNs)))))
                                               (let ((slice : TraceSlice { label: @col.title, value: (/ (math/round (/ @ns 10000)) 100) }))
                                                 @slice))))
-                                          [{ label: "Dependencies", value: (/ (math/round (/ (array/sum (array/map (array/filter @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd) (array/some ["store", "service", "os", "guest", "host", "server"] (fn d (= @d @ed.to)))))) (fn ed @ed.totalNs))) 10000)) 100) }])
+                                          [{ label: "Dependencies", value: (/ (math/round (/ (array/sum (array/map (array/filter @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd) (!= @ed.kind "kernel-stage") (array/some ["store", "service", "os", "guest", "host", "server"] (fn d (= @d @ed.to)))))) (fn ed @ed.totalNs))) 10000)) 100) }])
                                           (fn sl (> @sl.value 0)))))
                                     { type: stack, direction: vertical, gap: md, children: [
                                       { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [

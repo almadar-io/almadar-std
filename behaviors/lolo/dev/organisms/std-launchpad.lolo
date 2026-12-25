@@ -580,9 +580,58 @@ orbital Launchpad {
   }
 
   trait TraceStore = PerfReport.traits.TraceStore {}
+
+  trait SelfTrace -> LaunchpadView [server] {
+    config {
+      traceSelf : boolean = true
+        @label "Trace the launchpad"
+        @description "Whether the launchpad records the hops of its own work for the Traces section, under the name launchpad."
+        @tier "policy"
+      selfCapacity : number = 4096
+        @label "Own trace capacity"
+        @description "How many of its own hops the launchpad keeps between two deliveries."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle when @config.traceSelf
+        (program/live { kind: "trace", hops: true, capacity: @config.selfCapacity } { key: "self-trace", emit: { onMessage: SELF_HOPS, failure: SELF_HOPS_FAILED } })
+      INIT -> idle
+      SELF_HOPS -> idle when (and (= ?value.type "trace") (!= ?value.hops null))
+        (emit SELF_TRACED { behavior: "launchpad", at: (time/now), side: "server", hops: ?value.hops, dropped: ?value.dropped })
+      SELF_HOPS -> idle when (= ?value.type "trace-disconnected")
+        (log (str/concat "launchpad.self-trace-disconnected: " (default ?value.reason "")) warn)
+      SELF_HOPS_FAILED -> idle
+        (log (str/concat "launchpad.self-trace-failed: " ?error) warn)
+    }
+
+    emits {
+      SELF_TRACED -> external {
+        behavior : string!
+        at : instant!
+        side : "server" | "browser"!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+      }
+        @description "A batch of the launchpad's own hops, for the folds that take a guest's."
+    }
+    listens {
+      SELF_HOPS {
+        value : { type : string!, hops : [TraceHop], dropped : TraceDropped?, reason : string? }!
+        key : string
+      }
+        @description "One item of the launchpad's own trace feed (program/live { kind: trace, hops: true })."
+      SELF_HOPS_FAILED {
+        error : string!
+      }
+    }
+  }
+
   trait TraceFold = PerfReport.traits.TraceFold {
     listens {
       GuestSession.GUEST_TRACED -> HOPS_FOLD
+      SelfTrace.SELF_TRACED -> HOPS_FOLD
       HOPS_FOLD -> input {
         behavior : string!
         at : instant!
@@ -597,6 +646,7 @@ orbital Launchpad {
   trait TraceBehaviors = PerfReport.traits.TraceBehaviors {
     listens {
       GuestSession.GUEST_TRACED -> HOPS_FOLD
+      SelfTrace.SELF_TRACED -> HOPS_FOLD
       HOPS_FOLD -> input {
         behavior : string!
         at : instant!
@@ -612,6 +662,7 @@ orbital Launchpad {
   trait TraceEdges = PerfReport.traits.TraceEdges {
     listens {
       GuestSession.GUEST_TRACED -> HOPS_FOLD
+      SelfTrace.SELF_TRACED -> HOPS_FOLD
       HOPS_FOLD -> input {
         behavior : string!
         at : instant!
@@ -1336,7 +1387,7 @@ orbital Launchpad {
   page "/logs/:search" as LaunchpadLogsPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, LaunchpadLogsRoute, LogDiscoverLink [access: public]
   page "/ar/:package/:name" as LaunchpadBehaviorArPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
   page "/sl/:package/:name" as LaunchpadBehaviorSlPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
-  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries
+  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries, SelfTrace
   page boot as GuestPlanBoot -> GuestPlan, GuestPlanStream
 }
 

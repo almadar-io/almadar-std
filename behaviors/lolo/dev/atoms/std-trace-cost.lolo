@@ -621,7 +621,7 @@ orbital TraceCostOrbital {
         @tier "policy"
       maxEdgesPerBehavior : number = 100
         @label "Most edges per behavior"
-        @description "Per side and behavior; a further edge is counted as dropped."
+        @description "Per side and behavior, kernel stage rows apart; a further edge is counted as dropped."
         @tier "policy"
       maxEdgeRows : number = 2000
         @label "Most edges per side"
@@ -695,33 +695,46 @@ orbital TraceCostOrbital {
                                               (if (and (= @h.kind "published") (!= @actor ""))
                                                 (as { key: @pubKey, name: @actor, ns: @h.tInNs } TraceEdgeNote)
                                                 null)))))))
-                                  (let ((rowKey (if (== @hit null) "" (str/concat @pre @behavior "|" (default @hit.from "") "|" (default @hit.to "") "|" (default @hit.kind "")))))
-                                    (let ((was : TraceEdgeRow? (if (== @hit null) null (object/get @acc.rows @rowKey))))
-                                      (let ((full (and (!= @hit null) (== @was null)
-                                                    (or (>= (array/len (array/filter (object/values @acc.rows) (fn r (and (= @r.side @side) (= @r.behavior @behavior))))) @config.maxEdgesPerBehavior)
-                                                        (>= (array/len (array/filter (object/values @acc.rows) (fn r (= @r.side @side)))) @config.maxEdgeRows))))
-                                            (hitNs (if (== @hit null) 0 (default @hit.ns 0)))
-                                            (hitTimed (if (== @hit null) false (default @hit.timed false))))
-                                        (let ((slot (array/len (array/filter @config.bucketsMs (fn b (> @hitNs (* @b 1000000)))))))
-                                          (let ((rows : Map string TraceEdgeRow (if (or (== @hit null) @full) @acc.rows
-                                                  (let ((row : TraceEdgeRow {
-                                                    key: @rowKey, side: @side, behavior: @behavior,
-                                                    from: (default @hit.from ""), to: (default @hit.to ""), kind: (default @hit.kind ""),
-                                                    count: (+ (if (== @was null) 0 (default @was.count 0)) 1),
-                                                    totalNs: (+ (if (== @was null) 0 (default @was.totalNs 0)) @hitNs),
-                                                    worstNs: (math/max (if (== @was null) 0 (default @was.worstNs 0)) @hitNs),
-                                                    buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if (== @was null) 0 (default (array/nth (default @was.buckets []) @i) 0)) (if (and @hitTimed (= @i @slot)) 1 0)))),
-                                                    failed: (+ (if (== @was null) 0 (default @was.failed 0)) (if (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) 1 0))
-                                                  })) (object/set @acc.rows @rowKey @row))))
-                                                (noteKey (if (== @note null) "" (default @note.key ""))))
+                                  ;; the kernel's own stage of this hop, a fixed closed list; door, ask and deferred only start a figure another hop ends
+                                  (let ((noHits : [TraceEdgeHit] [])
+                                        (stage : string (if (= @h.kind "mailbox") "mailbox wait" (if (= @h.kind "step") "step" (if (= @h.kind "effect") "effects" (if (or (= @h.kind "answer") (= @h.kind "completed")) "asks" (if (= @h.kind "fanout") "fan-out" (if (= @h.kind "sealed") "frame sealed" (if (= @h.kind "published") "published" (if (= @h.kind "delivered") "delivered" (if (= @h.kind "withheld") "withheld" (if (= @h.kind "applied") "applied" (if (= @h.kind "paint-asked") "paint asked" (if (or (= @h.kind "door") (= @h.kind "ask") (= @h.kind "deferred")) "" "other"))))))))))))))
+                                    (let ((stageFrom : string (if (= @stage "step") "mailbox wait" (if (= @stage "effects") "step" (if (or (= @stage "asks") (= @stage "fan-out")) "effects" (if (= @stage "frame sealed") "fan-out" (if (= @stage "published") "frame sealed" (if (or (= @stage "delivered") (= @stage "withheld")) "published" (if (= @stage "applied") "delivered" (if (= @stage "paint asked") "applied" "door"))))))))))
+                                      (let ((hits : [TraceEdgeHit] (array/concat
+                                              (if (== @hit null) @noHits [(as (default @hit { from: "", to: "", kind: "", ns: 0, timed: false }) TraceEdgeHit)])
+                                              (if (= @stage "") @noHits [(as { from: @stageFrom, to: @stage, kind: "kernel-stage", ns: (if (and (= @h.kind "completed") (!= @hit null)) (default @hit.ns 0) @ns), timed: (if (and (= @h.kind "completed") (!= @hit null)) true @timedHop) } TraceEdgeHit)])
+                                              (if (and (!= @hit null) (= @stage "asks")) [(as { from: "asks", to: (default @hit.to ""), kind: "kernel-stage", ns: (default @hit.ns 0), timed: (default @hit.timed false) } TraceEdgeHit)] @noHits))))
+                                        ;; stage rows are a closed list, so they do not use up a behavior's edge allowance
+                                        (let ((counted : TraceEdgeAcc (array/reduce @hits @acc (fn a one
+                                                (let ((rowKey (str/concat @pre @behavior "|" @one.from "|" @one.to "|" @one.kind)))
+                                                  (let ((was : TraceEdgeRow? (object/get @a.rows @rowKey)))
+                                                    (let ((full (and (== @was null)
+                                                                  (or (and (!= @one.kind "kernel-stage") (>= (array/len (array/filter (object/values @a.rows) (fn r (and (= @r.side @side) (= @r.behavior @behavior) (!= @r.kind "kernel-stage"))))) @config.maxEdgesPerBehavior))
+                                                                      (>= (array/len (array/filter (object/values @a.rows) (fn r (= @r.side @side)))) @config.maxEdgeRows))))
+                                                          (slot (array/len (array/filter @config.bucketsMs (fn b (> @one.ns (* @b 1000000)))))))
+                                                      (let ((rows : Map string TraceEdgeRow (if @full @a.rows
+                                                              (let ((row : TraceEdgeRow {
+                                                                key: @rowKey, side: @side, behavior: @behavior,
+                                                                from: @one.from, to: @one.to, kind: @one.kind,
+                                                                count: (+ (if (== @was null) 0 (default @was.count 0)) 1),
+                                                                totalNs: (+ (if (== @was null) 0 (default @was.totalNs 0)) @one.ns),
+                                                                worstNs: (math/max (if (== @was null) 0 (default @was.worstNs 0)) @one.ns),
+                                                                buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if (== @was null) 0 (default (array/nth (default @was.buckets []) @i) 0)) (if (and @one.timed (= @i @slot)) 1 0)))),
+                                                                failed: (+ (if (== @was null) 0 (default @was.failed 0)) (if (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) 1 0))
+                                                              })) (object/set @a.rows @rowKey @row)))))
+                                                        (let ((tallied : TraceEdgeAcc {
+                                                          rows: @rows, pend: @a.pend, order: @a.order,
+                                                          dropped: (+ @a.dropped (if @full 1 0)),
+                                                          touched: (if @full @a.touched (object/set @a.touched @rowKey 1))
+                                                        })) @tallied)))))))))
+                                          (let ((noteKey (if (== @note null) "" (default @note.key ""))))
                                             (let ((grown : [string] (if (or (== @note null) (!= (object/get @acc.pend @noteKey) null)) @acc.order (array/append @acc.order @noteKey))))
                                               (let ((excess (math/max 0 (- (array/len @grown) @config.maxPending))))
                                                 (let ((next : TraceEdgeAcc {
-                                                  rows: @rows,
+                                                  rows: @counted.rows,
                                                   pend: (if (== @note null) @acc.pend (object/omit (object/set @acc.pend @noteKey @note) (array/take @grown @excess))),
                                                   order: (array/drop @grown @excess),
-                                                  dropped: (+ @acc.dropped (if @full 1 0)),
-                                                  touched: (if (or (== @hit null) @full) @acc.touched (object/set @acc.touched @rowKey 1))
+                                                  dropped: @counted.dropped,
+                                                  touched: @counted.touched
                                                 })) @next))))))))))))))))))
                 (do
                   (set @entity.rows @done.rows)

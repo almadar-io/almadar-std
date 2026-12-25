@@ -1,0 +1,55 @@
+{
+  "atom": "dev/organisms/std-launchpad.lolo",
+  "trait": "SelfTrace",
+  "cases": [
+    {
+      "id": "at-init-the-launchpad-subscribes-to-its-own-hops-with-its-capacity",
+      "steps": [
+        {
+          "trait": "SelfTrace",
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "entity": { "id": "s" },
+          "expect": {
+            "fired": true,
+            "effects": [{ "type": "program/live", "arg0": { "kind": "trace", "hops": true, "capacity": 4096 } }]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-batch-of-its-own-hops-goes-to-the-folds-as-launchpad",
+      "steps": [
+        {
+          "trait": "SelfTrace",
+          "from": "idle",
+          "event": "SELF_HOPS",
+          "payload": { "value": { "type": "trace", "hops": [] }, "key": "self-trace" },
+          "entity": { "id": "s" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "SELF_TRACED", "payload": { "behavior": "launchpad", "side": "server", "hops": [] } }]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-with-self-trace-off-it-subscribes-to-nothing",
+      "config": { "traceSelf": false },
+      "steps": [
+        {
+          "trait": "SelfTrace",
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "entity": { "id": "s" },
+          "expect": { "fired": true, "neverEffects": ["program/live"] }
+        }
+      ],
+      "now": 1760531445678
+    }
+  ]
+}
