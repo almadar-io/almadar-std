@@ -196,7 +196,7 @@ orbital TraceCostOrbital {
               (let ((id : TraceOpId (default @h.op { kernel: 0, n: 0 })))
                 (let ((key (str/concat (if (= @side "browser") "browser|" "") @h.boot "|" @id.kernel "|" @id.n)))
                   (let ((noMarks : [TraceMark] []) (noSamples : Map string TraceStepSample {}) (noHops : [TraceHop] []) (noLeftOut : Map string number {}))
-                  (let ((blank : TraceOpAcc { key: @key, op: @id, boot: @h.boot, behavior: @behavior, page: "", label: "", rootKind: @h.kind, firstNs: @h.tInNs, lastNs: @h.tInNs, startedAt: @at, lastSeenAt: @at, dueAt: @at, lastSeq: @h.seq, queueNs: 0, stepNs: 0, effectNs: 0, callNs: 0, publishFromNs: null, publishToNs: null, failed: "", stoppedAt: "", failedTrait: "", failedEvent: "", marks: @noMarks, samples: @noSamples, head: @noHops, bad: @noHops, tail: @noHops, leftOut: @noLeftOut, hopsLeftOut: 0, incomplete: false, late: (array/some @entity.closed (fn k (= @k @key))), side: @side, clientRef: null }))
+                  (let ((blank : TraceOpAcc { key: @key, op: @id, boot: @h.boot, behavior: @behavior, page: "", label: "", rootKind: "", firstNs: @h.tInNs, lastNs: @h.tInNs, startedAt: @at, lastSeenAt: @at, dueAt: @at, lastSeq: @h.seq, queueNs: 0, stepNs: 0, effectNs: 0, callNs: 0, publishFromNs: null, publishToNs: null, failed: "", stoppedAt: "", failedTrait: "", failedEvent: "", marks: @noMarks, samples: @noSamples, head: @noHops, bad: @noHops, tail: @noHops, leftOut: @noLeftOut, hopsLeftOut: 0, incomplete: false, late: (array/some @entity.closed (fn k (= @k @key))), side: @side, clientRef: null }))
                   (let ((was : TraceOpAcc (default (object/get @acc @key) @blank))
                         (bad (array/some @config.failedOutcomes (fn x (= @x @h.outcome))))
                         (opens (or (= @h.kind "ask") (= @h.kind "deferred") (and (or (= @h.kind "sent") (= @h.kind "called")) (= @h.outcome "ok"))))
@@ -217,7 +217,10 @@ orbital TraceCostOrbital {
                                 (array/filter @was.marks (fn m (!= @m.seq (default @pair.seq 0)))))))
                             (sampleKey (str/concat (default @h.trait "") "|" (default @h.event "")))
                             (fresh (< (array/len @was.head) @config.firstHops))
-                            (longer (array/append @was.tail @h)))
+                            (longer (array/append @was.tail @h))
+                            (namedDoor (and (= @h.kind "door") (!= @h.trait null))))
+                        ;; the title hop: the door that names a trait, else the first step, else the first hop (rootKind "")
+                        (let ((titles (or (= @was.label "") (and @namedDoor (!= @was.rootKind "door")) (and (= @h.kind "step") (= @was.rootKind "")))))
                         (let ((sample (object/get @was.samples @sampleKey))
                               (over (and (not @fresh) (> (array/len @longer) @config.lastHops))))
                           (let ((out : TraceHop (default (array/first @longer) @h)))
@@ -225,8 +228,8 @@ orbital TraceCostOrbital {
                               (let ((next : TraceOpAcc {
                                 key: @was.key, op: @was.op, boot: @was.boot, behavior: @was.behavior,
                                 page: (if (= @was.page "") (default @h.declaredBy.page "") @was.page),
-                                label: (if (and (= @was.label "") (= @h.kind "step")) (str/concat (default @h.trait "") "." (default @h.event "")) @was.label),
-                                rootKind: @was.rootKind,
+                                label: (if @titles (str/concat (if (= @h.declaredBy.kind "tick") "tick" @h.kind) " " (default @h.trait "") "." (default @h.event "")) @was.label),
+                                rootKind: (if @titles (if @namedDoor "door" (if (= @h.kind "step") "step" "")) @was.rootKind),
                                 firstNs: (math/min @was.firstNs @h.tInNs),
                                 lastNs: (math/max @was.lastNs (default @h.tOutNs @h.tInNs)),
                                 startedAt: @was.startedAt,
@@ -256,7 +259,7 @@ orbital TraceCostOrbital {
                                 late: @was.late,
                                 side: @was.side,
                                 clientRef: (if (and (== @was.clientRef null) (= @h.kind "door")) @h.clientRef @was.clientRef)
-                              })) (object/set @acc @key @next)))))))))))))))
+                              })) (object/set @acc @key @next))))))))))))))))
             (when (!= @dropped null)
               (do
                 (set @entity.droppedHops (+ @entity.droppedHops (default @dropped.n 0)))
@@ -285,7 +288,7 @@ orbital TraceCostOrbital {
                           (let ((verdict : "done" | "stalled" | "evicted" (if @evictedOp "evicted" (if (== @unsent null) "done" "stalled"))))
                             (let ((record : TraceOpRecord {
                               id: @o.key, op: @o.op, boot: @o.boot, behavior: @o.behavior, page: @o.page,
-                              label: (if (= @o.label "") @o.rootKind @o.label),
+                              label: @o.label,
                               startedAt: @o.startedAt, totalNs: @totalNs, queueNs: @o.queueNs, stepNs: @o.stepNs, effectNs: @o.effectNs, callNs: @o.callNs, publishNs: @publishNs,
                               state: @verdict,
                               slow: (or (= @verdict "stalled")
