@@ -270,8 +270,13 @@ orbital LaunchpadTraceOrbital {
                             (if (= (array/len @mine) 0) [{ type: typography, variant: caption, color: muted, content: "no hops kept here" }] [])
                             (array/map @mine (fn h
                               { type: card, children: [{ type: stack, direction: vertical, gap: xs, children: [
-                                { type: typography, variant: body2, content: (str/concat "#" @h.seq " " @h.kind " " (default @h.trait "") "." (default @h.event "")) },
-                                { type: badge, size: sm, label: @h.outcome, variant: (if (= @h.outcome "ok") "success" (if (or (= @h.outcome "refused") (= @h.outcome "failed") (= @h.outcome "dropped")) "danger" "warning")) },
+                                { type: typography, variant: body2, content: (str/concat "#" @h.seq " " @h.kind
+                                  (if (= @h.effect null) "" (str/concat " [" (default @h.effect 0) "]"))
+                                  (if (= @h.name null) "" (str/concat " " (default @h.name "")))
+                                  " " (default @h.trait "") "." (default @h.event "")
+                                  (if (= @h.from null) "" (str/concat " · " (default @h.from "") " -> " (default @h.to "")))
+                                  (if (= @h.listeners null) "" (str/concat " · " (default @h.listeners 0) " listeners"))) },
+                                { type: badge, size: sm, label: @h.outcome, variant: (if (= @h.outcome "ok") "success" (if (or (= @h.outcome "refused") (= @h.outcome "failed") (= @h.outcome "dropped")) "danger" (if (= @h.outcome "declined") "info" "warning"))) },
                                 { type: typography, variant: caption, color: muted, content: (str/concat
                                   (if (= @h.tOutNs null) "no duration" (str/concat (/ (math/round (/ (- (default @h.tOutNs 0) @h.tInNs) 10000)) 100) " ms"))
                                   (if (= @h.reason null) "" (str/concat " · " (default @h.reason "")))) },
