@@ -1,6 +1,6 @@
 app std-perf-report [
   version: "1.0.0",
-  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures. A second orbital, TraceStoreOrbital, keeps the kernel's traced operations: it composes std-trace-cost's OpFold (as TraceFold, fed HOPS_FOLD) and OpFigures (as TraceFigures), upserts each closed operation into fixed slot rows (TraceOp: the last operations of each behavior, plus the last slow and failed ones), keeps the figure rows (TraceFigure), written once per closed window of figureWindowMs, and writes one trace.slow or trace.failed log line per slow or failed server operation; a browser operation is viewer-supplied, takes recent slots only, and counts only in figure rows of side browser. Every operation counts in the figures and takes a slot only when it was slow, failed or changed something."
+  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures. A second orbital, TraceStoreOrbital, keeps the kernel's traced operations: it composes std-trace-cost's OpFold (as TraceFold, fed HOPS_FOLD) and OpFigures (as TraceFigures), upserts each closed operation into fixed slot rows (TraceOp: the last operations of each behavior, plus the last slow and failed ones), keeps the figure rows (TraceFigure), written once per closed window of figureWindowMs, and writes one trace.slow or trace.failed log line per slow or failed server operation; a browser operation is viewer-supplied, takes recent slots only, and counts only in figure rows of side browser. Every operation counts in the figures and takes a slot only when it changed something or, for a server operation, was slow or failed."
 ]
 ;; @capabilities "report where the running page spends its time to the server log"
 uses PageTrace from "std/behaviors/std-page-trace"
@@ -220,6 +220,7 @@ orbital TraceStoreOrbital {
     held : [TraceOpRecord] = []
     lines : [TraceLine] = []
     unwritten : Map string TraceFigureRow = {}
+    writing : Map string TraceFigureRow = {}
     writeAt : instant?
   }
 
@@ -365,8 +366,8 @@ orbital TraceStoreOrbital {
                 (noLines : [TraceLine] []))
             (let ((start : TraceRingAcc { places: @entity.places, used: @entity.placeUsed, next: @entity.recentNext, slowNext: @entity.slowNext, failedNext: @entity.failedNext, seq: @entity.seq, evicted: @entity.evictedBehaviors, rows: @noRows, lines: @noLines }))
             (let ((done : TraceRingAcc (array/reduce @ops @start (fn acc o
-                  ;; an operation that was not slow, failed or a change takes no slot: its figures are all that is kept
-                  (if (and (not @o.changed) (not @o.slow) (= @o.failed "")) @acc
+                  ;; a change takes a slot; slow or failed takes one only for a server operation (a viewer's numbers decide nothing)
+                  (if (and (not @o.changed) (or (= @o.side "browser") (and (not @o.slow) (= @o.failed "")))) @acc
                   (let ((seq (+ @acc.seq 1))
                         (mine : number? (object/get @acc.places @o.behavior))
                         (quietest : TraceQuiet? (array/first (array/sort (array/map (object/keys @acc.places) (fn k (as { name: @k, at: (default (object/get @acc.used @k) 0) } TraceQuiet))) "at" "asc"))))
@@ -440,13 +441,24 @@ orbital TraceStoreOrbital {
       TRACE_STORE_FAILED -> ready
         (log (str/concat "trace.store not kept: " ?error) error)
         (emit TRACE_NOT_KEPT { error: ?error })
+      FIGURES_WRITTEN -> ready
+        (set @entity.writing {})
+      ;; rows of a failed write wait for the next window; a row changed since then is the newer one
+      FIGURES_UNWRITTEN -> ready
+        (set @entity.unwritten (object/merge @entity.writing @entity.unwritten))
+        (set @entity.writing {})
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+        (log (str/concat "trace.store not kept: " ?error) error)
+        (emit TRACE_NOT_KEPT { error: ?error })
     }
 
     ticks {
       writeFigures at @entity.writeAt in ready [background]
         (do
           (when (> (array/len (object/keys @entity.unwritten)) 0)
-            (persist batch (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) { emit: { failure: TRACE_STORE_FAILED } }))
+            (do
+              (set @entity.writing (object/merge @entity.writing @entity.unwritten))
+              (persist batch (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) { emit: { success: FIGURES_WRITTEN, failure: FIGURES_UNWRITTEN } })))
           (set @entity.unwritten {})
           (set @entity.writeAt null))
     }
@@ -510,6 +522,13 @@ orbital TraceStoreOrbital {
       }
         @tier "internal"
       TRACE_STORE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+      FIGURES_WRITTEN {
+      }
+        @tier "internal"
+      FIGURES_UNWRITTEN {
         error : string!
       }
         @tier "internal"

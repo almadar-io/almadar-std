@@ -85,7 +85,7 @@
       ]
     },
     {
-      "id": "a-slow-browser-operation-writes-no-line-and-takes-no-slow-slot",
+      "id": "a-slow-browser-operation-that-changed-nothing-writes-no-operation-row",
       "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
       "steps": [
         {
@@ -97,10 +97,59 @@
             ]
           },
           "expect": {
+            "fired": true,
+            "neverEmits": ["TRACE_KEPT", "TRACE_SAY"],
+            "entity": { "places": {}, "seq": 0, "slowNext": 0, "failedNext": 0, "lines": [] }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-slow-browser-operation-that-changed-writes-no-line-and-takes-no-slow-slot",
+      "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "OPS_CLOSED",
+          "payload": {
+            "ops": [
+              { "id": "browser|b|0|3", "tick": false, "changed": true, "side": "browser", "op": { "kernel": 0, "n": 3 }, "boot": "b", "behavior": "game", "page": "/", "label": "door", "startedAt": "2025-10-15T12:30:45.678Z", "totalNs": 900000000, "queueNs": 0, "stepNs": 0, "effectNs": 0, "callNs": 0, "publishNs": 0, "state": "done", "slow": true, "failed": "", "stoppedAt": "", "failedTrait": "", "failedEvent": "", "incomplete": false, "late": false, "steps": [], "hops": [], "hopsLeftOut": 0, "leftOutByKind": {} }
+            ]
+          },
+          "expect": {
             "emits": [{ "event": "TRACE_KEPT", "payload": { "ids": ["recent|0|0"] } }],
             "neverEmits": ["TRACE_SAY"],
             "entity": { "slowNext": 0, "failedNext": 0, "lines": [] }
           }
+        }
+      ]
+    },
+    {
+      "id": "figure-rows-of-a-failed-write-wait-for-the-next-window-and-a-newer-row-wins",
+      "entity": { "id": "s", "writeAt": null, "unwritten": {}, "writing": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIGURES_UNWRITTEN",
+          "payload": { "error": "store down" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_NOT_KEPT", "payload": { "error": "store down" } }],
+            "entity": { "writing": {}, "writeAt": "2025-10-15T12:30:55.678Z", "unwritten": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" } } }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-written-window-forgets-its-rows",
+      "entity": { "id": "s", "writeAt": null, "unwritten": {}, "writing": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIGURES_WRITTEN",
+          "payload": {},
+          "expect": { "fired": true, "neverEmits": ["TRACE_NOT_KEPT"], "entity": { "writing": {}, "unwritten": {}, "writeAt": null } }
         }
       ]
     },
