@@ -604,7 +604,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-895`
+- **G-STD-895** [owner-decision] — (16, seed; replaces GL5's "G-STD-874" draft.) Parity drops a golden step's `entity` seed (`cli/atoms/std-orb-goldens.lolo:242-246`), so the seeded keys are lost, both kernels refuse "keys-unavailable" and sign-in is never exercised under parity. Owner: almadar-std with orbital-core: std alone cannot fix it, since a persistent guest's `program/dispatch` has no way to seed an entity (ruled 2026-12-25: one optional seed, own guest only, under the open-with-rows grant; not yet built as of the plan). The parity script also drops held, config, credentials, identity and answers. Reproduction: `orb goldens --parity` on `auth/dev-personas-identity`. Prevention rung: (3) a parity case whose outcome depends on the seed.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+
+Next code: `G-STD-896`
 
 - **G-STD-882** [architectural] — A page connection whose reader has stopped is not closed: its `ServerSse` row stays alive and refuses every message once its mailbox is full. Owner: almadar-std (`behaviors/lolo/net/organisms/std-http-server.lolo` `ServerSse`, `ServerLiveFeed`). Observed 2026-12-25 on `orb-dev serve` of `narration-fishing.lolo` after 9 hours with browser windows left open: `an owner's mailbox is full: the message is refused owner=ServerSse#sse-33 message:deliver:ServerSse:SSE_SEND bound=65536`, many times a second, while the server used about 60% of a core. That page gets no further updates and nothing tells it to reconnect. Not proven: whether the reader was asleep, closed or only slow; the volume may come from G-ORBITAL-CORE-628. Reproduce: serve a page with a live feed, stop reading its event stream without closing the socket, and keep the feed sending. Prevention rung: (3) the verifiers (a server golden with a stalled reader).
   Pillar: none. Severity: medium. Root cause: one-off.
