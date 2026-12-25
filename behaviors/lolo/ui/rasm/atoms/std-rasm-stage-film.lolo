@@ -149,9 +149,9 @@ orbital RasmStageFilmOrbital {
                     { type: draw-group, id: (str/concat @config.id ":actor:" @c.id), position: { x: @st.x, y: @st.y, z: @st.z }, rotation: [0, (* @st.yaw 0.0174533), 0], items: @body }))))))))
               (flying : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter (default @r.fx []) (fn c (and (>= @t @c.at) (or (= @c.until null) (< @t (default @c.until 0)))))) (fn c
                 (let ((off : StageStand (default (array/find @stands (fn q (= @q.id (default @c.from "")))) { id: "", x: 0, y: 0, z: 0, yaw: 0 })) (sprays : [StageSpray] (default (object/get @config.effects @c.effect null) [])))
-                  (array/map @sprays (fn (e i)
+                  (array/flatten (array/map @sprays (fn (e i) (if (and (= (default @e.rate 0) 0) (>= @t (+ (+ @c.at (default @e.delayMs 0)) (* 1000 @e.lifetime)))) [] [
                     (object/merge (object/merge { type: draw-emitter, id: (str/concat @config.id ":fx:" @c.id ":" @i), position: { x: (+ @off.x @c.x), y: (+ @off.y @c.y), z: (+ @off.z @c.z) }, orientation: (default @e.orientation "camera"), template: @e.template, lifetime: @e.lifetime, rate: (default @e.rate 0), burst: (default @e.burst 0), speed: @e.speed, spread: (default @e.spread [0, 6.2832]), gravity: (default @e.gravity 0), seed: (default @e.seed 0), over: (default @e.over {}), startMs: (+ (+ (+ @entity.startMs @stood) @c.at) (default @e.delayMs 0)) }
-                      (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))))))))))))
+                      (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))]))))))))))))
               (t @film))
           (emit RASM_PAINT {
             n: @entity.paints,
