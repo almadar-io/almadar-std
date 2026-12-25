@@ -1,10 +1,12 @@
 app std-perf-report [
   version: "1.0.0",
+  fs: { env HOME: ".almadar/launchpad/traces/**": [read, write, remove, create], env HOME: ".almadar/launchpad/traces/": [create] },
   description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures. A second orbital, TraceStoreOrbital, keeps the kernel's traced operations: it composes std-trace-cost's OpFold (as TraceFold, fed HOPS_FOLD) and OpFigures (as TraceFigures), upserts each closed operation into fixed slot rows (TraceOp: the last operations of each behavior, plus the last slow and failed ones), keeps the figure rows (TraceFigure), written once per closed window of figureWindowMs, and writes one trace.slow or trace.failed log line per slow or failed server operation; a browser operation is viewer-supplied, takes recent slots only, and counts only in figure rows of side browser. Every operation counts in the figures and takes a slot only when it changed something or, for a server operation, was slow or failed."
 ]
 ;; @capabilities "report where the running page spends its time to the server log"
 uses PageTrace from "std/behaviors/std-page-trace"
 uses TraceCost from "std/behaviors/std-trace-cost"
+uses RowStore from "std/behaviors/std-row-store-file"
 
 type PerfHostRow = { name : string!, count : number!, totalMs : number!, p50Ms : number!, p95Ms : number!, maxMs : number! }
 type PerfStepCost = { startNs : number!, ns : number!, allocs : number!, allocBytes : number!, notices : [string]? }
@@ -238,12 +240,14 @@ orbital TraceStoreOrbital {
   }
 
   ;; fixed slot ids: an upsert on a used slot replaces its row
-  entity TraceOp [persistent: trace_ops] {
+  entity TraceOp [persistent: trace_ops, store: TraceRows] {
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
+    @index { fields: ["ring"], orderBy: "keptSeq:desc" }
+    @index { fields: ["keptSeq"], orderBy: "keptSeq:desc" }
     id : string!
     ring : "recent" | "slow" | "failed" = recent
     place : number = 0
@@ -279,12 +283,13 @@ orbital TraceStoreOrbital {
     bars : [TraceBar] = []
   }
 
-  entity TraceFigure [persistent: trace_figures] {
+  entity TraceFigure [persistent: trace_figures, store: TraceRows] {
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
+    @index { fields: ["lastAt"], orderBy: "lastAt:desc" }
     id : string!
     key : string = ""
     side : "server" | "browser" = server
@@ -306,12 +311,13 @@ orbital TraceStoreOrbital {
   }
 
   ;; one row per side and behavior; access lines are TraceFigure's
-  entity TraceBehavior [persistent: trace_behaviors] {
+  entity TraceBehavior [persistent: trace_behaviors, store: TraceRows] {
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
+    @index { fields: ["lastAt"], orderBy: "lastAt:desc" }
     id : string!
     key : string = ""
     side : "server" | "browser" = server
@@ -329,7 +335,7 @@ orbital TraceStoreOrbital {
   }
 
   ;; one row per dependency of a behavior, its id the key; access lines are TraceFigure's
-  entity TraceEdge [persistent: trace_edges] {
+  entity TraceEdge [persistent: trace_edges, store: TraceRows] {
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
@@ -350,12 +356,13 @@ orbital TraceStoreOrbital {
   }
 
   ;; fixed slot ids, one per side, behavior and minute of the kept span; access lines are TraceFigure's
-  entity TraceMinute [persistent: trace_minutes] {
+  entity TraceMinute [persistent: trace_minutes, store: TraceRows] {
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
     @update (= @user.program true)
     @delete (= @user.program true)
+    @index { fields: ["minute"], orderBy: "minute:desc" }
     id : string!
     key : string = ""
     side : "server" | "browser" = server
@@ -570,17 +577,32 @@ orbital TraceStoreOrbital {
         (emit TRACE_NOT_KEPT { error: ?error })
       FIGURES_WRITTEN -> ready
         (set @entity.writing {})
+      BEHAVIORS_WRITTEN -> ready
         (set @entity.writingBehaviors {})
+      EDGES_WRITTEN -> ready
         (set @entity.writingEdges {})
+      MINUTES_WRITTEN -> ready
         (set @entity.writingMinutes {})
       ;; rows of a failed write wait for the next window; a row changed since then is the newer one
       FIGURES_UNWRITTEN -> ready
         (set @entity.unwritten (object/merge @entity.writing @entity.unwritten))
         (set @entity.writing {})
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+        (log (str/concat "trace.store not kept: " ?error) error)
+        (emit TRACE_NOT_KEPT { error: ?error })
+      BEHAVIORS_UNWRITTEN -> ready
         (set @entity.unwrittenBehaviors (object/merge @entity.writingBehaviors @entity.unwrittenBehaviors))
         (set @entity.writingBehaviors {})
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+        (log (str/concat "trace.store not kept: " ?error) error)
+        (emit TRACE_NOT_KEPT { error: ?error })
+      EDGES_UNWRITTEN -> ready
         (set @entity.unwrittenEdges (object/merge @entity.writingEdges @entity.unwrittenEdges))
         (set @entity.writingEdges {})
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+        (log (str/concat "trace.store not kept: " ?error) error)
+        (emit TRACE_NOT_KEPT { error: ?error })
+      MINUTES_UNWRITTEN -> ready
         (set @entity.unwrittenMinutes (object/merge @entity.writingMinutes @entity.unwrittenMinutes))
         (set @entity.writingMinutes {})
         (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
@@ -597,7 +619,15 @@ orbital TraceStoreOrbital {
               (set @entity.writingBehaviors (object/merge @entity.writingBehaviors @entity.unwrittenBehaviors))
               (set @entity.writingEdges (object/merge @entity.writingEdges @entity.unwrittenEdges))
               (set @entity.writingMinutes (object/merge @entity.writingMinutes @entity.unwrittenMinutes))
-              (persist batch (array/concat (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) (array/map (object/values @entity.unwrittenBehaviors) (fn b ["upsert" "TraceBehavior" (object/merge @b { id: @b.key })])) (array/map (object/values @entity.unwrittenEdges) (fn e ["upsert" "TraceEdge" (object/merge @e { id: @e.key })])) (array/map (object/values @entity.unwrittenMinutes) (fn m ["upsert" "TraceMinute" (object/merge @m { id: @m.key })]))) { emit: { success: FIGURES_WRITTEN, failure: FIGURES_UNWRITTEN } })))
+              ;; one batch per entity type: a store driver refuses a batch naming two
+              (when (> (array/len (object/keys @entity.unwritten)) 0)
+                (persist batch (array/map (object/values @entity.unwritten) (fn r ["upsert" "TraceFigure" (object/merge @r { id: @r.key })])) { emit: { success: FIGURES_WRITTEN, failure: FIGURES_UNWRITTEN } }))
+              (when (> (array/len (object/keys @entity.unwrittenBehaviors)) 0)
+                (persist batch (array/map (object/values @entity.unwrittenBehaviors) (fn b ["upsert" "TraceBehavior" (object/merge @b { id: @b.key })])) { emit: { success: BEHAVIORS_WRITTEN, failure: BEHAVIORS_UNWRITTEN } }))
+              (when (> (array/len (object/keys @entity.unwrittenEdges)) 0)
+                (persist batch (array/map (object/values @entity.unwrittenEdges) (fn e ["upsert" "TraceEdge" (object/merge @e { id: @e.key })])) { emit: { success: EDGES_WRITTEN, failure: EDGES_UNWRITTEN } }))
+              (when (> (array/len (object/keys @entity.unwrittenMinutes)) 0)
+                (persist batch (array/map (object/values @entity.unwrittenMinutes) (fn m ["upsert" "TraceMinute" (object/merge @m { id: @m.key })])) { emit: { success: MINUTES_WRITTEN, failure: MINUTES_UNWRITTEN } }))))
           (set @entity.unwritten {})
           (set @entity.unwrittenBehaviors {})
           (set @entity.unwrittenEdges {})
@@ -725,6 +755,27 @@ orbital TraceStoreOrbital {
         error : string!
       }
         @tier "internal"
+      BEHAVIORS_WRITTEN {
+      }
+        @tier "internal"
+      BEHAVIORS_UNWRITTEN {
+        error : string!
+      }
+        @tier "internal"
+      EDGES_WRITTEN {
+      }
+        @tier "internal"
+      EDGES_UNWRITTEN {
+        error : string!
+      }
+        @tier "internal"
+      MINUTES_WRITTEN {
+      }
+        @tier "internal"
+      MINUTES_UNWRITTEN {
+        error : string!
+      }
+        @tier "internal"
     }
   }
 
@@ -739,14 +790,7 @@ orbital TraceStoreOrbital {
 
   trait TraceBehaviors = TraceCost.traits.OpBehaviors {
     listens {
-      HOPS_FOLD -> input {
-        behavior : string!
-        at : instant!
-        hops : [TraceHop]!
-        dropped : TraceDropped?
-        side : "server" | "browser"!
-      }
-        @description "The same hop batch TraceFold folds, counted by hop kind."
+      TraceFold.HOPS_KEPT -> HOPS_FOLD
       TraceFold.OPS_CLOSED -> OPS_CLOSED
       TraceStore.TRACE_BEHAVIORS_LOAD -> BEHAVIORS_LOAD
     }
@@ -754,14 +798,7 @@ orbital TraceStoreOrbital {
 
   trait TraceEdges = TraceCost.traits.OpEdges {
     listens {
-      HOPS_FOLD -> input {
-        behavior : string!
-        at : instant!
-        hops : [TraceHop]!
-        dropped : TraceDropped?
-        side : "server" | "browser"!
-      }
-        @description "The same hop batch TraceFold folds, counted by dependency."
+      TraceFold.HOPS_KEPT -> HOPS_FOLD
       TraceStore.TRACE_EDGES_LOAD -> EDGES_LOAD
     }
   }
@@ -774,4 +811,15 @@ orbital TraceStoreOrbital {
   }
 
   page boot as TraceStoreStart -> TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries
+}
+
+orbital TraceRows = RowStore.orbitals.RowStoreFileOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        anchor: { env: "HOME" }
+        dir: ".almadar/launchpad/traces/"
+      }
+    }
+  }
 }

@@ -133,6 +133,79 @@
       ]
     },
     {
+      "id": "stage-edges-of-two-behaviors-are-merged-per-stage-and-charted-per-behavior",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "behaviors": [
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 0, "slow": 0, "worstNs": 90000000 },
+              { "id": "server|shop", "side": "server", "behavior": "shop", "ops": 2, "failed": 0, "slow": 0, "worstNs": 3000000 }
+            ],
+            "read": true,
+            "edges": [
+              { "id": "g-step", "side": "server", "behavior": "game", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 0, "worstNs": 0, "buckets": [98, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "g-effects", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 10, "totalNs": 0, "worstNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 0, "worstNs": 0, "buckets": [99, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+            ],
+            "edgesRead": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.3.children.1.children.0.children.1.type": "graph-canvas",
+                  "children.3.children.1.children.0.children.1.edges.0.label": "200x p99 <=4 ms",
+                  "children.3.children.1.children.0.children.1.edges.1.label": "10x p99 <=100 ms",
+                  "children.3.children.1.children.0.children.4.series.0.name": "game",
+                  "children.3.children.1.children.0.children.4.series.0.data.0.value": 16,
+                  "children.3.children.1.children.0.children.4.series.0.data.1.value": 100,
+                  "children.3.children.1.children.0.children.4.series.1.name": "shop",
+                  "children.3.children.1.children.0.children.4.series.1.data.0.value": 1,
+                  "children.3.children.1.children.0.children.4.series.1.data.1.value": 0,
+                  "children.3.children.1.children.0.children.5.children.0.content": "game: 110 calls · slowest effects p99 <=100 ms",
+                  "children.3.children.1.children.0.children.5.children.1.content": "shop: 100 calls · slowest step p99 <=1 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-stage-edges-shows-the-empty-kernel-path",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": { "id": "v", "behaviors": [], "read": true, "edges": [], "edgesRead": true, "error": "" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.content": "No operation is kept",
+                  "children.2.children.0.children.0.title": "No kernel stage is recorded"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "picking-a-behavior-line-asks-to-open-it",
       "steps": [
         {

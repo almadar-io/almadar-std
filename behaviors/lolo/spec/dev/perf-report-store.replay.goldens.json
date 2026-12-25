@@ -154,6 +154,29 @@
       ]
     },
     {
+      "id": "a-failed-behaviors-batch-keeps-its-rows-while-the-figures-batch-is-written",
+      "entity": { "id": "s", "writeAt": null, "unwritten": {}, "unwrittenBehaviors": {}, "writing": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 1, "timed": 1, "avgNs": 1000, "maxNs": 1000, "buckets": [1], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" } }, "writingBehaviors": { "game": { "key": "game", "side": "server", "behavior": "game", "ops": 1, "timed": 1, "failed": 0, "slow": 0, "worstNs": 1000, "p99Ns": 1000000, "buckets": [1], "hops": {}, "spikes": [], "lastAt": "2025-10-15T12:30:45.678Z" } } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BEHAVIORS_UNWRITTEN",
+          "payload": { "error": "store down" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_NOT_KEPT", "payload": { "error": "store down" } }],
+            "entity": { "writingBehaviors": {}, "writeAt": "2025-10-15T12:30:55.678Z", "unwrittenBehaviors": { "game": { "key": "game", "side": "server", "behavior": "game", "ops": 1, "timed": 1, "failed": 0, "slow": 0, "worstNs": 1000, "p99Ns": 1000000, "buckets": [1], "hops": {}, "spikes": [], "lastAt": "2025-10-15T12:30:45.678Z" } } }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "FIGURES_WRITTEN",
+          "payload": {},
+          "expect": { "fired": true, "neverEmits": ["TRACE_NOT_KEPT"], "entity": { "writing": {}, "unwritten": {} } }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
       "id": "an-idle-tick-firing-writes-no-operation-row",
       "entity": { "id": "s", "places": {}, "placeUsed": {}, "recentNext": {}, "slowNext": 0, "failedNext": 0, "seq": 0, "held": [], "lines": [] },
       "steps": [
@@ -263,7 +286,7 @@
       ]
     },
     {
-      "id": "figures-of-two-folds-are-written-once-when-the-window-closes",
+      "id": "figures-of-two-folds-are-not-written-before-the-window-closes",
       "entity": { "id": "s", "unwritten": {}, "writeAt": null },
       "steps": [
         {
@@ -285,18 +308,12 @@
             ]
           },
           "expect": { "fired": true, "neverEffects": ["persist"], "entity": { "writeAt": "2025-10-15T12:30:55.678Z", "unwritten": { "behavior|game": { "key": "behavior|game", "side": "server", "level": "behavior", "behavior": "game", "page": "", "trait": "", "event": "", "count": 2, "timed": 2, "avgNs": 1000, "maxNs": 1000, "buckets": [2], "split": null, "slow": 0, "errors": {}, "otherErrors": 0, "lastAt": "2025-10-15T12:30:45.678Z" } } } }
-        },
-        {
-          "from": "ready",
-          "tick": "writeFigures",
-          "now": 1760531456000,
-          "expect": { "fired": true, "entity": { "unwritten": {}, "writeAt": null } }
         }
       ],
       "now": 1760531445678
     },
     {
-      "id": "behavior-rows-wait-for-the-same-window-write",
+      "id": "behavior-rows-wait-for-the-window",
       "entity": { "id": "s", "unwritten": {}, "unwrittenBehaviors": {}, "writeAt": null },
       "steps": [
         {
@@ -304,18 +321,12 @@
           "event": "BEHAVIORS_CHANGED",
           "payload": { "rows": [ { "key": "game", "side": "server", "behavior": "game", "ops": 1, "timed": 1, "failed": 0, "slow": 0, "worstNs": 1000, "p99Ns": 1000000, "buckets": [1], "hops": {}, "spikes": [], "lastAt": "2025-10-15T12:30:45.678Z" } ] },
           "expect": { "fired": true, "neverEffects": ["persist"], "entity": { "writeAt": "2025-10-15T12:30:55.678Z" } }
-        },
-        {
-          "from": "ready",
-          "tick": "writeFigures",
-          "now": 1760531456000,
-          "expect": { "fired": true, "entity": { "unwrittenBehaviors": {}, "writeAt": null } }
         }
       ],
       "now": 1760531445678
     },
     {
-      "id": "edge-and-minute-rows-wait-for-the-same-window-write",
+      "id": "edge-and-minute-rows-wait-for-the-window",
       "entity": { "id": "s", "unwritten": {}, "unwrittenEdges": {}, "unwrittenMinutes": {}, "writeAt": null },
       "steps": [
         {
@@ -329,12 +340,6 @@
           "event": "MINUTES_CHANGED",
           "payload": { "rows": [ { "key": "game|30", "side": "server", "behavior": "game", "minute": 1760531400000, "ops": 1, "failed": 0, "slow": 0, "totalNs": 1000, "buckets": [1] } ] },
           "expect": { "fired": true, "neverEffects": ["persist"], "entity": { "writeAt": "2025-10-15T12:30:55.678Z" } }
-        },
-        {
-          "from": "ready",
-          "tick": "writeFigures",
-          "now": 1760531456000,
-          "expect": { "fired": true, "entity": { "unwrittenEdges": {}, "unwrittenMinutes": {}, "writeAt": null } }
         }
       ],
       "now": 1760531445678

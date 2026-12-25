@@ -17,6 +17,8 @@ type TraceProcess = { kind : string!, ordinal : number! }
 type TraceDeclaredBy = { kind : string!, trait : string?, entity : string?, page : string?, event : string? }
 type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceOpId?, run : number?, unit : number?, step : number?, effect : number?, ask : number?, parent : number?, kind : string!, process : TraceProcess!, trait : string?, event : string?, from : string?, to : string?, name : string?, tInNs : number!, tOutNs : number?, outcome : string!, reason : string?, replay : number!, payloadBytes : number?, frameBytes : number?, rowsCut : number?, depth : number?, listeners : number?, ops : number?, declaredBy : TraceDeclaredBy!, clientRef : string?, handledBy : string? }
 type TraceDropped = { n : number!, sinceSeq : number! }
+;; a hop beside its operation's key; "" for a hop with no operation
+type TraceKeyedHop = { key : string!, hop : TraceHop! }
 
 type TraceMark = { key : string!, opens : boolean!, ns : number!, seq : number!, at : string! }
 type TraceStepSample = { trait : string!, event : string!, ns : number!, measured : boolean! }
@@ -131,6 +133,7 @@ orbital TraceCostOrbital {
     id : string!
     open : Map string TraceOpAcc = {}
     closed : [string] = []
+    skipped : [string] = []
     evicted : number = 0
     droppedHops : number = 0
     unowned : number = 0
@@ -192,6 +195,14 @@ orbital TraceCostOrbital {
         @label "Closed operations remembered"
         @description "A hop for one of them opens a record marked late."
         @tier "policy"
+      skipTraits : [string] = []
+        @label "Traits whose operations are not recorded"
+        @description "In a batch of skipBehavior, an operation whose first tick or door hop names one of these traits is left out whole. An operation started elsewhere keeps every hop, those of these traits too. As many skipped operations are remembered as closed ones."
+        @tier "policy"
+      skipBehavior : string = ""
+        @label "Behavior whose listed traits are not recorded"
+        @description "The recorder's own program name. skipTraits applies to this behavior's batches only; empty skips nothing."
+        @tier "policy"
     }
     initial: ready
 
@@ -199,9 +210,26 @@ orbital TraceCostOrbital {
       INIT -> ready
       HOPS_FOLD -> ready
         (let ((behavior : string ?behavior) (at : instant ?at) (hops : [TraceHop] ?hops) (dropped : TraceDropped? ?dropped) (side : "server" | "browser" ?side))
+          (let ((keyed : [TraceKeyedHop] (array/map @hops (fn h
+                  (let ((id : TraceOpId (default @h.op { kernel: 0, n: 0 })))
+                    (as { key: (if (== @h.op null) "" (str/concat (if (= @side "browser") "browser|" "") @h.boot "|" @id.kernel "|" @id.n)), hop: @h } TraceKeyedHop))))))
+            (let ((roots : [TraceKeyedHop] (array/filter @keyed (fn k (and (!= @k.key "") (or (= @k.hop.kind "tick") (= @k.hop.kind "door")))))))
+              (let ((skipped : [string] (array/reduce @roots @entity.skipped (fn acc k
+                      (let ((lead : TraceKeyedHop? (array/find @roots (fn r (= @r.key @k.key)))))
+                        (if (and (not (array/includes @acc @k.key))
+                                 (== (object/get @entity.open @k.key) null)
+                                 (not (array/includes @entity.closed @k.key))
+                                 (!= @config.skipBehavior "")
+                                 (= @behavior @config.skipBehavior)
+                                 (array/includes @config.skipTraits (if (== @lead null) "" (default @lead.hop.trait ""))))
+                          (array/append @acc @k.key)
+                          @acc))))))
+                (let ((kept : [TraceHop] (array/map (array/filter @keyed (fn k (not (array/includes @skipped @k.key)))) (fn k @k.hop))))
           (do
-            (set @entity.unowned (+ @entity.unowned (array/len (array/filter @hops (fn h (== @h.op null))))))
-            (set @entity.open (array/reduce (array/filter @hops (fn h (!= @h.op null))) @entity.open (fn acc h
+            (set @entity.skipped (array/drop @skipped (math/max 0 (- (array/len @skipped) @config.closedRemembered))))
+            (emit HOPS_KEPT { behavior: @behavior, at: @at, hops: @kept, dropped: @dropped, side: @side })
+            (set @entity.unowned (+ @entity.unowned (array/len (array/filter @kept (fn h (== @h.op null))))))
+            (set @entity.open (array/reduce (array/filter @kept (fn h (!= @h.op null))) @entity.open (fn acc h
               (let ((id : TraceOpId (default @h.op { kernel: 0, n: 0 })))
                 (let ((key (str/concat (if (= @side "browser") "browser|" "") @h.boot "|" @id.kernel "|" @id.n)))
                   (let ((noMarks : [TraceMark] []) (noSamples : Map string TraceStepSample {}) (noHops : [TraceHop] []) (noLeftOut : Map string number {}))
@@ -277,7 +305,7 @@ orbital TraceCostOrbital {
                   (object/set @acc @o.key (object/merge @o { incomplete: true })))))))
             (set @entity.wakeAt (if (> (array/len (object/keys @entity.open)) @config.maxOpenOps) @at
               (let ((next (array/first (array/sort (object/values @entity.open) "dueAt" "asc"))))
-                (if (== @next null) null @next.dueAt))))))
+                (if (== @next null) null @next.dueAt))))))))))
     }
 
     ticks {
@@ -345,6 +373,15 @@ orbital TraceCostOrbital {
         ops : [TraceOpRecord]!
       }
         @description "Operations that just closed, each with its split, verdicts, per step times, kept hops and the counted middle."
+        @tier "domain"
+      HOPS_KEPT -> external {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "The hop batch without the hops of operations skipTraits leaves out, for the folds that count hops."
         @tier "domain"
     }
 

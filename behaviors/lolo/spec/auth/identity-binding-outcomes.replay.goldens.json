@@ -1,0 +1,701 @@
+{
+  "atom": "auth/atoms/std-identity-binding.lolo",
+  "trait": "IdentityBinder",
+  "note": "Every outcome of an ask, and the same outcome arriving when the ask is not waiting for it: a late answer never signs a person in or out.",
+  "cases": [
+    {
+      "id": "CONTROL an anonymous verdict for an ask that is not verifying answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "ANONYMOUS_SEEN",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "requestId": 7
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refusal while verifying signs the session out with its reason",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "REFUSED_SEEN",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "verifying",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "requestId": 7,
+            "reason": "expired"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "expired"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL an API key seen for an ask that is not verifying answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "KEY_SEEN",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "requestId": 7
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a self ask signs out the session it runs in",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "SIGN_OUT_ASKED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "",
+            "authorization": "Bearer a.b.c",
+            "stage": "verifying",
+            "self": true,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "requestId": 7,
+            "reason": "expired"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "identity/sign-out"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a sign-in failure for an ask that is not signing answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_IN_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "kind": "no-identity",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a sign-out outcome for an ask that is not signing out answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGNED_OUT",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed sign-out with no reason is refused with its kind",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_OUT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing-out",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "kind": "store",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "IDENTITY_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-store"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed sign-out keeps the reason it was asked with",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_OUT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing-out",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "expired",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "kind": "store",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "IDENTITY_REFUSED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "expired"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a failed sign-out for an ask that is not signing out answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_SIGN_OUT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "kind": "store",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a missing invitation for an ask that is not claiming answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "INVITE_NOT_FOUND",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "an invitation that cannot be read is refused identity-store",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKUP_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "claiming",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SIGN_OUT_ASKED",
+                "payload": {
+                  "requestId": 7,
+                  "reason": "identity-store"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL an unreadable invitation for an ask that is not claiming answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "INVITE_LOOKUP_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7",
+            "error": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a claimed invitation for an ask that is not claiming answers nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "INVITE_CLAIMED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a written row for an ask that is not creating verifies nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_CREATED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7"
+          },
+          "expect": {
+            "fired": false,
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a failed row for an ask that is neither creating nor claiming verifies nothing",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "event": "IDENTITY_CREATE_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "bind-7",
+            "requestId": 7,
+            "session": "tab-1",
+            "authorization": "Bearer a.b.c",
+            "stage": "signing",
+            "self": false,
+            "delegated": false,
+            "subject": "",
+            "email": "",
+            "name": "",
+            "reason": "",
+            "created": false,
+            "emailVerified": false,
+            "claimChecked": false
+          },
+          "payload": {
+            "key": "bind-7",
+            "error": "x"
+          },
+          "expect": {
+            "fired": false,
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a first row the store refuses is reported with the store's message",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "trait": "IdentityRowWriter",
+          "event": "ROW_WRITE_FAILED",
+          "from": "ready",
+          "entity": {
+            "id": "bind-7",
+            "subject": "s1",
+            "inviteId": ""
+          },
+          "payload": {
+            "error": "disk full"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_CREATE_FAILED",
+                "payload": {
+                  "key": "bind-7",
+                  "error": "disk full"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "invitations that cannot be read are reported with the store's message",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "trait": "IdentityRowWriter",
+          "event": "INVITE_ROWS_UNREAD",
+          "from": "ready",
+          "entity": {
+            "id": "bind-7",
+            "subject": "s1",
+            "inviteId": ""
+          },
+          "payload": {
+            "error": "disk full"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "INVITE_UNREADABLE",
+                "payload": {
+                  "key": "bind-7",
+                  "error": "disk full"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a retired invitation leaves nothing held",
+      "config": {
+        "createIdentity": true,
+        "identityEntity": "Identity"
+      },
+      "steps": [
+        {
+          "trait": "IdentityRowWriter",
+          "event": "INVITE_RETIRED",
+          "from": "ready",
+          "entity": {
+            "id": "bind-7",
+            "subject": "s1",
+            "inviteId": "i1"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "subject": "",
+              "inviteId": ""
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

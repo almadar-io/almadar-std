@@ -1,7 +1,7 @@
 app std-row-store-file [
   version: "1.0.0",
   fs: { cwd: ".orb/rows/**": [read, write, remove, create], cwd: ".orb/rows/": [create] },
-  description: "std-row-store-file — a row-store driver over one JSON file per entity type (<dir><entityType>.json holding { rows, changes }: the rows and the change log in the same file). ROW_READ answers the row with the id (or none), ROW_LIST every row; ROWS_QUERY is answered only for the plain whole-table query (no policy, filter, order, window or nearest: ROWS_PAGE or ROWS_IDS with the file's row count) and is STORE_UNSUPPORTED otherwise, because the file store pushes no query down (queryCapabilities lists nothing, so the kernel reads ROW_LIST and filters itself). ROWS_WRITE applies the batch's create, upsert, update and delete ops in order against the file's rows with the kernel's reference semantics: create on a taken id is duplicate-id, update or delete of a miss is not-found, a guard that does not hold on the stored row is refused (guards run through row/matches, the kernel's one predicate evaluator, so every guard form is declared), and update and delete report the row as it was only when the op carried a guard. An atomic batch writes nothing when an op fails and reports rolled-back for the earlier ops; a stop batch keeps what was applied and reports only the ops that ran. All ops of a batch must name one entity type. The entity type names the file, so it is letters, digits, _ and - only; anything else is STORE_FAILED. A batch lands through one temp file: the whole new value { rows, changes } (the log is the old changes plus one record { op, entityType, id, at } per applied create, update or delete; a record never copies the row, so the file grows with the live rows, not with the number of writes, and a record written before that rule loses its row copy on the next write) is written to <file>.tmp, then ONE rename puts it onto <type>.json, so rows and log can never disagree and a failed write leaves the previous file unchanged. A null counts as absent at every depth: op data is folded bottom-up (tree/fold over the nullable recursive type OpCell) so create and upsert store and report the row with every null map entry removed and every null list element removed (the list shrinks, later elements shift down), and an update merges the same normalized data and additionally removes each top-level field whose data value is null from the stored row; the file never holds a null anywhere and always reads back as a Row. A bare-array <type>.json (the retired format) is not accepted or migrated: reading one (or malformed JSON) is STORE_FAILED naming the expected { rows, changes } shape; a typed json/parse is not checked at run time, so conformance is decided by json/valid plus the presence of rows and changes; a missing file is empty. Needs the fs grants on the directory (read, write, remove, create). Every ask reads the whole table: the file is read through os/open and os/read in 16 MiB pieces joined in order, so a table over the 64 MiB os/read-file cap still reads, and a ROW_READ of one row costs the whole file."
+  description: "std-row-store-file — a row-store driver over one JSON file per entity type (<dir><entityType>.json holding { rows, changes, changesDropped }: the rows and the change log in the same file; the log keeps the newest maxChanges records and changesDropped counts the older ones cut from it). ROW_READ answers the row with the id (or none), ROW_LIST every row; ROWS_QUERY is answered only for the plain whole-table query (no policy, filter, order, window or nearest: ROWS_PAGE or ROWS_IDS with the file's row count) and is STORE_UNSUPPORTED otherwise, because the file store pushes no query down (queryCapabilities lists nothing, so the kernel reads ROW_LIST and filters itself). ROWS_WRITE applies the batch's create, upsert, update and delete ops in order against the file's rows with the kernel's reference semantics: create on a taken id is duplicate-id, update or delete of a miss is not-found, a guard that does not hold on the stored row is refused (guards run through row/matches, the kernel's one predicate evaluator, so every guard form is declared), and update and delete report the row as it was only when the op carried a guard. An atomic batch writes nothing when an op fails and reports rolled-back for the earlier ops; a stop batch keeps what was applied and reports only the ops that ran. All ops of a batch must name one entity type. The entity type names the file, so it is letters, digits, _ and - only; anything else is STORE_FAILED. A batch lands through one temp file: the whole new value { rows, changes, changesDropped } (the log is the old changes plus one record { op, entityType, id, at } per applied create, update or delete, cut to the newest maxChanges; a record never copies the row, so the file grows with the live rows, not with the number of writes, and a record written before that rule loses its row copy on the next write) is written to <file>.tmp, then ONE rename puts it onto <type>.json, so rows and log can never disagree and a failed write leaves the previous file unchanged. A null counts as absent at every depth: op data is folded bottom-up (tree/fold over the nullable recursive type OpCell) so create and upsert store and report the row with every null map entry removed and every null list element removed (the list shrinks, later elements shift down), and an update merges the same normalized data and additionally removes each top-level field whose data value is null from the stored row; the file never holds a null anywhere and always reads back as a Row. A bare-array <type>.json (the retired format) is not accepted or migrated: reading one (or malformed JSON) is STORE_FAILED naming the expected { rows, changes } shape; a typed json/parse is not checked at run time, so conformance is decided by json/valid plus the presence of rows and changes; a missing file is empty. Needs the fs grants on the directory (read, write, remove, create). Every ask reads the whole table: the file is read through os/open and os/read in 16 MiB pieces joined in order, so a table over the 64 MiB os/read-file cap still reads, and a ROW_READ of one row costs the whole file."
 ]
 uses Spec from "almadar-std/row-store"
 type RowStoreAnchor = "cwd" | { env : string! }
@@ -61,7 +61,7 @@ orbital RowStoreFileOrbital {
   type ChangeOp = "create" | "update" | "delete"
   type ChangeRecord = { op : ChangeOp!, entityType : string!, id : string!, at : instant! }
   type WriteStep = { kind : string!, id : string! }
-  type RowFile = { rows : [Row]!, changes : [ChangeRecord]! }
+  type RowFile = { rows : [Row]!, changes : [ChangeRecord]!, changesDropped : number? }
   type WriteRun = { rows : [Row]!, outcomes : [RowWriteOutcome]!, halted : boolean! }
 
   entity RowStoreFlight [runtime] {
@@ -79,7 +79,9 @@ orbital RowStoreFileOrbital {
     run : WriteRun @description "The result of applying the batch to the rows" = { rows: [], outcomes: [], halted: false }
     steps : [WriteStep] @description "Each outcome of the batch in order, with the id it touched; empty for a rolled-back atomic batch" = []
     logged : [ChangeRecord] @description "The change records THIS batch appended: one per applied create, update or delete, none for a read, list, query or rolled-back batch" = []
-    changes : [ChangeRecord] @description "The whole change log read from the entity's file; a write saves it plus logged" = []
+    changes : [ChangeRecord] @description "The change log read from the entity's file, at most maxChanges records once this atom has written it" = []
+    changesDropped : number @description "How many of the oldest change records were cut from the log, as read from the file; a write adds what it cuts" = 0
+    kept : [ChangeRecord] @description "The change log a write saves: changes plus logged, the newest maxChanges of them" = []
     fd : number @description "The descriptor of the entity's file while it is read in chunks" = 0
     chunks : [bytes] @description "The pieces of the entity's file read so far, joined once the file ends" = []
     readError : string @description "Why the chunked read of the entity's file failed, held while its descriptor closes" = ""
@@ -97,6 +99,10 @@ orbital RowStoreFileOrbital {
         @label "Directory"
         @description "Where the entity files live, relative to the anchor knob (the invocation directory by default); ends with /. The app needs a cwd fs grant on it, { cwd: \"<dir>**\": [read, write] }."
         @synonyms "folder, data directory"
+        @tier "infra"
+      maxChanges : number = 1000
+        @label "Change records kept"
+        @description "The newest change records each entity file keeps; a write cuts the older ones and adds their number to the file's changesDropped."
         @tier "infra"
       queryCapabilities : QueryCapabilities = { leaves: [], combinators: [], compareOps: [], orderableFields: { kind: "listed", fields: [] }, window: false, exactTotal: false, indexes: "none" }
         @description "What query the store pushes down: nothing, so the kernel lists the rows and filters, orders and windows them itself."
@@ -206,6 +212,7 @@ orbital RowStoreFileOrbital {
               (do
                 (set @entity.rows (object/get @file "rows" []))
                 (set @entity.changes (object/get @file "changes" []))
+                (set @entity.changesDropped (default (object/get @file "changesDropped" 0) 0))
                 (emit ROWS_LOADED { })))))
       FILE_UNREADABLE -> ready
         (emit STORE_FAILED { key: @entity.key, message: "the rows file must be JSON of the shape { rows, changes }; a bare array (the retired format) or malformed JSON is not accepted, recreate the file" })
@@ -213,6 +220,7 @@ orbital RowStoreFileOrbital {
         (set @entity.logged [])
         (set @entity.rows [])
         (set @entity.changes [])
+        (set @entity.changesDropped 0)
         (emit ROWS_LOADED { })
       FILE_READ_FAILED -> ready when (!= @payload.kind "not-found")
         (emit STORE_FAILED { key: @entity.key, message: @payload.error })
@@ -239,6 +247,11 @@ orbital RowStoreFileOrbital {
         (set @entity.run (if (and @entity.run.halted (= @entity.batch.onFailure "atomic")) { rows: @entity.rows, outcomes: (array/map @entity.run.outcomes (fn (o i) (if (= @i (- (array/len @entity.run.outcomes) 1)) @o { kind: "rolled-back" }))), halted: true } @entity.run))
         (set @entity.steps (if (and @entity.run.halted (= @entity.batch.onFailure "atomic")) [] (array/map @entity.run.outcomes (fn (o i) { kind: @o.kind, id: (if (= @o.kind "created") (str/template "{{v}}" { v: (object/get @o.row "id" "") }) (if (= @o.kind "updated") (str/template "{{v}}" { v: (object/get @o.row "id" "") }) (if (= @o.kind "deleted") (let ((src (if (>= @i 0) (array/nth @entity.batch.ops @i) null))) (if (validate/required @src) (str/concat (object/get @src "id" "")) "")) ""))) }))))
         (set @entity.logged (array/map (array/filter @entity.steps (fn s (or (= @s.kind "created") (= @s.kind "updated") (= @s.kind "deleted")))) (fn s (if (= @s.kind "created") { op: "create", entityType: @entity.entityType, id: @s.id, at: (time/now) } (if (= @s.kind "updated") { op: "update", entityType: @entity.entityType, id: @s.id, at: (time/now) } { op: "delete", entityType: @entity.entityType, id: @s.id, at: (time/now) })))))
+        (set @entity.kept (array/concat (array/map @entity.changes (fn c { op: @c.op, entityType: @c.entityType, id: @c.id, at: @c.at })) @entity.logged))
+        (let ((cut : number (math/max 0 (- (array/len @entity.kept) (math/max 0 @config.maxChanges)))))
+          (do
+            (set @entity.kept (array/drop @entity.kept @cut))
+            (set @entity.changesDropped (+ @entity.changesDropped @cut))))
         (os/mkdir { anchor: @config.anchor path: @config.dir } true { emit: { success: DIR_READY, failure: WRITE_FAILED } })
     }
 
@@ -246,7 +259,7 @@ orbital RowStoreFileOrbital {
       INIT -> ready
 
       DIR_READY -> saving
-        (os/write-file { anchor: @config.anchor path: (str/concat @config.dir @entity.tmp) } (bytes/from-string (json/stringify { rows: @entity.run.rows, changes: (array/concat (array/map @entity.changes (fn c { op: @c.op, entityType: @c.entityType, id: @c.id, at: @c.at })) @entity.logged) })) { emit: { success: ROWS_SAVED, failure: WRITE_FAILED } })
+        (os/write-file { anchor: @config.anchor path: (str/concat @config.dir @entity.tmp) } (bytes/from-string (json/stringify { rows: @entity.run.rows, changes: @entity.kept, changesDropped: @entity.changesDropped })) { emit: { success: ROWS_SAVED, failure: WRITE_FAILED } })
       WRITE_FAILED -> ready
         (emit STORE_FAILED { key: @entity.key, message: @payload.error })
     }

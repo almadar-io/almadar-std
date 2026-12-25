@@ -179,7 +179,7 @@ orbital AgentWorkflowOrbital {
       RunsLoaded -> running
       RunsLoadFailed -> running
       WORKFLOW_RUN -> running
-        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: (str/concat "busy with run " @entity.runId) })
+        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "Another run is still working. Start this one when it has finished." })
       TaskProgress -> running when (and (= ?taskId @entity.runId) (= ?status "running"))
         (emit WORKFLOW_STEP { runId: @entity.runId, index: ?index, total: ?total, title: (let ((p : WorkflowPlanned (default (array/nth @entity.plan ?index) { title: "", instruction: "", tools: [], approval: false }))) @p.title), status: "started" })
         (persist update WorkflowRun { id: @entity.runId, stepIndex: ?index } {
@@ -193,7 +193,7 @@ orbital AgentWorkflowOrbital {
         (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval", stepIndex: (- ?index 1), heldIndex: ?index, awaitingFinal: false, pending: ?result } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
-        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" ?index), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (if (> ?index 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- ?index 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: ?index }) } {
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" ?index), gatedEvent: "Workflow step", subjectLabel: (if (> ?index 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- ?index 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: ?index }) } {
           emit: { success: RunSaved, failure: AskFailed }
         })
         (emit WORKFLOW_APPROVAL_NEEDED { runId: @entity.runId, index: (- ?index 1), title: (if (> ?index 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- ?index 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), result: ?result })
@@ -212,7 +212,7 @@ orbital AgentWorkflowOrbital {
         (persist update WorkflowRun { id: @entity.runId, status: "awaitingApproval", heldIndex: (array/len @entity.plan), awaitingFinal: true, pending: ?answer } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
-        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" (array/len @entity.plan)), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.title), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: (array/len @entity.plan) }) } {
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" (array/len @entity.plan)), gatedEvent: "Workflow step", subjectLabel: (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.title), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: (array/len @entity.plan) }) } {
           emit: { success: RunSaved, failure: AskFailed }
         })
         (emit WORKFLOW_APPROVAL_NEEDED { runId: @entity.runId, index: (- (array/len @entity.plan) 1), title: (let ((l : WorkflowPlanned (default (array/last @entity.plan) { title: "", instruction: "", tools: [], approval: false }))) @l.title), result: ?answer })
@@ -258,7 +258,7 @@ orbital AgentWorkflowOrbital {
       RunsLoaded -> awaitingApproval
       RunsLoadFailed -> awaitingApproval
       WORKFLOW_RUN -> awaitingApproval
-        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: (str/concat "busy with run " @entity.runId) })
+        (emit WORKFLOW_FAILED { runId: ?runId, index: -1, error: "Another run is waiting for approval. Approve or deny it first, then start this one." })
       ApprovalGranted -> awaitingApproval when (= ?requestId (str/concat @entity.runId ":" @entity.heldIndex))
         (fetch ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), emit: { success: AskRead, failure: AskMissing } })
       ApprovalDenied -> awaitingApproval when (= ?requestId (str/concat @entity.runId ":" @entity.heldIndex))
@@ -285,7 +285,7 @@ orbital AgentWorkflowOrbital {
         (emit WORKFLOW_ROW_FAILED { error: (str/concat "the approval request could not be read: " (default ?error "the store gave no reason")) })
       AskMissing -> awaitingApproval
         (emit WORKFLOW_ROW_FAILED { error: "the approval request was not saved before; it is asked again" })
-        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), gatedEvent: "WORKFLOW_APPROVAL_NEEDED", subjectLabel: (if (> @entity.heldIndex 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- @entity.heldIndex 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: @entity.heldIndex }) } {
+        (persist create ApprovalRequest { id: (str/concat @entity.runId ":" @entity.heldIndex), gatedEvent: "Workflow step", subjectLabel: (if (> @entity.heldIndex 0) (let ((p : WorkflowPlanned (default (array/nth @entity.plan (- @entity.heldIndex 1)) { title: "", instruction: "", tools: [], approval: false }))) @p.title) ""), subjectId: @entity.runId, requestedBy: @entity.ownerId, status: "pending", requestedAt: (time/now), payload: (json/stringify { runId: @entity.runId, index: @entity.heldIndex }) } {
           emit: { success: RunSaved, failure: RunSaveFailed }
         })
       AskFailed -> awaitingApproval when (= ?code "duplicate-id")

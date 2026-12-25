@@ -1639,6 +1639,74 @@
         }
       ],
       "note": "G-CROSS-850: no limit leaves the list unchanged"
+    },
+    {
+      "id": "good-a-write-cuts-the-change-log-to-the-bound-and-counts-the-drop",
+      "config": { "maxChanges": 2 },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "create", "entityType": "Job", "data": { "id": "c" } } ], "onFailure": "stop" },
+            "rows": [ { "id": "a" }, { "id": "b" } ],
+            "changes": [
+              { "op": "create", "entityType": "Job", "id": "a", "at": "1970-01-01T00:00:00Z" },
+              { "op": "create", "entityType": "Job", "id": "b", "at": "1970-01-01T00:00:00Z" }
+            ],
+            "changesDropped": 3
+          },
+          "expect": {
+            "state": "writing",
+            "entity": {
+              "kept": [
+                { "op": "create", "entityType": "Job", "id": "b", "at": "1970-01-01T00:00:00Z" },
+                { "op": "create", "entityType": "Job", "id": "c", "at": "2025-10-15T12:30:45.678Z" }
+              ],
+              "changesDropped": 4
+            }
+          }
+        }
+      ],
+      "note": "three records under a bound of two: the oldest is cut and added to the drop count"
+    },
+    {
+      "id": "control-a-change-log-under-the-bound-is-kept-whole",
+      "config": { "maxChanges": 2 },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "create", "entityType": "Job", "data": { "id": "b" } } ], "onFailure": "stop" },
+            "rows": [ { "id": "a" } ],
+            "changes": [ { "op": "create", "entityType": "Job", "id": "a", "at": "1970-01-01T00:00:00Z" } ],
+            "changesDropped": 0
+          },
+          "expect": {
+            "state": "writing",
+            "entity": {
+              "kept": [
+                { "op": "create", "entityType": "Job", "id": "a", "at": "1970-01-01T00:00:00Z" },
+                { "op": "create", "entityType": "Job", "id": "b", "at": "2025-10-15T12:30:45.678Z" }
+              ],
+              "changesDropped": 0
+            }
+          }
+        }
+      ]
     }
   ]
 }

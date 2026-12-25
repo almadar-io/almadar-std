@@ -164,6 +164,8 @@ orbital ApprovalGateOrbital {
           limit: @config.pageSize
           offset: 0
         })
+      ;; Nothing to close. Without this line a close that arrives early is kept and shuts the queue the person opens next (EXEC-QUEUE-14).
+      CLOSE -> idle
       ApprovalRequestLoaded -> idle
       ApprovalRequestLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadWith") " " ?error) (i18n/t "couldntLoad")))

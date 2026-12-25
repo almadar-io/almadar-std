@@ -194,6 +194,7 @@ orbital IdentityBindingOrbital {
           (set @entity.emailVerified false)
           (emit BEARER_VERIFY { requestId: @entity.requestId, authorization: @entity.authorization, attempt: 2 }))
       IDENTITY_CREATE_FAILED -> idle when (or (= @entity.stage "creating") (= @entity.stage "claiming"))
+        (log (str/concat "identity.first-row-not-written: " (default @payload.error "")) warn)
         (do
           (set @entity.stage "verifying")
           (set @entity.created true)
