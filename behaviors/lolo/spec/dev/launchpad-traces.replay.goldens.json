@@ -1,0 +1,178 @@
+{
+  "atom": "dev/atoms/std-launchpad-traces.lolo",
+  "trait": "OperationsView",
+  "cases": [
+    {
+      "id": "the-overview-table-lists-one-row-per-behavior-worst-first",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [],
+            "figures": [],
+            "behaviors": [
+              { "id": "server|chat", "side": "server", "behavior": "chat", "ops": 1, "timed": 0, "failed": 0, "slow": 0, "worstNs": 2000000, "p99Ns": 0, "hops": {}, "spikes": [] },
+              { "id": "browser|game", "side": "browser", "behavior": "game", "ops": 2, "timed": 2, "failed": 0, "slow": 0, "worstNs": 5000000, "p99Ns": 4000000, "hops": {}, "spikes": [] },
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "timed": 4, "failed": 1, "slow": 2, "worstNs": 900000000, "p99Ns": 16000000, "hops": {}, "spikes": [] }
+            ],
+            "behavior": "",
+            "tab": "overview",
+            "selected": "",
+            "behaviorsRead": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.content": "Traces",
+                  "children.2.children.0.entity.0.behavior": "game",
+                  "children.2.children.0.entity.0.side": "server",
+                  "children.2.children.0.entity.0.ops": 4,
+                  "children.2.children.0.entity.0.tail": "<= 16 ms",
+                  "children.2.children.0.entity.0.worst": "900 ms",
+                  "children.2.children.0.entity.1.behavior": "chat",
+                  "children.2.children.0.entity.1.tail": "not timed",
+                  "children.2.children.0.entity.1.worst": "2 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking-a-behavior-opens-its-overview",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "BEHAVIOR_PICKED",
+          "payload": { "id": "game" },
+          "entity": { "id": "v", "behavior": "", "tab": "figures", "selected": "b|1|1" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_SHOWN", "payload": {} }],
+            "entity": { "behavior": "game", "tab": "overview", "selected": "" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-open-behavior-shows-its-four-parts",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [],
+            "figures": [],
+            "behaviors": [
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "timed": 4, "failed": 1, "slow": 2, "worstNs": 900000000, "p99Ns": 16000000, "hops": {}, "spikes": [] }
+            ],
+            "behavior": "game",
+            "tab": "overview",
+            "selected": "",
+            "behaviorsRead": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.content": "Traces · game",
+                  "children.2.children.0.tabs.0.label": "Overview",
+                  "children.2.children.0.tabs.1.label": "Operations",
+                  "children.2.children.0.tabs.2.label": "Figures",
+                  "children.2.children.0.tabs.3.label": "Undeclared",
+                  "children.2.children.1.children.1.children.0.children.0.content": "Time per layer, per hop",
+                  "children.2.children.1.children.2.children.0.children.0.content": "Slow operations over time",
+                  "children.2.children.1.children.2.children.0.children.1.content": "No slow or failed operation is recorded"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-opened-operation-shows-its-bars",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "ops": [
+              { "id": "recent|0|0", "ring": "recent", "keptSeq": 1, "opId": "b|1|1", "boot": "b", "side": "server", "behavior": "game", "label": "step Game.TAP", "totalNs": 2000000, "slow": false, "failed": "", "incomplete": false, "hops": [], "hopsLeftOut": 0, "leftOutByKind": {}, "bars": [{ "seq": 1, "kind": "unit", "offsetNs": 0, "durNs": 2000000 }, { "seq": 2, "kind": "step", "offsetNs": 500000, "durNs": 1000000 }] }
+            ],
+            "figures": [],
+            "behaviors": [],
+            "behavior": "game",
+            "tab": "operations",
+            "selected": "b|1|1",
+            "opsRead": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.1.children.0.children.1.children.0.content": "Recent",
+                  "children.2.children.1.children.0.children.1.children.1.children.0.children.0.content": "game",
+                  "children.2.children.1.children.1.children.1.children.0.content": "server · step Game.TAP",
+                  "children.2.children.1.children.1.children.1.children.1.series.0.data.1.value": 0.5,
+                  "children.2.children.1.children.1.children.1.children.1.series.1.data.1.label": "#2 step 1 ms",
+                  "children.2.children.1.children.1.children.1.children.1.series.1.data.1.value": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-behavior-rows-shows-the-empty-state",
+      "steps": [
+        {
+          "trait": "OperationsView",
+          "from": "ready",
+          "event": "TRACE_SHOWN",
+          "payload": {},
+          "entity": { "id": "v", "ops": [], "figures": [], "behaviors": [], "behavior": "", "tab": "overview", "selected": "", "behaviorsRead": true, "error": "" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.0.type": "empty-state",
+                  "children.2.children.0.title": "No behavior is traced"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

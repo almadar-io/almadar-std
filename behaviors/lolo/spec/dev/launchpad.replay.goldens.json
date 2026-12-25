@@ -25,6 +25,49 @@
       "now": 1760531445678
     },
     {
+      "id": "the-home-strip-shows-one-line-per-behavior-worst-first",
+      "steps": [
+        {
+          "session": "tab",
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "behaviors": [
+              { "id": "shop", "side": "server", "behavior": "shop", "ops": 1, "failed": 0, "slow": 0, "worstNs": 2000000 },
+              { "id": "game", "side": "server", "behavior": "game", "ops": 4, "failed": 1, "slow": 2, "worstNs": 900000000 }
+            ],
+            "read": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.0.label": "game",
+                  "children.1.children.1.content": "4 operations · 1 failed · 2 slow · worst 900 ms",
+                  "children.2.children.0.label": "shop"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "session": "tab",
+          "trait": "TraceStrip",
+          "event": "STRIP_PICKED",
+          "payload": { "behavior": "game" },
+          "expect": { "fired": true, "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }] }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
       "id": "home-shown-lists-a-served-program-from-a-played-record",
       "steps": [
         {

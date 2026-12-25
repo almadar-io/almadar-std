@@ -26,6 +26,9 @@ type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior :
 type TraceSplit = { queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number! }
 type TraceSample = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, ns : number!, timed : boolean!, slow : boolean!, error : string!, split : TraceSplit? }
 type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
+type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
+type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
+type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant! }
 
 orbital TraceCostOrbital {
   entity TraceCostTable [runtime] {
@@ -453,5 +456,147 @@ orbital TraceCostOrbital {
     }
   }
 
-  page boot as TraceCostStart -> TraceCost, OpFold, OpFigures
+  entity TraceBehaviorTable [runtime] {
+    id : string!
+    rows : Map string TraceBehaviorRow = {}
+  }
+
+  ;; one fixed-size row per side and behavior: its summary, one figure per hop kind and the slow and failed counts over time
+  trait OpBehaviors -> TraceBehaviorTable {
+    config {
+      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
+        @label "Time buckets (ms)"
+        @description "Ascending upper bounds of the time buckets; one more bucket holds what is above the last."
+        @tier "policy"
+      maxBehaviorRows : number = 64
+        @label "Most behavior rows"
+        @description "Server rows and browser rows are capped separately at this many; a further behavior is not counted."
+        @tier "policy"
+      spikeBucketMs : number = 60000
+        @label "Spike bucket width (ms)"
+        @description "Slow and failed operations are counted by the bucket of this width their start falls in, at least 1."
+        @tier "policy"
+      spikeBuckets : number = 60
+        @label "Spike buckets kept"
+        @description "The width times this many, back from the newest bucket, is kept; older buckets are dropped."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      HOPS_FOLD -> ready
+        (let ((behavior : string ?behavior) (side : "server" | "browser" ?side) (hops : [TraceHop] ?hops))
+          (let ((owned : [TraceHop] (array/filter @hops (fn h (!= @h.op null))))
+                (key (str/concat (if (= @side "browser") "browser|" "") @behavior)))
+            (let ((found (object/get @entity.rows @key)))
+              (when (and (> (array/len @owned) 0)
+                         (or (!= @found null) (< (array/len (array/filter (object/values @entity.rows) (fn r (= @r.side @side)))) @config.maxBehaviorRows)))
+                (let ((noKinds : Map string TraceHopFigure {})
+                      (noSpikes : [TraceSpike] [])
+                      (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
+                  (let ((blank : TraceBehaviorRow { key: @key, side: @side, behavior: @behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now }))
+                    (let ((was : TraceBehaviorRow (default @found @blank)))
+                      (let ((kinds : Map string TraceHopFigure (array/reduce @owned @was.hops (fn acc h
+                              (let ((had (object/get @acc @h.kind)))
+                                (let ((fig : TraceHopFigure (default @had (as { kind: @h.kind, count: 0, timed: 0, undeclared: 0, totalNs: 0, worstNs: 0, p50Ns: 0, p99Ns: 0, buckets: @zeros } TraceHopFigure)))
+                                      (timedHop (!= @h.tOutNs null))
+                                      (ns (if (== @h.tOutNs null) 0 (- (default @h.tOutNs 0) @h.tInNs))))
+                                  (let ((slot (array/len (array/filter @config.bucketsMs (fn b (> @ns (* @b 1000000))))))
+                                        (timed (+ @fig.timed (if @timedHop 1 0)))
+                                        (worst (math/max @fig.worstNs @ns)))
+                                    (let ((buckets : [number] (if @timedHop (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (default (array/nth @fig.buckets @i) 0) (if (= @i @slot) 1 0)))) @fig.buckets)))
+                                      (let ((i50 (array/len (array/filter (array/range (array/len @buckets)) (fn i (< (array/sum (array/take @buckets (+ @i 1))) (math/ceil (* 0.5 @timed)))))))
+                                            (i99 (array/len (array/filter (array/range (array/len @buckets)) (fn i (< (array/sum (array/take @buckets (+ @i 1))) (math/ceil (* 0.99 @timed))))))))
+                                        (let ((next : TraceHopFigure {
+                                          kind: @fig.kind,
+                                          count: (+ @fig.count 1),
+                                          timed: @timed,
+                                          undeclared: (+ @fig.undeclared (if (= @h.declaredBy.kind "none") 1 0)),
+                                          totalNs: (+ @fig.totalNs @ns),
+                                          worstNs: @worst,
+                                          p50Ns: (if (= @timed 0) 0 (if (< @i50 (array/len @config.bucketsMs)) (* 1000000 (default (array/nth @config.bucketsMs @i50) 0)) @worst)),
+                                          p99Ns: (if (= @timed 0) 0 (if (< @i99 (array/len @config.bucketsMs)) (* 1000000 (default (array/nth @config.bucketsMs @i99) 0)) @worst)),
+                                          buckets: @buckets
+                                        })) (object/set @acc @h.kind @next)))))))))))
+                        (let ((row : TraceBehaviorRow (object/merge @was { hops: @kinds, lastAt: @now })))
+                          (do
+                            (set @entity.rows (object/set @entity.rows @key @row))
+                            (emit BEHAVIORS_CHANGED { rows: [@row] })))))))))))
+      OPS_CLOSED -> ready
+        (let ((ops : [TraceOpRecord] ?ops))
+          (let ((counted : [TraceOpRecord] (array/filter @ops (fn o (not @o.late))))
+                (width (math/max 1 @config.spikeBucketMs)))
+            (when (> (array/len @counted) 0)
+              (do
+                (set @entity.rows (array/reduce @counted @entity.rows (fn acc o
+                  (let ((key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior)))
+                    (let ((found (object/get @acc @key)))
+                      (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (= @r.side @o.side)))) @config.maxBehaviorRows)) @acc
+                        (let ((noKinds : Map string TraceHopFigure {})
+                              (noSpikes : [TraceSpike] [])
+                              (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
+                          (let ((blank : TraceBehaviorRow { key: @key, side: @o.side, behavior: @o.behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now }))
+                            (let ((was : TraceBehaviorRow (default @found @blank))
+                                  (timedOp (not @o.incomplete))
+                                  (bad (!= @o.failed ""))
+                                  (slot (array/len (array/filter @config.bucketsMs (fn b (> @o.totalNs (* @b 1000000)))))))
+                              (let ((timed (+ @was.timed (if @timedOp 1 0)))
+                                    (worst (if @timedOp (math/max @was.worstNs @o.totalNs) @was.worstNs))
+                                    (buckets : [number] (if @timedOp (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (default (array/nth @was.buckets @i) 0) (if (= @i @slot) 1 0)))) @was.buckets))
+                                    (atMs (* @width (math/floor (default (/ (time/epoch-ms @o.startedAt) @width) 0)))))
+                                (let ((i99 (array/len (array/filter (array/range (array/len @buckets)) (fn i (< (array/sum (array/take @buckets (+ @i 1))) (math/ceil (* 0.99 @timed)))))))
+                                      (hit (array/find @was.spikes (fn s (= @s.atMs @atMs)))))
+                                  (let ((spike : TraceSpike { atMs: @atMs, at: (time/add @o.startedAt (- @atMs (time/epoch-ms @o.startedAt)) "ms"), slow: (+ (if (== @hit null) 0 (default @hit.slow 0)) (if @o.slow 1 0)), failed: (+ (if (== @hit null) 0 (default @hit.failed 0)) (if @bad 1 0)) }))
+                                    (let ((all : [TraceSpike] (if (or @o.slow @bad) (array/append (array/filter @was.spikes (fn s (!= @s.atMs @atMs))) @spike) @was.spikes)))
+                                      (let ((newest (array/reduce @all 0 (fn top s (math/max @top @s.atMs)))))
+                                        (let ((row : TraceBehaviorRow {
+                                          key: @was.key, side: @was.side, behavior: @was.behavior,
+                                          ops: (+ @was.ops 1),
+                                          timed: @timed,
+                                          failed: (+ @was.failed (if @bad 1 0)),
+                                          slow: (+ @was.slow (if @o.slow 1 0)),
+                                          worstNs: @worst,
+                                          p99Ns: (if (= @timed 0) 0 (if (< @i99 (array/len @config.bucketsMs)) (* 1000000 (default (array/nth @config.bucketsMs @i99) 0)) @worst)),
+                                          buckets: @buckets,
+                                          hops: @was.hops,
+                                          spikes: (array/sort (array/filter @all (fn s (> @s.atMs (- @newest (* @width @config.spikeBuckets))))) "atMs" "asc"),
+                                          lastAt: @now
+                                        })) (object/set @acc @key @row))))))))))))))))
+                (emit BEHAVIORS_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @counted (fn o (= @r.key (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior)))))) })))))
+      BEHAVIORS_LOAD -> ready
+        (let ((kept : [TraceBehaviorRow] ?rows))
+          (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
+    }
+
+    emits {
+      BEHAVIORS_CHANGED -> external {
+        rows : [TraceBehaviorRow]!
+      }
+        @description "The behavior rows a hop batch or closed operations touched, each whole."
+        @tier "domain"
+    }
+
+    listens {
+      HOPS_FOLD -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "The same hop batch OpFold folds, counted here by hop kind."
+      OpFold.OPS_CLOSED -> OPS_CLOSED
+      OPS_CLOSED {
+        ops : [TraceOpRecord]!
+      }
+        @tier "internal"
+      BEHAVIORS_LOAD -> input {
+        rows : [TraceBehaviorRow]!
+      }
+        @description "Restore kept behavior rows, each replacing the row of its key."
+    }
+  }
+
+  page boot as TraceCostStart -> TraceCost, OpFold, OpFigures, OpBehaviors
 }

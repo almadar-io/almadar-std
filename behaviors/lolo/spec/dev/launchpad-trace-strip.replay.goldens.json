@@ -1,0 +1,152 @@
+{
+  "atom": "dev/atoms/std-launchpad-trace.lolo",
+  "trait": "TraceStrip",
+  "cases": [
+    {
+      "id": "the-strip-lists-one-line-per-behavior-worst-first",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "behaviors": [
+              { "id": "server|chat", "side": "server", "behavior": "chat", "ops": 1, "failed": 0, "slow": 0, "worstNs": 1234567 },
+              { "id": "browser|shop", "side": "browser", "behavior": "shop", "ops": 3, "failed": 0, "slow": 0, "worstNs": 5000000 },
+              { "id": "browser|game", "side": "browser", "behavior": "game", "ops": 2, "failed": 0, "slow": 0, "worstNs": 950000000 },
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 1, "slow": 2, "worstNs": 900000000 }
+            ],
+            "read": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.content": "Traces",
+                  "children.1.children.0.label": "game",
+                  "children.1.children.1.content": "4 operations · 1 failed · 2 slow · worst 900 ms",
+                  "children.2.children.0.label": "shop",
+                  "children.2.children.1.content": "3 operations · 0 failed · 0 slow · worst 5 ms",
+                  "children.3.children.0.label": "chat",
+                  "children.3.children.1.content": "1 operations · 0 failed · 0 slow · worst 1.23 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-behavior-with-a-failed-operation-says-so-on-its-line",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "behaviors": [
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 5, "failed": 2, "slow": 0, "worstNs": 3000000 }
+            ],
+            "read": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.0.label": "game",
+                  "children.1.children.1.content": "5 operations · 2 failed · 0 slow · worst 3 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-behavior-rows-shows-the-empty-line",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": { "id": "v", "behaviors": [], "read": true, "error": "" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.content": "Traces",
+                  "children.1.content": "No operation is kept"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-behavior-line-is-a-button-that-picks-its-behavior",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_SHOWN",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "behaviors": [
+              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 1, "slow": 2, "worstNs": 900000000 }
+            ],
+            "read": true,
+            "error": ""
+          },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.children.0.type": "button",
+                  "children.1.children.0.action": "STRIP_PICKED",
+                  "children.1.children.0.actionPayload.behavior": "game"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking-a-behavior-line-asks-to-open-it",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "STRIP_PICKED",
+          "payload": { "behavior": "game" },
+          "entity": { "id": "v" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }]
+          }
+        }
+      ]
+    }
+  ]
+}
