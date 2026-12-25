@@ -31,7 +31,12 @@ type FilmMove = { at : number!, ms : number!, x : number!, y : number!, w : numb
 type FilmLine = { at : number!, ms : number!, speakMs : number!, who : MessageKey?, text : string!, subKey : MessageKey? }
 type StageShot = { at : number!, ms : number!, x : number!, y : number!, z : number!, tx : number!, ty : number!, tz : number!, fov : number!, roll : number!, shake : number!, follow : string? }
 type StagePanel = { id : string!, z : number!, moves : [FilmMove]!, shots : [StageShot]!, fades : [StageLevel]! }
-type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]! }
+type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]!, fx : [StageCue]?, cards : [StageCard]?, holds : [StageSpan]? }
+type StageArea = { radius : number, w : number, h : number }
+type StageOver = { opacity : [number]?, scale : [number]?, rotate : [number]?, color : [string]? }
+type StageSpray = { template : [node]!, lifetime : number!, speed : [number]!, rate : number?, burst : number?, delayMs : number?, spread : [number]?, gravity : number?, seed : number?, orientation : "camera" | "floor"?, over : StageOver?, area : StageArea?, sizeJitter : [number]? }
+type StageCue = { id : string!, effect : string!, at : number!, until : number?, x : number!, y : number!, z : number!, from : string? }
+type StageCard = { at : number!, ms : number!, name : string!, nick : string!, nameKey : MessageKey?, nickKey : MessageKey?, x : number!, y : number!, align : string! }
 
 orbital RasmStageFilmOrbital {
   entity RasmStageFilmRun [runtime] {
@@ -99,8 +104,12 @@ orbital RasmStageFilmOrbital {
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
               (left (/ (- @entity.w (* @config.width @k)) 2))
               (top (/ (- @entity.h (* @config.height @k)) 2))
-              (t (- (time/epoch-ms @now) @entity.startMs))
+              (film (- (time/epoch-ms @now) @entity.startMs))
               (reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1))
+              (holds : [StageSpan] (array/flatten (array/map @reels (fn r (default @r.holds [])))))
+              (stood (array/reduce @holds 0 (fn (sum q) (+ @sum (math/max 0 (- (math/min @film @q.to) @q.from))))))
+              (held (array/some @holds (fn q (and (>= @film @q.from) (< @film @q.to)))))
+              (t (- @film @stood))
               (sets : [StageSet] (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))))
               (stands : [StageStand] (array/flatten (array/map @reels (fn r (array/map @r.cast (fn c (let ((m : StageMark (array/reduce (array/filter @c.marks (fn q (<= @q.at @t))) (as (default (array/nth @c.marks 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))) (as { id: @c.id, x: @m.x, y: @m.y, z: @m.z, yaw: @m.yaw } StageStand))))))))
               (still : [node] (array/flatten (array/map @sets (fn s (array/map (array/filter (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts []))))) (fn p (or (= @p.seen null) (array/some (default @p.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn p
@@ -129,15 +138,21 @@ orbital RasmStageFilmOrbital {
                             (let ((bare : StageLook { shapes: {} }))
                             (let ((k { at: @k0.at, ms: @k0.ms, shapes: (object/merge (object/mapValues (object/get (default (object/get @config.looks (default @k0.look "") null) @bare) "shapes") (fn v (* @v (default @k0.share 1)))) (default @k0.shapes {})) }) (a { shapes: (object/merge (object/mapValues (object/get (default (object/get @config.looks (default @a0.look "") null) @bare) "shapes") (fn v (* @v (default @a0.share 1)))) (default @a0.shapes {})) }))
                             (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @moment @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (array/map (array/unique (array/concat (object/keys @a.shapes) (object/keys @k.shapes))) (fn n (let ((from (default (object/get @a.shapes @n) 0))) (as { name: @n, by: (+ @from (* (- (default (object/get @k.shapes @n) 0) @from) @e)) } StageShift)))))))))))))))
-                        (playing (object/merge { anchor: (- (+ @entity.startMs @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
-                          (if (= @was null) {} { from: { animation: @was.clip, anchor: (- (+ @entity.startMs @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } })))
+                        (playing (if @held { anchor: (- (+ @entity.startMs @film) (/ (+ (* (- @t @act.at) @act.speed) (* 1000 @act.skip)) 0.001)), loop: @act.loop, speed: 0.001, fadeMs: @act.fadeMs } (object/merge { anchor: (- (+ (+ @entity.startMs @stood) @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
+                          (if (= @was null) {} { from: { animation: @was.clip, anchor: (- (+ (+ @entity.startMs @stood) @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } }))))
                         (rest : Map string number {})
                         (role : StageRole? (if (= @c.role null) null (object/get @config.roles (default @c.role "") null)))
                         (tint : string (default @c.tint (if (= @role null) "" (default @role.tint ""))))
                         (tinted (if (= @tint "") {} { tint: @tint }))
                         (shaped (if (= @c.faces null) {} { shapes: (array/reduce @shifts @rest (fn (acc q) (object/set @acc @q.name (math/max 0 (math/min 1 (+ (default (object/get @acc @q.name) 0) @q.by)))))) }))
                         (body : [node] [(object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, anchor: "ground", asset: { url: (default @c.url (if (= @role null) "" @role.url)), dimension: "3d" }, width: (default @c.tall (if (= @role null) 1 @role.tall)), animation: @act.clip, play: @playing } @tinted) @shaped)]))
-                    { type: draw-group, id: (str/concat @config.id ":actor:" @c.id), position: { x: @st.x, y: @st.y, z: @st.z }, rotation: [0, (* @st.yaw 0.0174533), 0], items: @body })))))))))
+                    { type: draw-group, id: (str/concat @config.id ":actor:" @c.id), position: { x: @st.x, y: @st.y, z: @st.z }, rotation: [0, (* @st.yaw 0.0174533), 0], items: @body }))))))))
+              (flying : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter (default @r.fx []) (fn c (and (>= @t @c.at) (or (= @c.until null) (< @t (default @c.until 0)))))) (fn c
+                (let ((off : StageStand (default (array/find @stands (fn q (= @q.id (default @c.from "")))) { id: "", x: 0, y: 0, z: 0, yaw: 0 })) (sprays : [StageSpray] (default (object/get @config.effects @c.effect null) [])))
+                  (array/map @sprays (fn (e i)
+                    (object/merge (object/merge { type: draw-emitter, id: (str/concat @config.id ":fx:" @c.id ":" @i), position: { x: (+ @off.x @c.x), y: (+ @off.y @c.y), z: (+ @off.z @c.z) }, orientation: (default @e.orientation "camera"), template: @e.template, lifetime: @e.lifetime, rate: (default @e.rate 0), burst: (default @e.burst 0), speed: @e.speed, spread: (default @e.spread [0, 6.2832]), gravity: (default @e.gravity 0), seed: (default @e.seed 0), over: (default @e.over {}), startMs: (+ (+ (+ @entity.startMs @stood) @c.at) (default @e.delayMs 0)) }
+                      (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))))))))))))
+              (t @film))
           (emit RASM_PAINT {
             n: @entity.paints,
             id: @config.id,
@@ -161,14 +176,21 @@ orbital RasmStageFilmOrbital {
                            directional: { color: @r.light.sun.color, intensity: (object/get (array/reduce (array/filter @r.light.sun.levels (fn q (<= @q.at @t))) (as (default (array/nth @r.light.sun.levels 0) { at: 0, ms: 0, to: 1 }) StageLevel) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (as { at: @k.at, ms: @k.ms, to: (+ @a.to (* (- @k.to @a.to) @e)) } StageLevel)))) to 1), position: [(+ @aim.x @r.light.sun.x), @r.light.sun.z, (+ @aim.y @r.light.sun.y)], target: [@aim.x, 0, @aim.y], shadowExtent: @r.light.sun.reach },
                            points: (array/map @r.light.lamps (fn l { color: @l.color, position: [@l.x, @l.y, @l.z], distance: @l.distance, intensity: (object/get (array/reduce (array/filter @l.levels (fn q (<= @q.at @t))) (as (default (array/nth @l.levels 0) { at: 0, ms: 0, to: 1 }) StageLevel) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (as { at: @k.at, ms: @k.ms, to: (+ @a.to (* (- @k.to @a.to) @e)) } StageLevel)))) to 1) })) },
                          glide: { ms: @config.beatMs, ids: (array/map @r.cast (fn c (str/concat @config.id ":actor:" @c.id))), camera: true },
-                         drawables: (array/concat @still @acting) } (if (= @r.light.mist null) {} { fog: @r.light.mist })) },
+                         drawables: (array/concat (array/concat @still @acting) @flying) } (if (= @r.light.mist null) {} { fog: @r.light.mist })) },
                      { type: draw-shape, id: (str/concat @config.id ":" @r.id ":" @p.id ":dark"), shape: rect, anchor: "top-left", position: { x: (+ @left (* @k @box.x)), y: (+ @top (* @k @box.y)), z: (+ @p.z 0.2) }, width: (* @k @box.w), height: (* @k @box.h), fill: @config.paper, opacity: (- 1 @lit) }])) (if (or (< @box.w 2) (< @box.h 2)) @none @view))))))))))
-            texts: (let ((out : [RasmText] (array/concat (if (= @config.leaves false) [] [{ id: (str/concat @config.id ":home"), text: @config.homeLabel, x: (+ @left (* @k 40)), y: (+ @top (* @k 13)), z: 50, align: "left", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: (* @k 280) }]) (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.lines (fn l (and (>= @t @l.at) (< @t (+ @l.at @l.ms))))) (fn l
+            texts: (let ((out : [RasmText] (array/concat (array/concat (if (= @config.leaves false) [] [{ id: (str/concat @config.id ":home"), text: @config.homeLabel, x: (+ @left (* @k 40)), y: (+ @top (* @k 13)), z: 50, align: "left", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: (* @k 280) }]) (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.lines (fn l (and (>= @t @l.at) (< @t (+ @l.at @l.ms))))) (fn l
               (let ((x (+ @left (* @k @config.lineInset))) (w (* @k (- @config.width (* 2 @config.lineInset)))) (key (str/concat @config.id ":" @r.id ":" @l.at)))
                 (array/concat
                   [{ id: (str/concat @key ":line"), text: @l.text, x: @x, y: (+ @top (* @k @config.lineY)), z: 50, align: "center", baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), wrap: true, width: @w, reveal: { startMs: (+ @entity.startMs @l.at), perGlyphMs: (/ @l.speakMs (math/max 1 (str/len @l.text))), durationMs: 160 } }]
                   (if (= @l.who null) [] [{ id: (str/concat @key ":who"), key: @l.who, x: @x, y: (+ @top (* @k (- @config.lineY 34))), z: 50, align: "center", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: @w }])
-                  (if (= @l.subKey null) [] [{ id: (str/concat @key ":sub"), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 50, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w }]))))))))))))
+                  (if (= @l.subKey null) [] [{ id: (str/concat @key ":sub"), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 50, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w }]))))))))))
+              (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter (default @r.cards []) (fn c (and (>= @t @c.at) (< @t (+ @c.at @c.ms))))) (fn c
+                (let ((id (str/concat @config.id ":" @r.id ":card:" @c.at)) (x (+ @left (* @k @c.x))) (w (* @k (if (= @c.align "center") (- @config.width (* 2 @c.x)) 1200))) (y (+ @top (* @k @c.y))))
+                  (array/concat (array/concat (array/concat
+                    [{ id: (str/concat @id ":name"), text: @c.name, x: @x, y: @y, z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "700 " (math/round (* 84 @k)) "px body"), width: @w, reveal: { startMs: (+ @entity.startMs @c.at), perGlyphMs: 40, durationMs: 160 } }]
+                    [{ id: (str/concat @id ":nick"), text: @c.nick, x: @x, y: (+ @y (* @k 106)), z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), width: @w, reveal: { startMs: (+ @entity.startMs (+ @c.at 300)), perGlyphMs: 40, durationMs: 160 } }])
+                    (if (= @c.nameKey null) [] [{ id: (str/concat @id ":nameKey"), key: @c.nameKey, x: @x, y: (- @y (* @k 30)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 22 @k)) "px body"), width: @w }]))
+                    (if (= @c.nickKey null) [] [{ id: (str/concat @id ":nickKey"), key: @c.nickKey, x: @x, y: (+ @y (* @k 156)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), width: @w }]))))))))))))
               @out)
           }))
       STAGE_PAINT -> playing when (= @entity.w 0)
@@ -219,6 +241,10 @@ orbital RasmStageFilmOrbital {
       habits : Map string StageHabit = {}
         @label "Habits of a face"
         @description "What a face does again and again by itself, such as blinking: keys that start over after the stated number of milliseconds. A face names one as its habit."
+        @tier "presentation"
+      effects : Map string [StageSpray] = {}
+        @label "Effects"
+        @description "The particle effects a reel may call by name. Each is a list of sprays: what one particle looks like (template, in metres), how many come at once (burst) or per second (rate), how long they live in seconds, how fast and in which directions they fly, their gravity, and how long after its moment a spray begins (delayMs)."
         @tier "presentation"
       only : string = ""
         @label "Only this reel"
@@ -286,7 +312,7 @@ orbital RasmStageFilmOrbital {
         @tier "presentation"
       reels : [StageReel] = []
         @label "Reels"
-        @description "The film's scenes in order: how long each runs, the set it plays in, its light, its cast with marks and acts, its panels with their shots, and its lines."
+        @description "The film's scenes in order: how long each runs, the set it plays in, its light, its cast with marks and acts, its panels with their shots, and its lines. fx calls effects by name at a moment and a place (from an actor when from names one), cards show a name with a nickname under it, and holds stop the world for a span: actors, parts and the start of effects wait and go on where they stopped, while cameras, light, cards and lines keep the film's time."
         @tier "presentation"
     }
   }
