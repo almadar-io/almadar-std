@@ -584,8 +584,16 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Pillar: none. Severity: low. Root cause: one-off.
   Evidence: observed.
   Validate-preventable: yes (`orb validate` rule).
+- **G-STD-871** [architectural] — Nothing moves smoothly on a 3D board: `std-rasm-board-3d` draws every figure, its lamps and the following camera straight at the last `RASM_BOARD`, and `moveMs` eases only a change of camera. A game that steps every 40 to 250 ms therefore jumps, and the camera jumps with it. Reported by the owner on 2026-12-25 on `holiday-depth-3d`; all 17 3D boards compose the atom. Owner: almadar-std (`ui/rasm/atoms/std-rasm-board-3d.lolo`) and orbital-canvas: its springs (`crates/base/src/motion/spring.rs`) do not reach the drawables inside a 3D scene and know no third axis or 3D turn. Reproduce: hold a direction in `holiday-depth-3d`. Prevention rung: (3) an e2e step that records drawn positions per frame.
+  Pillar: none. Severity: high. Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-872** [architectural] — On a flat or tilted board the camera cuts on every game step while the figures glide: actors carry a spring, the board's view does not (`RasmOrigin` in `std-rasm-surface` has none), so `std-rasm-follow-camera` moves the whole world at once and the followed figure slides after it. The actor spring (stiffness 260, damping 24) is also under full damping and can overshoot. Reported by the owner on 2026-12-25 as cameras that are not smooth. Owner: almadar-std (`ui/rasm/atoms/std-rasm-surface.lolo`, `std-rasm-board.lolo`, `std-rasm-follow-camera.lolo`). Reproduce: walk in any large flat game. Prevention rung: (3) the same e2e step.
+  Pillar: none. Severity: high. Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
-Next code: `G-STD-871`
+Next code: `G-STD-873`
 
 - **G-STD-843** [mechanical] — The `.lolo` kernel loses the mount of a program-wide trait that arrives while its session's end is pending. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-dispatch.lolo`). Symptom: the mount is mailed to `program` (the owner chosen at `KERNEL_DISPATCH`, about line 401), while the end waits only for mail under `session:<id>` (`KERNEL_SESSION_END`, about line 635), so the session ends and is not revived, where EXEC-DIST-9 says a mount that arrives during a pending end revives it. Reproduction: golden `a-mount-request-that-arrives-while-an-end-is-pending-runs-after-the-end-and-revives-the-session` in `spec/kernel/kernel-dispatch.replay.goldens.json` (reported failing by an earlier run; not rerun here). That golden is reported stale too, expecting a boot-page trait's mount at `session:s1` where EXEC-BOUND-9 says `program`; fixing only the golden would hide the defect. Prevention rung: (3) verifiers, a parity case that ends a session with a run in flight and then mounts.
   Pillar: 1. Severity: medium.
