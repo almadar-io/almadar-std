@@ -53,7 +53,7 @@ orbital LaunchpadTracesOrbital {
   expects entity TraceFigure [persistent] {
     id : string!
     side : "server" | "browser"!
-    level : "behavior" | "page" | "trait" | "event"!
+    level : "behavior" | "page" | "trait" | "event" | "origin"!
     behavior : string!
     page : string!
     trait : string!
@@ -758,9 +758,24 @@ orbital LaunchpadTracesOrbital {
                               { id: @g.id, title: @g.title, rows: @g.rows, worst: (array/reduce @g.rows 0 (fn m f (math/max @m @f.maxNs))) })) "worst" "desc")))
                         [
                           { type: typography, variant: h4, weight: semibold, content: "Figures" },
-                          (if (= (array/len @ranked) 0)
+                          (if (and (= (array/len @ranked) 0) (= (array/len (array/filter @own (fn f (= @f.level "origin")))) 0))
                             { type: typography, variant: caption, color: muted, content: "No figure is kept" }
-                            { type: accordion, multiple: true, items: (array/map @ranked (fn g
+                            { type: accordion, multiple: true, items: (array/concat
+                              (let ((origins : [TraceFigure] (array/sort (array/filter @own (fn f (= @f.level "origin"))) "count" "desc")))
+                                (if (= (array/len @origins) 0) []
+                                  [{ id: "origin", title: "Operations that stepped no trait",
+                                     content: { type: stack, direction: vertical, gap: xs, children: (array/map @origins (fn f
+                                       (let ((mid : number (array/len (array/filter (array/range (array/len @f.buckets)) (fn i (< (array/sum (array/take @f.buckets (+ @i 1))) (math/ceil (* 0.5 @f.timed)))))))
+                                             (top : number (array/len (array/filter (array/range (array/len @f.buckets)) (fn i (< (array/sum (array/take @f.buckets (+ @i 1))) (math/ceil (* 0.99 @f.timed))))))))
+                                         { type: stack, direction: horizontal, justify: between, align: center, gap: sm, wrap: true, children: [
+                                           { type: typography, variant: body2, overflow: "wrap", content: (if (= @f.page "") @f.event (str/concat @f.event " · page " @f.page)) },
+                                           { type: typography, variant: caption, color: muted, content: @f.side },
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "count " @f.count) },
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "typical " (if (= @f.timed 0) "untimed" (if (< @mid (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @mid) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @mid 1)) 0) "ms")))) },
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "tail " (if (= @f.timed 0) "untimed" (if (< @top (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @top) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @top 1)) 0) "ms")))) },
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "worst " (/ (math/round (/ @f.maxNs 10000)) 100) " ms") }
+                                         ] }))) } }]))
+                              (array/map @ranked (fn g
                               { id: @g.id, title: (str/concat @g.title " · worst " (/ (math/round (/ @g.worst 10000)) 100) " ms"),
                                 content: { type: stack, direction: vertical, gap: xs, children: (array/map (array/sort @g.rows "maxNs" "desc") (fn f
                                   (let ((idx : number (array/len (array/filter (array/range (array/len @f.buckets)) (fn i (< (array/sum (array/take @f.buckets (+ @i 1))) (math/ceil (* 0.99 @f.timed))))))))
@@ -784,7 +799,7 @@ orbital LaunchpadTracesOrbital {
                                         (if (or (> @f.slow 0) (> (array/len (object/keys @f.errors)) 0) (> @f.otherErrors 0))
                                           [{ type: badge, size: sm, variant: "danger", label: "flagged" }]
                                           [])) }
-                                    ] }))) } })) })
+                                    ] }))) } }))) })
                         ])))
                   (let ((totals (array/flatten (array/map (array/filter @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (fn b
                           (array/map (array/filter (object/values @b.hops) (fn h (> @h.undeclared 0))) (fn h

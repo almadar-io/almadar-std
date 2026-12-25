@@ -1,6 +1,6 @@
 app std-trace-cost [
   version: "1.0.0",
-  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A failed hop does not fail its operation only when a declared failure route took it: the hop names the route's event (handledBy) and the same operation has an ok step for that event. A failed answer hop is also handled when a later effect or completed hop of its trait took its route; otherwise it fails the operation. A record says whether it is a tick firing (tick, titled by the trait and tick name) and whether it changed something (changed: a step that moved state, a fanout with listeners, an ok emit, persist or call-service, or a publish).A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed operations into rows per side, behavior, page, trait and event (browser timings are viewer-supplied and go only into rows of side browser, never into server rows): count, running average, fixed buckets, worst and errors by reason, answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
+  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A failed hop does not fail its operation only when a declared failure route took it: the hop names the route's event (handledBy) and the same operation has an ok step for that event. A failed answer hop is also handled when a later effect or completed hop of its trait took its route; otherwise it fails the operation. A record says whether it is a tick firing (tick, titled by the trait and tick name) and whether it changed something (changed: a step that moved state, a fanout with listeners, an ok emit, persist or call-service, or a publish).A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed operations into rows per side, behavior, page, trait and event (browser timings are viewer-supplied and go only into rows of side browser, never into server rows): count, running average, fixed buckets, worst and errors by reason. An operation that stepped no trait also goes into a row of level origin, whose event is its door's name, outcome and reason and its first mailbox hop's name; at most maxOrigins labels per side and behavior, the rest counted under other origins. Rows are answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
 ]
 ;; @capabilities "fold the measured time and allocations of steps and effects into a ranked table", "fold the kernel's hop feed into operations and figures"
 uses Spec from "almadar-std/trace-cost"
@@ -26,8 +26,8 @@ type TraceOpAcc = { key : string!, op : TraceOpId!, boot : string!, behavior : s
 type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior : string!, page : string!, label : string!, startedAt : instant!, totalNs : number!, queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number!, state : "done" | "stalled" | "evicted"!, slow : boolean!, failed : string!, stoppedAt : string!, failedTrait : string!, failedEvent : string!, incomplete : boolean!, late : boolean!, steps : [TraceStepSample]!, hops : [TraceHop]!, hopsLeftOut : number!, leftOutByKind : Map string number!, side : "server" | "browser"!, clientRef : string?, tick : boolean!, changed : boolean! }
 
 type TraceSplit = { queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number! }
-type TraceSample = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, ns : number!, timed : boolean!, slow : boolean!, error : string!, split : TraceSplit? }
-type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
+type TraceSample = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, ns : number!, timed : boolean!, slow : boolean!, error : string!, split : TraceSplit? }
+type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
 type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant! }
@@ -418,6 +418,10 @@ orbital TraceCostOrbital {
         @label "Most error kinds per row"
         @description "Errors of further kinds are counted together."
         @tier "policy"
+      maxOrigins : number = 24
+        @label "Most origin labels per behavior"
+        @description "Per side and behavior, the labels kept for operations that stepped no trait; operations of further labels are counted in one row, other origins."
+        @tier "policy"
     }
     initial: ready
 
@@ -425,21 +429,39 @@ orbital TraceCostOrbital {
       INIT -> ready
       OPS_CLOSED -> ready
         (let ((ops : [TraceOpRecord] ?ops))
-          (let ((samples : [TraceSample] (array/flatten (array/map (array/filter @ops (fn o (not @o.late))) (fn o
+          (let ((raw : [TraceSample] (array/flatten (array/map (array/filter @ops (fn o (not @o.late))) (fn o
                   (let ((byTrait (array/groupBy @o.steps "trait"))
                         (pre (if (= @o.side "browser") "browser|" ""))
                         (split : TraceSplit { queueNs: @o.queueNs, stepNs: @o.stepNs, effectNs: @o.effectNs, callNs: @o.callNs, publishNs: @o.publishNs }))
                   (let ((whole : TraceSample { key: (str/concat @pre "behavior|" @o.behavior), side: @o.side, level: "behavior", behavior: @o.behavior, page: "", trait: "", event: "", ns: @o.totalNs, timed: (not @o.incomplete), slow: @o.slow, error: @o.failed, split: @split })
+                        ;; an operation that stepped no trait is named by facts of its own door and first mailbox hop
+                        (origin : [TraceSample] (if (> (array/len @o.steps) 0) []
+                          (let ((door : TraceHop? (array/find @o.hops (fn h (= @h.kind "door"))))
+                                (mail : TraceHop? (array/find @o.hops (fn h (= @h.kind "mailbox")))))
+                            (let ((label : string (str/concat (if (== @door null) "door" (default @door.name "door")) "/" (if (== @door null) "" (default @door.outcome "")) (if (== @door null) "" (if (== @door.reason null) "" (str/concat "/" (default @door.reason "")))) " > " (if (== @mail null) "" (default @mail.name "")))))
+                              (let ((byOrigin : TraceSample { key: (str/concat @pre "origin|" @o.behavior "|" @o.page "|" @label), side: @o.side, level: "origin", behavior: @o.behavior, page: @o.page, trait: "", event: @label, ns: @o.totalNs, timed: (not @o.incomplete), slow: @o.slow, error: @o.failed, split: @split })) [@byOrigin])))))
                         (paged : [TraceSample] (if (= @o.page "") []
                           (let ((byPage : TraceSample { key: (str/concat @pre "page|" @o.behavior "|" @o.page), side: @o.side, level: "page", behavior: @o.behavior, page: @o.page, trait: "", event: "", ns: @o.totalNs, timed: (not @o.incomplete), slow: @o.slow, error: @o.failed, split: @split })) [@byPage]))))
                     (array/concat
                       [@whole]
                       @paged
+                      @origin
                       (array/map (object/keys @byTrait) (fn t
                         (let ((measured (array/filter (default (object/get @byTrait @t) []) (fn s @s.measured))))
                           (let ((traitSample : TraceSample { key: (str/concat @pre "trait|" @o.behavior "|" @t), side: @o.side, level: "trait", behavior: @o.behavior, page: "", trait: @t, event: "", ns: (array/reduce @measured 0 (fn sum s (+ @sum @s.ns))), timed: (and (not @o.incomplete) (> (array/len @measured) 0)), slow: false, error: (if (= @o.failedTrait @t) @o.failed ""), split: null })) @traitSample))))
                       (array/map @o.steps (fn s
-                        (let ((eventSample : TraceSample { key: (str/concat @pre "event|" @o.behavior "|" @s.trait "|" @s.event), side: @o.side, level: "event", behavior: @o.behavior, page: "", trait: @s.trait, event: @s.event, ns: @s.ns, timed: (and (not @o.incomplete) @s.measured), slow: false, error: (if (and (= @o.failedTrait @s.trait) (= @o.failedEvent @s.event)) @o.failed ""), split: null })) @eventSample)))))))))))
+                        (let ((eventSample : TraceSample { key: (str/concat @pre "event|" @o.behavior "|" @s.trait "|" @s.event), side: @o.side, level: "event", behavior: @o.behavior, page: "", trait: @s.trait, event: @s.event, ns: @s.ns, timed: (and (not @o.incomplete) @s.measured), slow: false, error: (if (and (= @o.failedTrait @s.trait) (= @o.failedEvent @s.event)) @o.failed ""), split: null })) @eventSample))))))))))
+                (none : [TraceSample] []))
+          ;; a label past maxOrigins of its side and behavior is counted under "other origins"
+          (let ((samples : [TraceSample] (array/reduce @raw @none (fn out s
+                  (if (or (!= @s.level "origin") (!= (object/get @entity.rows @s.key) null) (array/some @out (fn x (= @x.key @s.key))))
+                    (array/append @out @s)
+                    (let ((held (array/len (array/filter (object/values @entity.rows) (fn r (and (= @r.level "origin") (= @r.side @s.side) (= @r.behavior @s.behavior) (!= @r.event "other origins"))))))
+                          (fresh (array/len (array/unique (array/map (array/filter @out (fn x (and (= @x.level "origin") (= @x.side @s.side) (= @x.behavior @s.behavior) (!= @x.event "other origins") (== (object/get @entity.rows @x.key) null)))) (fn x @x.key))))))
+                      (if (< (+ @held @fresh) @config.maxOrigins)
+                        (array/append @out @s)
+                        (let ((other : TraceSample { key: (str/concat (if (= @s.side "browser") "browser|" "") "origin|" @s.behavior "||other origins"), side: @s.side, level: "origin", behavior: @s.behavior, page: "", trait: "", event: "other origins", ns: @s.ns, timed: @s.timed, slow: @s.slow, error: @s.error, split: @s.split }))
+                          (array/append @out @other)))))))))
             (when (> (array/len @samples) 0)
               (do
                 (set @entity.rows (array/reduce @samples @entity.rows (fn acc s
@@ -472,7 +494,7 @@ orbital TraceCostOrbital {
                             lastAt: @now
                           })) (object/set @acc @s.key @row)))))))))))
                 (set @entity.overflow (+ @entity.overflow (array/len (array/filter @samples (fn s (and (= @s.side "server") (== (object/get @entity.rows @s.key) null)))))))
-                (emit FIGURES_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @samples (fn s (= @s.key @r.key))))) })))))
+                (emit FIGURES_CHANGED { rows: (array/filter (object/values @entity.rows) (fn r (array/some @samples (fn s (= @s.key @r.key))))) }))))))
       FIGURES_LOAD -> ready
         (let ((kept : [TraceFigureRow] ?rows))
           (set @entity.rows (array/reduce @kept @entity.rows (fn acc r (object/set @acc @r.key @r)))))
