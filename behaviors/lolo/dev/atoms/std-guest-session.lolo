@@ -174,10 +174,9 @@ orbital GuestSessionOrbital {
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
     guestProgramPath : string @description "The program file a live guest is opened from (program/open path), so the kernel reads its lazy pages beside it; empty opens the value held in guestProgram." = ""
-    guestOpenKey : string @description "SHA-256 of the program value the latest GUEST_OPEN carried: the identity of the program a mock guest is composed from." = ""
-    guestComposed : GuestProgram? @description "The composed mock guest (program + personas) the latest compose answered, kept so the next open of the same program reuses it; one slot, replaced by the next different program."
-    guestComposedKey : string @description "The guestOpenKey guestComposed was composed for." = ""
-    guestComposedRows : [GuestPlannedRows]? @description "The rows planned once for guestComposed, kept with it so the next open of the same program reuses them." = null
+    guestComposed : GuestProgram? @description "The composed mock guest (program + personas) the latest compose answered; one slot. A compose that answers an equal value keeps the rows planned for it."
+    guestComposedRows : [GuestPlannedRows]? @description "The rows planned once for guestComposed, kept with it so an open that composes an equal program reuses them." = null
+    guestPersonaLate : string @description "The guest whose persona sign-in passed personaWaitMs unanswered: a PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED that arrives for it afterwards still counts." = ""
     guestPersonaTrait : string @description "The guest's trait that lists personas and signs its session in as one (std-dev-persona-info personaTrait); persona asks name it, since it may sit on a page the guest has not mounted." = ""
     guestPersonasLink : GuestPersonasLink? @description "What the resolved std-dev-personas is composed with: the identity entity's collection it lists, and the answers of the program's identity binder its PersonaBinding hears (none without a binder)."
     guestDefaultRole : string @description "The role the open guest is signed in as when it opens: the first declared value of its [identity] entity's role field (std-dev-persona-info defaultRole); empty without one." = ""
@@ -409,7 +408,6 @@ orbital GuestSessionOrbital {
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
         (set @entity.guestProgramPath (default ?path ""))
-        (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
         (set @entity.guestPersona "")
@@ -511,7 +509,6 @@ orbital GuestSessionOrbital {
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
         (set @entity.guestProgramPath (default ?path ""))
-        (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
         (set @entity.guestPersona "")
@@ -582,13 +579,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelClient null)
       GUEST_PREPARE -> opening when (and (= @entity.guestKernelRefusal "") (or (= @entity.guestKernel "native") (!= @entity.guestKernelClient null)) (= @entity.guestIntegrations "mock"))
         (emit GUEST_PERSONA_INFO_ASK { program: @entity.guestProgram })
-      GUEST_PERSONA_INFO_READ -> opening when (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))
-        (set @entity.guestDefaultRole (default @payload.defaultRole ""))
-        (set @entity.guestIdentityEntity @payload.identityEntity)
-        (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
-        (set @entity.guestProgram null)
-        (emit GUEST_COMPOSED { value: @entity.guestComposed })
-      GUEST_PERSONA_INFO_READ -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (!= @payload.personasCollection ""))
+      GUEST_PERSONA_INFO_READ -> opening when (!= @payload.personasCollection "")
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
@@ -611,7 +602,7 @@ orbital GuestSessionOrbital {
           { event: "BEARER_VERIFY", triggers: "BINDER_VERIFY_ASKED", guard: (quote (= (default @payload.requestId 0) 0)), source: { kind: "orbital", orbital: @payload.binderOrbital, trait: @payload.binder } }
         ]) })
         (behavior/resolve { behavior: "std/behaviors/std-dev-personas" } {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
-      GUEST_PERSONA_INFO_READ -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (= @payload.personasCollection ""))
+      GUEST_PERSONA_INFO_READ -> opening when (= @payload.personasCollection "")
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
@@ -628,17 +619,16 @@ orbital GuestSessionOrbital {
       ;; the seed plan is keyed: a mock answer that lands after a live open took over never opens
       GUEST_COMPOSED -> opening when (= @entity.guestIntegrations "live")
       GUEST_PLANNED -> opening when (= @entity.guestIntegrations "live")
-      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (= @config.runs "server") (= @entity.guestComposedKey @entity.guestOpenKey) (!= @entity.guestComposedRows null))
+      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (= @config.runs "server") (= ?value @entity.guestComposed) (!= @entity.guestComposedRows null))
         (set @entity.guestComposed ?value)
         (program/open ?value { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, trace: (if (and (> @config.traceCapacity 0) (= @entity.guestKernel "native")) { capacity: @config.traceCapacity, everyMs: @config.traceEveryMs } null),grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: @config.trustGuestGrants, integrations: @entity.guestIntegrations, rows: @entity.guestComposedRows } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestKernelClient null)
-      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (= @config.runs "client") (= @entity.guestComposedKey @entity.guestOpenKey) (!= @entity.guestComposedRows null))
+      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (= @config.runs "client") (= ?value @entity.guestComposed) (!= @entity.guestComposedRows null))
         (set @entity.guestComposed ?value)
         (set @entity.guestLocal true)
         (emit GUEST_LOCAL_OP { kind: "open", program: ?value, rows: @entity.guestComposedRows, route: @entity.guestStartRoute, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
-      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (not (and (= @entity.guestComposedKey @entity.guestOpenKey) (!= @entity.guestComposedRows null))))
+      GUEST_COMPOSED -> opening when (and (!= @entity.guestIntegrations "live") (not (and (= ?value @entity.guestComposed) (!= @entity.guestComposedRows null))))
         (set @entity.guestComposed ?value)
-        (set @entity.guestComposedKey @entity.guestOpenKey)
         (set @entity.guestComposedRows null)
         (emit GUEST_PLAN { program: ?value, nowMs: (time/now) })
       GUEST_PLANNED -> opening when (and (!= @entity.guestIntegrations "live") (= @config.runs "server"))
@@ -735,7 +725,6 @@ orbital GuestSessionOrbital {
         (set @entity.guestPaints [])
         (set @entity.guestProgram ?program)
         (set @entity.guestProgramPath (default ?path ""))
-        (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
         (set @entity.guestPersona "")
@@ -938,6 +927,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_NOTICE { message: ?error })
       GUEST_REVEAL_DENIED -> live when (!= @entity.guestRevealFor @entity.guestHandle)
       GUEST_PERSONA_ACTED -> live when (and (or (not @config.split) @entity.guestLocal) (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))))
+        (set @entity.guestPersonaLate "")
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
         (let ((m (array/find (default ?value.outcomes []) (fn o (and (= (default @o.event "") "PERSONA_ACT_AS") @o.fired))))) (when (!= @m null) (set @entity.guestPersonaTrait @m.trait)))
@@ -954,6 +944,7 @@ orbital GuestSessionOrbital {
               (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_PERSONA_ACTED -> live when (and @config.split (not @entity.guestLocal) (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))))
+        (set @entity.guestPersonaLate "")
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
         (let ((m (array/find (default ?value.outcomes []) (fn o (and (= (default @o.event "") "PERSONA_ACT_AS") @o.fired))))) (when (!= @m null) (set @entity.guestPersonaTrait @m.trait)))
@@ -978,6 +969,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestPersonaActing true)
         (set @entity.guestPersonaDueFor @entity.guestHandle)
         (set @entity.guestPersonaDueAt (time/add (time/now) @config.personaWaitMs "ms"))
+        (set @entity.guestPersonaLate "")
       GUEST_PERSONA_ACTED -> live when (and (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
@@ -1238,7 +1230,7 @@ orbital GuestSessionOrbital {
         (when (> (array/len (default ?value.hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?value.hostAsks []) }))
         (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?value.emitted []) }))
         (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody ""))) (when (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
-        (when (and @entity.guestPersonaActing (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestPersonaActing false) (set @entity.guestPersonaDueAt null) (emit GUEST_PERSONA_ACTED { value: { emitted: (default ?value.emitted []) } })))
+        (when (and (or @entity.guestPersonaActing (and (= @entity.guestPersonaLate @entity.guestHandle) (not @entity.guestViewerActing))) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestPersonaLate "") (set @entity.guestPersonaActing false) (set @entity.guestPersonaDueAt null) (emit GUEST_PERSONA_ACTED { value: { emitted: (default ?value.emitted []) } })))
         (let ((mine : [GuestHostDispatch] (array/filter (default ?value.dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
           (when (and @config.split (> (array/len @mine) 0)) (emit GUEST_DISPATCHED { guest: @entity.guestHandle, dispatches: @mine })))
         (when (and (not @config.split) @entity.guestSigningIn (array/some (default ?value.emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (do (set @entity.guestSigningIn false) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } })))
@@ -1367,6 +1359,8 @@ orbital GuestSessionOrbital {
     ticks {
       ;; a program with no listener for its own PERSONA_BEARER answers nothing, ever: the wait ends as a refusal, which says why and hands over the held client program
       personaWait at @entity.guestPersonaDueAt in live [background]
+        (when (and @entity.guestPersonaActing (= @entity.guestPersonaDueFor @entity.guestHandle))
+          (set @entity.guestPersonaLate @entity.guestHandle))
         (when (and @entity.guestPersonaActing (= @entity.guestPersonaDueFor @entity.guestHandle))
           (emit GUEST_PERSONA_ACTED { value: { emitted: [{ event: "PERSONA_SIGN_IN_REFUSED", payload: { error: @config.personaUnanswered } }] } }))
         (set @entity.guestPersonaDueAt null)

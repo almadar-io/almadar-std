@@ -1,0 +1,73 @@
+{
+  "atom": "dev/atoms/std-trace-layers.lolo",
+  "trait": "TraceLayers",
+  "cases": [
+    {
+      "id": "the-layers-are-charted-upstream-first-and-an-untimed-layer-is-left-out",
+      "steps": [
+        {
+          "trait": "TraceLayers",
+          "from": "ready",
+          "event": "TRACE_LAYERS_SHOW",
+          "payload": {
+            "behavior": "",
+            "edges": [
+              { "id": "g-effects", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 10, "totalNs": 1000000000, "worstNs": 90000000, "buckets": [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "g-step", "side": "server", "behavior": "game", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 3000000000, "worstNs": 20000000, "buckets": [98, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 1 },
+              { "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 500000000, "worstNs": 3000000, "buckets": [99, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "g-wait", "side": "server", "behavior": "game", "from": "door", "to": "mailbox wait", "kind": "kernel-stage", "count": 5, "totalNs": 0, "worstNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+            ]
+          },
+          "entity": { "id": "v" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.1.children.0.children.0.content": "Where the time goes",
+                  "children.0.children.1.children.0.children.1.content": "Server: trait logic takes the most: 3.5 s of 3.5 s recorded, mostly in game.",
+                  "children.0.children.1.children.0.children.2.data.0.label": "Server: trait logic",
+                  "children.0.children.1.children.0.children.2.data.0.value": 3.5,
+                  "children.0.children.1.children.0.children.2.data.0.color": "var(--color-primary)",
+                  "children.0.children.1.children.0.children.2.data.1.label": "Server: effects",
+                  "children.0.children.1.children.0.children.2.data.1.value": 1,
+                  "children.0.children.1.children.0.children.2.data.1.color": "var(--color-muted-foreground)",
+                  "children.0.children.1.children.0.children.4.entity.0.calls": 200,
+                  "children.0.children.1.children.0.children.4.entity.0.failed": 1,
+                  "children.0.children.1.children.0.children.4.entity.0.worst": "20 ms",
+                  "children.0.children.1.children.0.children.4.entity.1.tail": "≤ 100 ms"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-rows-shows-the-empty-state",
+      "steps": [
+        {
+          "trait": "TraceLayers",
+          "from": "ready",
+          "event": "TRACE_LAYERS_SHOW",
+          "payload": { "behavior": "", "edges": [] },
+          "entity": { "id": "v" },
+          "options": { "render": true, "renderProps": true },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.title": "No kernel stage is recorded"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

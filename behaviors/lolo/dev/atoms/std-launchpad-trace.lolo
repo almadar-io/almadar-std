@@ -1,16 +1,13 @@
 app std-launchpad-trace [
   version: "2.0.0",
-  description: "std-launchpad-trace — the Home strip of the traces: one line per traced behavior (operations, failed, slow, worst time), worst first, each a link to that behavior on the Traces page (std-launchpad-traces). It reads the TraceBehavior rows the recorder kept and writes none of them. A behavior with server and browser rows shows the server one; their clocks are never added. Under the lines it draws the server kernel path of all behaviors from the TraceEdge stage rows (counts and time buckets summed per stage, p99 the bucket bound) and a chart of each stage's p99 for the five behaviors with the most calls.",
+  description: "std-launchpad-trace — the Home strip of the traces: a table of the slowest traced behaviors (operations, failed, slow, worst time), worst first, each a link to that behavior on the Traces page (std-launchpad-traces). It reads the TraceBehavior rows the recorder kept and writes none of them. A behavior with server and browser rows shows the server one; their clocks are never added. Under the table std-trace-layers shows where the time of all behaviors goes, layer by layer, from the TraceEdge stage rows.",
   egress: []
 ]
-;; @capabilities "summarize the traced behaviors in one line each and open one of them"
+;; @capabilities "list the slowest traced behaviors, see where the time goes per layer and open one behavior"
 
-type TraceStripStage = { name : string!, short : string!, column : number!, row : number! }
-type TraceStripStat = { name : string!, short : string!, from : string!, count : number!, failed : number!, tail : string! }
-type TraceStripPoint = { label : string!, value : number!, rank : number!, tail : string! }
-type TraceStripLine = { name : string!, calls : number!, points : [TraceStripPoint]! }
-type TraceStripNode = { id : string!, label : string!, x : number!, y : number!, group : string! }
-type TraceStripArc = { source : string!, target : string!, label : string!, weight : number!, color : string! }
+uses Layers from "std/behaviors/std-trace-layers"
+
+type TraceStripRow = { id : string!, behavior : string!, ops : number!, failed : number!, slow : number!, worstNs : number!, worst : string! }
 
 orbital LaunchpadTraceOrbital {
   expects entity TraceBehavior [persistent] {
@@ -47,8 +44,6 @@ orbital LaunchpadTraceOrbital {
     id : string!
     behaviors : [TraceBehavior] = []
     read : boolean = false
-    edges : [TraceEdge] = []
-    edgesRead : boolean = false
     error : string = ""
   }
 
@@ -117,17 +112,9 @@ orbital LaunchpadTraceOrbital {
 
   trait TraceStrip -> TraceStripPanel [client] {
     config {
-      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
-        @label "Time buckets (ms)"
-        @description "The bucket bounds the recorder's edge rows were counted with."
-        @tier "policy"
-      kernelStages : [TraceStripStage] = [{ name: "door", short: "door", column: 0, row: 0 }, { name: "mailbox wait", short: "mailbox", column: 1, row: 0 }, { name: "step", short: "step", column: 2, row: 0 }, { name: "effects", short: "effects", column: 3, row: 0 }, { name: "asks", short: "asks", column: 4, row: 0 }, { name: "fan-out", short: "fan-out", column: 0, row: 1 }, { name: "frame sealed", short: "sealed", column: 1, row: 1 }, { name: "published", short: "published", column: 2, row: 1 }, { name: "delivered", short: "delivered", column: 3, row: 1 }, { name: "withheld", short: "withheld", column: 4, row: 1 }, { name: "other", short: "other", column: 1, row: 2 }]
-        @label "Kernel path stages"
-        @description "The server kernel's stages in upstream order, their short names and their place in the graph."
-        @tier "policy"
-      chartedBehaviors : number = 5
-        @label "Behaviors in the stage chart"
-        @description "The stage chart compares this many behaviors, most calls first; the lines under it list all."
+      slowestShown : number = 10
+        @label "Behaviors in the table"
+        @description "The table lists this many behaviors, worst time first."
         @tier "presentation"
     }
     initial: ready
@@ -147,69 +134,26 @@ orbital LaunchpadTraceOrbital {
         (set @entity.error ?error)
         (emit TRACE_STRIP_SHOWN {})
       TRACE_STRIP_EDGES_LISTED -> ready
-        (set @entity.edges ?edges)
-        (set @entity.edgesRead true)
-        (emit TRACE_STRIP_SHOWN {})
+        (emit TRACE_LAYERS_SHOW { edges: ?edges, behavior: "" })
       STRIP_PICKED -> ready
         (emit TRACE_BEHAVIOR_OPEN { behavior: ?behavior })
+      STRIP_ROW_PICKED -> ready
+        (emit TRACE_BEHAVIOR_OPEN { behavior: ?id })
       TRACE_STRIP_SHOWN -> ready
-        (render-ui main { type: stack, direction: vertical, gap: xs, children: (array/concat
-          [{ type: typography, variant: h3, weight: bold, content: "Traces" }]
-          (if (= @entity.error "") [] [{ type: alert, variant: error, title: "Traces not read", message: @entity.error }])
-          (if (and @entity.read (= (array/len @entity.behaviors) 0)) [{ type: typography, variant: caption, color: muted, content: "No operation is kept" }] [])
-          (array/map (array/sort (array/map (object/keys (array/groupBy (array/filter @entity.behaviors (fn b (!= (default @b.detail true) false))) "behavior")) (fn name
-              (array/first (array/sort (array/filter @entity.behaviors (fn b (and (= @b.behavior @name) (!= (default @b.detail true) false)))) "side" "desc")))) "worstNs" "desc") (fn r
-            { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
-              { type: button, variant: ghost, size: sm, label: @r.behavior, action: STRIP_PICKED, actionPayload: { behavior: @r.behavior } },
-              { type: typography, variant: caption, color: muted, content: (str/concat @r.ops " operations · " @r.failed " failed · " @r.slow " slow · worst " (/ (math/round (/ @r.worstNs 10000)) 100) " ms") }
-            ] }))
-          (if @entity.edgesRead [
-            (let ((cells : [TraceEdge] (array/filter @entity.edges (fn ed (and (= @ed.side "server") (= @ed.kind "kernel-stage") (!= @ed.from "asks") (array/some @config.kernelStages (fn s (= @s.name @ed.to))))))))
-              (let ((stats : [TraceStripStat] (array/map (array/filter @config.kernelStages (fn s (array/some @cells (fn c (= @c.to @s.name))))) (fn s
-                      (let ((mine : [TraceEdge] (array/filter @cells (fn c (= @c.to @s.name)))))
-                        (let ((merged : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn j (array/sum (array/map @mine (fn c (default (array/nth @c.buckets @j) 0))))))))
-                          (let ((timed : number (array/sum @merged)))
-                            (let ((top : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.99 @timed)))))))
-                                  (head (array/first @mine)))
-                              (let ((stat : TraceStripStat { name: @s.name, short: @s.short, from: @head.from,
-                                      count: (array/sum (array/map @mine (fn c @c.count))),
-                                      failed: (array/sum (array/map @mine (fn c @c.failed))),
-                                      tail: (if (= @timed 0) "untimed" (if (< @top (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @top) 0) " ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @top 1)) 0) " ms"))) }))
-                                @stat)))))))))
-                (let ((lines : [TraceStripLine] (array/sort (array/map (array/unique (array/map @cells (fn c @c.behavior))) (fn nm
-                        (let ((own : [TraceEdge] (array/filter @cells (fn c (= @c.behavior @nm)))))
-                          (let ((points : [TraceStripPoint] (array/map @stats (fn t
-                                  (let ((mine : [TraceEdge] (array/filter @own (fn c (= @c.to @t.name)))))
-                                    (let ((merged : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn j (array/sum (array/map @mine (fn c (default (array/nth @c.buckets @j) 0))))))))
-                                      (let ((timed : number (array/sum @merged)))
-                                        (let ((top : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.99 @timed))))))))
-                                          (let ((point : TraceStripPoint { label: @t.short,
-                                                  value: (if (= @timed 0) 0 (default (array/nth @config.bucketsMs (math/min @top (- (array/len @config.bucketsMs) 1))) 0)),
-                                                  rank: (if (= @timed 0) -1 @top),
-                                                  tail: (if (= @timed 0) "untimed" (if (< @top (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @top) 0) " ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @top 1)) 0) " ms"))) }))
-                                            @point)))))))))
-                            (let ((line : TraceStripLine { name: @nm, calls: (array/sum (array/map @own (fn c @c.count))), points: @points }))
-                              @line))))) "calls" "desc"))
-                      (nodes : [TraceStripNode] (array/map (array/filter @config.kernelStages (fn s (or (array/some @stats (fn t (= @t.name @s.name))) (array/some @stats (fn t (= @t.from @s.name)))))) (fn s
-                        (let ((node : TraceStripNode { id: @s.name, label: @s.short, x: (+ 90 (* 200 @s.column)), y: (+ 60 (* 120 @s.row)), group: (if (= @s.name "door") "Host door" "Kernel") }))
-                          @node))))
-                      (busiest : number (array/reduce @stats 1 (fn m t (math/max @m @t.count)))))
-                  (let ((arcs : [TraceStripArc] (array/map @stats (fn t
-                          (let ((arc : TraceStripArc { source: @t.from, target: @t.name, label: (str/concat @t.count "x p99 " @t.tail), weight: (default (/ @t.count @busiest) 0), color: (if (> @t.failed 0) "var(--color-error)" "var(--color-muted-foreground)") }))
-                            @arc)))))
-                    { type: stack, direction: vertical, gap: sm, children: [
-                      { type: stack, direction: vertical, gap: none, children: (if (= (array/len @stats) 0) [{ type: empty-state, icon: "activity", title: "No kernel stage is recorded", description: "Server stages of traced operations show here." }] []) },
-                      { type: stack, direction: vertical, gap: sm, children: (if (= (array/len @stats) 0) [] [{ type: stack, direction: vertical, gap: sm, children: [
-                        { type: typography, variant: h4, weight: semibold, content: "Kernel path, all behaviors" },
-                        { type: graph-canvas, layout: grid, draggable: false, linkOpacity: 0.7, height: (+ 60 (array/reduce @nodes 0 (fn m n (math/max @m @n.y)))), nodes: @nodes, edges: @arcs, description: "The server kernel's stages of all behaviors in upstream order, left to right and then the next row; each line is labelled with the calls and p99 of the stage it enters." },
-                        { type: typography, variant: caption, color: muted, content: "A line shows calls and p99 of the stage it enters, all behaviors together. Red lines had failures." },
-                        { type: typography, variant: h4, weight: semibold, content: "p99 per stage, by behavior (ms, bucket bound)" },
-                        { type: chart, look: "bar-vertical", height: 220, series: (array/map (array/take @lines @config.chartedBehaviors) (fn l { name: @l.name, data: (array/map @l.points (fn p { label: @p.label, value: @p.value })) })) },
-                        { type: stack, direction: vertical, gap: xs, children: (array/map @lines (fn l
-                            (let ((worst (array/first (array/sort @l.points "rank" "desc"))))
-                              { type: typography, variant: caption, color: muted, content: (str/concat @l.name ": " @l.calls " calls · slowest " @worst.label " p99 " @worst.tail) }))) }
-                      ] }]) }
-                    ] })))) ] [])) })
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [(let ((rows : [TraceStripRow] (array/sort (array/map (object/keys (array/groupBy (array/filter @entity.behaviors (fn b (!= (default @b.detail true) false))) "behavior")) (fn name
+                (let ((r (array/first (array/sort (array/filter @entity.behaviors (fn b (and (= @b.behavior @name) (!= (default @b.detail true) false)))) "side" "desc"))))
+                  (let ((row : TraceStripRow { id: @name, behavior: @name, ops: @r.ops, failed: @r.failed, slow: @r.slow, worstNs: @r.worstNs, worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms") }))
+                    @row)))) "worstNs" "desc")))
+          { type: stack, direction: vertical, gap: xs, children: (array/concat
+            [{ type: typography, variant: h3, weight: bold, content: "Traces" }]
+            (if (= @entity.error "") [] [{ type: alert, variant: error, title: "Traces not read", message: @entity.error }])
+            (if (and @entity.read (= (array/len @entity.behaviors) 0)) [{ type: typography, variant: caption, color: muted, content: "No operation is kept" }] [])
+            [@trait.StripLayers]
+            (if (= (array/len @rows) 0) [] [{ type: stack, direction: vertical, gap: xs, children: (array/concat
+              [{ type: typography, variant: h4, weight: semibold, content: "Slowest behaviors" },
+               { type: table-view, look: dense, itemClickEvent: STRIP_ROW_PICKED, entity: (array/take @rows @config.slowestShown),
+                 columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "ops", field: "ops", label: "Operations", format: number, align: right }, { key: "failed", field: "failed", label: "Failed", format: number, align: right }, { key: "slow", field: "slow", label: "Slow", format: number, align: right }, { key: "worst", field: "worst", label: "Worst", align: right }] }]
+              (if (> (array/len @rows) @config.slowestShown) [{ type: typography, variant: caption, color: muted, content: (str/concat (array/len @rows) " behaviors are traced; the Traces page lists all.") }] [])) }])) })] })
     }
 
     emits {
@@ -218,6 +162,12 @@ orbital LaunchpadTraceOrbital {
         @tier "internal"
       TRACE_STRIP_SHOWN { }
         @description "Internal: draw the strip."
+        @tier "internal"
+      TRACE_LAYERS_SHOW -> external {
+        edges : [TraceEdge]!
+        behavior : string!
+      }
+        @description "The edge rows of all behaviors for the layers view."
         @tier "internal"
       TRACE_BEHAVIOR_OPEN -> external {
         behavior : string!
@@ -229,6 +179,7 @@ orbital LaunchpadTraceOrbital {
       TraceStripReader.TRACE_STRIP_LISTED -> TRACE_STRIP_LISTED
       TraceStripReader.TRACE_STRIP_UNREAD -> TRACE_STRIP_UNREAD
       TraceStripReader.TRACE_STRIP_EDGES_LISTED -> TRACE_STRIP_EDGES_LISTED
+      StripLayers.TRACE_LAYER_OPEN -> STRIP_PICKED
       TRACE_STRIP_EDGES_LISTED {
         edges : [TraceEdge]!
       }
@@ -243,9 +194,20 @@ orbital LaunchpadTraceOrbital {
       STRIP_PICKED {
         behavior : string!
       }
-        @description "A behavior line was clicked."
+        @description "A behavior was picked."
+      STRIP_ROW_PICKED {
+        id : string!
+        row : TraceStripRow
+      }
+        @description "A behavior row of the table was clicked."
     }
   }
 
-  page "/" as LaunchpadTracePage -> TraceStripReader, TraceStrip [access: public]
+  trait StripLayers = Layers.traits.TraceLayers {
+    listens {
+      TraceStrip.TRACE_LAYERS_SHOW -> TRACE_LAYERS_SHOW
+    }
+  }
+
+  page "/" as LaunchpadTracePage -> TraceStripReader, TraceStrip, StripLayers [access: public]
 }

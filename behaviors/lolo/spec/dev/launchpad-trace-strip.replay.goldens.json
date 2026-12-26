@@ -3,7 +3,7 @@
   "trait": "TraceStrip",
   "cases": [
     {
-      "id": "the-strip-lists-one-line-per-behavior-worst-first",
+      "id": "the-strip-lists-one-row-per-behavior-worst-first",
       "steps": [
         {
           "trait": "TraceStrip",
@@ -28,45 +28,15 @@
               {
                 "slot": "main",
                 "props": {
-                  "children.0.content": "Traces",
-                  "children.1.children.0.label": "game",
-                  "children.1.children.1.content": "4 operations · 1 failed · 2 slow · worst 900 ms",
-                  "children.2.children.0.label": "shop",
-                  "children.2.children.1.content": "3 operations · 0 failed · 0 slow · worst 5 ms",
-                  "children.3.children.0.label": "chat",
-                  "children.3.children.1.content": "1 operations · 0 failed · 0 slow · worst 1.23 ms"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-behavior-with-a-failed-operation-says-so-on-its-line",
-      "steps": [
-        {
-          "trait": "TraceStrip",
-          "from": "ready",
-          "event": "TRACE_STRIP_SHOWN",
-          "payload": {},
-          "entity": {
-            "id": "v",
-            "behaviors": [
-              { "id": "server|game", "side": "server", "behavior": "game", "ops": 5, "failed": 2, "slow": 0, "worstNs": 3000000 }
-            ],
-            "read": true,
-            "error": ""
-          },
-          "options": { "render": true, "renderProps": true },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.1.children.0.label": "game",
-                  "children.1.children.1.content": "5 operations · 2 failed · 0 slow · worst 3 ms"
+                  "children.0.children.0.content": "Traces",
+                  "children.0.children.2.children.0.content": "Slowest behaviors",
+                  "children.0.children.2.children.1.entity.0.behavior": "game",
+                  "children.0.children.2.children.1.entity.0.ops": 4,
+                  "children.0.children.2.children.1.entity.0.failed": 1,
+                  "children.0.children.2.children.1.entity.0.slow": 2,
+                  "children.0.children.2.children.1.entity.0.worst": "900 ms",
+                  "children.0.children.2.children.1.entity.1.behavior": "shop",
+                  "children.0.children.2.children.1.entity.2.worst": "1.23 ms"
                 }
               }
             ]
@@ -90,8 +60,8 @@
               {
                 "slot": "main",
                 "props": {
-                  "children.0.content": "Traces",
-                  "children.1.content": "No operation is kept"
+                  "children.0.children.0.content": "Traces",
+                  "children.0.children.1.content": "No operation is kept"
                 }
               }
             ]
@@ -100,113 +70,23 @@
       ]
     },
     {
-      "id": "a-behavior-line-is-a-button-that-picks-its-behavior",
+      "id": "picking-a-behavior-row-asks-to-open-it",
       "steps": [
         {
           "trait": "TraceStrip",
           "from": "ready",
-          "event": "TRACE_STRIP_SHOWN",
-          "payload": {},
-          "entity": {
-            "id": "v",
-            "behaviors": [
-              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 1, "slow": 2, "worstNs": 900000000 }
-            ],
-            "read": true,
-            "error": ""
-          },
-          "options": { "render": true, "renderProps": true },
+          "event": "STRIP_ROW_PICKED",
+          "payload": { "id": "game" },
+          "entity": { "id": "v" },
           "expect": {
             "fired": true,
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.1.children.0.type": "button",
-                  "children.1.children.0.action": "STRIP_PICKED",
-                  "children.1.children.0.actionPayload.behavior": "game"
-                }
-              }
-            ]
+            "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }]
           }
         }
       ]
     },
     {
-      "id": "stage-edges-of-two-behaviors-are-merged-per-stage-and-charted-per-behavior",
-      "steps": [
-        {
-          "trait": "TraceStrip",
-          "from": "ready",
-          "event": "TRACE_STRIP_SHOWN",
-          "payload": {},
-          "entity": {
-            "id": "v",
-            "behaviors": [
-              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 0, "slow": 0, "worstNs": 90000000 },
-              { "id": "server|shop", "side": "server", "behavior": "shop", "ops": 2, "failed": 0, "slow": 0, "worstNs": 3000000 }
-            ],
-            "read": true,
-            "edges": [
-              { "id": "g-step", "side": "server", "behavior": "game", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 0, "worstNs": 0, "buckets": [98, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
-              { "id": "g-effects", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 10, "totalNs": 0, "worstNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], "failed": 0 },
-              { "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 0, "worstNs": 0, "buckets": [99, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
-            ],
-            "edgesRead": true,
-            "error": ""
-          },
-          "options": { "render": true, "renderProps": true },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.3.children.1.children.0.children.1.type": "graph-canvas",
-                  "children.3.children.1.children.0.children.1.edges.0.label": "200x p99 <=4 ms",
-                  "children.3.children.1.children.0.children.1.edges.1.label": "10x p99 <=100 ms",
-                  "children.3.children.1.children.0.children.4.series.0.name": "game",
-                  "children.3.children.1.children.0.children.4.series.0.data.0.value": 16,
-                  "children.3.children.1.children.0.children.4.series.0.data.1.value": 100,
-                  "children.3.children.1.children.0.children.4.series.1.name": "shop",
-                  "children.3.children.1.children.0.children.4.series.1.data.0.value": 1,
-                  "children.3.children.1.children.0.children.4.series.1.data.1.value": 0,
-                  "children.3.children.1.children.0.children.5.children.0.content": "game: 110 calls · slowest effects p99 <=100 ms",
-                  "children.3.children.1.children.0.children.5.children.1.content": "shop: 100 calls · slowest step p99 <=1 ms"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "no-stage-edges-shows-the-empty-kernel-path",
-      "steps": [
-        {
-          "trait": "TraceStrip",
-          "from": "ready",
-          "event": "TRACE_STRIP_SHOWN",
-          "payload": {},
-          "entity": { "id": "v", "behaviors": [], "read": true, "edges": [], "edgesRead": true, "error": "" },
-          "options": { "render": true, "renderProps": true },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.1.content": "No operation is kept",
-                  "children.2.children.0.children.0.title": "No kernel stage is recorded"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "picking-a-behavior-line-asks-to-open-it",
+      "id": "picking-a-behavior-asks-to-open-it",
       "steps": [
         {
           "trait": "TraceStrip",
@@ -217,6 +97,22 @@
           "expect": {
             "fired": true,
             "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "listed-stage-edges-are-sent-to-the-layers-view",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_STRIP_EDGES_LISTED",
+          "payload": { "edges": [] },
+          "entity": { "id": "v" },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "TRACE_LAYERS_SHOW", "payload": { "edges": [], "behavior": "" } }]
           }
         }
       ]

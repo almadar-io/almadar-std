@@ -3868,6 +3868,36 @@
       "now": 1760531445678
     },
     {
+      "id": "a-sign-in-that-arrives-after-the-notice-still-counts",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_TICKED",
+          "payload": { "value": { "guest": "guest-1", "rendered": [], "emitted": [{ "event": "PERSONA_SIGNED_IN", "payload": { "subject": "u2" } }] } },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestPage": [], "guestRoute": "/x", "guestPaintSeq": 0, "guestPersonaActing": false, "guestPersonaLate": "guest-1" },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "emits": [{ "event": "GUEST_PERSONA_ACTED" }], "entity": { "guestPersonaLate": "" } },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-sign-in-on-a-tick-with-none-waited-for-or-late-is-ignored",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_TICKED",
+          "payload": { "value": { "guest": "guest-1", "rendered": [], "emitted": [{ "event": "PERSONA_SIGNED_IN", "payload": { "subject": "u2" } }] } },
+          "entity": { "id": "g", "guestHandle": "guest-1", "guestPaints": [], "guestError": "", "guestPage": [], "guestRoute": "/x", "guestPaintSeq": 0, "guestPersonaActing": false, "guestPersonaLate": "" },
+          "from": "live",
+          "expect": { "fired": true, "state": "live", "neverEmits": ["GUEST_PERSONA_ACTED"] },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
       "id": "control-a-sign-in-answered-in-time-leaves-no-tick-due",
       "steps": [
         {
@@ -18134,8 +18164,10 @@
             "guestPaints": [],
             "guestIntegrations": "mock",
             "guestLocal": false,
-            "guestOpenKey": "k1",
-            "guestComposedKey": "k1",
+            "guestComposed": {
+              "name": "x",
+              "orbitals": []
+            },
             "guestComposedRows": [
               {
                 "entity": "Task",
@@ -18214,8 +18246,10 @@
             "guestPaints": [],
             "guestIntegrations": "mock",
             "guestLocal": false,
-            "guestOpenKey": "k1",
-            "guestComposedKey": "k1",
+            "guestComposed": {
+              "name": "x",
+              "orbitals": []
+            },
             "guestComposedRows": [
               {
                 "entity": "Task",
@@ -18268,12 +18302,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k1",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18317,12 +18349,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k2",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18345,7 +18375,7 @@
       ]
     },
     {
-      "id": "cache-a-second-open-skips-the-personas-resolve-and-the-compose",
+      "id": "cache-a-second-open-with-personas-composes-again-and-keeps-no-source-program",
       "steps": [
         {
           "trait": "GuestSession",
@@ -18368,46 +18398,19 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k1",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
             "fired": true,
             "state": "opening",
-            "emits": [
-              {
-                "event": "GUEST_COMPOSED",
-                "payload": {
-                  "value": {
-                    "name": "x-composed",
-                    "orbitals": []
-                  }
-                }
-              }
-            ],
-            "entity": {
-              "guestProgram": null
-            },
+            "neverEmits": ["GUEST_COMPOSED"],
             "effects": [
               {
-                "type": "set"
-              },
-              {
-                "type": "set"
-              },
-              {
-                "type": "set"
-              },
-              {
-                "type": "set"
-              },
-              {
-                "type": "emit"
+                "type": "behavior/resolve"
               }
             ]
           },
@@ -18417,7 +18420,7 @@
       "now": 1760531445678
     },
     {
-      "id": "cache-a-second-open-without-personas-skips-the-compose",
+      "id": "cache-a-second-open-without-personas-hands-on-the-opened-program",
       "steps": [
         {
           "trait": "GuestSession",
@@ -18440,12 +18443,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k1",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18486,12 +18487,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k2",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18538,12 +18537,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k2",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18582,12 +18579,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k1",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k0"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18605,37 +18600,40 @@
       "now": 1760531445678
     },
     {
-      "id": "cache-a-composed-answer-is-kept-under-the-program-it-was-composed-for",
+      "id": "cache-the-same-mock-program-opened-twice-reuses-the-planned-rows-and-a-different-one-does-not",
+      "config": { "runs": "server" },
       "steps": [
         {
           "trait": "GuestSession",
           "event": "GUEST_COMPOSED",
-          "payload": {
-            "value": {
-              "name": "x-composed",
-              "orbitals": []
-            }
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestOpenKey": "k3"
-          },
+          "payload": { "value": { "name": "x", "orbitals": [] } },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestIntegrations": "mock" },
           "from": "opening",
-          "expect": {
-            "fired": true,
-            "state": "opening",
-            "entity": {
-              "guestComposed": {
-                "name": "x-composed",
-                "orbitals": []
-              },
-              "guestComposedKey": "k3"
-            }
-          },
+          "expect": { "fired": true, "state": "opening", "emits": [{ "event": "GUEST_PLAN" }] },
+          "session": "guest-plan"
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PLANNED",
+          "payload": { "rows": [{ "entity": "Task", "rows": [{ "id": "t1" }] }], "skipped": [] },
+          "from": "opening",
+          "expect": { "fired": true, "state": "opening", "entity": { "guestComposedRows": [{ "entity": "Task", "rows": [{ "id": "t1" }] }] } },
+          "session": "guest-plan"
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_COMPOSED",
+          "payload": { "value": { "name": "x", "orbitals": [] } },
+          "from": "opening",
+          "expect": { "fired": true, "state": "opening", "neverEmits": ["GUEST_PLAN"], "effects": [{ "type": "program/open" }] },
+          "session": "guest-plan"
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_COMPOSED",
+          "payload": { "value": { "name": "y", "orbitals": [] } },
+          "from": "opening",
+          "expect": { "fired": true, "state": "opening", "emits": [{ "event": "GUEST_PLAN" }], "entity": { "guestComposedRows": [] } },
           "session": "guest-plan"
         }
       ],
@@ -18658,12 +18656,10 @@
               "name": "x",
               "orbitals": []
             },
-            "guestOpenKey": "k1",
             "guestComposed": {
               "name": "x-composed",
               "orbitals": []
-            },
-            "guestComposedKey": "k1"
+            }
           },
           "from": "opening",
           "expect": {
@@ -18672,37 +18668,6 @@
             "neverEmits": [
               "GUEST_PERSONA_INFO_ASK"
             ]
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "cache-an-open-names-the-program-by-the-digest-of-its-value",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_OPEN",
-          "payload": {
-            "program": {
-              "name": "x",
-              "orbitals": []
-            }
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestPaints": [],
-            "guestError": ""
-          },
-          "from": "idle",
-          "expect": {
-            "fired": true,
-            "state": "opening",
-            "entity": {
-              "guestOpenKey": "dfa214a59bb6c6bb7320cc6e011be78b7b809184034679dcda9b5537ebdeb0d8"
-            }
           },
           "session": "guest-plan"
         }
@@ -23634,9 +23599,7 @@
             "guestComposed": {
               "name": "x",
               "orbitals": []
-            },
-            "guestOpenKey": "k1",
-            "guestComposedKey": "k1"
+            }
           },
           "event": "GUEST_PLANNED",
           "payload": {
@@ -23756,8 +23719,6 @@
             "guestPaints": [],
             "guestError": "",
             "guestIntegrations": "mock",
-            "guestOpenKey": "k1",
-            "guestComposedKey": "k1",
             "guestComposed": {
               "name": "x",
               "orbitals": []

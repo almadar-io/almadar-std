@@ -1,0 +1,133 @@
+app std-trace-layers [
+  version: "1.0.0",
+  description: "std-trace-layers — where the time goes, per layer from upstream to downstream: a bar chart of the total seconds of each layer and a table of calls, typical, p99, worst and failures. The edge rows arrive with TRACE_LAYERS_SHOW; it reads and writes nothing.",
+  egress: []
+]
+;; @capabilities "chart where the time of traced operations goes, layer by layer"
+
+type TraceLayer = { side : string!, stage : string!, name : string!, about : string! }
+type TraceLayerShare = { name : string!, totalNs : number! }
+type TraceLayerRow = { id : string!, side : string!, stage : string!, layer : string!, about : string!, calls : number!, timed : number!, typical : string!, tail : string!, worst : string!, failed : number!, totalNs : number!, slowestIn : string!, open : string! }
+
+orbital TraceLayersOrbital {
+  expects entity TraceEdge [persistent] {
+    id : string!
+    side : "server" | "browser"!
+    behavior : string!
+    from : string!
+    to : string!
+    kind : string!
+    count : number!
+    totalNs : number!
+    worstNs : number!
+    buckets : [number]!
+    failed : number!
+  }
+
+  entity TraceLayersPanel [runtime] {
+    @create anyone
+    @read true
+    @update anyone
+    @delete none "Never removed by a step: the row ends with its session."
+    id : string!
+  }
+
+  trait TraceLayers -> TraceLayersPanel [client] {
+    config {
+      bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
+        @label "Time buckets (ms)"
+        @description "The bucket bounds the recorder's edge rows were counted with."
+        @tier "policy"
+      layers : [TraceLayer] = [
+        { side: "browser", stage: "mailbox wait", name: "Browser: waiting its turn", about: "Queued in the page before it runs." },
+        { side: "browser", stage: "step", name: "Browser: page logic", about: "The page's own state machines, effects included." },
+        { side: "browser", stage: "asks", name: "Browser: waiting for the server", about: "The page asked the server and waits; every layer below is inside this wait." },
+        { side: "server", stage: "mailbox wait", name: "Server: waiting its turn", about: "Queued behind other work of the same process." },
+        { side: "server", stage: "step", name: "Server: trait logic", about: "The app's state machines on the server, effects included." },
+        { side: "server", stage: "effects", name: "Server: effects", about: "Running effect lines; part of trait logic." },
+        { side: "server", stage: "asks", name: "Server: waiting for a store, file or service", about: "Stopped until rows, a file or an outside service answers." }
+      ]
+        @label "Layers"
+        @description "The layers in upstream order: the side and kernel stage of each, its name and what happens in it."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main { type: box, children: [] })
+      TRACE_LAYERS_SHOW -> ready
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [(let ((picked : string ?behavior)
+              (stageEdges : [TraceEdge] (array/filter ?edges (fn e (and (= @e.kind "kernel-stage") (!= @e.from "asks"))))))
+          (let ((edges : [TraceEdge] (array/filter @stageEdges (fn e (or (= @picked "") (= @e.behavior @picked))))))
+            (let ((rows : [TraceLayerRow] (array/filter (array/map @config.layers (fn l
+                    (let ((mine : [TraceEdge] (array/filter @edges (fn e (and (= @e.side @l.side) (= @e.to @l.stage))))))
+                      (let ((merged : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn j (array/sum (array/map @mine (fn c (default (array/nth @c.buckets @j) 0))))))))
+                        (let ((timed : number (array/sum @merged))
+                              (shares : [TraceLayerShare] (array/map (array/unique (array/map @mine (fn c @c.behavior))) (fn nm
+                                (let ((share : TraceLayerShare { name: @nm, totalNs: (array/sum (array/map (array/filter @mine (fn c (= @c.behavior @nm))) (fn c @c.totalNs))) }))
+                                  @share)))))
+                          (let ((mid : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.5 @timed)))))))
+                                (top : number (array/len (array/filter (array/range (array/len @merged)) (fn j (< (array/sum (array/take @merged (+ @j 1))) (math/ceil (* 0.99 @timed)))))))
+                                (slowest (array/first (array/sort @shares "totalNs" "desc"))))
+                            (let ((row : TraceLayerRow { id: (str/concat @l.side "/" @l.stage), side: @l.side, stage: @l.stage, layer: @l.name, about: @l.about,
+                                    calls: (array/sum (array/map @mine (fn c @c.count))),
+                                    timed: @timed,
+                                    typical: (if (< @mid (array/len @config.bucketsMs)) (let ((ms : number (default (array/nth @config.bucketsMs @mid) 0))) (str/concat "≤ " (if (< @ms 1000) (str/concat @ms " ms") (str/concat (/ @ms 1000) " s")))) (let ((ms : number (default (array/nth @config.bucketsMs (- @mid 1)) 0))) (str/concat "> " (if (< @ms 1000) (str/concat @ms " ms") (str/concat (/ @ms 1000) " s"))))),
+                                    tail: (if (< @top (array/len @config.bucketsMs)) (let ((ms : number (default (array/nth @config.bucketsMs @top) 0))) (str/concat "≤ " (if (< @ms 1000) (str/concat @ms " ms") (str/concat (/ @ms 1000) " s")))) (let ((ms : number (default (array/nth @config.bucketsMs (- @top 1)) 0))) (str/concat "> " (if (< @ms 1000) (str/concat @ms " ms") (str/concat (/ @ms 1000) " s"))))),
+                                    worst: (let ((ms : number (math/round (/ (array/reduce @mine 0 (fn m c (math/max @m @c.worstNs))) 1000000)))) (if (< @ms 1000) (str/concat @ms " ms") (str/concat (/ (math/round (/ @ms 100)) 10) " s"))),
+                                    failed: (array/sum (array/map @mine (fn c @c.failed))),
+                                    totalNs: (array/sum (array/map @mine (fn c @c.totalNs))),
+                                    slowestIn: (if (= (array/len @mine) 0) "" @slowest.name),
+                                    open: (if (and (= @picked "") (> (array/len @mine) 0)) @slowest.name "") }))
+                              @row)))))))
+                    (fn r (> @r.timed 0)))))
+              (let ((browser : [TraceLayerRow] (array/filter @rows (fn r (and (= @r.side "browser") (array/some ["mailbox wait", "step", "asks"] (fn s (= @s @r.stage)))))))
+                    (server : [TraceLayerRow] (array/filter @rows (fn r (and (= @r.side "server") (array/some ["mailbox wait", "step", "asks"] (fn s (= @s @r.stage))))))))
+                (let ((apart : [TraceLayerRow] (if (> (array/len @browser) 0) @browser (if (> (array/len @server) 0) @server @rows))))
+                  (let ((lead (array/first (array/sort @apart "totalNs" "desc"))))
+                    { type: stack, direction: vertical, gap: none, children: [
+                      { type: stack, direction: vertical, gap: none, children: (if (= (array/len @rows) 0) [{ type: empty-state, icon: "activity", title: "No kernel stage is recorded", description: "Server stages of traced operations show here." }] []) },
+                      { type: stack, direction: vertical, gap: none, children: (if (= (array/len @rows) 0) [] [{ type: stack, direction: vertical, gap: md, children: [
+                        { type: typography, variant: h4, weight: semibold, content: "Where the time goes" },
+                        { type: typography, variant: body2, content: (str/concat @lead.layer " takes the most: " (/ (math/round (/ @lead.totalNs 10000000)) 100) " s of " (/ (math/round (/ (array/sum (array/map @apart (fn r @r.totalNs))) 10000000)) 100) " s recorded" (if (= @picked "") (str/concat ", mostly in " @lead.slowestIn) "") ".") },
+                        { type: chart, look: "bar-horizontal", showLegend: false, showValues: true, xAxisLabel: "Total seconds", height: (* 28 (array/len @rows)), data: (array/map @rows (fn r { label: @r.layer, value: (/ (math/round (/ @r.totalNs 10000000)) 100), color: (if (= @r.id @lead.id) "var(--color-primary)" "var(--color-muted-foreground)") })) },
+                        { type: typography, variant: caption, color: muted, content: "Top is upstream. Total seconds spent in each layer. A wait includes the layers under it, so the bars overlap and do not add up." },
+                        { type: table-view, look: dense, itemClickEvent: TRACE_LAYER_PICKED, entity: @rows,
+                          columns: (array/concat
+                            [{ key: "layer", field: "layer", label: "Layer", wrap: true, width: "minmax(10rem, 1.2fr)" },
+                             { key: "about", field: "about", label: "What happens", wrap: true, width: "minmax(11rem, 1.5fr)" },
+                             { key: "calls", field: "calls", label: "Calls", format: number, align: right, width: "5rem" },
+                             { key: "typical", field: "typical", label: "Typical", align: right, width: "4.75rem" },
+                             { key: "tail", field: "tail", label: "p99", align: right, width: "4.25rem" },
+                             { key: "worst", field: "worst", label: "Worst", align: right, width: "4.5rem" },
+                             { key: "failed", field: "failed", label: "Failed", format: number, emptyOnZero: true, align: right, width: "4.25rem" }]
+                            (if (= @picked "") [{ key: "slowestIn", field: "slowestIn", label: "Most in", wrap: true, width: "minmax(10.5rem, 1fr)" }] [])) }
+                      ] }]) }] }))))))] })
+      TRACE_LAYER_PICKED -> ready when (!= (default ?row.open "") "")
+        (emit TRACE_LAYER_OPEN { behavior: (default ?row.open "") })
+    }
+
+    emits {
+      TRACE_LAYER_OPEN -> external {
+        behavior : string!
+      }
+        @description "A layer of all behaviors was clicked: open the behavior spending the most time in it."
+    }
+
+    listens {
+      TRACE_LAYERS_SHOW {
+        edges : [TraceEdge]!
+        behavior : string!
+      }
+        @description "Draw the layers of these edge rows; an empty behavior means all behaviors."
+      TRACE_LAYER_PICKED {
+        id : string!
+        row : TraceLayerRow
+      }
+        @description "A layer row of the table was clicked."
+    }
+  }
+
+  page "/" as TraceLayersPage -> TraceLayers [access: public]
+}
