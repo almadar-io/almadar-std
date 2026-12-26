@@ -3,7 +3,7 @@ app std-physics-answers [
   gpu: { "device:67108864": [open, compute, readback] },
   stdio: [out],
   sys: [self-signal],
-  description: "std-physics-answers - runs the world of std-physics-bodies on the real card and compares it with answers known from mechanics: free fall, a ball at rest, a hanging chain, an arm at its joint's limit, a tower of ten boxes, a truck of three tonnes on two light crates, a limb that hits the floor at 20 metres a second, a box that a light friction lets slide, a car that sinks into its springs, one that brakes. Prints one line per answer, `pass` or `fail` with the number found, then `physics <n> passed, <n> failed`. It ends its own process with TERM when all pass and with KILL when one fails, so a failure is a failing exit code. Run it with `orb run`."
+  description: "std-physics-answers - runs the world of std-physics-bodies on the real card and compares it with answers known from mechanics: free fall, a ball at rest, a hanging chain, an arm at its joint's limit, a tower of ten boxes, a truck of three tonnes on two light crates, a limb that hits the floor at 20 metres a second, a box that a light friction lets slide, a car that sinks into its springs, one that brakes, and what a falling limb and a loaded crate are told to have felt. Prints one line per answer, `pass` or `fail` with the number found, then `physics <n> passed, <n> failed`. It ends its own process with TERM when all pass and with KILL when one fails, so a failure is a failing exit code. Run it with `orb run`."
 ]
 ;; @capabilities "check the physics solver against known answers on the graphics card"
 
@@ -26,6 +26,7 @@ type PhysModel = { id : string!, bodies : [PhysBody]!, joints : [PhysJoint]!, sk
 type PhysFigure = { id : string!, model : string! }
 type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string?, lift : number }
 type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
+type PhysTouch = { body : string!, by : string!, force : number!, speed : number!, slide : number!, x : number!, y : number!, z : number! }
 type Answer = { name : string!, found : number!, least : number!, most : number! }
 
 orbital PhysicsAnswersOrbital {
@@ -36,6 +37,8 @@ orbital PhysicsAnswersOrbital {
     fell : [number] @description "The numbers after one second." = []
     late : [number] @description "The numbers after four seconds." = []
     now : [number] = []
+    met : number @description "How fast the falling limb met the floor." = 0
+    borne : number @description "How hard the truck and a crate pressed on each other at last." = 0
     answers : [Answer] = []
   }
 
@@ -89,6 +92,9 @@ orbital PhysicsAnswersOrbital {
         (set @entity.now @payload.values)
         (emit ANSWERS_STOP { })
         (emit ANSWERS_JUDGE { })
+      ANSWERS_TOUCHED -> waiting
+        (set @entity.met (array/reduce (array/filter ?touches (fn t (and (= @t.body "fast") (= @t.by "")))) @entity.met (fn (m t) (math/max @m @t.speed))))
+        (set @entity.borne (array/reduce (array/filter ?touches (fn t (and (= @t.body "heavy") (str/startsWith @t.by "crate")))) @entity.borne (fn (m t) @t.force)))
       ANSWERS_REFUSED -> ending
         (os/stdout-write (bytes/from-string (str/concat "fail  " @payload.message "\nphysics 0 passed, 1 failed\n")))
         (set @entity.answers (list { name: @payload.message, found: 0, least: 1, most: 1 }))
@@ -118,7 +124,9 @@ orbital PhysicsAnswersOrbital {
           (array/concat (list
             { name: "a box with friction 0.3 slides from 4 m a second until it stops: way, 2.72 m", least: 2.6, most: 2.85, found: (- (default (array/nth @entity.late (* 8 (array/indexOf @entity.ids "slider"))) 0) 50) }
             { name: "a car with grip 1 brakes from 14 m a second: way, 9.99 m", least: 9.8, most: 10.5, found: (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids "braked")) 2)) 0) })
-          (list { name: "a rider told to stand is carried two metres up by the platform: soles on it, hip 1 m above, middle to middle 1.1 m", least: 1.095, most: 1.105, found: (- (default (array/nth @entity.late (+ 1 (* 8 (math/max 0 (array/indexOf @entity.ids "rider:hip"))))) 0) (default (array/nth @entity.late (+ 1 (* 8 (array/indexOf @entity.ids "plate")))) 0)) }
+          (list { name: "the limb that came down is told to have met the floor at the speed of its fall: 23.5 m a second", least: 23, most: 23.8, found: @entity.met }
+            { name: "one of two crates is told to bear half of the three tonnes: 14715 N", least: 14200, most: 15300, found: @entity.borne }
+            { name: "a rider told to stand is carried two metres up by the platform: soles on it, hip 1 m above, middle to middle 1.1 m", least: 1.095, most: 1.105, found: (- (default (array/nth @entity.late (+ 1 (* 8 (math/max 0 (array/indexOf @entity.ids "rider:hip"))))) 0) (default (array/nth @entity.late (+ 1 (* 8 (array/indexOf @entity.ids "plate")))) 0)) }
             { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.54, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) }))))
         (os/stdout-write (bytes/from-string (str/concat
           (str/join (array/map @entity.answers (fn a (str/concat (if (and (>= @a.found @a.least) (<= @a.found @a.most)) "pass  " "fail  ") @a.name ": " @a.found " (" @a.least " to " @a.most ")\n"))) "")
@@ -149,6 +157,8 @@ orbital PhysicsAnswersOrbital {
       Phys.BODIES_READY -> ANSWERS_READY
       Phys.BODIES_MOVED -> ANSWERS_MOVED
       ANSWERS_MOVED { ids : [string]!, data : bytes! }
+      Phys.BODIES_TOUCHED -> ANSWERS_TOUCHED
+      ANSWERS_TOUCHED { at : number!, touches : [PhysTouch]! }
       Phys.BODIES_FAILED -> ANSWERS_REFUSED
       ANSWERS_REFUSED { message : string! }
       Back.F32_DECODED -> ANSWERS_NUMBERS
@@ -162,6 +172,7 @@ orbital PhysicsAnswersOrbital {
   }
 
   trait Phys = Bodies.traits.PhysicsBodies {
+    config { touches: true }
     listens {
       Answers.ANSWERS_START -> BODIES_START
       Answers.ANSWERS_NEXT -> BODIES_STEP

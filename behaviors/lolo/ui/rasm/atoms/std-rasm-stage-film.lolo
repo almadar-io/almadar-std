@@ -166,7 +166,7 @@ orbital RasmStageFilmOrbital {
                 (do
                   (set @entity.laidFor -1)
                   (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven))
-                  (when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)) (do
+                  (when (and (and (!= @entity.stood @entity.reel) (or (= (array/len ?driven) 0) (array/some ?driven (fn d (array/some @parts (fn p (and (= @p.id @d.part) (!= @p.solid null)))))))) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)) (do
                     (set @entity.stood @entity.reel)
                     (set @entity.startMs (time/epoch-ms @now))
                     (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs }))))

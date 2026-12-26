@@ -163,7 +163,7 @@ orbital PhysicsFigureOrbital {
       FIG_TIMED -> idle when (!= @entity.err "")
         (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
       FIG_TIMED -> idle when (= @entity.err "")
-        (set @entity.keyAt (array/reduce (array/unique (array/map @entity.plan (fn p @p.output))) [] (fn acc output (let ((before (array/sum (array/map @acc (fn k (let ((d (default (array/find @entity.given (fn g (= @g.index @k.index))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }))) (* @d.count @d.components))))))) (array/append @acc { index: @output, offset: @before })))))
+        (set @entity.keyAt (array/reduce (array/unique (array/map @entity.plan (fn p @p.output))) [] (fn acc output (let ((last (default (array/last @acc) { index: -1, offset: 0 }))) (let ((d (default (array/nth @entity.given (math/max 0 (array/indexOf @entity.givenAt @last.index))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }))) (array/append @acc { index: @output, offset: (if (< @last.index 0) 0 (+ @last.offset (* @d.count @d.components))) }))))))
         (emit FIG_KEYED { })
 
       FIG_KEYED -> idle
