@@ -1,5 +1,5 @@
 app std-physics-scenery [
-  version: "1.1.0",
+  version: "1.2.0",
   description: "std-physics-scenery - turns what a film already says about its stage into what the physics engine needs, so that nothing is told twice; pure arithmetic, no I/O. SCENERY_SET takes the rows of STAGE_PARTS of std-rasm-stage-film: a part whose solid says fixed, free or driven becomes a body of its own shape, size, place and turn (stage axes, z up), SCENERY_WANTS { models } asks for the bodies and clips its people need, before anything is loaded; an actor whose role is listed in wears becomes a figure that walks its marks and plays its acts, standing on whatever lies under it, until one of the moments loosens its grip on the clip or strikes it. SCENERY_READY { bodies, drawn, drives, figures, lifts, drivers, holds } goes to ACTOR_SCENE of std-physics-actor. Every refusal is SCENERY_FAILED { message } and names the part or person. Units are metres, kilograms and milliseconds; marks turn in degrees, parts in radians, as the stage reads them."
 ]
 ;; @capabilities "scene to physics bodies, colliders from a film set, props with weight and material, actors become ragdolls"
@@ -52,6 +52,8 @@ orbital PhysicsSceneryOrbital {
     state idle {
       INIT -> idle
 
+      SCENERY_CLOCK -> idle
+        (emit SCENERY_CLOCKED { reel: @payload.reel, startMs: @payload.startMs })
       SCENERY_SET -> idle
         (set @entity.parts (array/filter ?parts (fn p (!= @p.solid null))))
         (set @entity.cast (array/filter ?cast (fn c (array/some @config.wears (fn w (= @w.role (default @c.role "")))))))
@@ -125,10 +127,15 @@ orbital PhysicsSceneryOrbital {
       SCENERY_FAILED -> external { message : string! }
         @description "A part or a person is not told well enough, and which."
         @tier "primary"
+      SCENERY_CLOCKED -> external { reel : number!, startMs : number! }
+        @description "When the film's first moment was, for ACTOR_CLOCK of the engine, so that a film has one door to the engine."
+        @tier "primary"
       SCENERY_CHECKED -> internal { }
     }
 
     listens {
+      SCENERY_CLOCK { reel : number!, startMs : number! }
+        @description "The film's clock started or jumped, as STAGE_CLOCK tells it."
       SCENERY_SET { parts : [SceneryPart]!, cast : [SceneryActor]!, holds : [StageSpan]!, moments : [SceneryMoment]!, lifts : [SceneryLift]!, drivers : [SceneryDriver]!, cars : [PhysCar]! }
         @description "The parts, actors and held moments of the reel that starts, as STAGE_PARTS tells them. A part without solid touches nothing. A model says where its body begins and ends, lo and hi, in metres from its own origin and unturned, and foot, how low it reaches, when that is lower than lo; rolls makes a cylinder round instead of standing on its rim. moments, in order of time, say when a person's grip on the clip changes: hold 1 and muscle 1 follow it exactly, less gives way, 0 falls; easeMs is how long the change takes, held what stays in its hands from then on, and blow a push in newton seconds on the middle of one body, in stage axes. lifts are driven parts that go up and down together, by metres, never faster than speed, gaining and losing speed by gain. drivers say where each car goes from each time on, in stage axes. A car names the part that is its body."
     }
