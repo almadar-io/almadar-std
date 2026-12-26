@@ -1,0 +1,63 @@
+app std-rasm-terrain-apron [
+  version: "0.1.0",
+  description: "std-rasm-terrain-apron — the land around a grid. APRON_SET carries a grid as std-rasm-terrain takes it; the atom answers TERRAIN_SET with a grid `pad` cells wider on every side: each new cell carries on the biome of the nearest cell of the grid. Behind the grid (above it or to its left, where nothing in front can be hidden) cells from `riseFrom` steps away may stand higher, chosen by a seeded hash with the chance `rise`; cells in front stay on level 0. Only a grid of `cols` by `rows` is answered when those are set, so one event can carry several kinds of grid. Paint the answer with a second std-rasm-terrain below the first, its origin moved back by `pad` cells and its tints darker."
+]
+;; @capabilities "terrain apron, land around a board, ground beyond the edge, surroundings of a battlefield"
+
+type TerrainCell = { b : number!, h : number! }
+
+orbital RasmTerrainApronOrbital {
+  entity RasmTerrainApronRun [runtime] {
+    id : string!
+  }
+
+  trait RasmTerrainApron -> RasmTerrainApronRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      APRON_SET -> ready when (or (<= ?cols 0) (<= ?rows 0) (= (array/len ?cells) 0) (and (> @config.cols 0) (!= ?cols @config.cols)) (and (> @config.rows 0) (!= ?rows @config.rows)))
+      APRON_SET -> ready
+        (let ((p : number (math/max 0 @config.pad)) (w : number (+ ?cols (* 2 @p))) (h : number (+ ?rows (* 2 @p))))
+          (emit TERRAIN_SET { cols: @w, rows: @h, seed: ?seed, cells: (array/map (array/range (* @w @h)) (fn i (let ((x : number (- (default (math/mod @i @w) 0) @p)) (y : number (- (default (math/floor (default (/ @i @w) 0)) 0) @p)) (cx : number (math/clamp @x 0 (- ?cols 1))) (cy : number (math/clamp @y 0 (- ?rows 1))) (near : TerrainCell (default (array/nth ?cells (+ (* @cy ?cols) @cx)) { b: 0, h: 0 })) (back : number (math/max (- 0 @x) (- 0 @y))) (front : boolean (or (>= @x ?cols) (>= @y ?rows))) (draw : number (default (math/mod (default (math/floor (default (/ (default (math/mod (* (default (math/mod (+ (+ (* (default (math/floor (default (/ (+ @x @p) 2) 0)) 0) 374761393) (* (default (math/floor (default (/ (+ @y @p) 2) 0)) 0) 668265263)) (* (math/abs ?seed) 1274126177)) 2147483647) 0) 48271) 2147483647) 0) 7919) 0)) 0) 100) 0))) { b: @near.b, h: (if (and (not @front) (and (>= @back @config.riseFrom) (< @draw (* 100 @config.rise)))) (if (< @draw (* 40 @config.rise)) 2 1) 0) }))) }))
+    }
+
+    emits {
+      TERRAIN_SET -> external { cols : number!  rows : number!  cells : [TerrainCell]!  seed : number! }
+        @description "The wider grid, for std-rasm-terrain."
+        @tier "primary"
+    }
+
+    listens {
+      APRON_SET { cols : number!  rows : number!  cells : [TerrainCell]!  seed : number! }
+        @description "The grid whose surroundings are wanted."
+        @tier "domain"
+        @synonyms "extend terrain, land around the board"
+    }
+
+    config {
+      pad : number = 8
+        @label "Width"
+        @description "How many cells the land goes on past each side."
+        @tier "domain"
+      cols : number = 0
+        @label "Columns answered"
+        @description "Answer only a grid this wide; 0 answers any."
+        @tier "domain"
+      rows : number = 0
+        @label "Rows answered"
+        @description "Answer only a grid this deep; 0 answers any."
+        @tier "domain"
+      rise : number = 0
+        @label "High ground"
+        @description "The chance, 0 to 1, that a patch of two by two cells behind the grid stands higher."
+        @tier "domain"
+      riseFrom : number = 2
+        @label "High ground from"
+        @description "How many cells behind the grid the high ground may begin."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTerrainApronStart -> RasmTerrainApron
+}
