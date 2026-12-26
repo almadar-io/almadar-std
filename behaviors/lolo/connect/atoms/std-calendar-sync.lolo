@@ -171,7 +171,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                   end: (if (= @config.endField null) "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
                   durationMinutes: (if (= @config.durationField null) @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
-      PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
+      PUSH_ROWS_LOADED -> idle when (and @config.enabled (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
         (emit CALENDAR_LIST_EVENTS {
           calendarId: @config.calendarId
           syncToken: @entity.syncToken
@@ -334,6 +334,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
 
     ticks {
       syncCycle every "*/15 * * * *" [background]
+        when (and @config.enabled (not @entity.paused))
         (fetch @config.targetEntity {
           emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
           filter: (= (object/get @entity externalEventId) "")
@@ -343,6 +344,9 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @description "The calendar push and pull is the program's own scheduled work on the app service account."
+        @tier "infra"
       maxRows : number = 50
         @label "Rows matched per remote event"
         @description "Most CalendarEvent rows one pull-upsert lookup may read for a single remote event id. A remote id matches at most one mirrored row, so 50 is generous; a lookup matching more is refused through CAL_SYNC_FAILED rather than upserting against a partial set."
@@ -537,6 +541,6 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
     }
   }
 
-  page "/calendar-sync" as CalendarSyncPage -> CalendarSync, CalendarPull, CalendarSyncApi, CalendarSyncInbound [access: public]
-  page boot as CalendarSyncOrbitalCalendarCallBoot -> CalendarSyncCall, CalendarSyncKeyed, CalendarSyncHttp, CalendarSyncTimeout, CalendarSyncRetry
+  page "/calendar-sync" as CalendarSyncPage -> CalendarSync, CalendarPull, CalendarSyncInbound [access: public]
+  page boot as CalendarSyncOrbitalCalendarCallBoot -> CalendarSyncCall, CalendarSyncKeyed, CalendarSyncHttp, CalendarSyncTimeout, CalendarSyncRetry, CalendarSyncApi
 }
