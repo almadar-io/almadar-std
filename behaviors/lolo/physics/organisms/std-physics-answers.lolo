@@ -16,6 +16,16 @@ type PhysWheel = { id : string!, x : number!, y : number!, z : number!, radius :
 type PhysCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [PhysWheel]! }
 type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
 type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
+type FigBone = { name : string!, parent : number!, body : number!, tx : number!, ty : number!, tz : number!, qx : number!, qy : number!, qz : number!, qw : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type FigTrack = { bone : number!, turn : number!, turns : number!, place : number!, places : number! }
+type FigClip = { name : string!, seconds : number!, tracks : [FigTrack]! }
+type PhysSkin = { bones : [FigBone]!, clips : [FigClip]!, keys : bytes!, binds : bytes!, tall : number! }
+type PhysThing = { id : string!, hand : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
+type PhysModel = { id : string!, bodies : [PhysBody]!, joints : [PhysJoint]!, skin : PhysSkin!, things : [PhysThing]! }
+type PhysFigure = { id : string!, model : string! }
+type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string?, lift : number }
+type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
 type Answer = { name : string!, found : number!, least : number!, most : number! }
 
 orbital PhysicsAnswersOrbital {
@@ -35,6 +45,9 @@ orbital PhysicsAnswersOrbital {
     state waiting {
       INIT -> waiting
         (emit ANSWERS_START {
+          models: [{ id: "rider", bodies: [{ id: "hip", mass: 60, radius: 0.1, half: 0.3, friction: 0.6, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }], joints: [], things: [], skin: { tall: 1, keys: (bytes/from-string ""), binds: (default (bytes/from-base64 "AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPw==") (bytes/from-string "")), bones: [{ name: "hip", parent: -1, body: 0, tx: 0, ty: 0, tz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }], clips: [{ name: "still", seconds: 1, tracks: [] }] } }]
+          figures: [{ id: "rider", model: "rider" }]
+          drives: ["plate"]
           bodies: (array/concat (list
             { id: "drop", mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: 5, y: 100, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
             { id: "ball", mass: 2, radius: 0.1, half: 0, friction: 0.6, x: 8, y: 0.6, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
@@ -43,6 +56,7 @@ orbital PhysicsAnswersOrbital {
             { id: "l0", mass: 0, radius: 0.05, half: 0.2, friction: 0.6, x: 0, y: 24, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 })
             (array/concat (array/map (array/range 0 10) (fn i { id: (str/concat "box" @i), mass: 20, radius: 0, half: 0, box: { x: 0.25, y: 0.25, z: 0.25 }, friction: 0.6, x: 20, y: (+ 0.25 (* 0.5 @i)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))
             (array/concat (list
+            { id: "plate", mass: 0, radius: 0, half: 0, box: { x: 1, y: 0.1, z: 1 }, friction: 0.6, x: -20, y: 0.1, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
             { id: "crateA", mass: 20, radius: 0, half: 0, box: { x: 0.3, y: 0.3, z: 0.3 }, friction: 0.6, x: 29, y: 0.3, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
             { id: "crateB", mass: 20, radius: 0, half: 0, box: { x: 0.3, y: 0.3, z: 0.3 }, friction: 0.6, x: 31, y: 0.3, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
             { id: "heavy", mass: 3000, radius: 0, half: 0, box: { x: 1.6, y: 0.4, z: 1 }, friction: 0.6, x: 30, y: 1, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
@@ -57,20 +71,20 @@ orbital PhysicsAnswersOrbital {
           cars: [{ id: "parked", body: "parked", torque: 2500, area: 0, roll: 0, steer: 0.6, steerSpeed: 1.2, wheels: [{ id: "fl", x: 0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "fr", x: -0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "bl", x: 0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "br", x: -0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }] }, { id: "braked", body: "braked", torque: 2500, area: 0, roll: 0, steer: 0.6, steerSpeed: 1.2, wheels: [{ id: "fl", x: 0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "fr", x: -0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "bl", x: 0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "br", x: -0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }] }],
           gravity: { x: 0, y: -9.81, z: 0 }, ground: 0 })
       ANSWERS_READY -> waiting
-        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
+        (emit ANSWERS_NEXT { drives: [{ id: "plate", x: -20, y: (+ 0.1 (/ @entity.steps 120)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }], aims: [{ of: "rider", clip: "still", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 1, muscle: 1, fresh: false, x: -20, y: 1.2, z: 0, yaw: 0, held: [], blows: [], stand: true, lift: 1 }], goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_MOVED -> waiting when (and (!= @entity.steps 59) (!= @entity.steps 239) (!= @entity.steps 240))
         (set @entity.steps (+ @entity.steps 1))
-        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
+        (emit ANSWERS_NEXT { drives: [{ id: "plate", x: -20, y: (+ 0.1 (/ @entity.steps 120)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }], aims: [{ of: "rider", clip: "still", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 1, muscle: 1, fresh: false, x: -20, y: 1.2, z: 0, yaw: 0, held: [], blows: [], stand: true, lift: 1 }], goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_MOVED -> waiting when (or (= @entity.steps 59) (= @entity.steps 239) (= @entity.steps 240))
         (set @entity.ids @payload.ids)
         (set @entity.steps (+ @entity.steps 1))
         (emit ANSWERS_READ { data: @payload.data })
       ANSWERS_NUMBERS -> waiting when (= @entity.steps 60)
         (set @entity.fell @payload.values)
-        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
+        (emit ANSWERS_NEXT { drives: [{ id: "plate", x: -20, y: (+ 0.1 (/ @entity.steps 120)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }], aims: [{ of: "rider", clip: "still", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 1, muscle: 1, fresh: false, x: -20, y: 1.2, z: 0, yaw: 0, held: [], blows: [], stand: true, lift: 1 }], goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_NUMBERS -> waiting when (= @entity.steps 240)
         (set @entity.late @payload.values)
-        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
+        (emit ANSWERS_NEXT { drives: [{ id: "plate", x: -20, y: (+ 0.1 (/ @entity.steps 120)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }], aims: [{ of: "rider", clip: "still", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 1, muscle: 1, fresh: false, x: -20, y: 1.2, z: 0, yaw: 0, held: [], blows: [], stand: true, lift: 1 }], goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_NUMBERS -> judging when (> @entity.steps 240)
         (set @entity.now @payload.values)
         (emit ANSWERS_STOP { })
@@ -104,7 +118,8 @@ orbital PhysicsAnswersOrbital {
           (array/concat (list
             { name: "a box with friction 0.3 slides from 4 m a second until it stops: way, 2.72 m", least: 2.6, most: 2.85, found: (- (default (array/nth @entity.late (* 8 (array/indexOf @entity.ids "slider"))) 0) 50) }
             { name: "a car with grip 1 brakes from 14 m a second: way, 9.99 m", least: 9.8, most: 10.5, found: (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids "braked")) 2)) 0) })
-          (list { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.54, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) }))))
+          (list { name: "a rider told to stand is carried two metres up by the platform: soles on it, hip 1 m above, middle to middle 1.1 m", least: 1.095, most: 1.105, found: (- (default (array/nth @entity.late (+ 1 (* 8 (math/max 0 (array/indexOf @entity.ids "rider:hip"))))) 0) (default (array/nth @entity.late (+ 1 (* 8 (array/indexOf @entity.ids "plate")))) 0)) }
+            { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.54, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) }))))
         (os/stdout-write (bytes/from-string (str/concat
           (str/join (array/map @entity.answers (fn a (str/concat (if (and (>= @a.found @a.least) (<= @a.found @a.most)) "pass  " "fail  ") @a.name ": " @a.found " (" @a.least " to " @a.most ")\n"))) "")
           "physics " (array/len (array/filter @entity.answers (fn a (and (>= @a.found @a.least) (<= @a.found @a.most))))) " passed, " (array/len (array/filter @entity.answers (fn a (or (< @a.found @a.least) (> @a.found @a.most))))) " failed\n")))
@@ -123,8 +138,8 @@ orbital PhysicsAnswersOrbital {
     }
 
     emits {
-      ANSWERS_START -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, cars : [PhysCar]!, gravity : PhysPush!, ground : number }
-      ANSWERS_NEXT -> external { goals : [PhysGoal]! }
+      ANSWERS_START -> external { models : [PhysModel]!, figures : [PhysFigure]!, drives : [string]!, bodies : [PhysBody]!, joints : [PhysJoint]!, cars : [PhysCar]!, gravity : PhysPush!, ground : number }
+      ANSWERS_NEXT -> external { drives : [PhysDrive]!, aims : [PhysAim]!, goals : [PhysGoal]! }
       ANSWERS_STOP -> external { }
       ANSWERS_READ -> external { data : bytes! }
       ANSWERS_JUDGE -> internal { }
