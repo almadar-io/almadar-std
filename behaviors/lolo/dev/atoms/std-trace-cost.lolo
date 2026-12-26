@@ -481,7 +481,17 @@ orbital TraceCostOrbital {
                     (let ((other : TraceSample { key: (str/concat (if (= @s.side "browser") "browser|" "") "origin|" @s.behavior "||other origins"), side: @s.side, level: "origin", behavior: @s.behavior, page: "", trait: "", event: "other origins", ns: @s.ns, timed: @s.timed, slow: @s.slow, error: @s.error, split: @s.split }))
                       @other))))))
             (let ((keys : [string] (array/unique (array/map @samples (fn s @s.key))))
-                  (groups (array/groupBy @samples "key")))
+                  (groups (array/groupBy @samples "key"))
+                  ;; a new row past maxRowsPerBehavior is refused; the rows a side and behavior holds are counted once per batch
+                  (full : Map string number (array/reduce (array/filter @keys (fn k (== (object/get @entity.rows @k) null))) @noGate (fn seen k
+                    (let ((s : TraceSample (default (array/first (default (object/get @groups @k) [])) @blankSample)))
+                      (let ((of : string (str/concat "rows|" @s.side "|" @s.behavior)))
+                        (let ((have : number (if (== (object/get @seen @of) null)
+                                (array/len (array/filter (object/values @entity.rows) (fn r (and (= @r.side @s.side) (= @r.behavior @s.behavior)))))
+                                (default (object/get @seen @of) 0))))
+                          (if (< @have @config.maxRowsPerBehavior)
+                            (object/set @seen @of (+ @have 1))
+                            (object/set (object/set @seen @of @have) (str/concat "no|" @k) 1)))))))))
             (when (> (array/len @samples) 0)
               (do
                 ;; each touched row is merged once with everything the batch holds for its key
@@ -489,7 +499,7 @@ orbital TraceCostOrbital {
                   (let ((group : [TraceSample] (default (object/get @groups @k) []))
                         (found (object/get @acc @k)))
                     (let ((s : TraceSample (default (array/first @group) @blankSample)))
-                    (if (and (== @found null) (>= (array/len (array/filter (object/values @acc) (fn r (and (= @r.side @s.side) (= @r.behavior @s.behavior))))) @config.maxRowsPerBehavior)) @acc
+                    (if (!= (object/get @full (str/concat "no|" @k)) null) @acc
                       (let ((noErrors : Map string number {}))
                       (let ((blank : TraceFigureRow { key: @s.key, side: @s.side, level: @s.level, behavior: @s.behavior, page: @s.page, trait: @s.trait, event: @s.event, count: 0, timed: 0, avgNs: 0, maxNs: 0, buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0)), split: null, slow: 0, errors: @noErrors, otherErrors: 0, lastAt: @now }))
                       (let ((was : TraceFigureRow (default @found @blank))
