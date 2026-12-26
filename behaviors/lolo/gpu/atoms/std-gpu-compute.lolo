@@ -11,6 +11,8 @@ orbital GpuComputeOrbital {
     bufA : GpuBuffer?
     bufB : GpuBuffer?
     bufOut : GpuBuffer?
+    bufCommands : GpuBuffer?
+    commandGroups : [GpuBindGroup] = []
     shader : GpuShader?
     pipeline : GpuPipeline?
     bindGroup : GpuBindGroup?
@@ -32,6 +34,8 @@ orbital GpuComputeOrbital {
         (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
       GPU_STEP -> idle
         (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
+      GPU_PLAY -> idle
+        (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
       GPU_CLOSE -> idle
     }
 
@@ -51,6 +55,8 @@ orbital GpuComputeOrbital {
         (emit GPU_ERROR { error: "the device is already open", kind: "invalid" })
       GPU_STEP -> ready
         (emit GPU_ERROR { error: "run the job before stepping it", kind: "invalid" })
+      GPU_PLAY -> ready
+        (emit GPU_ERROR { error: "run the job before stepping it", kind: "invalid" })
       GPU_RUN -> creatingA when (not (= @entity.device null))
         (set @entity.inputA @payload.a)
         (set @entity.inputB @payload.b)
@@ -66,7 +72,7 @@ orbital GpuComputeOrbital {
       INIT -> creatingA
       GPU_BUFFER -> creatingB when (not (= @entity.device null))
         (set @entity.bufA @payload.value.buffer)
-        (gpu/buffer-create @entity.device { size: @entity.size, usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
+        (gpu/buffer-create @entity.device { size: (bytes/length @entity.inputB), usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
         (set @entity.errorKind "closed")
@@ -81,7 +87,7 @@ orbital GpuComputeOrbital {
       INIT -> creatingB
       GPU_BUFFER -> creatingOut when (not (= @entity.device null))
         (set @entity.bufB @payload.value.buffer)
-        (gpu/buffer-create @entity.device { size: @entity.size, usage: @config.outputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
+        (gpu/buffer-create @entity.device { size: (if (> @config.outBytes 0) @config.outBytes @entity.size), usage: @config.outputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
         (set @entity.errorKind "closed")
@@ -94,8 +100,26 @@ orbital GpuComputeOrbital {
 
     state creatingOut {
       INIT -> creatingOut
-      GPU_BUFFER -> shading when (not (= @entity.device null))
+      GPU_BUFFER -> creatingCommands when (and (not (= @entity.device null)) (> (array/len @config.commands) 0))
         (set @entity.bufOut @payload.value.buffer)
+        (gpu/buffer-create @entity.device { size: (* 256 (array/len @config.commands)), usage: ["uniform", "copy-dst"] } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
+      GPU_BUFFER -> shading when (and (not (= @entity.device null)) (= (array/len @config.commands) 0))
+        (set @entity.bufOut @payload.value.buffer)
+        (gpu/shader-create @entity.device @config.wgsl { key: "gpu-shader", emit: { success: GPU_SHADER, failure: GPU_FAILED } })
+      GPU_BUFFER -> failed when (not (not (= @entity.device null)))
+        (set @entity.errorText "the job holds no device")
+        (set @entity.errorKind "closed")
+        (emit GPU_ERROR { error: "the job holds no device", kind: "closed" })
+      GPU_FAILED -> failed
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (emit GPU_ERROR { error: @payload.error, kind: @payload.kind })
+    }
+
+    state creatingCommands {
+      INIT -> creatingCommands
+      GPU_BUFFER -> shading when (not (= @entity.device null))
+        (set @entity.bufCommands @payload.value.buffer)
         (gpu/shader-create @entity.device @config.wgsl { key: "gpu-shader", emit: { success: GPU_SHADER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
@@ -124,13 +148,35 @@ orbital GpuComputeOrbital {
 
     state pipelining {
       INIT -> pipelining
-      GPU_PIPELINE -> binding when (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
+      GPU_PIPELINE -> bindingCommands when (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null)))
+        (set @entity.pipeline @payload.value.pipeline)
+        (set @entity.commandGroups [])
+        (gpu/bind-group-create @payload.value.pipeline 0 [{ binding: 0, buffer: @entity.bufA }, { binding: 1, buffer: @entity.bufB }, { binding: 2, buffer: @entity.bufOut }, { binding: 3, buffer: @entity.bufCommands, offset: 0, size: 256 }] { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })
+      GPU_PIPELINE -> binding when (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (= @entity.bufCommands null))
         (set @entity.pipeline @payload.value.pipeline)
         (gpu/bind-group-create @payload.value.pipeline 0 [{ binding: 0, buffer: @entity.bufA }, { binding: 1, buffer: @entity.bufB }, { binding: 2, buffer: @entity.bufOut }] { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })
       GPU_PIPELINE -> failed when (not (and (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
         (set @entity.errorText "the job holds no buffers")
         (set @entity.errorKind "closed")
         (emit GPU_ERROR { error: "the job holds no buffers", kind: "closed" })
+      GPU_FAILED -> failed
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (emit GPU_ERROR { error: @payload.error, kind: @payload.kind })
+    }
+
+    state bindingCommands {
+      INIT -> bindingCommands
+      GPU_BINDGROUP -> bindingCommands when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null)) (< (+ 1 (array/len @entity.commandGroups)) (array/len @config.commands)))
+        (set @entity.commandGroups (array/append @entity.commandGroups @payload.value.bindGroup))
+        (gpu/bind-group-create @entity.pipeline 0 [{ binding: 0, buffer: @entity.bufA }, { binding: 1, buffer: @entity.bufB }, { binding: 2, buffer: @entity.bufOut }, { binding: 3, buffer: @entity.bufCommands, offset: (* 256 (array/len @entity.commandGroups)), size: 256 }] { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })
+      GPU_BINDGROUP -> submitting when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null)) (>= (+ 1 (array/len @entity.commandGroups)) (array/len @config.commands)))
+        (set @entity.commandGroups (array/append @entity.commandGroups @payload.value.bindGroup))
+        (gpu/submit @entity.device (array/concat (array/concat [{ write: { buffer: @entity.bufA, data: @entity.inputA } }, { write: { buffer: @entity.bufB, data: @entity.inputB } }] (array/map @config.commands (fn (c i) { write: { buffer: @entity.bufCommands, offset: (* 256 @i), data: @c } }))) (array/concat [{ compute: { pipeline: @entity.pipeline, bindGroups: [(default (array/first @entity.commandGroups) @payload.value.bindGroup)], dispatch: @config.workgroups } }] (if @config.readback [{ read: { buffer: @entity.bufOut } }] []))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+      GPU_BINDGROUP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null))))
+        (set @entity.errorText "the job holds no device, pipeline or buffers")
+        (set @entity.errorKind "closed")
+        (emit GPU_ERROR { error: "the job holds no device, pipeline or buffers", kind: "closed" })
       GPU_FAILED -> failed
         (set @entity.errorText @payload.error)
         (set @entity.errorKind @payload.kind)
@@ -165,6 +211,12 @@ orbital GpuComputeOrbital {
     }
 
     state done {
+      GPU_PLAY -> stepping when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0) (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0))
+        (gpu/submit @entity.device (array/concat (if (> (bytes/length @payload.data) 0) [{ write: { buffer: @entity.bufB, data: @payload.data } }] []) (array/concat (array/flatten (array/map @payload.order (fn n (array/map (array/slice @entity.commandGroups @n (+ @n 1)) (fn group { compute: { pipeline: @entity.pipeline, bindGroups: [@group], dispatch: @config.workgroups } }))))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] []))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+      GPU_PLAY -> done when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0) (not (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0)))
+        (emit GPU_ERROR { error: "the order names a command that is not in the commands", kind: "invalid" })
+      GPU_PLAY -> done when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0)))
+        (emit GPU_ERROR { error: "the job has no commands to play", kind: "invalid" })
       GPU_RUN -> done
         (emit GPU_ERROR { error: "close the job before running another", kind: "invalid" })
       GPU_STEP -> stepping when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bindGroup null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
@@ -179,6 +231,8 @@ orbital GpuComputeOrbital {
 
     state stepping {
       INIT -> stepping
+      GPU_PLAY -> stepping
+        (emit GPU_ERROR { error: "a step is already running", kind: "invalid" })
       GPU_STEP -> stepping
         (emit GPU_ERROR { error: "a step is already running", kind: "invalid" })
       GPU_SUBMITTED -> done when (and (not @config.readback) (not (= @entity.bufOut null)))
@@ -196,33 +250,41 @@ orbital GpuComputeOrbital {
         (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
       GPU_STEP -> failed
         (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
+      GPU_PLAY -> failed
+        (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
       GPU_CLOSE -> releasing
         (emit GPU_RELEASE_NEXT {})
     }
 
     state releasing {
       INIT -> releasing
-      GPU_RELEASE_NEXT -> releasing when (not (= @entity.bindGroup null))
+      GPU_RELEASE_NEXT -> releasing when (> (array/len @entity.commandGroups) 0)
+        (let ((group (array/first @entity.commandGroups))) (if (= @group null) (emit GPU_RELEASED {}) (gpu/release @group { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })))
+        (set @entity.commandGroups (array/slice @entity.commandGroups 1 (array/len @entity.commandGroups)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (not (= @entity.bufCommands null)))
+        (gpu/release @entity.bufCommands { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
+        (set @entity.bufCommands null)
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (not (= @entity.bindGroup null)))
         (gpu/release @entity.bindGroup { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.bindGroup null)
-      GPU_RELEASE_NEXT -> releasing when (and (= @entity.bindGroup null) (not (= @entity.pipeline null)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (not (= @entity.pipeline null)))
         (gpu/release @entity.pipeline { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.pipeline null)
-      GPU_RELEASE_NEXT -> releasing when (and (= @entity.bindGroup null) (= @entity.pipeline null) (not (= @entity.shader null)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (not (= @entity.shader null)))
         (gpu/release @entity.shader { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.shader null)
-      GPU_RELEASE_NEXT -> releasing when (and (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (not (= @entity.bufOut null)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (not (= @entity.bufOut null)))
         (gpu/release @entity.bufOut { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.bufOut null)
-      GPU_RELEASE_NEXT -> releasing when (and (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (not (= @entity.bufB null)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (not (= @entity.bufB null)))
         (gpu/release @entity.bufB { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.bufB null)
-      GPU_RELEASE_NEXT -> releasing when (and (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (not (= @entity.bufA null)))
+      GPU_RELEASE_NEXT -> releasing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (not (= @entity.bufA null)))
         (gpu/release @entity.bufA { key: "gpu-release", emit: { success: GPU_RELEASED, failure: GPU_FAILED } })
         (set @entity.bufA null)
-      GPU_RELEASE_NEXT -> closing when (and (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (= @entity.bufA null) (not (= @entity.device null)))
+      GPU_RELEASE_NEXT -> closing when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (= @entity.bufA null) (not (= @entity.device null)))
         (gpu/device-close @entity.device { key: "gpu-close", emit: { success: GPU_DEVICE_CLOSED, failure: GPU_FAILED } })
-      GPU_RELEASE_NEXT -> idle when (and (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (= @entity.bufA null) (= @entity.device null))
+      GPU_RELEASE_NEXT -> idle when (and (= (array/len @entity.commandGroups) 0) (= @entity.bufCommands null) (= @entity.bindGroup null) (= @entity.pipeline null) (= @entity.shader null) (= @entity.bufOut null) (= @entity.bufB null) (= @entity.bufA null) (= @entity.device null))
         (emit GPU_CLOSED {})
       GPU_RELEASED -> releasing
         (emit GPU_RELEASE_NEXT {})
@@ -293,6 +355,8 @@ orbital GpuComputeOrbital {
         @description "Add a and b on the device; both must be the same length."
       GPU_STEP { params : [bytes]! }
         @description "After GPU_RUN: one job that, for each params blob in order, writes it at offset 0 of input b and runs the dispatch, then reads the output back; the buffers keep their contents between steps."
+      GPU_PLAY { data : bytes! order : [int]! }
+        @description "After GPU_RUN with commands: one job that writes data at offset 0 of input b (nothing when it is empty) and runs the dispatch once for every number in order, each time with that entry of commands at binding 3; then as GPU_STEP. The commands lie on the device, so a long order costs no copies."
       GPU_CLOSE {}
         @description "Release every handle and close the device."
       GPU_DEVICE { value : { device : GpuDevice! }! }
@@ -318,6 +382,10 @@ orbital GpuComputeOrbital {
         @description "Workgroup counts x, y, z of the single dispatch."
       inputUsage : ["map-read" | "map-write" | "copy-src" | "copy-dst" | "index" | "vertex" | "uniform" | "storage" | "indirect" | "query-resolve"] = ["storage", "copy-dst"]
         @description "Usage of the two input buffers (buffer usage vocabulary: map-read map-write copy-src copy-dst index vertex uniform storage indirect query-resolve)."
+      commands : [bytes] = []
+        @description "Fixed inputs of the program, each at most 256 bytes, written once by GPU_RUN and bound one at a time as a uniform at binding 3; GPU_RUN runs the first, GPU_PLAY names them by number. Empty: binding 3 does not exist."
+      outBytes : int = 0
+        @description "Size of the output buffer in bytes; 0 makes it as long as input a."
       readback : boolean = true
         @description "Read the output buffer back after the job and each step (GPU_RESULT with its bytes); off, emit GPU_STEPPED with the buffer itself, for a canvas that draws it on the device (its outputUsage then needs vertex)."
       outputUsage : ["map-read" | "map-write" | "copy-src" | "copy-dst" | "index" | "vertex" | "uniform" | "storage" | "indirect" | "query-resolve"] = ["storage", "copy-src"]
