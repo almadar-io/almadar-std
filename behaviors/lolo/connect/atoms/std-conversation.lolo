@@ -526,10 +526,6 @@ orbital ConversationOrbital {
         (set @entity.readChannel ?channel)
         (set @entity.readName (default ?channelName ""))
         (set @entity.readDirect (default ?isDirect false))
-        (persist update ConversationMember { id: (str/concat ?channel ":" @user.id), unreadCount: 0, lastReadAt: @now } {
-          emit: { failure: READ_MARK_MISSED, success: READ_MARKED }
-        })
-      READ_MARK_MISSED -> idle when (= ?code "not-found")
         (fetch ConversationMember {
           filter: (and (= (object/get @entity channel) @entity.readChannel) (= (object/get @entity member) @user.id))
           limit: 1
@@ -543,8 +539,6 @@ orbital ConversationOrbital {
         (persist upsert ConversationMember { id: (str/concat @entity.readChannel ":" @user.id), channel: @entity.readChannel, channelName: @entity.readName, isDirect: @entity.readDirect, member: @user.id, memberName: (default @user.name ""), unreadCount: 0, lastReadAt: @now } {
           emit: { failure: READ_MARK_FAILED, success: READ_MARKED }
         })
-      READ_MARK_MISSED -> idle when (!= ?code "not-found")
-        (emit READ_MARK_FAILED { error: (default ?error ""), code: (default ?code "") })
       MARK_READ -> idle when (= @user.role "anonymous")
       READ_MARK_FAILED -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "markReadFailed") " — " ?error) (i18n/t "markReadFailed")))
@@ -567,16 +561,10 @@ orbital ConversationOrbital {
         @description "Marking the conversation as read failed to persist."
         @synonyms "error, failure, read failed"
         @tier "internal"
-      READ_MARK_MISSED -> internal {
-        error : string
-        code : string
-      }
-        @description "Internal: the read stamp found no membership to update; a missing one is created, any other failure is reported."
-        @tier "internal"
       READ_MEMBER_FOUND -> internal {
         data : [ConversationMember]!
       }
-        @description "Internal: the viewer's membership of the conversation looked up by conversation and member, for a row whose id is not the conversation:member key (a seeded or imported one); an empty answer means there is none yet."
+        @description "Internal: the viewer's membership of the conversation looked up by conversation and member, whatever its id (a seeded or imported row is not keyed conversation:member); an empty answer means there is none yet."
         @tier "internal"
     }
 
