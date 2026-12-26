@@ -1,6 +1,6 @@
 app std-physics-actor [
-  version: "2.0.0",
-  description: "std-physics-actor - brings a whole cast into the one physics world and keeps it in step with a film, in two halves. PhysicsModel runs beside the files: one after another it asks for each model file, lets std-gltf-read, std-physics-humanoid, std-physics-figure and std-physics-grip turn it into bodies, joints, bones and held things, and answers ACTOR_LOADED with all of them, so that a visitor receives finished bodies and never the files. PhysicsActor runs with the graphics card: it loads the models, the figures and everything else of the scene (loose, fixed and driven bodies, cars) into std-physics-bodies and the timelines into std-physics-cues, then asks for the aims every 16 ms and steps the world with them, with the latest places of driven bodies and the latest goals of cars. The first memory the solver answers goes out as ACTOR_BONES, ready for STAGE_BONES, and ACTOR_PLACES, ready for STAGE_DRIVEN of std-rasm-stage-film; the film's clips show until then. It holds the order of the pieces and no physics of its own."
+  version: "2.1.0",
+  description: "std-physics-actor - brings a whole cast into the one physics world and keeps it in step with a film, in two halves. PhysicsModel runs beside the files: one after another it asks for each model file, lets std-gltf-read, std-physics-humanoid, std-physics-figure and std-physics-grip turn it into bodies, joints, bones and held things, and answers ACTOR_LOADED with all of them, so that a visitor receives finished bodies and never the files. PhysicsActor runs with the graphics card: it loads the models, the figures and everything else of the scene (loose, fixed and driven bodies, cars) into std-physics-bodies and the timelines into std-physics-cues, then asks for the aims every 16 ms and steps the world with them, with the latest places of driven bodies and the latest goals of cars. The first memory the solver answers goes out as ACTOR_BONES, ready for STAGE_BONES, and ACTOR_PLACES, ready for STAGE_DRIVEN of std-rasm-stage-film; the film's clips show until then. When staged, it waits for ACTOR_SCENE, what std-physics-scenery made of the film's own parts and people, and adds it to what it declares itself. While a film is held still for a name card, the world stands still with it. It holds the order of the pieces and no physics of its own."
 ]
 ;; @capabilities "ragdoll actor in a film, animation clips followed by a physics body, dropped weapon"
 
@@ -34,10 +34,16 @@ type PhysGrip = { id : string!, bone : string!, w : number!, side : number!, x :
 type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string? }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type CueClip = { name : string!, seconds : number! }
-type CueLine = { of : string!, cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]! }
+type StageSpan = { from : number!, to : number! }
+type CueMark = { at : number!, ms : number!, x : number!, y : number!, z : number!, yaw : number!, steady : boolean? }
+type CueRide = { at : number!, by : number!, speed : number!, gain : number! }
+type CueLift = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, runs : [CueRide]! }
+type CueLeg = { at : number!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type CueDriver = { car : string!, legs : [CueLeg]! }
+type CueLine = { of : string!, cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]!, marks : [CueMark]? }
 type CastModel = { id : string!, target : string!, tall : number!, side : number!, mass : number!, clips : [string]!, hangs : [FigPart]!, grips : [PhysGrip]! }
-type CastFigure = { id : string!, model : string!, lift : number!, cues : [PhysCue]!, hits : [PhysHit]! }
-type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
+type CastFigure = { id : string!, model : string!, lift : number!, cues : [PhysCue]!, hits : [PhysHit]!, marks : [CueMark]? }
+type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number?, whole : boolean? }
 type PhysSlot = { of : string!, thing : string, offset : number! }
 type StageBones = { of : string!, thing : string?, buffer : GpuBuffer!, offset : number! }
 
@@ -62,6 +68,16 @@ orbital PhysicsActorOrbital {
     told : boolean @description "Whether the memory went out." = false
     drives : [PhysDrive] = []
     goals : [PhysGoal] = []
+    models : [PhysModel] @description "The models until the world is loaded." = []
+    ready : boolean @description "Whether the models came." = false
+    set : boolean @description "Whether the scene came." = false
+    bodies : [PhysBody] @description "The bodies the scene brought." = []
+    drawn : [PhysDrawn] = []
+    driven : [string] = []
+    figures : [CastFigure] @description "The figures the scene brought." = []
+    lifts : [CueLift] = []
+    drivers : [CueDriver] = []
+    holds : [StageSpan] @description "When the film stands still." = []
   }
 
   trait PhysicsModel -> @rebindable ActorRun {
@@ -183,10 +199,26 @@ orbital PhysicsActorOrbital {
         (set @entity.drives @payload.drives)
       ACTOR_GOALS -> waiting
         (set @entity.goals @payload.goals)
-      ACTOR_LOADED -> starting
+      ACTOR_LOADED -> waiting
+        (set @entity.models @payload.models)
+        (set @entity.ready true)
+        (emit ACTOR_GATHER { })
+      ACTOR_SCENE -> waiting
+        (set @entity.bodies @payload.bodies)
+        (set @entity.drawn @payload.drawn)
+        (set @entity.driven @payload.drives)
+        (set @entity.figures @payload.figures)
+        (set @entity.lifts @payload.lifts)
+        (set @entity.drivers @payload.drivers)
+        (set @entity.holds @payload.holds)
+        (set @entity.set true)
+        (emit ACTOR_GATHER { })
+      ACTOR_GATHER -> waiting when (not (and @entity.ready (or @entity.set (not @config.staged))))
+      ACTOR_GATHER -> starting when (and @entity.ready (or @entity.set (not @config.staged)))
         (set @entity.told false)
-        (emit ACTOR_CUES { lines: (array/map @config.figures (fn f { of: @f.id, cues: @f.cues, hits: @f.hits, clips: (array/map (array/flatten (array/map (array/filter @payload.models (fn m (= @m.id @f.model))) (fn m @m.skin.clips))) (fn c { name: @c.name, seconds: @c.seconds })) })) })
-        (emit ACTOR_START { models: @payload.models, figures: (array/map @config.figures (fn f { id: @f.id, model: @f.model })), bodies: @config.bodies, joints: @config.joints, drawn: @config.drawn, drives: @config.drives, cars: @config.cars, gravity: @config.gravity, ground: @config.ground })
+        (emit ACTOR_CUES { lifts: @entity.lifts, drivers: @entity.drivers, lines: (array/map (array/concat @config.figures @entity.figures) (fn f { of: @f.id, cues: @f.cues, hits: @f.hits, marks: @f.marks, clips: (array/map (array/flatten (array/map (array/filter @entity.models (fn m (= @m.id @f.model))) (fn m @m.skin.clips))) (fn c { name: @c.name, seconds: @c.seconds })) })) })
+        (emit ACTOR_START { models: @entity.models, figures: (array/map (array/concat @config.figures @entity.figures) (fn f { id: @f.id, model: @f.model })), bodies: (array/concat @config.bodies @entity.bodies), joints: @config.joints, drawn: (array/concat @config.drawn @entity.drawn), drives: (array/concat @config.drives @entity.driven), cars: @config.cars, gravity: @config.gravity, ground: @config.ground })
+        (set @entity.models [])
       ACTOR_FAULT -> failed
         (emit ACTOR_FAILED { message: @payload.message })
     }
@@ -213,17 +245,17 @@ orbital PhysicsActorOrbital {
       ACTOR_GOALS -> acting
         (set @entity.goals @payload.goals)
       ACTOR_BEAT -> acting when (> @entity.startMs 0)
-        (emit ACTOR_ASK { ms: (- (time/epoch-ms @now) @entity.startMs) })
+        (let ((film (- (time/epoch-ms @now) @entity.startMs))) (emit ACTOR_ASK { ms: (- @film (array/reduce @entity.holds 0 (fn (sum q) (+ @sum (math/max 0 (- (math/min @film @q.to) @q.from)))))) }))
       ACTOR_BEAT -> acting when (<= @entity.startMs 0)
-      ACTOR_AIMS -> acting when (and (= (array/len @entity.drives) (array/len @config.drives)) (= (array/len @entity.goals) (array/len @config.cars)))
-        (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (object/merge @a { y: (+ @a.y (default (object/get (default (array/find @config.figures (fn f (= @f.id @a.of))) {}) "lift") 0)) }))), drives: @entity.drives, goals: @entity.goals, at: @payload.at })
-      ACTOR_AIMS -> acting when (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (array/len @entity.goals) (array/len @config.cars)))
+      ACTOR_AIMS -> acting when (and (= (array/len (default @payload.drives [])) (array/len @entity.driven)) (and (= (array/len @entity.drives) (array/len @config.drives)) (= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (array/len @config.cars))))
+        (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (object/merge @a { y: (+ @a.y (default (object/get (default (array/find (array/concat @config.figures @entity.figures) (fn f (= @f.id @a.of))) {}) "lift") 0)) }))), drives: (array/concat @entity.drives (default @payload.drives [])), goals: (array/concat @entity.goals (default @payload.goals [])), at: @payload.at })
+      ACTOR_AIMS -> acting when (or (!= (array/len (default @payload.drives [])) (array/len @entity.driven)) (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (array/len @config.cars))))
       ACTOR_SHOWN -> acting when (not @entity.told)
         (set @entity.told true)
-        (let ((cast (array/map @config.figures (fn f @f.id))))
+        (let ((cast (array/map (array/concat @config.figures @entity.figures) (fn f @f.id))))
           (do
             (emit ACTOR_BONES { bones: (array/map (array/filter @payload.slots (fn s (array/includes @cast @s.of))) (fn s { of: @s.of, thing: @s.thing, buffer: @payload.buffer, offset: @s.offset })) })
-            (emit ACTOR_PLACES { driven: (array/map (array/filter @payload.slots (fn s (not (array/includes @cast @s.of)))) (fn s { part: (if (= @s.thing null) @s.of (str/concat @s.of ":" (default @s.thing ""))), buffer: @payload.buffer, offset: @s.offset })) })))
+            (emit ACTOR_PLACES { driven: (array/map (array/filter @payload.slots (fn s (not (array/includes @cast @s.of)))) (fn s { part: (if (= @s.thing null) @s.of (str/concat @s.of ":" (default @s.thing ""))), buffer: @payload.buffer, offset: @s.offset, whole: true })) })))
       ACTOR_SHOWN -> acting when @entity.told
       ACTOR_FAULT -> failed
         (emit ACTOR_BONES { bones: [] })
@@ -252,7 +284,8 @@ orbital PhysicsActorOrbital {
         @description "The actor could not be brought into the engine, or fell out of it, and why; the film goes on with its clips."
         @tier "primary"
       ACTOR_BEAT -> internal { }
-      ACTOR_CUES -> external { lines : [CueLine]! }
+      ACTOR_GATHER -> internal { }
+      ACTOR_CUES -> external { lines : [CueLine]!, lifts : [CueLift]!, drivers : [CueDriver]! }
         @tier "internal"
       ACTOR_START -> external { models : [PhysModel]!, figures : [PhysFigure]!, bodies : [PhysBody]!, joints : [PhysJoint]!, drawn : [PhysDrawn]!, drives : [string]!, cars : [PhysCar]!, gravity : PhysPush!, ground : number! }
         @tier "internal"
@@ -266,6 +299,8 @@ orbital PhysicsActorOrbital {
       PhysicsModel.ACTOR_LOADED -> ACTOR_LOADED
       ACTOR_LOADED { models : [PhysModel]! }
         @description "The models, ready for the engine, from PhysicsModel."
+      ACTOR_SCENE { bodies : [PhysBody]!, drawn : [PhysDrawn]!, drives : [string]!, figures : [CastFigure]!, lifts : [CueLift]!, drivers : [CueDriver]!, holds : [StageSpan]! }
+        @description "What the film's own parts and people are to the engine, from std-physics-scenery. Needed once, and only when staged."
       ACTOR_READY { }
         @description "The world takes steps."
       ACTOR_DRIVES { drives : [PhysDrive]! }
@@ -274,7 +309,7 @@ orbital PhysicsActorOrbital {
         @description "What the driver of every car tries to do now."
       ACTOR_CLOCK { reel : number!, startMs : number! }
         @description "The film's clock: the epoch ms its first moment counts from."
-      ACTOR_AIMS { aims : [PhysAim]!, at : number! }
+      ACTOR_AIMS { aims : [PhysAim]!, drives : [PhysDrive], goals : [PhysGoal], at : number! }
       ACTOR_SHOWN { buffer : GpuBuffer!, slots : [PhysSlot]! }
       ACTOR_FAULT { message : string! }
         @description "Any of the pieces refused its work."
@@ -304,6 +339,10 @@ orbital PhysicsActorOrbital {
       cars : [PhysCar] = []
         @label "Cars"
         @description "Vehicles: a body, its engine, steering and wheels."
+        @tier "domain"
+      staged : boolean = false
+        @label "Staged"
+        @description "Wait for ACTOR_SCENE before the world is loaded, and add what it brings."
         @tier "domain"
       gravity : PhysPush = { x: 0, y: -9.81, z: 0 }
         @label "Gravity"

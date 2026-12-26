@@ -25,7 +25,9 @@ type StageAround = { map : string!, strength : number?, turn : number? }
 type StageCorners = { radius : number?, strength : number? }
 type StageClear = { x : number!, y : number!, r : number! }
 type StageStrew = { count : int!, seed : int!, from : number!, to : number!, small : number!, large : number!, tall : [number]?, turned : number?, lean : number?, sink : number?, uneven : number?, clear : [StageClear]?, casts : boolean? }
-type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]?, driven : boolean?, segments : number?, strew : StageStrew? }
+type StagePoint = { x : number!, y : number!, z : number! }
+type StageSolid = { state : "fixed" | "free" | "driven"!, material : string!, kg : number?, rolls : boolean?, lo : StagePoint?, hi : StagePoint?, foot : number? }
+type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]?, driven : boolean?, segments : number?, strew : StageStrew?, solid : StageSolid? }
 type StageLevel = { at : number!, ms : number!, to : number! }
 type StageShade = { color : string!, intensity : number! }
 type StageSky = { color : string!, groundColor : string!, intensity : number! }
@@ -53,7 +55,7 @@ type StageSpray = { template : [node]!, lifetime : number!, speed : [number]!, r
 type StageCue = { id : string!, effect : string!, at : number!, until : number?, x : number!, y : number!, z : number!, from : string? }
 type StageCard = { at : number!, ms : number!, name : string!, nick : string!, nameKey : MessageKey?, nickKey : MessageKey?, x : number!, y : number!, align : string! }
 type StageBones = { of : string!, thing : string?, buffer : GpuBuffer!, offset : number! }
-type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
+type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number?, whole : boolean? }
 
 orbital RasmStageFilmOrbital {
   entity RasmStageFilmRun [runtime] {
@@ -66,6 +68,7 @@ orbital RasmStageFilmOrbital {
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
     driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
+    told : number @description "The reel whose parts were handed to the physics." = -1
     laidFor : number @description "The reel whose fixed parts are laid." = -1
     laid : [node] @description "The drawn parts of the set that never change while the reel plays, laid once." = []
     movers : [StagePart] @description "The parts of the set that move, come and go, or are painted by a program with the film's clock." = []
@@ -144,9 +147,11 @@ orbital RasmStageFilmOrbital {
       STAGE_DRIVEN -> playing
         (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
           (let ((parts : [StagePart] (array/concat (array/flatten (array/map (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))) (fn s @s.parts))) (array/flatten (array/map @reels (fn r (default @r.parts [])))))))
-            (let ((bad : StageDriven? (array/find ?driven (fn d (not (array/some @parts (fn p (and (= @p.id @d.part) (= @p.driven true)))))))))
+            (let ((bad : StageDriven? (array/find ?driven (fn d (not (array/some @parts (fn p (and (= @p.id @d.part) (or (= @p.driven true) (!= (default (object/get (default @p.solid {}) "state") "fixed") "fixed"))))))))))
               (if (= @bad null)
-                (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven))
+                (do
+                  (set @entity.laidFor -1)
+                  (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven)))
                 (emit STAGE_BONES_REFUSED { of: @bad.part })))))
       STAGE_PAINT -> playing when (> @entity.w 0)
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
@@ -170,8 +175,9 @@ orbital RasmStageFilmOrbital {
                       (mt : StageMatter (default (object/get @stock @p.role null) { color: "#808080", rough: 0.8, metal: 0, glow: 0 }))
                       (sf : StageSurface? (if (= @mt.surface null) null (object/get @config.surfaces (default @mt.surface "") null)))
                       (ov : StageSurface? (if (= @mt.over null) null (object/get @config.surfaces (default (object/get @mt.over "surface" "") "") null)))
-                      (at (if (!= @p.strew null) { x: 0, y: 0, z: 0 } { x: (+ @p.x @m.x), y: (+ @p.y @m.y), z: (+ @p.z @m.z) }))
-                      (rot (if (!= @p.strew null) [0, 0, 0] [(default @p.rx 0), (+ (default @p.ry 0) (* @m.yaw 0.0174533)), (default @p.rz 0)]))
+                      (from : StageDriven? (if (or (= @p.driven true) (!= (default (object/get (default @p.solid {}) "state") "fixed") "fixed")) (array/find @entity.driven (fn d (= @d.part @p.id))) null))
+                      (at (if (or (!= @p.strew null) (and (!= @from null) (= @from.whole true))) { x: 0, y: 0, z: 0 } { x: (+ @p.x @m.x), y: (+ @p.y @m.y), z: (+ @p.z @m.z) }))
+                      (rot (if (or (!= @p.strew null) (and (!= @from null) (= @from.whole true))) [0, 0, 0] [(default @p.rx 0), (+ (default @p.ry 0) (* @m.yaw 0.0174533)), (default @p.rz 0)]))
                       (strewn (if (= @p.strew null) {} { copies: { places: (array/flatten (array/map (array/range 0 @p.strew.count) (fn i
                         (let ((s : StageStrew (default @p.strew { count: 0, seed: 0, from: 0, to: 0, small: 1, large: 1 }))
                               ;; Seven numbers from 0 to 1, always the same for a copy: a whole number squared twice within a prime, so that neither neighbours nor its own numbers look alike.
@@ -188,17 +194,16 @@ orbital RasmStageFilmOrbital {
                                   (let ((up (* @big (+ @low (* (* (- @high @low) (default (array/nth @dice 3) 0)) (default (array/nth @dice 3) 0))))) (ca (math/cos @yaw)) (sa (math/sin @yaw)) (cl (math/cos @lean)) (sl (math/sin @lean)))
                                     [(* @ca @big), (* (* @sa @sl) @up), (* (* @sa @cl) @big), @x, 0, (* @cl @up), (* (- 0 @sl) @big), (- @p.z (* (default @s.sink 0) @big)), (* (- 0 @sa) @big), (* (* @ca @sl) @up), (* (* @ca @cl) @big), @y, @shade, @shade, @shade, 1]))))))))) } }))
                       (casting (if (or (= @p.strew null) (= @p.shape "model")) {} { castShadow: (default @p.strew.casts true) }))
-                      (from : StageDriven? (if (= @p.driven true) (array/find @entity.driven (fn d (= @d.part @p.id))) null))
                       (name (str/concat @config.id ":part:" @p.id))
                       (stuff (if (!= @mt.wgsl null) { kind: "shader", wgsl: @mt.wgsl, color: @mt.color, uniforms: { a: [(default @p.w 1), (default @p.h 1), @t, @mt.glow], b: [0, 0, 0, 0] }, blend: "opaque" }
                         (object/merge (object/merge (if (> @mt.glow 0) { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal, emissive: @mt.color, emissiveIntensity: @mt.glow } { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal }) (if (= @mt.map null) {} { map: @mt.map })) (object/merge (object/merge (object/merge (if (= @mt.mirrors null) {} { mirrors: @mt.mirrors }) (if (= @mt.opacity null) {} { opacity: @mt.opacity, side: "double" })) (if (= @sf null) {} { map: @sf.map, normalMap: @sf.normal, normalScale: @sf.relief, surfaceMap: @sf.surface, occlusion: @sf.cracks, tile: (default @mt.tile @sf.tile), vary: @sf.vary })) (if (or (= @sf null) (= @ov null)) {} { over: { map: @ov.map, normalMap: @ov.normal, surfaceMap: @ov.surface, color: @mt.over.color, tile: @ov.tile, cover: @mt.over.cover, patch: @mt.over.patch, lies: (= @mt.over.lies true) } }))))))
-                  (object/merge (object/merge (if (= @p.shape "model") { type: draw-sprite, id: @name, position: @at, anchor: "ground", asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (+ (* 57.29578 (default @p.ry 0)) @m.yaw) }
+                  (object/merge (object/merge (if (= @p.shape "model") (if (and (!= @from null) (= @from.whole true)) { type: draw-sprite, id: @name, position: @at, asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: 0 } { type: draw-sprite, id: @name, position: @at, anchor: "ground", asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (+ (* 57.29578 (default @p.ry 0)) @m.yaw) })
                     (if (= @p.shape "box") { type: draw-mesh, id: @name, shape: "box", position: @at, width: (default @p.w 1), height: (default @p.h 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                       (if (= @p.shape "plane") { type: draw-mesh, id: @name, shape: "plane", position: @at, width: (default @p.w 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                         (if (= @p.shape "sphere") { type: draw-mesh, id: @name, shape: "sphere", position: @at, radius: (default @p.r 0.5), rotation: @rot, material: @stuff }
                           (if (= @p.shape "torus") { type: draw-mesh, id: @name, shape: "torus", position: @at, radius: (default @p.r 0.5), tube: (default @p.tube 0.1), segments: 64, pivot: "center", rotation: @rot, material: @stuff }
                             { type: draw-mesh, id: @name, shape: @p.shape, position: @at, radius: (default @p.r 0.5), height: (default @p.h 1), segments: 32, rotation: @rot, material: @stuff })))))
-                    (object/merge (object/merge (if (= @p.segments null) {} { segments: @p.segments }) @strewn) @casting)) (if (= @from null) {} (if (!= @from.count null) { pivot: "center", copies: { buffer: @from.buffer, offset: @from.offset, count: @from.count } } { pivot: "center", points: { buffer: @from.buffer, offset: @from.offset } })))))))
+                    (object/merge (object/merge (if (= @p.segments null) {} { segments: @p.segments }) @strewn) @casting)) (if (= @from null) {} (if (= @from.whole true) (object/merge (if (= @p.shape "model") {} { pivot: "center" }) { copies: { buffer: @from.buffer, offset: @from.offset, count: (default @from.count 1) } }) (if (!= @from.count null) { pivot: "center", copies: { buffer: @from.buffer, offset: @from.offset, count: @from.count } } { pivot: "center", points: { buffer: @from.buffer, offset: @from.offset } }))))))))
               (laid : [node] (if @fresh (array/take @made (array/len @solid)) @entity.laid))
               (still : [node] (array/concat @laid (array/drop @made (array/len @solid))))
               (acting : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.cast(fn c (or (= @c.seen null) (array/some (default @c.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn c
@@ -236,6 +241,9 @@ orbital RasmStageFilmOrbital {
                       (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))]))))))))))))
               (t @film))
           (do
+          (when (and @fresh (and (!= @entity.told @entity.reel) (array/some @all (fn p (!= @p.solid null))))) (do
+            (set @entity.told @entity.reel)
+            (emit STAGE_PARTS { parts: @all, cast: (array/flatten (array/map @reels (fn r @r.cast))), holds: @holds })))
           (when @fresh (do (set @entity.laid @laid) (set @entity.movers @movers) (set @entity.laidFor @entity.reel)))
           (emit RASM_PAINT {
             n: @entity.paints,
@@ -315,6 +323,9 @@ fn shade(px: Pixel) -> vec4<f32> {
       STAGE_CLOCK -> external { reel : number!  startMs : number! }
         @description "The film started, was wound, or went on to its next reel: the reel in the list, and the epoch ms its first moment counts from, for whoever moves things in step with it."
         @tier "primary"
+      STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]! }
+        @description "A reel starts in which some part is solid: everything on the stage as declared, for std-physics-scenery, so that the physics never needs it told again."
+        @tier "primary"
       STAGE_BONES_REFUSED -> external { of : string!  thing : string }
         @description "A row of STAGE_BONES names an actor, or a thing it carries, that the reel playing does not have, or a STAGE_DRIVEN a part that it does not have or that is not driven. The first such row is told."
         @tier "primary"
@@ -324,7 +335,7 @@ fn shade(px: Pixel) -> vec4<f32> {
       STAGE_BONES { bones : [StageBones]! }
         @description "Draw these actors and things from their bone matrices instead of clips and hands, from the next beat on; the list replaces the one before, and an empty list gives everyone back."
       STAGE_DRIVEN { driven : [StageDriven]! }
-        @description "Move these parts, which the film declares driven, from a program's memory: a shape drawn count times where the copies stand, or, without a count, its corners at the points. A part is not drawn before; new memory replaces its old one, and parts not named keep theirs."
+        @description "Move these parts, which the film declares driven, from a program's memory: a shape drawn count times where the copies stand, or, without a count, its corners at the points. With whole the memory holds the finished place in metres, 64 bytes of a shape's middle or a model's origin as std-physics-bodies writes them, so the place the part was declared at no longer counts. A part declared driven is not drawn before; one whose solid is free or driven stands where it was declared until then, and stays there on a device without the physics; new memory replaces its old one, and parts not named keep theirs."
       RASM_RESIZE { width : number!  height : number! }
         @description "Fit the page to the canvas; the first size starts the film."
       RASM_HOTKEY { code : string! }

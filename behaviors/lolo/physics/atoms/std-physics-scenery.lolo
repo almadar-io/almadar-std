@@ -1,0 +1,145 @@
+app std-physics-scenery [
+  version: "1.0.0",
+  description: "std-physics-scenery - turns what a film already says about its stage into what the physics engine needs, so that nothing is told twice; pure arithmetic, no I/O. SCENERY_SET { parts, cast, holds } takes the rows of STAGE_PARTS of std-rasm-stage-film: a part whose solid says fixed, free or driven becomes a body of its own shape, size, place and turn (stage axes, z up), an actor whose role is listed in wears becomes a figure that walks its marks and plays its acts, standing on whatever lies under it, until one of the moments loosens its grip on the clip or strikes it. SCENERY_READY { bodies, drawn, drives, figures, lifts, drivers, holds } goes to ACTOR_SCENE of std-physics-actor. Every refusal is SCENERY_FAILED { message } and names the part or person. Units are metres, kilograms and milliseconds; marks turn in degrees, parts in radians, as the stage reads them."
+]
+;; @capabilities "scene to physics bodies, colliders from a film set, props with weight and material, actors become ragdolls"
+
+type StageSpan = { from : number!, to : number! }
+type StageMark = { at : number!, ms : number!, x : number!, y : number!, z : number!, yaw : number!, steady : boolean? }
+type StageAct = { at : number!, clip : string!, loop : boolean!, speed : number!, skip : number!, fadeMs : number! }
+type StagePoint = { x : number!, y : number!, z : number! }
+type StageSolid = { state : "fixed" | "free" | "driven"!, material : string!, kg : number?, rolls : boolean?, lo : StagePoint?, hi : StagePoint?, foot : number? }
+type SceneryPart = { id : string!, shape : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, rx : number, ry : number, rz : number, solid : StageSolid? }
+type SceneryActor = { id : string!, role : string?, marks : [StageMark]!, acts : [StageAct]! }
+type SceneryMatter = { friction : number! }
+type SceneryWear = { role : string!, model : string!, lift : number!, held : [string]! }
+type SceneryBlow = { body : string!, x : number!, y : number!, z : number! }
+type SceneryMoment = { of : [string]!, at : number!, hold : number!, muscle : number!, easeMs : number!, held : [string]?, blow : SceneryBlow? }
+type CueRide = { at : number!, by : number!, speed : number!, gain : number! }
+type SceneryLift = { parts : [string]!, runs : [CueRide]! }
+type SceneryLeg = { at : number!, x : number!, y : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type SceneryDriver = { car : string!, legs : [SceneryLeg]! }
+type PhysPush = { x : number!, y : number!, z : number! }
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, box : PhysPush, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysDrawn = { id : string!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string? }
+type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
+type CueMark = { at : number!, ms : number!, x : number!, y : number!, z : number!, yaw : number!, steady : boolean? }
+type CastFigure = { id : string!, model : string!, lift : number!, cues : [PhysCue]!, hits : [PhysHit]!, marks : [CueMark]? }
+type CueLift = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, runs : [CueRide]! }
+type CueLeg = { at : number!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type CueDriver = { car : string!, legs : [CueLeg]! }
+
+orbital PhysicsSceneryOrbital {
+  entity SceneryRun [runtime] {
+    id : string!
+    parts : [SceneryPart] @description "The parts that touch." = []
+    cast : [SceneryActor] @description "The actors with a body." = []
+    holds : [StageSpan] = []
+    err : string @description "Why the scene was refused; blank when it was sound." = ""
+  }
+
+  trait PhysicsScenery -> @rebindable SceneryRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      SCENERY_SET -> idle
+        (set @entity.parts (array/filter ?parts (fn p (!= @p.solid null))))
+        (set @entity.cast (array/filter ?cast (fn c (array/some @config.wears (fn w (= @w.role (default @c.role "")))))))
+        (set @entity.holds ?holds)
+        (let ((ids (array/map ?parts (fn p @p.id))) (people (array/map ?cast (fn c @c.id))))
+          (set @entity.err (default (array/find (array/concat
+            (array/map @entity.parts (fn p (let ((s : StageSolid (default @p.solid { state: "fixed", material: "" })))
+              (if (= (object/get @config.matters @s.material null) null) (str/concat @p.id ": no such material: " @s.material)
+                (if (not (array/includes (list "box" "cylinder" "sphere" "model") @p.shape)) (str/concat @p.id ": a " @p.shape " has no body")
+                  (if (and (= @s.state "free") (<= (default @s.kg 0) 0)) (str/concat @p.id ": a free part needs its weight")
+                    (if (and (= @p.shape "model") (or (= @s.lo null) (= @s.hi null))) (str/concat @p.id ": a model needs its lowest and highest corner") "")))))))
+            (array/concat
+              (array/map (array/flatten (array/map @config.lifts (fn l @l.parts))) (fn n (if (array/some @entity.parts (fn p (and (= @p.id @n) (= (default (object/get (default @p.solid {}) "state") "") "driven")))) "" (str/concat @n ": a lift moves driven parts only"))))
+              (array/map (array/flatten (array/map @config.moments (fn m @m.of))) (fn n (if (array/includes (array/map @entity.cast (fn c @c.id)) @n) "" (str/concat @n ": nobody with a body has this name"))))))
+            (fn f (!= @f ""))) "")))
+        (emit SCENERY_CHECKED { })
+
+      SCENERY_CHECKED -> idle when (!= @entity.err "")
+        (emit SCENERY_FAILED { message: @entity.err })
+
+      SCENERY_CHECKED -> idle when (= @entity.err "")
+        (let ((made : [PhysBody] (array/map @entity.parts (fn p
+              (let ((s : StageSolid (default @p.solid { state: "fixed", material: "" })) (model (= @p.shape "model")) (none : StagePoint { x: 0, y: 0, z: 0 }))
+                (let ((lo : StagePoint (default @s.lo @none)) (hi : StagePoint (default @s.hi @none)) (a (if @model 0 (/ (default @p.rx 0) 2))) (b (/ (default @p.ry 0) 2)) (c (if @model 0 (/ (default @p.rz 0) 2))) (r (default @p.r 0.5)) (h (default @p.h 1)))
+                  (let ((half : PhysPush (if @model { x: (/ (- @hi.x @lo.x) 2), y: (/ (- @hi.y @lo.y) 2), z: (/ (- @hi.z @lo.z) 2) } (if (= @p.shape "box") { x: (/ (default @p.w 1) 2), y: (/ @h 2), z: (/ (default @p.d 1) 2) } (if (= @p.shape "sphere") { x: @r, y: @r, z: @r } { x: @r, y: (/ @h 2), z: @r }))))
+                        (round (or (= @p.shape "sphere") (= @s.rolls true)))
+                        (mx (/ (+ @lo.x @hi.x) 2)) (mz (/ (+ @lo.z @hi.z) 2))
+                        (sa (math/sin @a)) (ca (math/cos @a)) (sb (math/sin @b)) (cb (math/cos @b)) (sc (math/sin @c)) (cc (math/cos @c)))
+                    (let ((turned (default @p.ry 0)) (thin (math/min @half.x (math/min @half.y @half.z))))
+                      (let ((body : PhysBody { id: @p.id, mass: (if (= @s.state "free") (default @s.kg 0) 0), radius: (if @round @r @thin), half: (if @round (math/max 0 (- @half.y @r)) 0), friction: (default (object/get (default (object/get @config.matters @s.material null) { friction: 0 }) "friction") 0),
+                          x: (+ @p.x (+ (* @mx (math/cos @turned)) (* @mz (math/sin @turned)))),
+                          y: (if @model (+ @p.z (- (/ (+ @lo.y @hi.y) 2) (default @s.foot @lo.y))) (+ @p.z (if (= @p.shape "sphere") @r (/ @h 2)))),
+                          z: (+ @p.y (- (* @mz (math/cos @turned)) (* @mx (math/sin @turned)))),
+                          qx: (+ (* @sa (* @cb @cc)) (* @ca (* @sb @sc))), qy: (- (* @ca (* @sb @cc)) (* @sa (* @cb @sc))), qz: (+ (* @ca (* @cb @sc)) (* @sa (* @sb @cc))), qw: (- (* @ca (* @cb @cc)) (* @sa (* @sb @sc))) }))
+                        (if @round @body (object/merge @body { box: @half })))))))))))
+          (emit SCENERY_READY {
+            bodies: @made,
+            drawn: (array/map (array/filter @entity.parts (fn p (!= (default (object/get (default @p.solid {}) "state") "") "fixed"))) (fn p
+              (let ((s : StageSolid (default @p.solid { state: "fixed", material: "" })) (none : StagePoint { x: 0, y: 0, z: 0 }))
+                (let ((lo : StagePoint (if (= @p.shape "model") (default @s.lo @none) @none)) (hi : StagePoint (if (= @p.shape "model") (default @s.hi @none) @none)))
+                  { id: @p.id, size: 1, px: (- 0 (/ (+ @lo.x @hi.x) 2)), py: (- 0 (/ (+ @lo.y @hi.y) 2)), pz: (- 0 (/ (+ @lo.z @hi.z) 2)), ox: 0, oy: 0, oz: 0, ow: 1 })))),
+            drives: (array/flatten (array/map @config.lifts (fn l @l.parts))),
+            lifts: (array/flatten (array/map @config.lifts (fn l (array/map (array/filter @made (fn b (array/includes @l.parts @b.id))) (fn b { id: @b.id, x: @b.x, y: @b.y, z: @b.z, qx: @b.qx, qy: @b.qy, qz: @b.qz, qw: @b.qw, runs: @l.runs }))))),
+            drivers: (array/map @config.drivers (fn d { car: @d.car, legs: (array/map @d.legs (fn g { at: @g.at, x: @g.x, z: @g.y, speed: @g.speed, stops: @g.stops, slow: @g.slow, park: @g.park })) })),
+            holds: @entity.holds,
+            figures: (array/map @entity.cast (fn c
+              (let ((wear : SceneryWear (default (array/find @config.wears (fn w (= @w.role (default @c.role "")))) { role: "", model: "", lift: 0, held: [] })) (mine : [SceneryMoment] (array/filter @config.moments (fn m (array/includes @m.of @c.id)))))
+                (let ((times (array/map (array/sort (array/map (array/unique (array/concat (array/map @c.acts (fn a @a.at)) (array/map @mine (fn m @m.at)))) (fn t { t: @t })) "t" "asc") (fn o @o.t))))
+                  { id: @c.id, model: @wear.model, lift: @wear.lift,
+                    marks: (array/map @c.marks (fn q { at: @q.at, ms: @q.ms, x: @q.x, y: @q.z, z: @q.y, yaw: (* @q.yaw 0.017453292519943295), steady: (= @q.steady true) })),
+                    cues: (array/map @times (fn t
+                      (let ((act : StageAct (default (array/last (array/filter @c.acts (fn a (<= @a.at @t)))) (default (array/first @c.acts) { at: 0, clip: "", loop: true, speed: 1, skip: 0, fadeMs: 0 }))) (grip : SceneryMoment (default (array/last (array/filter @mine (fn m (<= @m.at @t)))) { of: [], at: @t, hold: 1, muscle: 1, easeMs: 0 })))
+                        { at: @t, clip: @act.clip, skip: (+ @act.skip (* (/ (- @t @act.at) 1000) @act.speed)), speed: @act.speed, loop: @act.loop, fadeMs: (if (= @act.at @t) @act.fadeMs 0), hold: @grip.hold, muscle: @grip.muscle, easeMs: (math/max 0 (- @grip.easeMs (- @t @grip.at))), fresh: (= @t (default (array/first @times) 0)), x: 0, y: 0, z: 0, yaw: 0, held: (default @grip.held @wear.held), stand: true }))),
+                    hits: (array/flatten (array/map @mine (fn m (let ((b : SceneryBlow? @m.blow)) (if (= @b null) [] [{ at: @m.at, body: @b.body, px: @b.x, py: @b.z, pz: @b.y, x: 0, y: 0, z: 0 }]))))) }))))
+          }))
+    }
+
+    emits {
+      SCENERY_READY -> external { bodies : [PhysBody]!, drawn : [PhysDrawn]!, drives : [string]!, figures : [CastFigure]!, lifts : [CueLift]!, drivers : [CueDriver]!, holds : [StageSpan]! }
+        @description "The scene as the engine takes it, ready for ACTOR_SCENE."
+        @tier "primary"
+      SCENERY_FAILED -> external { message : string! }
+        @description "A part or a person is not told well enough, and which."
+        @tier "primary"
+      SCENERY_CHECKED -> internal { }
+    }
+
+    listens {
+      SCENERY_SET { parts : [SceneryPart]!, cast : [SceneryActor]!, holds : [StageSpan]! }
+        @description "The parts, actors and held moments of the reel that starts, as STAGE_PARTS tells them. A part without solid touches nothing. A model says where its body begins and ends, lo and hi, in metres from its own origin and unturned, and foot, how low it reaches, when that is lower than lo; rolls makes a cylinder round instead of standing on its rim."
+    }
+
+    config {
+      matters : Map string SceneryMatter = {}
+        @label "Materials"
+        @description "What solids are made of, by name: friction, how firmly it holds on to what it touches, 0 to about 1.2."
+        @tier "domain"
+      wears : [SceneryWear] = []
+        @label "Bodies of roles"
+        @description "Which role of the cast wears which model of the engine; lift is how far the model's origin lies above its soles in metres, held what it carries. An actor whose role is not here keeps playing its clips without a body."
+        @tier "domain"
+      moments : [SceneryMoment] = []
+        @label "Moments"
+        @description "When a person's grip on the clip changes, in order of time: hold 1 and muscle 1 follow it exactly, less gives way, 0 falls; easeMs is how long the change takes, held what stays in its hands from then on, and blow a push in newton seconds on the middle of one body, in stage axes."
+        @tier "domain"
+      lifts : [SceneryLift] = []
+        @label "Lifts"
+        @description "Driven parts that go up and down together, and their runs: by metres, never faster than speed, gaining and losing speed by gain."
+        @tier "domain"
+      drivers : [SceneryDriver] = []
+        @label "Drivers"
+        @description "Where each car goes from each time on, in stage axes, how fast, and whether it stops there."
+        @tier "domain"
+    }
+  }
+
+  page boot as PhysicsSceneryPage -> PhysicsScenery
+}

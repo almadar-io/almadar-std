@@ -1,6 +1,6 @@
 app std-physics-cues [
-  version: "2.0.0",
-  description: "std-physics-cues - turns the timelines of a whole cast into the aims the bodies node of the physics engine takes each step, pure arithmetic, no I/O. CUES_SET { lines } loads one timeline of cues and hits per figure; every CUES_AT { ms } answers CUES_AIMS { aims, at } with one aim per figure: the clip and its time of the cue in force, the fade from the cue before, hold, muscle, place and turn eased from where the cue before had got to, whether it stands on what lies under it and on which body, and the hits passed since the last answer. Every refusal is CUES_FAILED { message }. Units are metres and radians, times are milliseconds, clip times are seconds."
+  version: "2.1.0",
+  description: "std-physics-cues - turns the timelines of a whole cast into the aims the bodies node of the physics engine takes each step, pure arithmetic, no I/O. CUES_SET { lines } loads one timeline of cues and hits per figure; every CUES_AT { ms } answers CUES_AIMS { aims, at } with one aim per figure: the clip and its time of the cue in force, the fade from the cue before, hold, muscle, place and turn eased from where the cue before had got to, whether it stands on what lies under it and on which body, and the hits passed since the last answer. A figure with marks walks: its place and turn come from the marks, reached in ms, evenly when steady, else easing in and out, and at once, as a fresh start, when ms is 0. Lifts and drivers keep the same clock: a run of a lift moves its body by so many metres, gaining speed and braking by gain metres per second squared and never faster than speed; a driver's leg is where its car goes from that time on. Every refusal is CUES_FAILED { message }. Units are metres and radians, times are milliseconds, clip times are seconds."
 ]
 ;; @capabilities "animation timeline, clip cross fade, timed hits, aim for a physics figure"
 
@@ -10,12 +10,21 @@ type CuePlace = { hold : number!, muscle : number!, x : number!, y : number!, z 
 type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string? }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type CueClip = { name : string!, seconds : number! }
-type CueLine = { of : string!, cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]! }
+type CueMark = { at : number!, ms : number!, x : number!, y : number!, z : number!, yaw : number!, steady : boolean? }
+type CueLine = { of : string!, cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]!, marks : [CueMark]? }
+type CueRide = { at : number!, by : number!, speed : number!, gain : number! }
+type CueLift = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, runs : [CueRide]! }
+type CueLeg = { at : number!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type CueDriver = { car : string!, legs : [CueLeg]! }
+type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
+type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
 
 orbital PhysicsCuesOrbital {
   entity CueRun [runtime] {
     id : string!
     lines : [CueLine] @description "The timelines, each in order of time; empty until a CUES_SET passed every check." = []
+    lifts : [CueLift] @description "The platforms and their runs, each in order of time." = []
+    drivers : [CueDriver] @description "The cars and their legs, each in order of time." = []
     asked : boolean @description "True once an answer was given since the cues were set." = false
     last : number @description "The ms of the answer before; hits at or before it are done." = 0
     err : string @description "Why the last CUES_SET was refused; blank when it was sound." = ""
@@ -32,8 +41,11 @@ orbital PhysicsCuesOrbital {
                 (if (< (array/len @l.cues) 1) (str/concat @l.of ": no cues given")
                   (if (array/some (array/range 1 (array/len @l.cues)) (fn i (< (default (array/nth @times @i) 0) (default (array/nth @times (- @i 1)) 0)))) (str/concat @l.of ": cues must be in order of time")
                     (if (!= @lost null) (str/concat @l.of ": cue at " (default (object/get @lost "at") 0) ": no such clip: " (default (object/get @lost "clip") "")) ""))))))))
-          (set @entity.err (if (< (array/len ?lines) 1) "no timelines given" (default (array/find @faults (fn f (!= @f ""))) ""))))
+          (let ((stuck : CueLift? (array/find (default ?lifts []) (fn l (array/some @l.runs (fn r (or (<= @r.speed 0) (<= @r.gain 0))))))) (lost : CueDriver? (array/find (default ?drivers []) (fn d (!= (default (object/get (default (array/first @d.legs) {}) "at") -1) 0)))))
+            (set @entity.err (if (< (+ (array/len ?lines) (+ (array/len (default ?lifts [])) (array/len (default ?drivers [])))) 1) "no timelines given" (if (!= @stuck null) (str/concat @stuck.id ": a run needs a speed and a gain above 0") (if (!= @lost null) (str/concat @lost.car ": the first leg must start at 0") (default (array/find @faults (fn f (!= @f ""))) "")))))))
         (set @entity.lines (if (= @entity.err "") ?lines []))
+        (set @entity.lifts (if (= @entity.err "") (default ?lifts []) []))
+        (set @entity.drivers (if (= @entity.err "") (default ?drivers []) []))
         (set @entity.asked false)
         (set @entity.last 0)
         (emit CUES_CHECKED { })
@@ -41,14 +53,22 @@ orbital PhysicsCuesOrbital {
       CUES_CHECKED -> idle when (!= @entity.err "")
         (emit CUES_FAILED { message: @entity.err })
 
-      CUES_AT -> idle when (< (array/len @entity.lines) 1)
+      CUES_AT -> idle when (< (+ (array/len @entity.lines) (+ (array/len @entity.lifts) (array/len @entity.drivers))) 1)
         (emit CUES_FAILED { message: "set the cues before asking" })
 
       CUES_AT -> idle when (array/some @entity.lines (fn l (not (array/some @l.cues (fn c (<= @c.at ?ms))))))
         (emit CUES_FAILED { message: (str/concat "no cue at or before " ?ms) })
 
-      CUES_AT -> idle when (and (> (array/len @entity.lines) 0) (not (array/some @entity.lines (fn l (not (array/some @l.cues (fn c (<= @c.at ?ms))))))))
-        (emit CUES_AIMS { at: ?ms, aims: (array/map @entity.lines (fn l
+      CUES_AT -> idle when (and (> (+ (array/len @entity.lines) (+ (array/len @entity.lifts) (array/len @entity.drivers))) 0) (not (array/some @entity.lines (fn l (not (array/some @l.cues (fn c (<= @c.at ?ms))))))))
+        (emit CUES_AIMS { at: ?ms,
+          drives: (array/map @entity.lifts (fn l (let ((gone (array/reduce (array/filter @l.runs (fn r (<= @r.at ?ms))) 0 (fn (sum r)
+            (let ((far (math/abs @r.by)) (t (/ (- ?ms @r.at) 1000)))
+              (let ((top (math/min @r.speed (default (math/sqrt (* @far @r.gain)) 0))))
+                (let ((rise (default (/ @top @r.gain) 0)) (long (+ (default (/ @far @top) 0) (default (/ @top @r.gain) 0))))
+                  (let ((way (if (>= @t @long) @far (if (< @t @rise) (* 0.5 (* @r.gain (* @t @t))) (if (> @t (- @long @rise)) (- @far (* 0.5 (* @r.gain (* (- @long @t) (- @long @t))))) (* @top (- @t (* 0.5 @rise))))))))
+                    (+ @sum (if (< @r.by 0) (- 0 @way) @way)))))))))) { id: @l.id, x: @l.x, y: (+ @l.y @gone), z: @l.z, qx: @l.qx, qy: @l.qy, qz: @l.qz, qw: @l.qw }))),
+          goals: (array/map @entity.drivers (fn d (let ((leg : CueLeg (default (array/last (array/filter @d.legs (fn q (<= @q.at ?ms)))) { at: 0, x: 0, z: 0, speed: 0, stops: true, slow: 1, park: true }))) { car: @d.car, x: @leg.x, z: @leg.z, speed: @leg.speed, stops: @leg.stops, slow: @leg.slow, park: @leg.park }))),
+          aims: (array/map @entity.lines (fn l
           (let ((ms ?ms) (i (- (array/len (array/filter @l.cues (fn c (<= @c.at ?ms)))) 1)) (back (and @entity.asked (< ?ms @entity.last))) (was (if @entity.asked (- (array/len (array/filter @l.cues (fn c (<= @c.at @entity.last)))) 1) -1)))
             (let ((cue (default (array/nth @l.cues @i) { at: 0, clip: "", skip: 0, speed: 1, loop: false, fadeMs: 0, hold: 0, muscle: 0, easeMs: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [] })) (prev (default (array/nth @l.cues (math/max 0 (- @i 1))) { at: 0, clip: "", skip: 0, speed: 1, loop: false, fadeMs: 0, hold: 0, muscle: 0, easeMs: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [] })))
               (let ((first (default (array/nth @l.cues 0) @cue)) (since (- @ms @cue.at)) (times (array/map (list @cue @prev) (fn c (let ((long (default (object/get (default (array/find @l.clips (fn k (= @k.name @c.clip))) { name: "", seconds: 0 }) "seconds") 0)) (t (+ @c.skip (* (/ (- @ms @c.at) 1000) @c.speed)))) (if (<= @long 0) 0 (if @c.loop (default (math/mod @t @long) 0) (math/min @t @long))))))))
@@ -59,6 +79,8 @@ orbital PhysicsCuesOrbital {
                         { hold: (+ @s.hold (* (- @to.hold @s.hold) @e)), muscle: (+ @s.muscle (* (- @to.muscle @s.muscle) @e)), x: (+ @s.x (* (- @to.x @s.x) @e)), y: (+ @s.y (* (- @to.y @s.y) @e)), z: (+ @s.z (* (- @to.z @s.z) @e)), yaw: (+ @s.yaw (* @e (- @turned (* 6.283185307179586 (math/floor (default (/ (+ @turned 3.141592653589793) 6.283185307179586) 0)))))) })))))))
                 (let ((fading (and (> @i 0) (< @since @cue.fadeMs))) (ease (if (or (= @i 0) (<= @cue.easeMs 0)) 1 (math/min 1 (default (/ @since @cue.easeMs) 1)))) (turn (- @cue.yaw @start.yaw)))
                   (let ((short (- @turn (* 6.283185307179586 (math/floor (default (/ (+ @turn 3.141592653589793) 6.283185307179586) 0))))))
+                    (let ((walk : CueMark? (if (= @l.marks null) null (array/reduce (array/filter (default @l.marks []) (fn q (<= @q.at @ms))) (as (default (array/first (default @l.marks [])) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) CueMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @ms @k.at) @k.ms) 1))))) (let ((e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } CueMark)))))))
+                          (leapt (array/some (default @l.marks []) (fn q (and (<= @q.ms 0) (and (<= @q.at @ms) (or (not @entity.asked) (> @q.at @entity.last))))))))
                     (let ((aim : PhysAim {
                       of: @l.of,
                       clip: @cue.clip,
@@ -68,23 +90,23 @@ orbital PhysicsCuesOrbital {
                       share: (if @fading (default (/ @since @cue.fadeMs) 1) 1),
                       hold: (+ @start.hold (* (- @cue.hold @start.hold) @ease)),
                       muscle: (+ @start.muscle (* (- @cue.muscle @start.muscle) @ease)),
-                      fresh: (or @back (array/some (array/slice @l.cues (+ @was 1) (+ @i 1)) (fn c @c.fresh))),
-                      x: (+ @start.x (* (- @cue.x @start.x) @ease)),
-                      y: (+ @start.y (* (- @cue.y @start.y) @ease)),
-                      z: (+ @start.z (* (- @cue.z @start.z) @ease)),
-                      yaw: (if (>= @ease 1) @cue.yaw (+ @start.yaw (* @short @ease))),
+                      fresh: (or (or @back @leapt) (array/some (array/slice @l.cues (+ @was 1) (+ @i 1)) (fn c @c.fresh))),
+                      x: (if (!= @walk null) @walk.x (+ @start.x (* (- @cue.x @start.x) @ease))),
+                      y: (if (!= @walk null) @walk.y (+ @start.y (* (- @cue.y @start.y) @ease))),
+                      z: (if (!= @walk null) @walk.z (+ @start.z (* (- @cue.z @start.z) @ease))),
+                      yaw: (if (!= @walk null) @walk.yaw (if (>= @ease 1) @cue.yaw (+ @start.yaw (* @short @ease)))),
                       held: @cue.held,
                       stand: (= @cue.stand true),
                       on: @cue.on,
                       blows: (if @back [] (array/map (array/filter @l.hits (fn h (and (<= @h.at @ms) (or (not @entity.asked) (> @h.at @entity.last))))) (fn h { body: @h.body, px: @h.px, py: @h.py, pz: @h.pz, x: @h.x, y: @h.y, z: @h.z })))
-                    })) @aim))))))))) })
+                    })) @aim)))))))))) })
         (set @entity.asked true)
         (set @entity.last ?ms)
     }
 
     emits {
-      CUES_AIMS -> external { aims : [PhysAim]!, at : number! }
-        @description "What every figure tries to do at the asked time, ready for BODIES_STEP."
+      CUES_AIMS -> external { aims : [PhysAim]!, drives : [PhysDrive]!, goals : [PhysGoal]!, at : number! }
+        @description "What every figure tries to do at the asked time, where every lift is and where every driver goes, ready for BODIES_STEP."
         @tier "primary"
       CUES_FAILED -> external { message : string! }
         @description "The cues could not be set or answered, and why."
@@ -93,8 +115,8 @@ orbital PhysicsCuesOrbital {
     }
 
     listens {
-      CUES_SET { lines : [CueLine]! }
-        @description "Load the timelines, one per figure. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw over easeMs from where the cue before had got to. hits push a body once when their time is passed. clips gives each clip's length in seconds. stand puts the place on whatever lies under it, on names the body the place is seen from."
+      CUES_SET { lines : [CueLine]!, lifts : [CueLift], drivers : [CueDriver] }
+        @description "Load the timelines, one per figure. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw over easeMs from where the cue before had got to. hits push a body once when their time is passed. clips gives each clip's length in seconds. stand puts the place on whatever lies under it, on names the body the place is seen from. marks, where given, take the place of the cues' x, y, z and yaw. A lift starts at its place and turn; its runs add up. A driver needs a leg at 0."
       CUES_AT { ms : number! }
         @description "Ask for the aims at this time of the timeline. A time earlier than the one before starts over from there."
     }
