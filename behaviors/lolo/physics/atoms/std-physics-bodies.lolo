@@ -13,7 +13,7 @@ type FigClip = { name : string!, seconds : number!, tracks : [FigTrack]! }
 type PhysSkin = { bones : [FigBone]!, clips : [FigClip]!, keys : bytes!, binds : bytes!, tall : number! }
 type PhysThing = { id : string!, hand : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
-type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]! }
+type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, at : number? }
 type PhysSlot = { id : string!, offset : number! }
 type PhysPush = { x : number!, y : number!, z : number! }
 
@@ -31,6 +31,7 @@ orbital PhysicsBodiesOrbital {
     skinned : int @description "How many bones the skin has; 0 for bodies alone." = 0
     blows : [PhysBlow] @description "Blows not yet given to the solver, which takes two in one step." = []
     fresh : boolean @description "A fresh start asked for while a step was running." = false
+    lastAt : number @description "The clock of the last aim the solver was given; -1 before the first." = -1
     aim : [number] @description "The step's 32 whole numbers, millionths where the value is not a count." = []
     tail : bytes @description "Keys and inverse binds of the skin, as they came." = ""
     split : int @description "How many of the values describe bodies; the rest is the plan." = 0
@@ -128,7 +129,8 @@ orbital PhysicsBodiesOrbital {
             (set @entity.aim (array/map (list (array/indexOf @entity.clips @a.clip) (* 1000000 @a.seconds) (array/indexOf @entity.clips @a.before) (* 1000000 @a.beforeSeconds) (* 1000000 @a.share) (* 1000000 @a.hold) (* 1000000 @a.muscle) (if (or @a.fresh @entity.fresh) 1000000 0) (* 1000000 @a.x) (* 1000000 @a.y) (* 1000000 @a.z) (* 1000000 @a.yaw)
               (array/indexOf @entity.ids @one.body) (* 1000000 @one.px) (* 1000000 @one.py) (* 1000000 @one.pz) (* 1000000 @one.x) (* 1000000 @one.y) (* 1000000 @one.z) 0
               (array/indexOf @entity.ids @two.body) (* 1000000 @two.px) (* 1000000 @two.py) (* 1000000 @two.pz) (* 1000000 @two.x) (* 1000000 @two.y) (* 1000000 @two.z) 0
-              (array/reduce @entity.hands 0 (fn (sum t) (if (array/includes @a.held @t) (+ @sum (default (math/pow 2 (array/indexOf @entity.hands @t)) 0)) @sum))) 0 0 0) (fn v (math/round @v))))))
+              (array/reduce @entity.hands 0 (fn (sum t) (if (array/includes @a.held @t) (+ @sum (default (math/pow 2 (array/indexOf @entity.hands @t)) 0)) @sum))) (if (or (= @payload.aim.at null) (< @entity.lastAt 0)) 0 (* 1000 (math/max 0 (- (default @payload.aim.at 0) @entity.lastAt)))) 0 0) (fn v (math/round @v))))))
+        (set @entity.lastAt (default @payload.aim.at -1))
         (emit BODIES_AIMED { })
       BODIES_START -> ready
         (emit BODIES_FAILED { message: "stop the bodies before starting others" })
@@ -197,7 +199,7 @@ orbital PhysicsBodiesOrbital {
         @description "Load one figure. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. skin (std-physics-figure makes it) lets the figure follow clips and answers bone matrices; things (std-physics-grip makes them) are bodies a hand holds until a step no longer names them in held."
         @synonyms "ragdoll, rigid bodies, physics world, jointed figure"
       BODIES_STEP { aim : PhysAim? }
-        @description "Advance by stepMs. aim says what the figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point. Without aim the bodies are left to themselves. A step asked for while one is still running is dropped, but its blows and its fresh start are kept for the next."
+        @description "Advance by stepMs. aim says what the figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; at is the clock of the aim in milliseconds, so that after a late frame the way since the last aim is not taken for speed. Without aim the bodies are left to themselves. A step asked for while one is still running is dropped, but its blows and its fresh start are kept for the next."
       BODIES_STOP { }
         @description "Release the memory and the device."
       F32.F32_ENCODED -> BODIES_ENCODED
@@ -346,8 +348,8 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
       // a clip may pass a joint's limits; the limits open that far, so that letting go of the clip never throws the limb back
       let shown = away(mul(inv(t.rest), rest)); t.low = min(t.low, shown); t.high = max(t.high, shown); t.rest = rest; }
     else if (t.thing >= 0) { let q = mul(aim[t.a][1], t.rest); aim[t.b] = array(vec4(aim[t.a][0].xyz + turn(aim[t.a][1], t.ra) - turn(q, t.rb), 0.0), q); } tied[j] = t; }
-  let led = bones > 0u && ((hold >= 1.0 && muscle >= 1.0) || tune.w > 0.0);
-  if (led) { for (var k = 0u; k < n; k++) { var b = bodies[k]; if (tune.w > 0.0) { b.v = vec4(0.0, 0.0, 0.0, b.v.w); b.w = vec4(0.0, 0.0, 0.0, b.w.w); } else { let d = mul(aim[k][1], inv(b.q)); b.v = vec4((aim[k][0].xyz - b.x.xyz) / dt, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / dt, b.w.w); }
+  let took = max(dt, fine(12u).y); let led = bones > 0u && ((hold >= 1.0 && muscle >= 1.0) || tune.w > 0.0);
+  if (led) { for (var k = 0u; k < n; k++) { var b = bodies[k]; if (tune.w > 0.0) { b.v = vec4(0.0, 0.0, 0.0, b.v.w); b.w = vec4(0.0, 0.0, 0.0, b.w.w); } else { let d = mul(aim[k][1], inv(b.q)); b.v = vec4((aim[k][0].xyz - b.x.xyz) / took, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / took, b.w.w); }
       b.x = vec4(aim[k][0].xyz, b.x.w); b.q = aim[k][1]; bodies[k] = b; press[k] = vec2(0.0); } }
   for (var e = 8u; e < 12u; e += 2u) { let k = bitcast<i32>(plan[e].x); if (k < 0) { continue; } let p = fine(e).yzw; let r = turn(bodies[k].q, fine(e + 1u).xyz); bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(u32(k), cross(r, p)), 0.0); }
   if (!led && bones > 0u) {

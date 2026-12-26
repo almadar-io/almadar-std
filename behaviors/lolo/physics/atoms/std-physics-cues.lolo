@@ -5,7 +5,7 @@ app std-physics-cues [
 ;; @capabilities "animation timeline, clip cross fade, timed hits, aim for a physics figure"
 
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
-type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]! }
+type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, at : number? }
 type CuePlace = { hold : number!, muscle : number!, x : number!, y : number!, z : number!, yaw : number! }
 type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]! }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
@@ -76,6 +76,7 @@ orbital PhysicsCuesOrbital {
                       z: (+ @start.z (* (- @cue.z @start.z) @ease)),
                       yaw: (if (>= @ease 1) @cue.yaw (+ @start.yaw (* @short @ease))),
                       held: @cue.held,
+                      at: @ms,
                       blows: (if @back [] (array/map (array/filter @entity.hits (fn h (and (<= @h.at @ms) (or (not @entity.asked) (> @h.at @entity.last))))) (fn h { body: @h.body, px: @h.px, py: @h.py, pz: @h.pz, x: @h.x, y: @h.y, z: @h.z })))
                     } })
                     (set @entity.asked true)
