@@ -81,7 +81,6 @@ orbital RowStorePostgresOrbital {
   type PgAuth = { code : number!, body : bytes! }
   type PgSeen = { pos : number!, err : boolean!, nd : number!, nb : number!, na : number!, tail : bytes! }
   type PgScan = { pos : number!, cols : [PgCol]!, raw : [PgRaw]!, err : PgErr!, auth : [PgAuth]!, done : boolean!, stop : boolean!, bad : boolean!, tag : string! }
-  type SlotWait = { key : string!, limit : number! }
   type PgPooled = { sock : number!, uses : number!, schema : SchemaCache?, types : SchemaCache? }
   type PgKindsCached = { kinds : ColumnKinds!, types : ColumnKinds! }
   type PgProof = { frame : bytes?, sig : bytes?, error : string! }
@@ -168,59 +167,6 @@ orbital RowStorePostgresOrbital {
     countBinds : [PgBind] @description "The binds of the count statement" = []
   }
 
-  entity RowStoreGate [runtime, shared] {
-    id : string!
-    holders : [string] @description "The keys of the asks holding an open-session slot" = []
-    waiting : [SlotWait] @description "The asks waiting for a slot, oldest first, each with the maxOpen it was asked under" = []
-  }
-
-  trait OpenGate -> RowStoreGate {
-    initial: counting
-
-    state counting {
-      INIT -> counting
-      SLOT_ASK -> counting when (< (array/len @entity.holders) ?limit)
-        (set @entity.holders (array/concat @entity.holders [?key]))
-        (emit SLOT_GRANTED { key: ?key })
-      SLOT_ASK -> counting when (>= (array/len @entity.holders) ?limit)
-        (set @entity.waiting (array/concat @entity.waiting [{ key: ?key, limit: ?limit }]))
-      SLOT_DONE -> counting when (and (array/includes @entity.holders ?key) (> (array/len @entity.waiting) 0))
-        (emit SLOT_GRANTED { key: (default (object/get (array/first @entity.waiting) "key") "") })
-        (set @entity.holders (array/concat (array/filter @entity.holders (fn h (!= @h ?key))) [(default (object/get (array/first @entity.waiting) "key") "")]))
-        (set @entity.waiting (array/drop @entity.waiting 1))
-      SLOT_DONE -> counting when (and (array/includes @entity.holders ?key) (= (array/len @entity.waiting) 0))
-        (set @entity.holders (array/filter @entity.holders (fn h (!= @h ?key))))
-      SLOT_DONE -> counting when (not (array/includes @entity.holders ?key))
-    }
-
-    emits {
-      SLOT_GRANTED -> external {
-        key : string!
-      }
-    }
-
-    listens {
-      RowStoreDriver.PG_SLOT_ASK -> SLOT_ASK
-      RowStoreDriver.ROW_FOUND -> SLOT_DONE
-      RowStoreDriver.ROWS_LISTED -> SLOT_DONE
-      RowStoreDriver.ROWS_PAGE -> SLOT_DONE
-      RowStoreDriver.ROWS_IDS -> SLOT_DONE
-      RowStoreDriver.ROWS_WRITTEN -> SLOT_DONE
-      RowStoreDriver.ROWS_INDEXES_ENSURED -> SLOT_DONE
-      RowStoreDriver.STORE_UNSUPPORTED -> SLOT_DONE
-      RowStoreDriver.STORE_FAILED -> SLOT_DONE
-      RowStoreDriver.SQL_ROWS -> SLOT_DONE
-      RowStoreDriver.SQL_FAILED -> SLOT_DONE
-      SLOT_ASK {
-        key : string!
-        limit : number!
-      }
-      SLOT_DONE {
-        key : string!
-      }
-    }
-  }
-
   trait ReplyTimer = Delay.traits.Delay {
     listens {
       RowStoreDriver.REPLY_WAIT -> START
@@ -278,11 +224,11 @@ orbital RowStorePostgresOrbital {
         @tier "infra"
       poolMax : number = 8
         @label "Idle sessions kept per URL"
-        @description "With a pool, the most idle sessions the pool keeps under one connection URL: a session whose ask ends when that many are already parked is terminated and closed instead of put back (the count is read just before the put, so asks that finish at the same instant can overshoot by the number of asks in flight). 0 keeps no bound. It bounds idle sessions, never the sessions open for asks in flight. Bounded by default (8, G-CROSS-1201): an ask frees its maxOpen slot when its answer is emitted, before its session is put back, so a granted ask can find the pool empty and open another; with no idle bound those sessions piled up (97 idle on the erlang box at 160 users, 2026-12-16) and Postgres refused the rest."
+        @description "With a pool, the most idle sessions the pool keeps under one connection URL: a session whose ask ends when that many are already parked is terminated and closed instead of put back (the count is read just before the put, so asks that finish at the same instant can overshoot by the number of asks in flight). 0 keeps no bound. It bounds idle sessions, never the sessions open for asks in flight. Bounded by default (8, G-CROSS-1201): an ask stops counting toward maxOpen when it is answered, before its session is put back, so a held ask let in then can find the pool empty and open another; with no idle bound those sessions piled up (97 idle on the erlang box at 160 users, 2026-12-16) and Postgres refused the rest."
         @tier "infra"
       maxOpen : number = 8
-        @label "Most sessions open at once"
-        @description "The most sessions open at the same time for asks in flight under this driver, across every ask of the program (poolMax bounds only the idle ones). Bounded by default (8, owner 2026-12-14, G-CROSS-1201): a box's Postgres admits about 100 sessions shared by every app on it, and an unbounded driver under load is refused past that while its pages still answer; 0 removes the bound, for a composition with no OpenGate beside the driver. An ask that finds this many busy waits in a queue on the OpenGate trait's shared entity, oldest first, and starts when an answered ask frees its slot; the slot is freed when the ask's answer (rows, STORE_FAILED, SQL_ROWS and the rest) is emitted. Needs the OpenGate trait composed beside the driver, with its listens naming the driver; 0 keeps no bound."
+        @label "Most asks answered at once"
+        @description "The most asks this driver answers at the same time, across the whole program; 0 for no bound. The kernel holds any further ask, oldest first, until one has been answered (EXEC-STORE-4). poolMax bounds only the idle sessions. Bounded by default (8, owner 2026-12-14, G-CROSS-1201): a box's Postgres admits about 100 sessions shared by every app on it, and an unbounded driver under load is refused past that while its pages still answer."
         @tier "infra"
       poolUses : number = 256
         @label "Asks per pooled session"
@@ -1453,15 +1399,9 @@ orbital RowStorePostgresOrbital {
       PG_IO_FAILED -> ready
         (emit REPLY_WAIT_DONE { key: "recv" })
         (emit STORE_FAILED { key: @entity.key, message: (str/concat "cannot connect to " @config.host ":" @config.port ": " @payload.error) })
-      PG_OPEN -> connecting when (and (= @config.maxOpen 0) (= @config.pool ""))
+      PG_OPEN -> connecting when (= @config.pool "")
         (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
-      PG_OPEN -> connecting when (and (= @config.maxOpen 0) (!= @config.pool ""))
-        (kv/scan @config.pool (str/concat (if (= @entity.connUrl "") (if (= @config.url "") (str/concat "postgres://" @config.user "@" @config.host ":" @config.port "/" @config.database) @config.url) @entity.connUrl) "#") 1 { emit: { success: PG_POOL_LISTED, failure: PG_POOL_FAILED } })
-      PG_OPEN -> connecting when (> @config.maxOpen 0)
-        (emit PG_SLOT_ASK { key: @entity.key, limit: @config.maxOpen })
-      PG_SLOT_GRANTED -> connecting when (and (= ?key @entity.key) (= @config.pool ""))
-        (os/tcp-connect @config.host @config.port { key: "connect" emit: { success: PG_CONNECTED, failure: PG_IO_FAILED } })
-      PG_SLOT_GRANTED -> connecting when (and (= ?key @entity.key) (!= @config.pool ""))
+      PG_OPEN -> connecting when (!= @config.pool "")
         (kv/scan @config.pool (str/concat (if (= @entity.connUrl "") (if (= @config.url "") (str/concat "postgres://" @config.user "@" @config.host ":" @config.port "/" @config.database) @config.url) @entity.connUrl) "#") 1 { emit: { success: PG_POOL_LISTED, failure: PG_POOL_FAILED } })
       PG_POOL_LISTED -> connecting when (> (array/len @payload.value.entries) 0)
         (set @entity.lease (object/get (default (as (object/get (array/first @payload.value.entries) "value") PgPooled) { sock: -1, uses: 0 }) "sock"))
@@ -2422,10 +2362,6 @@ orbital RowStorePostgresOrbital {
         outcome : RowWriteOutcome!
       }
         @tier "internal"
-      PG_SLOT_ASK -> external {
-        key : string!
-        limit : number!
-      }
       REPLY_WAIT -> external {
         key : string!
         delayMs : number!
@@ -2445,7 +2381,6 @@ orbital RowStorePostgresOrbital {
 
     listens {
       ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
-      OpenGate.SLOT_GRANTED -> PG_SLOT_GRANTED
       ROW_READ {
         key : string!
         entityType : string!
@@ -2500,9 +2435,6 @@ orbital RowStorePostgresOrbital {
       }
         @description "Declare the stored fields and index paths of an entity type, after the column types are read: with fields, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS for each absent field and ALTER COLUMN TYPE where Postgres casts without loss (never a drop); then one CREATE INDEX IF NOT EXISTS per path. The kernel sends it once before the first ask for the entity. url, when given, is the connection URL for this ask in place of the url knob; a held session opened on another URL refuses the ask."
         @tier "internal"
-      PG_SLOT_GRANTED {
-        key : string!
-      }
       REPLY_TIMER_ELAPSED {
         key : string
         waitedMs : number!
@@ -2519,5 +2451,5 @@ orbital RowStorePostgresOrbital {
     }
   }
 
-  page boot as RowStorePostgresStart -> RowStoreDriver, ReplyTimer, OpenGate
+  page boot as RowStorePostgresStart -> RowStoreDriver, ReplyTimer
 }
