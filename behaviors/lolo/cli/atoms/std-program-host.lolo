@@ -11,8 +11,6 @@ type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type HostOpened = { guest : string! }
 type AppDispatchError = { code : string?, status : number?, kind : string?, message : string? }
-type AppHostCode = { code : string!, category : string!, description : string! }
-type AppHostCodes = { sessionEnded : AppHostCode! }
 type HostLazyPage = { orbital : string!, orbRef : string! }
 type HostLazy = { orbital : string!, program : SExpr! }
 type HostKernelGrant = { target : string!, kinds : [string]! }
@@ -30,7 +28,7 @@ type AppPinsRead = { ended : [string]! }
 type AppHook = { inbound : string!, body : string!, headers : Map string string, clientId : string? }
 type AppAddress = string | AppHook
 type AppGather = { want : number!, got : number!, names : [string]!, apps : [AppListed]! }
-type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, guestOnly : boolean, clientId : string, mounting : boolean }
+type AppWaiting = { key : string!, app : string!, address : AppAddress!, payload : AppValue, options : Map string AppValue?, guestOnly : boolean, clientId : string }
 type HostGrants = { fs : [HostFsGrant]?, exec : [string]?, net : [HostNetGrant]?, credentials : [string]? }
 
 orbital ProgramHostOrbital {
@@ -309,12 +307,7 @@ orbital ProgramHostOrbital {
         (emit APP_FAILED { key: @payload.key, error: "no app or appsDir named for the request" })
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.downApps (fn d (= @d.app @payload.app))))
         (emit APP_FAILED { key: @payload.key, error: "the app is down after repeated crashes", status: 503 })
-      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default @payload.clientId ""))))))
-        (let ((cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
-          (do
-            (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default @payload.clientId "")) { clientId: (default @payload.clientId "") app: @payload.app guest: @cur.guest }))
-            (emit APP_FAILED { key: @payload.key, error: "session ended: mount again with the frames the client holds", status: 409, code: @config.codes.sessionEnded.code })))
-      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))) (not (and (!= (default @payload.clientId "") "") (not (default @payload.mounting false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default @payload.clientId "")))))))
+      APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading)))))
         (let ((cid (default @payload.clientId "")))
           (let ((pin (if (= @cid "") null (object/get @entity.pins (str/concat @payload.app "|" @cid) null))) (cur (array/find @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))))
             (let ((g (if (and (!= @pin null) (array/some @entity.apps (fn a (and (= @a.guest @pin.guest) (not @a.loading))))) @pin.guest @cur.guest)))
@@ -324,12 +317,12 @@ orbital ProgramHostOrbital {
                   (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" @cid) { clientId: @cid app: @payload.app guest: @g })))
                 (emit DISPATCH_RUN { key: @payload.key, app: @payload.app, guest: @g, address: @payload.address, payload: @payload.payload, options: (default @payload.options {}) })))))
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (< (array/len @entity.waiting) @config.maxWaiting))
-        (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
+        (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") }))
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) (not @a.loading))))) (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true) @a.loading))) (>= (array/len @entity.waiting) @config.maxWaiting))
         (emit APP_FAILED { key: @payload.key, error: "the app is still loading and its queue of waiting requests is full", status: 503 })
       APP_REQUEST -> serving when (and (!= @payload.app "") (!= @config.appsDir "") (not (array/some @entity.apps (fn a (and (= @a.name @payload.app) (default @a.current true))))))
         (set @entity.apps (array/append @entity.apps { name: @payload.app guest: "" lastUsedMs: (time/now) loading: true current: true release: "" }))
-        (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") mounting: (default @payload.mounting false) }))
+        (set @entity.waiting (array/append @entity.waiting { key: @payload.key app: @payload.app address: @payload.address payload: @payload.payload options: (default @payload.options {}) clientId: (default @payload.clientId "") }))
         (emit APP_SLOT_UP { app: @payload.app })
         (os/readlink (str/concat @config.appsDir "/" @payload.app "/current") { key: @payload.app emit: { success: APP_LINK_READ, failure: APP_LINK_UNREAD } })
       APP_GUEST -> serving when (or (= @payload.app "") (= @config.appsDir ""))
@@ -389,14 +382,7 @@ orbital ProgramHostOrbital {
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })
             (emit APP_GUEST_ANSWERED { key: @w.key, guest: @payload.guest })))
-      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") ""))))))
-        (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} clientId: "" })))
-          (do
-            (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
-            (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") "")) { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest }))
-            (emit APP_FAILED { key: @w.key, error: "session ended: mount again with the frames the client holds", status: 409, code: @config.codes.sessionEnded.code })
-            (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })))
-      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)) (not (and (!= (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "") "") (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "mounting") false)) (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "clientId") "")))))))
+      APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (not (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false)))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} })))
           (do
             (set @entity.waiting (array/filter @entity.waiting (fn x (!= @x.key @w.key))))
@@ -526,7 +512,7 @@ orbital ProgramHostOrbital {
       APP_GUEST_ANSWERED -> external { key : string!  guest : string! }
         @description "The guest handle of a hosted app, answering an APP_GUEST under its key."
       APP_FAILED -> external { key : string!  error : string!  status : number?  code : string? }
-        @description "An APP_REQUEST that could not be answered: no app named, the app's file unreadable or refused at open, or the dispatch failed, or (status 409, code SESSION_ENDED) a request from a client with no pin that is not mounting: the client is pinned and must send its mounts again."
+        @description "An APP_REQUEST that could not be answered: no app named, the app's file unreadable or refused at open, or the dispatch failed; the app's own refusal of a request, an ended session's among them, is one of those."
       APP_UNLOADED -> external { app : string! }
         @description "A hosted app was closed: by APP_UNLOAD, because it sat unused past idleMs, or because its current was removed."
       APP_SLOT_LISTED { key : string!, app : string!, apps : [AppListed]! }
@@ -650,10 +636,6 @@ orbital ProgramHostOrbital {
     }
 
     config {
-      codes : AppHostCodes = { sessionEnded: { code: "SESSION_ENDED", category: "session", description: "A request from a client with no pin that is not mounting: the client is pinned and must send its mounts again" } }
-        @label "Failure codes"
-        @description "The codes APP_FAILED carries."
-        @tier "internal"
       appsDir : string = "/srv/orb/apps"
         @label "Apps folder"
         @description "The folder holding one subfolder per app (the std-deploy-host layout under its root /srv/orb; a composer that moves it grants fs read on its own folder), each with its release at <appsDir>/<app>/current (a link to releases/<n>, or a folder), holding app.orb and app.env."
