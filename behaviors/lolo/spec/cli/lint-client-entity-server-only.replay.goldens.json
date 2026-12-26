@@ -111,7 +111,7 @@
                     {
                       "code": "ORB_CLIENT_ENTITY_SERVER_ONLY",
                       "path": "orbitals.Front.traits.Feed",
-                      "message": "Trait 'Feed' reads `Tag`, an auxiliary entity of 'Data', whose every page is a protocol endpoint: that orbital is the server's, and the client program keeps only its own entity, so it carries this trait without the entity it reads (EXEC-ENDPOINT-5)",
+                      "message": "Trait 'Feed' reads `Tag`, an auxiliary entity of 'Data', whose every page is a protocol endpoint: that orbital is the server's, and no trait the client program carries reads its own entity, so the client program carries this trait without the entity it reads (EXEC-ENDPOINT-5)",
                       "suggestion": "Bind the trait to an orbital's own entity, or declare the entity in an orbital the client program carries",
                       "severity": "error"
                     }
@@ -120,6 +120,56 @@
                 }
               }
             ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        }
+      ]
+    },
+    {
+      "id": "an-auxiliary-entity-comes-with-the-orbital-a-carried-trait-keeps-by-reading-its-own-entity",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Data",
+                  "entity": { "name": "Article", "persistence": "persistent", "fields": [{ "name": "id", "type": "string" }] },
+                  "pages": [{ "name": "DataStart", "protocol": "boot" }],
+                  "traits": [{ "name": "ArticleData", "linkedEntity": "Article" }],
+                  "auxiliaryEntities": [{ "name": "Tag", "persistence": "persistent", "fields": [{ "name": "id", "type": "string" }] }]
+                },
+                {
+                  "name": "Front",
+                  "entity": { "name": "Visit", "persistence": "persistent", "fields": [{ "name": "id", "type": "string" }] },
+                  "pages": [{ "name": "Home", "path": "/" }],
+                  "traits": [
+                    { "name": "Feed", "linkedEntity": "Tag" },
+                    { "name": "Latest", "linkedEntity": "Article" }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "LINT_FINISH", "payload": {} }]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [{ "event": "LINT_FOUND", "payload": { "rule": "client-entity-server-only", "findings": [], "scope": "" } }]
           },
           "trait": "OrbLintClientEntityServerOnly"
         }
@@ -331,7 +381,7 @@
                     {
                       "code": "ORB_CLIENT_ENTITY_SERVER_ONLY",
                       "path": "orbitals.Front.traits.Feed",
-                      "message": "Trait 'Feed' reads `Tag`, an auxiliary entity of 'Data', whose every page is a protocol endpoint: that orbital is the server's, and the client program keeps only its own entity, so it carries this trait without the entity it reads (EXEC-ENDPOINT-5)",
+                      "message": "Trait 'Feed' reads `Tag`, an auxiliary entity of 'Data', whose every page is a protocol endpoint: that orbital is the server's, and no trait the client program carries reads its own entity, so the client program carries this trait without the entity it reads (EXEC-ENDPOINT-5)",
                       "suggestion": "Bind the trait to an orbital's own entity, or declare the entity in an orbital the client program carries",
                       "severity": "error"
                     }

@@ -1527,10 +1527,14 @@ orbital ReviewPinsOrbital {
 
     state idle {
       INIT -> idle when (or (= (default ?version "") "") (not (array/some @config.reviews (fn r (and (= @r.name (default ?name "")) (= @r.version (default ?version "")))))))
+        (set @entity.wanted "")
+        (emit LOAD_CANCEL {})
         (emit REVIEW_REFUSED { title: @config.unknownTitle, message: (str/concat (default ?name "") " " (default ?version "")) })
       INIT -> idle when (and (!= (default ?version "") "") (array/some @config.reviews (fn r (and (= @r.name (default ?name "")) (= @r.version (default ?version "")) (!= (default @r.path "") "")))))
         (let ((link (array/find @config.reviews (fn r (and (= @r.name ?name) (= @r.version ?version))))))
           (do
+            (set @entity.wanted "")
+            (emit LOAD_CANCEL {})
             (set @entity.openedPath (default @link.path ""))
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
@@ -1541,6 +1545,7 @@ orbital ReviewPinsOrbital {
         (let ((link (array/find @config.reviews (fn r (and (= @r.name ?name) (= @r.version ?version))))))
           (do
             (set @entity.openedBehavior @link.behavior.behavior)
+            (set @entity.openedPath "")
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
             (set @entity.openedSubject (str/concat @link.name "/" ?version))
@@ -1551,7 +1556,9 @@ orbital ReviewPinsOrbital {
                   (set @entity.wanted "")
                   (emit LOAD_BEHAVIOR { behavior: @leaf.behavior, value: @leaf.value })))
               (if @entity.listed
-                (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior.behavior })
+                (do
+                  (emit LOAD_CANCEL {})
+                  (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior.behavior }))
                 (set @entity.wanted @link.behavior.behavior)))))
       REOPEN -> idle when (!= @entity.openedPath "")
         (emit REVIEW_OPEN { subject: @entity.openedSubject, route: @entity.openedRoute })
@@ -1592,6 +1599,8 @@ orbital ReviewPinsOrbital {
         value : behavior!
       }
         @description "Ask the loader for the behavior of the review link, as the catalog lists it."
+      LOAD_CANCEL -> external { }
+        @description "The review link now open loads nothing from the catalog: the loader ends the load in flight."
       LOAD_PROGRAM_FILE -> external {
         path : string!
       }

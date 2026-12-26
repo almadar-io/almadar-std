@@ -154,7 +154,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { phase: "opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
+        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
       BrowseItemLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -175,9 +175,9 @@ orbital BrowseItemOrbital {
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
         (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data }))
-        (emit BROWSE_SCENE { phase: "loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoadFailed -> error
-        (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: (default ?error "") })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: (default ?error "") })
     }
 
     state browsing {
@@ -196,7 +196,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (emit BROWSE_SCENE { phase: "reopening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: (and @config.keptCopy (= @config.keptView inline)), keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"reopening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: (and @config.keptCopy (= @config.keptView inline)), keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" })
       SET_SCOPE -> browsing
         (set @entity.browsePage 1)
         (set @entity.browseParentId ?value)
@@ -265,10 +265,10 @@ orbital BrowseItemOrbital {
       RowsIncluded -> browsing when @config.relationsIncluded
         (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       BROWSE_RESHOW -> browsing
-        (emit BROWSE_SCENE { phase: "reshown", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"reshown", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (emit BROWSE_SCENE { phase: "loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       ;; A refetch keeps the populated body on screen; only the failure
       ;; itself has to reach the user.
       BrowseItemLoadFailed -> browsing
@@ -299,7 +299,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { phase: "opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
+        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
     }
 
     emits {
@@ -348,6 +348,7 @@ orbital BrowseItemOrbital {
         keptKey : string!
         error : string
         columnHeaders : Map string string
+        selections : [BrowseFilterSelection]!
       }
         @description "The list changed: opening (first load, draw the kept copy or a skeleton), reopening (a reload, keep the rows), loaded (the rows of this page, the filter total and the page count), failed (the first load failed, with the error) or reshown (the master-detail record closed); with the parent id, whether a kept copy is kept and its key."
         @tier "presentation"
@@ -544,6 +545,7 @@ orbital BrowseItemOrbital {
     state shown {
       INIT -> shown
       BROWSE_SCENE -> shown when (= ?phase "opening")
+        (set @entity.filterSelections ?selections)
         (if ?kept
           (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
           (if (= @config.browseLook master-detail)
@@ -554,8 +556,10 @@ orbital BrowseItemOrbital {
                 (render-ui main { type: skeleton, variant: list, rows: 6 })
                 (render-ui main { type: skeleton, variant: table, rows: 6 })))))
       BROWSE_SCENE -> shown when (= ?phase "reopening")
+        (set @entity.filterSelections ?selections)
         (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.filterSelections ?selections)
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -583,6 +587,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> shown when (= ?phase "failed")
         (render-ui main { message: ?error, title: (i18n/t "loadListFailed"), type: alert, variant: error })
       BROWSE_SCENE -> shown when (= ?phase "reshown")
+        (set @entity.filterSelections ?selections)
         (render-ui main {
           children: [@config.masterDetailBodyContent, (if (and (= @config.singlePagePager hide) (<= ?pageCount 1)) null {
             currentPage: ?page
@@ -701,6 +706,7 @@ orbital BrowseItemOrbital {
         keptKey : string!
         error : string
         columnHeaders : Map string string
+        selections : [BrowseFilterSelection]!
       }
         @description "The scene to draw."
         @tier "presentation"
@@ -951,6 +957,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }])
           direction: horizontal
@@ -1016,6 +1023,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }])
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -1081,6 +1089,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }]
           className: w-full
@@ -1141,6 +1150,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }]
           className: w-full
@@ -1201,6 +1211,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -1263,6 +1274,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -1327,6 +1339,7 @@ orbital BrowseItemOrbital {
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
+            selections: @entity.filterSelections
             type: filter-group
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"

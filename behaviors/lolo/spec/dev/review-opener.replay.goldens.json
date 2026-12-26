@@ -3,6 +3,40 @@
   "trait": "ReviewOpener",
   "cases": [
     {
+      "id": "a behavior row forgets the program file opened before it",
+      "config": { "reviews": [{ "name": "friday", "version": "1.2.0", "behavior": { "behavior": "pkg/friday" }, "label": "Friday", "route": "/my-week" }] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "1.2.0" },
+          "entity": { "id": "o", "wanted": "", "leaves": [], "listed": false, "openedBehavior": "", "openedRoute": "/projects", "openedPath": "/srv/orb/apps/old/current/app.orb" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": { "openedPath": "", "openedBehavior": "pkg/friday" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a file row records its own program file over the one before",
+      "config": { "reviews": [{ "name": "friday", "version": "1.1.0", "behavior": { "behavior": "pkg/friday" }, "label": "Friday", "route": "/projects", "path": "/srv/orb/apps/friday/current/app.orb" }] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "1.1.0" },
+          "entity": { "id": "o", "wanted": "", "leaves": [], "listed": false, "openedBehavior": "", "openedRoute": "", "openedPath": "/srv/orb/apps/old/current/app.orb" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": { "openedPath": "/srv/orb/apps/friday/current/app.orb" }
+          }
+        }
+      ]
+    },
+    {
       "id": "a review row that names a program file opens that file without the catalog",
       "config": {
         "reviews": [
@@ -425,6 +459,78 @@
               "REVIEW_OPEN",
               "LOAD_PROGRAM_FILE"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file row ends the load in flight and drops the behavior still waiting for the catalog",
+      "config": { "reviews": [{ "name": "friday", "version": "1.1.0", "behavior": { "behavior": "pkg/friday" }, "label": "Friday", "route": "/projects", "path": "/srv/orb/apps/friday/current/app.orb" }] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "1.1.0" },
+          "entity": { "id": "o", "wanted": "pkg/old", "leaves": [], "listed": false, "openedBehavior": "pkg/old", "openedRoute": "", "openedPath": "" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "LOAD_CANCEL" }, { "event": "LOAD_PROGRAM_FILE" }],
+            "entity": { "wanted": "" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refused link ends the load in flight and drops the behavior still waiting for the catalog",
+      "config": { "reviews": [] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "9.9.9" },
+          "entity": { "id": "o", "wanted": "pkg/old", "leaves": [], "listed": false, "openedBehavior": "pkg/old", "openedRoute": "", "openedPath": "" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "LOAD_CANCEL" }, { "event": "REVIEW_REFUSED" }],
+            "entity": { "wanted": "" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a behavior row the catalog does not list ends the load in flight",
+      "config": { "reviews": [{ "name": "friday", "version": "1.2.0", "behavior": { "behavior": "pkg/gone" }, "label": "Friday", "route": "/my-week" }] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "1.2.0" },
+          "entity": { "id": "o", "wanted": "", "leaves": [], "listed": true, "openedBehavior": "", "openedRoute": "", "openedPath": "" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "LOAD_CANCEL" }, { "event": "REVIEW_REFUSED" }],
+            "neverEmits": ["LOAD_BEHAVIOR"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a behavior row that starts a load cancels nothing",
+      "config": { "reviews": [{ "name": "friday", "version": "1.2.0", "behavior": { "behavior": "pkg/friday" }, "label": "Friday", "route": "/my-week" }] },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": { "name": "friday", "version": "1.2.0" },
+          "entity": { "id": "o", "wanted": "", "leaves": [{ "package": "pkg", "topic": "t", "behavior": "pkg/friday", "kind": "behavior", "value": { "behavior": "pkg/friday" } }], "listed": true, "openedBehavior": "", "openedRoute": "", "openedPath": "" },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "LOAD_BEHAVIOR" }],
+            "neverEmits": ["LOAD_CANCEL"]
           }
         }
       ]

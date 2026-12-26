@@ -1,6 +1,6 @@
 app std-behavior-loader [
   version: "1.0.0",
-  description: "std-behavior-loader — opens one installed behavior to run it live: LOAD_BEHAVIOR { behavior, value } asks the substrate for its resolved program (behavior/resolve) and its knobs and trait names (behavior/describe), and answers BEHAVIOR_PROGRAM { behavior, program } (internal: the program never travels to the browser) then BEHAVIOR_LOADED { behavior, knobs, traits } once both have answered, or BEHAVIOR_FAILED { behavior, error } when the resolved program could not be read. A refused describe does not fail the load: the knobs and trait names are empty. Opening never validates: a behavior that cannot run on its own fails when the host opens it, with the kernel's own reason.",
+  description: "std-behavior-loader — opens one installed behavior to run it live: LOAD_BEHAVIOR { behavior, value } asks the substrate for its resolved program (behavior/resolve) and its knobs and trait names (behavior/describe), and answers BEHAVIOR_PROGRAM { behavior, program } (internal: the program never travels to the browser) then BEHAVIOR_LOADED { behavior, knobs, traits } once both have answered, or BEHAVIOR_FAILED { behavior, error } when the resolved program could not be read. A refused describe does not fail the load: the knobs and trait names are empty. LOAD_CANCEL ends the load in flight, which then answers nothing. A load that is replaced, cancelled or followed by a not-listed LOAD_BEHAVIOR cancel-calls its two asks. Opening never validates: a behavior that cannot run on its own fails when the host opens it, with the kernel's own reason.",
   egress: [],
   fs: { cwd: "**": [read] }
 ]
@@ -17,6 +17,7 @@ orbital BehaviorLoaderOrbital {
   entity BehaviorLoad [runtime] {
     id : string!
     behavior : string = ""
+    attempt : number @description "Which load is the current one: raised by each LOAD_BEHAVIOR that asks. Its asks are keyed behavior-resolve-<attempt> and behavior-describe-<attempt>." = 0
     program : LoaderProgram? @description "The resolved program, as behavior/resolve answered it, held only until BEHAVIOR_PROGRAM hands it on: the entity rides every request a stateless host's client posts." = null
     knobs : [LoaderKnob] = []
     traits : [string] @description "The names of the behavior's traits, every orbital's in order, from behavior/describe." = []
@@ -48,44 +49,74 @@ orbital BehaviorLoaderOrbital {
       LOAD_BEHAVIOR -> idle when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
         (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
       LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+        (set @entity.attempt (+ @entity.attempt 1))
         (set @entity.behavior ?behavior)
         (set @entity.program null)
         (set @entity.knobs [])
         (set @entity.traits [])
         (set @entity.waiting 2)
-        (behavior/resolve ?value { splitPages: @config.splitPages } { emit: { success: RESOLVED, failure: LOAD_FAILED } })
-        (behavior/describe { behavior: ?behavior } { detail: "summary", emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+        (behavior/resolve ?value { splitPages: @config.splitPages } { key: (str/concat "behavior-resolve-" @entity.attempt), emit: { success: RESOLVED, failure: LOAD_FAILED } })
+        (behavior/describe { behavior: ?behavior } { detail: "summary", key: (str/concat "behavior-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+      ;; an answer that lands after its load ended changes nothing
+      RESOLVED -> idle
+      DESCRIBED -> idle
+      DESCRIBE_FAILED -> idle
+      LOAD_FAILED -> idle
+      LOAD_CANCEL -> idle
     }
 
     state loading {
-      INIT -> idle
+      LOAD_CANCEL -> idle when (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous")))
+        (cancel-call (str/concat "behavior-resolve-" @entity.attempt))
+        (cancel-call (str/concat "behavior-describe-" @entity.attempt))
+        (set @entity.program null)
+        (set @entity.waiting 0)
+      ;; a viewer who may not load may not end another's load
+      LOAD_CANCEL -> loading when (not (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))))
+      ;; a page mount while the answers are still to come keeps the load
+      INIT -> loading
       LOAD_BEHAVIOR -> loading when (not (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))))
         (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "Your role may not open behaviors." })
-      LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+      LOAD_BEHAVIOR -> idle when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+        (cancel-call (str/concat "behavior-resolve-" @entity.attempt))
+        (cancel-call (str/concat "behavior-describe-" @entity.attempt))
+        (set @entity.program null)
+        (set @entity.waiting 0)
         (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
       LOAD_BEHAVIOR -> loading when (and (or (= (array/len @config.loadRoles) 0) (array/includes @config.loadRoles (default @user.role "anonymous"))) (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+        ;; replaces the load in flight
+        (cancel-call (str/concat "behavior-resolve-" @entity.attempt))
+        (cancel-call (str/concat "behavior-describe-" @entity.attempt))
+        (set @entity.attempt (+ @entity.attempt 1))
         (set @entity.behavior ?behavior)
+        (set @entity.program null)
+        (set @entity.knobs [])
         (set @entity.traits [])
         (set @entity.waiting 2)
-        (behavior/resolve ?value { splitPages: @config.splitPages } { emit: { success: RESOLVED, failure: LOAD_FAILED } })
-        (behavior/describe { behavior: ?behavior } { detail: "summary", emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
-      RESOLVED -> loading
+        (behavior/resolve ?value { splitPages: @config.splitPages } { key: (str/concat "behavior-resolve-" @entity.attempt), emit: { success: RESOLVED, failure: LOAD_FAILED } })
+        (behavior/describe { behavior: ?behavior } { detail: "summary", key: (str/concat "behavior-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+      RESOLVED -> loading when (= ?key (str/concat "behavior-resolve-" @entity.attempt))
         (set @entity.program ?value)
-        (emit LOAD_STEP {})
-      DESCRIBED -> loading
+        (emit LOAD_STEP { attempt: @entity.attempt })
+      RESOLVED -> loading when (!= ?key (str/concat "behavior-resolve-" @entity.attempt))
+      DESCRIBED -> loading when (= ?key (str/concat "behavior-describe-" @entity.attempt))
         (set @entity.knobs (object/get ?value knobs []))
         (set @entity.traits (array/flatten (array/map ?value.orbitals (fn o (array/map @o.traits (fn t @t.trait))))))
-        (emit LOAD_STEP {})
-      DESCRIBE_FAILED -> loading
-        (emit LOAD_STEP {})
-      LOAD_STEP -> loading when (> @entity.waiting 1)
+        (emit LOAD_STEP { attempt: @entity.attempt })
+      DESCRIBED -> loading when (!= ?key (str/concat "behavior-describe-" @entity.attempt))
+      DESCRIBE_FAILED -> loading when (= ?key (str/concat "behavior-describe-" @entity.attempt))
+        (emit LOAD_STEP { attempt: @entity.attempt })
+      DESCRIBE_FAILED -> loading when (!= ?key (str/concat "behavior-describe-" @entity.attempt))
+      LOAD_STEP -> loading when (!= ?attempt @entity.attempt)
+      LOAD_STEP -> loading when (and (= ?attempt @entity.attempt) (> @entity.waiting 1))
         (set @entity.waiting (- @entity.waiting 1))
-      LOAD_STEP -> idle when (<= @entity.waiting 1)
+      LOAD_STEP -> idle when (and (= ?attempt @entity.attempt) (<= @entity.waiting 1))
         (set @entity.waiting 0)
         (let ((resolved @entity.program)) (if (= @resolved null) (emit BEHAVIOR_FAILED { behavior: @entity.behavior, error: "The resolved program did not arrive." }) (do (emit BEHAVIOR_PROGRAM { behavior: @entity.behavior, program: @resolved }) (emit BEHAVIOR_LOADED { behavior: @entity.behavior, knobs: @entity.knobs, traits: @entity.traits }))))
         (set @entity.program null)
-      LOAD_FAILED -> idle
+      LOAD_FAILED -> idle when (= ?key (str/concat "behavior-resolve-" @entity.attempt))
         (emit BEHAVIOR_FAILED { behavior: @entity.behavior, error: ?error })
+      LOAD_FAILED -> loading when (!= ?key (str/concat "behavior-resolve-" @entity.attempt))
     }
 
     emits {
@@ -105,18 +136,24 @@ orbital BehaviorLoaderOrbital {
         error : string!
       }
         @description "The behavior could not be read or resolved."
-      LOAD_STEP
+      LOAD_STEP {
+        attempt : number!
+      }
       RESOLVED {
         value : LoaderProgram!
+        key : string!
       }
       DESCRIBED {
         value : LoaderDescription!
+        key : string!
       }
       DESCRIBE_FAILED {
         error : string!
+        key : string!
       }
       LOAD_FAILED {
         error : string!
+        key : string!
       }
     }
 
@@ -127,6 +164,8 @@ orbital BehaviorLoaderOrbital {
       }
         @description "Load an installed behavior: its resolved program, knobs and trait names."
         @synonyms "open a behavior, load a behavior to run it live"
+      LOAD_CANCEL -> input { }
+        @description "End the load in flight: it answers nothing."
     }
   }
 

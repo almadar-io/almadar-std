@@ -2,7 +2,7 @@ app std-log-discover [
   version: "1.0.0",
   net: { "127.0.0.1:8088": [tcp], "127.0.0.1:4790": [tcp] },
   fs: { env HOME: ".almadar/rows/**": [read, write, remove, create], env HOME: ".almadar/rows/": [create] },
-  description: "std-log-discover — Discover over the logs of several boxes, each answering std-log-search's log-search hook: the local box (127.0.0.1:8088), this Mac's launchpad (127.0.0.1:4790) and, when its host is set, the remote box, each read by its own std-http-client whose credential knob puts the box's fleet key in the x-fleet-key header (the program never holds it). A search is a lolo predicate over @line (time, level, namespace, message, app, release, box, data), a time window (a preset of the last 15 minutes, hour, day or week, or the range a histogram bar narrows it to) and the levels to read. Run starts a job on every box, one after another (the boxes' clients share one call frame), then polls them, waiting pollMs between rounds on the composed std-delay, until each is done or failed; the board then shows each box's status, the total, a histogram whose bars sum every box's counts over the window (a click on a bar narrows the window to it and runs again), the top values of level, namespace, app, release and box with their counts (a click adds `(= @line.<field> \"<value>\")` to the query with and, and runs), and the newest hitsShown kept lines of all boxes, newest first, each opening to its whole JSON; Load older runs the same search for the window up to the oldest line shown and appends what it finds. Live tail runs the search again tailMs after each run ends, over the preset window ending now, until it is turned off. Saves keep a search (name, query, preset, levels) as a LogSavedSearch row in the LogSavedRows store, a std-row-store-file under $HOME/.almadar/rows/, so they survive a restart; a saved search opens and runs by name (LD_OPEN_SAVED, which a composer's route can send for a link) and can be deleted."
+  description: "std-log-discover — Discover over the logs of several boxes, each answering std-log-search's log-search hook: the local box (127.0.0.1:8088), this Mac's launchpad (127.0.0.1:4790) and, when its host is set, the remote box, each read by its own std-http-client whose credential knob puts the box's fleet key in the x-fleet-key header (the program never holds it). A search is a lolo predicate over @line (time, level, namespace, message, app, release, box, data), a time window (a preset of the last 15 minutes, hour, day or week, or the range a histogram bar narrows it to) and the levels to read. Run starts a job on every box, one after another (the boxes' clients share one call frame), then polls them, waiting pollMs between rounds on the composed std-delay, until each is done or failed; the board then shows each box's status, the total, a histogram whose bars sum every box's counts over the window (a click on a bar narrows the window to it and runs again), the top values of level, namespace, app, release and box with their counts (a click adds `(= @line.<field> \"<value>\")` to the query with and, and runs), and the newest hitsShown kept lines of all boxes, newest first, each opening to its whole JSON; Load older runs the same search for the window up to the oldest line shown and appends what it finds. Live tail runs the search again tailMs after each run ends, over the preset window ending now, until it is turned off; the view starts that next run from a once-a-second [visible] tick, so none starts while the view is off screen or the tab is hidden, and one already due starts when it is seen again. Saves keep a search (name, query, preset, levels) as a LogSavedSearch row in the LogSavedRows store, a std-row-store-file under $HOME/.almadar/rows/, so they survive a restart; a saved search opens and runs by name (LD_OPEN_SAVED, which a composer's route can send for a link) and can be deleted."
 ]
 ;; @capabilities "search logs like Kibana Discover, lolo query over log lines, histogram of hits, field filters, live tail, saved log searches"
 uses Http from "std/behaviors/std-http-client"
@@ -169,7 +169,7 @@ orbital LogDiscoverOrbital {
         @tier "policy"
       tailMs : number = 10000
         @label "Live tail interval"
-        @description "Milliseconds between the end of a tailed search and the next run; with the start and its polls a tailed search makes about 16 requests a minute, inside a box's rate limit."
+        @description "Milliseconds between the end of a tailed search and the next run, which the view starts, checking once a second while it is on screen; with the start and its polls a tailed search makes about 16 requests a minute, inside a box's rate limit."
         @tier "policy"
     }
     initial: idle
@@ -243,14 +243,12 @@ orbital LogDiscoverOrbital {
               (if (array/some @acc (fn x (and (= @x.field @c.field) (= @x.value @c.value))))
                 (array/map @acc (fn x (if (and (= @x.field @c.field) (= @x.value @c.value)) (object/merge @x { count: (+ @x.count @c.count) }) @x)))
                 (array/append @acc @c)))))
-            (emit LD_SHOW_DONE { running: @running, boxes: @entity.boxes, hits: @entity.hits, histogram: @entity.histogram, fields: @entity.fields, total: @entity.total, from: (default @entity.from @now), to: (default @entity.to @now) })
-            (if @running (emit LD_WAIT { delayMs: @config.pollMs }) (when @entity.tail (emit LD_WAIT { delayMs: @config.tailMs })))))
+            (emit LD_SHOW_DONE { running: @running, boxes: @entity.boxes, hits: @entity.hits, histogram: @entity.histogram, fields: @entity.fields, total: @entity.total, from: (default @entity.from @now), to: (default @entity.to @now), tailMs: @config.tailMs })
+            (when @running (emit LD_WAIT { delayMs: @config.pollMs }))))
 
       LD_ELAPSED -> idle when (= @entity.phase "polling")
         (emit LD_POLL_ROUND {})
-      LD_ELAPSED -> idle when (and (= @entity.phase "done") @entity.tail)
-        (emit LD_RUN_AGAIN {})
-      LD_ELAPSED -> idle when (not (or (= @entity.phase "polling") (and (= @entity.phase "done") @entity.tail)))
+      LD_ELAPSED -> idle when (!= @entity.phase "polling")
       LD_RUN_AGAIN -> idle
         (emit LD_RUN_SELF { query: @entity.query, preset: @entity.preset, levels: @entity.levels, from: null, to: null, append: false })
       LD_TAIL -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
@@ -301,7 +299,7 @@ orbital LogDiscoverOrbital {
       LD_RUN_SELF -> internal { query : string!  preset : "15m" | "1h" | "24h" | "7d"!  levels : [string]!  from : instant?  to : instant?  append : boolean! }
       LD_WAIT -> internal { delayMs : number! }
       LD_SHOW_RUNNING -> internal { boxes : [LdBox]!  query : string!  preset : "15m" | "1h" | "24h" | "7d"!  levels : [string]! }
-      LD_SHOW_DONE -> internal { running : boolean!  boxes : [LdBox]!  hits : [LogLine]!  histogram : [number]!  fields : [LogFieldCount]!  total : number!  from : instant!  to : instant! }
+      LD_SHOW_DONE -> internal { running : boolean!  boxes : [LdBox]!  hits : [LogLine]!  histogram : [number]!  fields : [LogFieldCount]!  total : number!  from : instant!  to : instant!  tailMs : number! }
       LD_SHOW_SAVED -> internal { saved : [LogSavedSearch]! }
     }
 
@@ -374,6 +372,7 @@ orbital LogDiscoverOrbital {
     from : instant? = null
     to : instant? = null
     tail : boolean = false
+    tailDueAt : instant? = null
     saved : [LogSavedSearch] = []
     selected : LdHitRow? = null
   }
@@ -506,6 +505,7 @@ orbital LogDiscoverOrbital {
         (let ((on (not @entity.tail)))
           (do
             (set @entity.tail @on)
+            (set @entity.tailDueAt null)
             (emit LD_TAIL { on: @on })))
         (render-ui main @config.bodyContent)
       SAVE_CLICKED -> idle when (!= (str/trim @entity.saveName) "")
@@ -529,9 +529,11 @@ orbital LogDiscoverOrbital {
         (set @entity.boxes ?boxes)
         (set @entity.preset ?preset)
         (set @entity.levels ?levels)
+        (set @entity.tailDueAt null)
         (render-ui main @config.bodyContent)
       SHOW_DONE -> idle
         (set @entity.running ?running)
+        (set @entity.tailDueAt (if (and @entity.tail (not ?running)) (time/add @now ?tailMs "ms") null))
         (set @entity.boxes ?boxes)
         (set @entity.rows (array/map (array/range 0 (array/len ?hits)) (fn i (let ((h (default (array/nth ?hits @i) { time: "", level: "", namespace: "", message: "", app: "", release: "", box: "", data: {} })))
           (let ((row { id: (str/concat "hit-" @i), index: @i, shown: (time/format (default (time/parse @h.time) @now) (if (> (time/diff ?to ?from "ms") 86400000) "MM-DD HH:mm:ss" "HH:mm:ss")), time: @h.time, level: @h.level, namespace: @h.namespace, message: @h.message, app: @h.app, release: @h.release, box: @h.box })) @row)))))
@@ -549,6 +551,12 @@ orbital LogDiscoverOrbital {
       SHOW_OPENED -> idle
         (set @entity.query ?query)
         (render-ui main @config.bodyContent)
+    }
+
+    ticks {
+      tailDue every 1s [visible] when (and (!= @entity.tailDueAt null) (not (time/isBefore @now @entity.tailDueAt)))
+        (set @entity.tailDueAt null)
+        (emit LD_TAIL { on: true })
     }
 
     emits {
@@ -579,7 +587,7 @@ orbital LogDiscoverOrbital {
       LogDiscover.LD_SHOW_SAVED -> SHOW_SAVED
       SHOW_RUNNING { boxes : [LdBox]!  query : string!  preset : "15m" | "1h" | "24h" | "7d"!  levels : [string]! }
         @tier "internal"
-      SHOW_DONE { running : boolean!  boxes : [LdBox]!  hits : [LogLine]!  histogram : [number]!  fields : [LogFieldCount]!  total : number!  from : instant!  to : instant! }
+      SHOW_DONE { running : boolean!  boxes : [LdBox]!  hits : [LogLine]!  histogram : [number]!  fields : [LogFieldCount]!  total : number!  from : instant!  to : instant!  tailMs : number! }
         @tier "internal"
       SHOW_SAVED { saved : [LogSavedSearch]! }
         @tier "internal"

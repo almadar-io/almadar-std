@@ -492,6 +492,7 @@ orbital BehaviorPlayground {
     state opening {
       INIT -> opening when (= @entity.behavior (str/concat (default ?package "") "/" (default ?name "")))
       INIT -> browsing when (not (= @entity.behavior (str/concat (default ?package "") "/" (default ?name ""))))
+        (emit LOAD_CANCEL {})
         (emit STAGE_SHOWN {})
       OPEN -> opening when (= ?behavior @entity.behavior)
       OPEN -> opening when (!= ?behavior @entity.behavior)
@@ -521,6 +522,8 @@ orbital BehaviorPlayground {
     state open {
       INIT -> open when (= @entity.behavior (str/concat (default ?package "") "/" (default ?name "")))
       INIT -> browsing when (not (= @entity.behavior (str/concat (default ?package "") "/" (default ?name ""))))
+        ;; a GUEST_REOPEN may have a load in flight
+        (emit LOAD_CANCEL {})
         (emit STAGE_SHOWN {})
       STAGE_SHOWN -> open
         (when (validate/required @entity.value)
@@ -576,6 +579,8 @@ orbital BehaviorPlayground {
         value : behavior
       }
         @description "Ask the loader for the opened behavior's source, resolved program, knobs and validation."
+      LOAD_CANCEL -> external { }
+        @description "The stage left the behavior it was loading: the loader ends that load."
       STATUS -> external {
         behavior : string!
         topic : string!
@@ -627,6 +632,7 @@ orbital BehaviorPlayground {
   trait PlaygroundLoader = Loader.traits.BehaviorLoader {
     listens {
       PlaygroundStage.LOAD_BEHAVIOR -> LOAD_BEHAVIOR
+      PlaygroundStage.LOAD_CANCEL -> LOAD_CANCEL
     }
   }
 

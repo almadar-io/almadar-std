@@ -35,6 +35,7 @@ type ReadCoverage = { closed : [ReadClosed]!, needsSignIn : [ReadSignInPages]!, 
 orbital GuestReadPlanOrbital {
   entity GuestReadPlanRun [runtime] {
     id : string!
+    attempt : number @description "Which run is the current one: raised by READ_PLAN_START. A resolve is keyed read-plan-<attempt>." = 0
     queue : [string] @description "The behaviors still to plan." = []
     current : string @description "The behavior being resolved." = ""
     targets : [ReadTarget] @description "The behaviors that can be opened, with their read-only pages." = []
@@ -68,7 +69,17 @@ orbital GuestReadPlanOrbital {
 
     state ready {
       INIT -> ready
+      ;; a new start replaces the run in flight: its resolve answers under an older key
       READ_PLAN_START -> ready
+        (set @entity.attempt (+ @entity.attempt 1))
+        (set @entity.queue [])
+        (set @entity.current "")
+        (set @entity.targets [])
+        (set @entity.closed [])
+        (set @entity.needsSignIn [])
+        (set @entity.noPage [])
+        (set @entity.skippedRoutes [])
+        (set @entity.unresolved [])
         (behavior/catalog { paths: @config.paths, exposure: @config.exposure } { traits: false, emit: { success: READ_PLAN_LISTED, failure: READ_PLAN_LIST_FAILED } })
       READ_PLAN_LISTED -> ready
         (set @entity.queue (array/map (array/filter ?value (fn e (and (= @e.level @config.level) (not (array/includes @config.skipTopics @e.topic))))) (fn e @e.behavior)))
@@ -80,12 +91,14 @@ orbital GuestReadPlanOrbital {
       READ_PLAN_NEXT -> ready when (> (array/len @entity.queue) 0)
         (set @entity.current (default (array/first @entity.queue) ""))
         (set @entity.queue (array/drop @entity.queue 1))
-        (behavior/resolve { behavior: @entity.current } {} { emit: { success: READ_PLAN_RESOLVED, failure: READ_PLAN_UNRESOLVED } })
-      READ_PLAN_RESOLVED -> ready
+        (behavior/resolve { behavior: @entity.current } {} { key: (str/concat "read-plan-" @entity.attempt), emit: { success: READ_PLAN_RESOLVED, failure: READ_PLAN_UNRESOLVED } })
+      READ_PLAN_RESOLVED -> ready when (= ?key (str/concat "read-plan-" @entity.attempt))
         (emit READ_PLAN_PAGES { program: ?value })
-      READ_PLAN_UNRESOLVED -> ready
+      READ_PLAN_RESOLVED -> ready when (!= ?key (str/concat "read-plan-" @entity.attempt))
+      READ_PLAN_UNRESOLVED -> ready when (= ?key (str/concat "read-plan-" @entity.attempt))
         (set @entity.unresolved (array/append @entity.unresolved { behavior: @entity.current, error: ?error }))
         (emit READ_PLAN_NEXT {})
+      READ_PLAN_UNRESOLVED -> ready when (!= ?key (str/concat "read-plan-" @entity.attempt))
       READ_PLAN_PAGES -> ready
         (let ((allTraits : [ReadTrait] (array/flatten (array/map (default ?program.orbitals []) (fn o (default @o.traits []))))))
           (let ((allPages : [ReadPage] (array/flatten (array/map (default ?program.orbitals []) (fn o (default @o.pages []))))))
@@ -161,9 +174,11 @@ orbital GuestReadPlanOrbital {
       }
       READ_PLAN_RESOLVED {
         value : ReadProgram!
+        key : string!
       }
       READ_PLAN_UNRESOLVED {
         error : string!
+        key : string!
       }
     }
   }

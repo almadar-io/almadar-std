@@ -1411,6 +1411,51 @@
    ]
   },
   {
+   "id": "a-new-start-drops-the-earlier-run-and-its-late-resolve",
+   "steps": [
+    {
+     "event": "READ_PLAN_START",
+     "payload": {},
+     "entity": { "id": "r", "attempt": 1, "queue": ["p/old"], "current": "p/older", "unresolved": [{ "behavior": "p/x", "error": "no" }] },
+     "expect": {
+      "entity": { "attempt": 2, "queue": [], "current": "", "unresolved": [] }
+     }
+    },
+    {
+     "event": "READ_PLAN_UNRESOLVED",
+     "payload": { "error": "late", "key": "read-plan-1" },
+     "expect": {
+      "fired": true,
+      "neverEmits": ["READ_PLAN_NEXT", "READ_PLAN_PAGES"],
+      "entity": { "unresolved": [] }
+     }
+    },
+    {
+     "event": "READ_PLAN_RESOLVED",
+     "payload": { "value": { "orbitals": [] }, "key": "read-plan-1" },
+     "expect": {
+      "fired": true,
+      "neverEmits": ["READ_PLAN_PAGES"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-current-runs-failure-is-recorded",
+   "steps": [
+    {
+     "event": "READ_PLAN_UNRESOLVED",
+     "payload": { "error": "no", "key": "read-plan-1" },
+     "entity": { "id": "r", "attempt": 1, "current": "p/x", "unresolved": [] },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "READ_PLAN_NEXT" }],
+      "entity": { "unresolved": [{ "behavior": "p/x", "error": "no" }] }
+     }
+    }
+   ]
+  },
+  {
    "id": "a-signed-in-page-is-listed-apart-and-not-opened",
    "steps": [
     {

@@ -277,6 +277,87 @@
           }
         }
       ]
+    },
+    {
+      "id": "a finished tailed search waits on no server delay",
+      "steps": [
+        {
+          "trait": "LogDiscover",
+          "from": "idle",
+          "event": "LD_ROUND_DONE",
+          "payload": {
+            "round": 1
+          },
+          "entity": {
+            "id": "d",
+            "boxes": [],
+            "append": false,
+            "phase": "polling",
+            "tail": true,
+            "hits": [],
+            "from": "2026-11-25T10:00:00.000Z",
+            "to": "2026-11-25T11:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "LD_WAIT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a tailing view starts the next run once it is due",
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "LogDiscoverView",
+          "session": "s1",
+          "tick": "tailDue",
+          "entity": {
+            "id": "v",
+            "tail": true,
+            "tailDueAt": "2025-10-15T12:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "LD_TAIL",
+                "payload": {
+                  "on": true
+                }
+              }
+            ],
+            "entity": {
+              "tailDueAt": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: before it is due the tick starts nothing",
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "LogDiscoverView",
+          "session": "s1",
+          "tick": "tailDue",
+          "entity": {
+            "id": "v",
+            "tail": true,
+            "tailDueAt": "2025-10-15T13:00:00.000Z"
+          },
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "LD_TAIL"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

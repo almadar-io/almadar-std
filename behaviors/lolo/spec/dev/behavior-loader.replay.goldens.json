@@ -75,7 +75,7 @@
           "expect": {
             "fired": true,
             "state": "loading",
-            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
+            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
             "entity": { "behavior": "std/behaviors/std-x", "waiting": 2 }
           }
         }
@@ -94,7 +94,7 @@
           "expect": {
             "fired": true,
             "state": "loading",
-            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
+            "effects": [{ "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "set" }, { "type": "behavior/resolve" }, { "type": "behavior/describe" }],
             "entity": { "behavior": "std/behaviors/std-x", "waiting": 2 }
           }
         }
@@ -166,7 +166,8 @@
           },
           "expect": {
             "fired": true,
-            "state": "loading",
+            "state": "idle",
+            "effects": [{ "type": "cancel-call" }, { "type": "cancel-call" }, { "type": "set" }, { "type": "set" }, { "type": "emit" }],
             "emits": [
               {
                 "event": "BEHAVIOR_FAILED",
@@ -177,7 +178,7 @@
               }
             ],
             "entity": {
-              "waiting": 2
+              "waiting": 0
             }
           }
         }
@@ -212,6 +213,7 @@
             "fired": true,
             "state": "loading",
             "effects": [
+              { "type": "set" },
               { "type": "set" },
               { "type": "set" },
               { "type": "set" },
@@ -276,6 +278,9 @@
                 "type": "set"
               },
               {
+                "type": "set"
+              },
+              {
                 "type": "behavior/resolve"
               },
               {
@@ -315,19 +320,18 @@
             "fired": true,
             "state": "loading",
             "effects": [
-              {
-                "type": "set"
-              },
-              {
-                "type": "set"
-              },
-              {
-                "type": "behavior/resolve"
-              },
-              {
-                "type": "behavior/describe"
-              }
-            ]
+              { "type": "cancel-call" },
+              { "type": "cancel-call" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "behavior/resolve" },
+              { "type": "behavior/describe" }
+            ],
+            "entity": { "attempt": 1, "behavior": "std/behaviors/std-y", "waiting": 2, "program": null }
           },
           "from": "loading"
         }
@@ -343,7 +347,8 @@
           "payload": {
             "value": {
               "name": "X"
-            }
+            },
+            "key": "behavior-resolve-0"
           },
           "entity": {
             "id": "b",
@@ -402,7 +407,8 @@
                   ]
                 }
               ]
-            }
+            },
+            "key": "behavior-describe-0"
           },
           "entity": {
             "id": "b",
@@ -427,7 +433,7 @@
         {
           "trait": "BehaviorLoader",
           "event": "LOAD_STEP",
-          "payload": {},
+          "payload": { "attempt": 0 },
           "expect": {
             "fired": true,
             "state": "idle",
@@ -476,7 +482,8 @@
                   "traits": []
                 }
               ]
-            }
+            },
+            "key": "behavior-describe-0"
           },
           "entity": {
             "id": "b",
@@ -501,7 +508,7 @@
         {
           "trait": "BehaviorLoader",
           "event": "LOAD_STEP",
-          "payload": {},
+          "payload": { "attempt": 0 },
           "expect": {
             "fired": true,
             "state": "idle",
@@ -533,7 +540,8 @@
           "trait": "BehaviorLoader",
           "event": "DESCRIBE_FAILED",
           "payload": {
-            "error": "no"
+            "error": "no",
+            "key": "behavior-describe-0"
           },
           "entity": {
             "id": "b",
@@ -567,7 +575,7 @@
         {
           "trait": "BehaviorLoader",
           "event": "LOAD_STEP",
-          "payload": {},
+          "payload": { "attempt": 0 },
           "entity": {
             "id": "b",
             "behavior": "std/behaviors/std-x",
@@ -595,7 +603,7 @@
         {
           "trait": "BehaviorLoader",
           "event": "LOAD_STEP",
-          "payload": {},
+          "payload": { "attempt": 0 },
           "entity": {
             "id": "b",
             "behavior": "std/behaviors/std-x",
@@ -640,7 +648,8 @@
           "trait": "BehaviorLoader",
           "event": "LOAD_FAILED",
           "payload": {
-            "error": "not found"
+            "error": "not found",
+            "key": "behavior-resolve-0"
           },
           "entity": {
             "id": "b",
@@ -670,12 +679,158 @@
       "now": 1760531445678
     },
     {
+      "id": "two-loads-the-first-loads-answers-change-nothing-and-the-second-finishes",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "payload": { "behavior": "std/behaviors/std-x", "value": { "behavior": "std/behaviors/std-x" } },
+          "entity": { "id": "b", "attempt": 0, "behavior": "", "knobs": [], "waiting": 0 },
+          "expect": { "fired": true, "state": "loading", "entity": { "attempt": 1 } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "loading",
+          "payload": { "behavior": "std/behaviors/std-y", "value": { "behavior": "std/behaviors/std-y" } },
+          "expect": { "fired": true, "state": "loading", "entity": { "attempt": 2, "behavior": "std/behaviors/std-y", "waiting": 2 } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "RESOLVED",
+          "from": "loading",
+          "payload": { "value": { "name": "X" }, "key": "behavior-resolve-1" },
+          "expect": { "fired": true, "state": "loading", "neverEmits": ["LOAD_STEP"], "entity": { "program": null, "waiting": 2 } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "DESCRIBED",
+          "from": "loading",
+          "payload": { "value": { "behavior": "std/behaviors/std-x", "knobs": [{ "name": "k", "type": "string" }], "orbitals": [] }, "key": "behavior-describe-1" },
+          "expect": { "fired": true, "state": "loading", "neverEmits": ["LOAD_STEP"], "entity": { "knobs": [] } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_FAILED",
+          "from": "loading",
+          "payload": { "error": "old", "key": "behavior-resolve-1" },
+          "expect": { "fired": true, "state": "loading", "neverEmits": ["BEHAVIOR_FAILED"] }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_STEP",
+          "from": "loading",
+          "payload": { "attempt": 1 },
+          "expect": { "fired": true, "state": "loading", "entity": { "waiting": 2 } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "RESOLVED",
+          "from": "loading",
+          "payload": { "value": { "name": "Y" }, "key": "behavior-resolve-2" },
+          "expect": { "fired": true, "state": "loading", "emits": [{ "event": "LOAD_STEP", "payload": { "attempt": 2 } }], "entity": { "program": { "name": "Y" } } }
+        }
+      ]
+    },
+    {
+      "id": "control-the-current-loads-failure-is-shown",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_FAILED",
+          "from": "loading",
+          "payload": { "error": "not found", "key": "behavior-resolve-2" },
+          "entity": { "id": "b", "attempt": 2, "behavior": "std/behaviors/std-y", "knobs": [], "waiting": 2 },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "BEHAVIOR_FAILED", "payload": { "behavior": "std/behaviors/std-y", "error": "not found" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-answer-after-the-load-ended-changes-nothing",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "DESCRIBED",
+          "from": "idle",
+          "payload": { "value": { "behavior": "std/behaviors/std-x", "knobs": [{ "name": "k", "type": "string" }], "orbitals": [] }, "key": "behavior-describe-1" },
+          "entity": { "id": "b", "attempt": 1, "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2 },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["LOAD_STEP"], "entity": { "knobs": [] } }
+        }
+      ]
+    },
+    {
+      "id": "a-page-mount-while-loading-keeps-the-load",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "INIT",
+          "from": "loading",
+          "payload": {},
+          "entity": { "id": "b", "attempt": 1, "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2 },
+          "expect": { "fired": true, "state": "loading", "entity": { "attempt": 1, "waiting": 2 } }
+        }
+      ]
+    },
+    {
+      "id": "a-cancel-ends-the-load-and-its-late-answers-change-nothing",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_CANCEL",
+          "from": "loading",
+          "payload": {},
+          "entity": { "id": "b", "attempt": 1, "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2, "program": { "name": "X" } },
+          "expect": { "fired": true, "state": "idle", "effects": [{ "type": "cancel-call" }, { "type": "cancel-call" }, { "type": "set" }, { "type": "set" }], "neverEmits": ["BEHAVIOR_PROGRAM", "BEHAVIOR_LOADED", "BEHAVIOR_FAILED"], "entity": { "program": null, "waiting": 0 } }
+        },
+        {
+          "trait": "BehaviorLoader",
+          "event": "RESOLVED",
+          "from": "idle",
+          "payload": { "value": { "name": "X" }, "key": "behavior-resolve-1" },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["LOAD_STEP", "BEHAVIOR_PROGRAM"], "entity": { "program": null } }
+        }
+      ]
+    },
+    {
+      "id": "control-without-a-cancel-the-same-answer-is-taken",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "RESOLVED",
+          "from": "loading",
+          "payload": { "value": { "name": "X" }, "key": "behavior-resolve-1" },
+          "entity": { "id": "b", "attempt": 1, "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2 },
+          "expect": { "fired": true, "state": "loading", "emits": [{ "event": "LOAD_STEP", "payload": { "attempt": 1 } }], "entity": { "program": { "name": "X" } } }
+        }
+      ]
+    },
+    {
+      "id": "load-roles-a-viewer-who-may-not-load-cannot-cancel",
+      "config": { "loadRoles": ["owner"] },
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_CANCEL",
+          "from": "loading",
+          "identity": { "id": "u2", "role": "reviewer" },
+          "payload": {},
+          "entity": { "id": "b", "attempt": 1, "behavior": "std/behaviors/std-x", "knobs": [], "waiting": 2 },
+          "expect": { "fired": true, "state": "loading", "entity": { "waiting": 2 } }
+        }
+      ]
+    },
+    {
       "id": "control-a-step-outside-loading-is-ignored",
       "steps": [
         {
           "trait": "BehaviorLoader",
           "event": "LOAD_STEP",
-          "payload": {},
+          "payload": { "attempt": 0 },
           "entity": {
             "id": "b",
             "behavior": "",

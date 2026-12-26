@@ -48,6 +48,7 @@ orbital LiveMachineOrbital {
     active : string
     fired : number
     visited : [string] = []
+    attempt : number @description "Raised by each describe ask, keyed live-machine-describe-<attempt>; an older answer changes nothing." = 0
   }
 
   entity LiveMachineOrbitView [runtime] {
@@ -68,6 +69,7 @@ orbital LiveMachineOrbital {
 
   entity LiveMachineSourceView [runtime] {
     id : string!
+    attempt : number @description "Raised by each describe ask, keyed live-machine-source-<attempt>; an older answer changes nothing." = 0
   }
 
   entity LiveMachineTraceView [runtime] {
@@ -85,10 +87,12 @@ orbital LiveMachineOrbital {
         (set @entity.current (as @config.subject TraitRef))
         (set @entity.title (object/get (default (as @config.subject TraitRef) { trait: "" }) trait))
         (render-ui main { type: state-machine-view, isLoading: true })
-        (behavior/describe @config.subject { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe @config.subject { key: (str/concat "live-machine-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       INIT -> idle when (not (validate/required @config.subject))
         (render-ui main { type: empty-state, title: (i18n/t "diagram.empty") })
-      DESCRIBED -> idle
+      DESCRIBED -> describing when (!= ?key (str/concat "live-machine-describe-" @entity.attempt))
+      DESCRIBED -> idle when (= ?key (str/concat "live-machine-describe-" @entity.attempt))
         (set @entity.subject ?value)
         (set @entity.transitions ?value.machine.stateMachine.transitions)
         (set @entity.sourceText ?value.source.text)
@@ -102,12 +106,15 @@ orbital LiveMachineOrbital {
         (set @entity.current { behavior: ?behavior, trait: ?trait })
         (set @entity.title ?trait)
         (render-ui main { type: state-machine-view, isLoading: true })
-        (behavior/describe { behavior: ?behavior, trait: ?trait } { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
-      DESCRIBE_FAILED -> describing
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe { behavior: ?behavior, trait: ?trait } { key: (str/concat "live-machine-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+      DESCRIBE_FAILED -> describing when (!= ?key (str/concat "live-machine-describe-" @entity.attempt))
+      DESCRIBE_FAILED -> describing when (= ?key (str/concat "live-machine-describe-" @entity.attempt))
         (render-ui main { type: error-state, title: (i18n/t "diagram.failed"), message: ?error, retryEvent: RETRY })
       MOVES -> describing
       RETRY -> describing
-        (if (validate/required @entity.current) (behavior/describe @entity.current { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } }) null)
+        (set @entity.attempt (+ @entity.attempt 1))
+        (if (validate/required @entity.current) (behavior/describe @entity.current { key: (str/concat "live-machine-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } }) null)
     }
 
     state idle {
@@ -115,14 +122,16 @@ orbital LiveMachineOrbital {
         (set @entity.current (as @config.subject TraitRef))
         (set @entity.title (object/get (default (as @config.subject TraitRef) { trait: "" }) trait))
         (render-ui main { type: state-machine-view, isLoading: true })
-        (behavior/describe @config.subject { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe @config.subject { key: (str/concat "live-machine-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       INIT -> idle when (not (validate/required @config.subject))
         (render-ui main { type: empty-state, title: (i18n/t "diagram.empty") })
       SUBJECT -> describing
         (set @entity.current { behavior: ?behavior, trait: ?trait })
         (set @entity.title ?trait)
         (render-ui main { type: state-machine-view, isLoading: true })
-        (behavior/describe { behavior: ?behavior, trait: ?trait } { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe { behavior: ?behavior, trait: ?trait } { key: (str/concat "live-machine-describe-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       ADVANCE -> idle when (array/some @entity.transitions (fn t (and (== @t.event ?event) (== @t.from @entity.active) (or (== ?to null) (== @t.to ?to)))))
         (let ((fired (array/findIndex @entity.transitions (fn t (and (== @t.event ?event) (== @t.from @entity.active) (or (== ?to null) (== @t.to ?to)))))))
           (let ((target (object/get (default (if (>= @fired 0) (array/nth @entity.transitions @fired) null) { from: "", to: "", event: "" }) to)))
@@ -148,10 +157,12 @@ orbital LiveMachineOrbital {
     emits {
       DESCRIBED {
         value : DescribedSubject!
+        key : string!
       }
         @tier "internal"
       DESCRIBE_FAILED {
         error : string!
+        key : string!
       }
         @tier "internal"
     }
@@ -175,10 +186,12 @@ orbital LiveMachineOrbital {
         @description "Transitions a running program took, in order, by trait name; the ones of the drawn trait that fired move the view to the last one's target."
       DESCRIBED {
         value : DescribedSubject!
+        key : string!
       }
         @tier "internal"
       DESCRIBE_FAILED {
         error : string!
+        key : string!
       }
         @tier "internal"
       RETRY
@@ -582,10 +595,13 @@ orbital LiveMachineOrbital {
     state idle {
       INIT -> idle
       DESCRIBE -> idle
-        (behavior/describe { behavior: ?behavior, trait: ?trait } { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
-      DESCRIBED -> idle
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe { behavior: ?behavior, trait: ?trait } { key: (str/concat "live-machine-source-" @entity.attempt), emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
+      DESCRIBED -> idle when (!= ?key (str/concat "live-machine-source-" @entity.attempt))
+      DESCRIBED -> idle when (= ?key (str/concat "live-machine-source-" @entity.attempt))
         (emit SOURCE { trait: ?value.value.trait, text: ?value.source.text, lines: ?value.source.transitions })
-      DESCRIBE_FAILED -> idle
+      DESCRIBE_FAILED -> idle when (!= ?key (str/concat "live-machine-source-" @entity.attempt))
+      DESCRIBE_FAILED -> idle when (= ?key (str/concat "live-machine-source-" @entity.attempt))
         (emit SOURCE_FAILED { error: ?error })
       READ_TREE -> idle
         (program/self { mounted: true, guest: ?guest, emit: { success: GUEST_MOUNTED, failure: GUEST_MOUNT_FAILED } })
@@ -634,10 +650,12 @@ orbital LiveMachineOrbital {
         @tier "internal"
       DESCRIBED {
         value : DescribedSourceOf!
+        key : string!
       }
         @tier "internal"
       DESCRIBE_FAILED {
         error : string!
+        key : string!
       }
         @tier "internal"
       READ_TREE {

@@ -3,7 +3,7 @@ app std-orb-stats [
   exec: ["orb"],
   sys: [processes],
   env: ["PATH", "HOME"],
-  description: "std-orb-stats — what the orb running this program reports about itself. ORB_STATS_ASK reads the kernel's counters with program/inputs { stats: true } (registeredSchemas, registeredTraits, activeInstances, cachedEntities, and heldBytes: the bytes of value data its rows, frames, open guests and arenas hold, EXEC-COST-2) and answers ORB_KERNEL_READ { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes }; every ask also reads the uptime of the orb process: os/pid gives the host process id, the composed std-process-sample reads that process's start time, and the time since it started is answered as ORB_UPTIME_READ { uptimeMs }, so the figure is the process's, not the session's or the first ask's; the first ask also runs `orb --version` through std-cli (the orb on PATH) and answers ORB_VERSION_READ { version } with the output trimmed; the version is read once per mount, and every later ask answers ORB_VERSION_READ again with it, so a client that joined later still gets it. A kernel read that the host refuses, a version run that exits non-zero or cannot start, a pid the host cannot give, a reading the host refuses, or a process the host lists no process for or will not measure (code missing or unmeasured), answers ORB_STATS_FAILED { stat, code, error } (stat kernel, version or process-uptime) and the other stats are still answered. Subject-agnostic: it knows nothing of who asks.",
+  description: "std-orb-stats — what the orb running this program reports about itself. ORB_STATS_ASK reads the kernel's counters with program/inputs { stats: true, held: @config.held } (registeredSchemas, registeredTraits, activeInstances, cachedEntities, and, only with held on, heldBytes: the bytes of value data its rows, frames, open guests and arenas hold, EXEC-COST-2) and answers ORB_KERNEL_READ { registeredSchemas, registeredTraits, activeInstances, cachedEntities }, with heldBytes too when held is on; every ask also answers the uptime of the orb process as ORB_UPTIME_READ { uptimeMs }: until a start time is held, os/pid gives the host process id and the composed std-process-sample reads that process's start time, which is kept; later asks subtract it from the clock and read no process; so the figure is the process's, not the session's or the first ask's; the first ask also runs `orb --version` through std-cli (the orb on PATH) and answers ORB_VERSION_READ { version } with the output trimmed; the version is read once per mount, and every later ask answers ORB_VERSION_READ again with it, so a client that joined later still gets it. A kernel read that the host refuses, a version run that exits non-zero or cannot start, a pid the host cannot give, a reading the host refuses, or a process the host lists no process for or will not measure (code missing or unmeasured), answers ORB_STATS_FAILED { stat, code, error } (stat kernel, version or process-uptime) and the other stats are still answered. Subject-agnostic: it knows nothing of who asks.",
   egress: []
 ]
 ;; @capabilities "read the kernel counters, the process uptime and the version of the running orb"
@@ -11,7 +11,7 @@ uses Cli from "std/behaviors/std-cli"
 uses Sample from "std/behaviors/std-process-sample"
 
 type OrbHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
-type OrbKernelCounters = { registeredSchemas : number!, registeredTraits : number!, activeInstances : number!, cachedEntities : number!, heldBytes : OrbHeldBytes! }
+type OrbKernelCounters = { registeredSchemas : number!, registeredTraits : number!, activeInstances : number!, cachedEntities : number!, heldBytes : OrbHeldBytes? }
 type OrbProcessMeasured = { pid : number!, rssBytes : number!, cpuSeconds : number!, startedAt : number! }
 type OrbInputsRead = { stats : OrbKernelCounters! }
 
@@ -20,27 +20,43 @@ orbital OrbStatsOrbital {
     id : string!
     version : string = ""
     versionAsked : boolean = false
+    startedAt : number = 0
   }
 
   trait OrbStatsReader -> OrbStatsRun {
     initial: ready
+
+    config {
+      held : boolean = false
+        @label "Read held memory"
+        @description "Also ask the kernel for the bytes of value data it holds and answer them as ORB_KERNEL_READ's heldBytes; adding them up takes the kernel time on every ask."
+        @tier "domain"
+    }
 
     state ready {
       INIT -> ready
       ORB_STATS_ASK -> ready when (not @entity.versionAsked)
         (set @entity.versionAsked true)
         (emit ORB_VERSION_RUN { stage: "version", argv: ["--version"] })
-        (program/inputs { stats: true } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
-        (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
+        (program/inputs { stats: true, held: @config.held } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
+        (if (= @entity.startedAt 0)
+          (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
+          (emit ORB_UPTIME_READ { uptimeMs: (- (time/epoch-ms (time/now)) (* 1000 @entity.startedAt)) }))
       ORB_STATS_ASK -> ready when (and @entity.versionAsked (= @entity.version ""))
-        (program/inputs { stats: true } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
-        (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
+        (program/inputs { stats: true, held: @config.held } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
+        (if (= @entity.startedAt 0)
+          (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
+          (emit ORB_UPTIME_READ { uptimeMs: (- (time/epoch-ms (time/now)) (* 1000 @entity.startedAt)) }))
       ORB_STATS_ASK -> ready when (!= @entity.version "")
         (emit ORB_VERSION_READ { version: @entity.version })
-        (program/inputs { stats: true } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
-        (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
-      ORB_INPUTS -> ready
+        (program/inputs { stats: true, held: @config.held } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
+        (if (= @entity.startedAt 0)
+          (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
+          (emit ORB_UPTIME_READ { uptimeMs: (- (time/epoch-ms (time/now)) (* 1000 @entity.startedAt)) }))
+      ORB_INPUTS -> ready when @config.held
         (emit ORB_KERNEL_READ { registeredSchemas: ?value.stats.registeredSchemas, registeredTraits: ?value.stats.registeredTraits, activeInstances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, heldBytes: ?value.stats.heldBytes })
+      ORB_INPUTS -> ready when (not @config.held)
+        (emit ORB_KERNEL_READ { registeredSchemas: ?value.stats.registeredSchemas, registeredTraits: ?value.stats.registeredTraits, activeInstances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities })
       ORB_INPUTS_FAILED -> ready
         (emit ORB_STATS_FAILED { stat: "kernel", code: "inputs_refused", error: ?error })
       ORB_PID -> ready
@@ -49,7 +65,9 @@ orbital OrbStatsOrbital {
         (emit ORB_STATS_FAILED { stat: "process-uptime", code: ?kind, error: ?error })
       ORB_PROCESS_READ -> ready when (> (array/len ?processes) 0)
         (let ((measured : [OrbProcessMeasured] ?processes))
-          (emit ORB_UPTIME_READ { uptimeMs: (* 1000 (- ?at (default (array/first (array/map @measured (fn p @p.startedAt))) ?at))) }))
+          (do
+            (set @entity.startedAt (default (array/first (array/map @measured (fn p @p.startedAt))) 0))
+            (emit ORB_UPTIME_READ { uptimeMs: (* 1000 (- ?at @entity.startedAt)) })))
       ORB_PROCESS_READ -> ready when (and (= (array/len ?processes) 0) (> (array/len ?missing) 0))
         (emit ORB_STATS_FAILED { stat: "process-uptime", code: "missing", error: "the host lists no process for the orb's pid" })
       ORB_PROCESS_READ -> ready when (and (= (array/len ?processes) 0) (= (array/len ?missing) 0))
@@ -73,14 +91,14 @@ orbital OrbStatsOrbital {
         registeredTraits : number!
         activeInstances : number!
         cachedEntities : number!
-        heldBytes : OrbHeldBytes!
+        heldBytes : OrbHeldBytes?
       }
-        @description "The kernel's counters: the schemas and traits registered, the trait instances running, the entities cached and the bytes of value data its rows, frames, open guests and arenas hold."
+        @description "The kernel's counters: the schemas and traits registered, the trait instances running, the entities cached and, only with held on, the bytes of value data its rows, frames, open guests and arenas hold."
         @tier "domain"
       ORB_UPTIME_READ -> external {
         uptimeMs : number!
       }
-        @description "How long the orb process has been running: the reading's time minus the process's start time."
+        @description "How long the orb process has been running: the first reading's time, then the clock, minus the process's start time."
         @tier "domain"
       ORB_VERSION_READ -> external {
         version : string!
