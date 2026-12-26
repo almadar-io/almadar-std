@@ -629,8 +629,9 @@ orbital Launchpad {
 
   trait TraceInbox = PerfReport.traits.TraceInbox {
     listens {
-      GuestSession.GUEST_TRACED -> HOPS_PUT
-      SelfTrace.SELF_TRACED -> HOPS_PUT
+      ;; an inbox of its own per behavior: the page that sends a batch waits for that inbox only, never for the fold
+      GuestSession.GUEST_TRACED -> HOPS_PUT per @payload.behavior
+      SelfTrace.SELF_TRACED -> HOPS_PUT per @payload.behavior
       HOPS_PUT -> input {
         behavior : string!
         at : instant!

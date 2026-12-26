@@ -250,6 +250,10 @@ orbital TraceStoreOrbital {
     removingEdges : [string] = []
     droppingMinutes : [string] = []
     removingMinutes : [string] = []
+    unwrittenOps : Map string TraceOpRow = {}
+    writingOps : Map string TraceOpRow = {}
+    droppingOps : [string] = []
+    removingOps : [string] = []
   }
 
   ;; fixed slot ids: an upsert on a used slot replaces its row
@@ -490,6 +494,7 @@ orbital TraceStoreOrbital {
             (set @entity.slowNext (array/reduce (array/filter @kept (fn r (= @r.ring "slow"))) 0 (fn n r (+ @r.slot 1))))
             (set @entity.failedNext (array/reduce (array/filter @kept (fn r (= @r.ring "failed"))) 0 (fn n r (+ @r.slot 1))))
             (set @entity.seq (array/reduce @kept 0 (fn n r @r.keptSeq)))
+            (set @entity.stored (array/reduce @kept @entity.stored (fn acc r (object/set @acc (str/concat "TraceOp|" @r.id) 1))))
             (when (> (array/len @entity.held) 0)
               (do
                 (emit TRACE_REPLAY { ops: @entity.held })
@@ -581,9 +586,10 @@ orbital TraceStoreOrbital {
                 (set @entity.lines (array/concat @entity.lines @done.lines))
                 (set @entity.droppedRows (+ @entity.droppedRows (array/len @deleted)))
                 (set @entity.slotOwner (array/reduce (array/filter (object/values @done.rows) (fn r (array/includes @ids @r.id))) (object/omit @entity.slotOwner @deleted) (fn acc r (object/set @acc @r.id @r.behavior))))
-                (when (> (+ (array/len @ids) (array/len @deleted)) 0)
-                  (persist batch (array/concat (array/map @ids (fn i ["upsert" "TraceOp" (object/get @done.rows @i)])) (array/map @deleted (fn i ["delete" "TraceOp" @i]))) { emit: { failure: TRACE_STORE_FAILED } }))
-                (when (> (array/len @ids) 0) (emit TRACE_KEPT { ids: @ids }))
+                ;; only a row known to be kept is deleted: deleting a missing row fails the whole batch
+                (set @entity.droppingOps (array/unique (array/concat (array/filter @entity.droppingOps (fn i (not (array/includes @ids @i)))) (array/filter @deleted (fn i (or (!= (object/get @entity.stored (str/concat "TraceOp|" @i)) null) (!= (object/get @entity.writingOps @i) null)))))))
+                (set @entity.unwrittenOps (array/reduce @ids (object/omit @entity.unwrittenOps @deleted) (fn acc i (object/set @acc @i (object/get @done.rows @i)))))
+                (when (and (> (+ (array/len @ids) (array/len @deleted)) 0) (== @entity.writeAt null)) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
                 (when (> (array/len @gone) 0) (emit TRACE_EVICTED { behaviors: @gone }))
                 (when (and @quiet (> (array/len @done.lines) 0)) (emit TRACE_SAY { left: (array/len @entity.lines) }))))))))))
       FIGURES_DROPPED -> ready
@@ -654,9 +660,11 @@ orbital TraceStoreOrbital {
         (emit TRACE_MINUTES_LOAD { rows: (array/map ?data (fn r (as { key: @r.key, side: @r.side, behavior: @r.behavior, minute: @r.minute, ops: @r.ops, failed: @r.failed, slow: @r.slow, totalNs: @r.totalNs, buckets: @r.buckets } TraceMinuteRow))) })
       TRACE_MINUTES_UNREAD -> ready
         (log (str/concat "trace.store minutes not read: " ?error) error)
-      TRACE_STORE_FAILED -> ready
-        (log (str/concat "trace.store not kept: " ?error) error)
-        (emit TRACE_NOT_KEPT { error: ?error })
+      OPS_WRITTEN -> ready
+        (when (> (array/len (object/keys @entity.writingOps)) 0) (emit TRACE_KEPT { ids: (object/keys @entity.writingOps) }))
+        (set @entity.stored (object/omit (array/reduce (object/keys @entity.writingOps) @entity.stored (fn acc k (object/set @acc (str/concat "TraceOp|" @k) 1))) (array/map @entity.removingOps (fn i (str/concat "TraceOp|" @i)))))
+        (set @entity.removingOps [])
+        (set @entity.writingOps {})
       FIGURES_WRITTEN -> ready
         (set @entity.stored (object/omit (array/reduce (object/keys @entity.writing) @entity.stored (fn acc k (object/set @acc (str/concat "TraceFigure|" @k) 1))) (array/map @entity.removingFigures (fn i (str/concat "TraceFigure|" @i)))))
         (set @entity.removingFigures [])
@@ -674,6 +682,14 @@ orbital TraceStoreOrbital {
         (set @entity.removingMinutes [])
         (set @entity.writingMinutes {})
       ;; rows of a failed write wait for the next window; a row changed since then is the newer one
+      OPS_UNWRITTEN -> ready
+        (set @entity.unwrittenOps (object/omit (object/merge @entity.writingOps @entity.unwrittenOps) @entity.droppingOps))
+        (set @entity.writingOps {})
+        (set @entity.droppingOps (array/filter (array/unique (array/concat @entity.removingOps @entity.droppingOps)) (fn i (and (!= (object/get @entity.stored (str/concat "TraceOp|" @i)) null) (== (object/get @entity.unwrittenOps @i) null)))))
+        (set @entity.removingOps [])
+        (when (== @entity.writeAt null) (set @entity.writeAt (time/add @now @config.figureWindowMs "ms")))
+        (log (str/concat "trace.store not kept: " ?error) error)
+        (emit TRACE_NOT_KEPT { error: ?error })
       FIGURES_UNWRITTEN -> ready
         (set @entity.unwritten (object/merge @entity.writing @entity.unwritten))
         (set @entity.writing {})
@@ -712,9 +728,13 @@ orbital TraceStoreOrbital {
     ticks {
       writeFigures at @entity.writeAt in ready [background]
         (do
-          (when (> (+ (array/len (object/keys @entity.unwritten)) (array/len (object/keys @entity.unwrittenBehaviors)) (array/len (object/keys @entity.unwrittenEdges)) (array/len (object/keys @entity.unwrittenMinutes)) (array/len @entity.droppingFigures) (array/len @entity.droppingBehaviors) (array/len @entity.droppingEdges) (array/len @entity.droppingMinutes)) 0)
+          (when (> (+ (array/len (object/keys @entity.unwritten)) (array/len (object/keys @entity.unwrittenBehaviors)) (array/len (object/keys @entity.unwrittenEdges)) (array/len (object/keys @entity.unwrittenMinutes)) (array/len @entity.droppingFigures) (array/len @entity.droppingBehaviors) (array/len @entity.droppingEdges) (array/len @entity.droppingMinutes) (array/len (object/keys @entity.unwrittenOps)) (array/len @entity.droppingOps)) 0)
             (do
-              (set @entity.writing (object/merge @entity.writing @entity.unwritten))
+              (set @entity.writingOps (object/merge @entity.writingOps @entity.unwrittenOps))
+              (set @entity.removingOps (array/concat @entity.removingOps @entity.droppingOps))
+              (when (> (+ (array/len (object/keys @entity.unwrittenOps)) (array/len @entity.droppingOps)) 0)
+                (persist batch (array/concat (array/map (object/values @entity.unwrittenOps) (fn o ["upsert" "TraceOp" @o])) (array/map @entity.droppingOps (fn i ["delete" "TraceOp" @i]))) { emit: { success: OPS_WRITTEN, failure: OPS_UNWRITTEN } }))
+              (set @entity.writing(object/merge @entity.writing @entity.unwritten))
               (set @entity.writingBehaviors (object/merge @entity.writingBehaviors @entity.unwrittenBehaviors))
               (set @entity.writingEdges (object/merge @entity.writingEdges @entity.unwrittenEdges))
               (set @entity.writingMinutes (object/merge @entity.writingMinutes @entity.unwrittenMinutes))
@@ -731,6 +751,8 @@ orbital TraceStoreOrbital {
                 (persist batch (array/concat (array/map (object/values @entity.unwrittenEdges) (fn e ["upsert" "TraceEdge" (object/merge @e { id: @e.key })])) (array/map @entity.droppingEdges (fn i ["delete" "TraceEdge" @i]))) { emit: { success: EDGES_WRITTEN, failure: EDGES_UNWRITTEN } }))
               (when (> (+ (array/len (object/keys @entity.unwrittenMinutes)) (array/len @entity.droppingMinutes)) 0)
                 (persist batch (array/concat (array/map (object/values @entity.unwrittenMinutes) (fn m ["upsert" "TraceMinute" (object/merge @m { id: @m.key })])) (array/map @entity.droppingMinutes (fn i ["delete" "TraceMinute" @i]))) { emit: { success: MINUTES_WRITTEN, failure: MINUTES_UNWRITTEN } }))))
+          (set @entity.droppingOps [])
+          (set @entity.unwrittenOps {})
           (set @entity.droppingFigures [])
           (set @entity.droppingBehaviors [])
           (set @entity.droppingEdges [])
@@ -876,7 +898,10 @@ orbital TraceStoreOrbital {
         error : string!
       }
         @tier "internal"
-      TRACE_STORE_FAILED {
+      OPS_WRITTEN {
+      }
+        @tier "internal"
+      OPS_UNWRITTEN {
         error : string!
       }
         @tier "internal"
