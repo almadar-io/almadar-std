@@ -83,7 +83,8 @@ orbital RasmMachineOrbital {
     edgeLabels : [ValueLabel] @description "Runtime edge labels by event, over the configured ones." = []
     askedId : string @description "The id of the machine that asked the describer for a subject, until its answer." = ""
     askedName : string @description "The subject name the describer is describing for askedId." = ""
-    askedQueue : [string] @description "The subject names the describer was asked for and has not answered yet, oldest first: an answer is tagged with the head." = []
+    subjectAttempt : number @description "Raised by each subject the describer asks for, keyed machine-subject-<subjectAttempt>; only the newest ask is answered." = 0
+    defaultAttempt : number @description "Raised by each describe of the configured subject, keyed machine-describe-<defaultAttempt>; an older answer changes nothing." = 0
     shownSubject : string @description "The subject name of the last MACHINE_SUBJECT: a description is taken only when it answers this name." = ""
     iconsSet : boolean @description "A MACHINE_SUBJECT carried stateIcons, which replace the stateIcons knob." = false
     lockedSet : boolean @description "A MACHINE_SUBJECT carried locked, which replaces the locked knob." = false
@@ -186,14 +187,16 @@ orbital RasmMachineOrbital {
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (let ((ld : MessageKey? @config.machineLoading)) (if (and (!= @entity.shownSubject "") (= @entity.error "") (!= @ld null)) [{ id: (str/concat @config.id "-loading"), key: @ld, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z, align: "center", baseline: "middle", color: (default @sl.textColor "#ffffff"), font: @sl.font }] @noTexts)),
               nodes: (if (= @entity.error "") @none [{ type: draw-text, id: (str/concat @config.id "-error"), text: (str/concat @entity.shownSubject ": " @entity.error), anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, align: "center", baseline: "middle", color: (default @sl.textColor "#ffffff"), font: @sl.font, hit: false }]) })
             (when (!= @config.captionId "") (emit MACHINE_CAPTION_ROWS { id: @config.captionId, rows: [] }))))
-      MACHINE_DEFAULT_DESCRIBED -> describing when (= @entity.shownSubject "")
+      MACHINE_DEFAULT_DESCRIBED -> describing when (and (= ?key (str/concat "machine-describe-" @entity.defaultAttempt)) (= @entity.shownSubject ""))
         (emit MACHINE_DESCRIBED { value: ?value })
       MACHINE_DEFAULT_DESCRIBED -> describing
       INIT -> describing
         (set @entity.shownSubject "")
-        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+        (set @entity.defaultAttempt (+ @entity.defaultAttempt 1))
+        (behavior/describe @config.subject { key: (str/concat "machine-describe-" @entity.defaultAttempt), emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       RASM_BOOT -> describing
-        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+        (set @entity.defaultAttempt (+ @entity.defaultAttempt 1))
+        (behavior/describe @config.subject { key: (str/concat "machine-describe-" @entity.defaultAttempt), emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       MACHINE_DESCRIBED -> measuring
         (let ((ts (array/filter ?value.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
           (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to " " @t.event))))))
@@ -228,7 +231,8 @@ orbital RasmMachineOrbital {
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      MACHINE_DEFAULT_DESCRIBE_FAILED -> describing
+      MACHINE_DEFAULT_DESCRIBE_FAILED -> describing when (!= ?key (str/concat "machine-describe-" @entity.defaultAttempt))
+      MACHINE_DEFAULT_DESCRIBE_FAILED -> describing when (= ?key (str/concat "machine-describe-" @entity.defaultAttempt))
         (emit MACHINE_DEFAULT_ERRORED { error: ?error })
       MACHINE_DEFAULT_ERRORED -> describing when (= @entity.shownSubject "")
         (set @entity.error ?error)
@@ -305,7 +309,8 @@ orbital RasmMachineOrbital {
       INIT -> describing
         (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+        (set @entity.defaultAttempt (+ @entity.defaultAttempt 1))
+        (behavior/describe @config.subject { key: (str/concat "machine-describe-" @entity.defaultAttempt), emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       MACHINE_PAINT -> measuring when (and (= @config.shape "ring") (!= @entity.rect null) (> (array/len @entity.states) 0) (array/every @entity.states (fn st (object/has @entity.widths (str/concat @config.id "-m-s-" @st.name)))) (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @entity.widths (str/concat @config.id "-m-e-" @sg.event)))))))
         (emit MACHINE_RELAY { })
       MACHINE_PAINT -> measuring when (and (!= @entity.rect null) (!= (object/get @entity.looks "machine/state/idle" null) null) (!= (object/get @entity.looks "machine/event/idle" null) null))
@@ -421,7 +426,8 @@ orbital RasmMachineOrbital {
       INIT -> describing
         (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+        (set @entity.defaultAttempt (+ @entity.defaultAttempt 1))
+        (behavior/describe @config.subject { key: (str/concat "machine-describe-" @entity.defaultAttempt), emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       LAYOUT_READY -> showing
         (set @entity.nodes ?nodes)
         (set @entity.edges ?edges)
@@ -531,7 +537,8 @@ orbital RasmMachineOrbital {
       INIT -> describing
         (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+        (set @entity.defaultAttempt (+ @entity.defaultAttempt 1))
+        (behavior/describe @config.subject { key: (str/concat "machine-describe-" @entity.defaultAttempt), emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       RASM_THEME -> showing when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
         (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (str/startsWith @k "machine/")))))
         (set @entity.paints (+ @entity.paints 1))
@@ -990,11 +997,13 @@ orbital RasmMachineOrbital {
         @tier "internal"
       MACHINE_DEFAULT_DESCRIBED -> internal {
         value : DescribedSubject!
+        key : string!
       }
         @description "The describe answer of the configured subject, delivered to the trait itself: taken only while no MACHINE_SUBJECT has switched the machine to another subject."
         @tier "internal"
       MACHINE_DEFAULT_DESCRIBE_FAILED -> internal {
         error : string!
+        key : string!
       }
         @description "The describe failure of the configured subject, delivered to the trait itself: taken only while no MACHINE_SUBJECT has switched the machine to another subject."
         @tier "internal"
@@ -1082,9 +1091,9 @@ orbital RasmMachineOrbital {
         @description "The surface mounted: describe the subject."
       MACHINE_DESCRIBED { value : DescribedSubject! }
         @description "The description answered: group the transitions by pair of states, sit at the initial state and measure the names."
-      MACHINE_DEFAULT_DESCRIBED { value : DescribedSubject! }
+      MACHINE_DEFAULT_DESCRIBED { value : DescribedSubject!  key : string! }
         @description "The configured subject was described: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
-      MACHINE_DEFAULT_DESCRIBE_FAILED { error : string! }
+      MACHINE_DEFAULT_DESCRIBE_FAILED { error : string!  key : string! }
         @description "The configured subject failed to describe: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
       MACHINE_DEFAULT_ERRORED { error : string! }
         @description "The configured subject failed to describe: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
@@ -1416,16 +1425,16 @@ orbital RasmMachineOrbital {
       MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (array/includes @config.subjects ?name))
         (set @entity.askedId ?id)
         (set @entity.askedName ?name)
-        (set @entity.askedQueue (array/append @entity.askedQueue ?name))
-        (behavior/describe { behavior: (default (array/nth (str/split ?name ".traits.") 0) ""), trait: (default (array/nth (str/split ?name ".traits.") 1) "") } { emit: { success: MACHINE_SUBJECT_ANSWER, failure: MACHINE_SUBJECT_ERROR } })
+        (set @entity.subjectAttempt (+ @entity.subjectAttempt 1))
+        (behavior/describe { behavior: (default (array/nth (str/split ?name ".traits.") 0) ""), trait: (default (array/nth (str/split ?name ".traits.") 1) "") } { key: (str/concat "machine-subject-" @entity.subjectAttempt), emit: { success: MACHINE_SUBJECT_ANSWER, failure: MACHINE_SUBJECT_ERROR } })
       MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (not (array/includes @config.subjects ?name)))
         (emit MACHINE_SUBJECT_REFUSED { id: ?id, name: ?name })
-      MACHINE_SUBJECT_ANSWER -> ready
-        (emit MACHINE_SUBJECT_DESCRIBED { id: @entity.askedId, name: (if (= (array/len @entity.askedQueue) 0) @entity.askedName (default (array/nth @entity.askedQueue 0) @entity.askedName)), value: ?value })
-        (set @entity.askedQueue (array/drop @entity.askedQueue 1))
-      MACHINE_SUBJECT_ERROR -> ready
-        (emit MACHINE_SUBJECT_REFUSED { id: @entity.askedId, name: (if (= (array/len @entity.askedQueue) 0) @entity.askedName (default (array/nth @entity.askedQueue 0) @entity.askedName)) })
-        (set @entity.askedQueue (array/drop @entity.askedQueue 1))
+      MACHINE_SUBJECT_ANSWER -> ready when (!= ?key (str/concat "machine-subject-" @entity.subjectAttempt))
+      MACHINE_SUBJECT_ANSWER -> ready when (= ?key (str/concat "machine-subject-" @entity.subjectAttempt))
+        (emit MACHINE_SUBJECT_DESCRIBED { id: @entity.askedId, name: @entity.askedName, value: ?value })
+      MACHINE_SUBJECT_ERROR -> ready when (!= ?key (str/concat "machine-subject-" @entity.subjectAttempt))
+      MACHINE_SUBJECT_ERROR -> ready when (= ?key (str/concat "machine-subject-" @entity.subjectAttempt))
+        (emit MACHINE_SUBJECT_REFUSED { id: @entity.askedId, name: @entity.askedName })
     }
 
     emits {
@@ -1448,9 +1457,9 @@ orbital RasmMachineOrbital {
       RasmMachine.MACHINE_DESCRIBE -> MACHINE_DESCRIBE
       MACHINE_DESCRIBE { id : string!  name : string! }
         @description "Describe the named subject for the machine of this id when the name is in the allow-list; another id is ignored."
-      MACHINE_SUBJECT_ANSWER { value : DescribedSubject! }
+      MACHINE_SUBJECT_ANSWER { value : DescribedSubject!  key : string! }
         @description "The describe answered: hand it back with the id and name asked."
-      MACHINE_SUBJECT_ERROR { error : string! }
+      MACHINE_SUBJECT_ERROR { error : string!  key : string! }
         @description "The describe failed: answer the machine with a refusal for the name asked, so it paints a visible state."
     }
 

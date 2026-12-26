@@ -627,15 +627,28 @@ orbital Launchpad {
     }
   }
 
+  trait TraceInbox = PerfReport.traits.TraceInbox {
+    listens {
+      GuestSession.GUEST_TRACED -> HOPS_PUT
+      SelfTrace.SELF_TRACED -> HOPS_PUT
+      HOPS_PUT -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "Hold one hop batch of the kernel's trace feed for behavior, received at at."
+    }
+  }
   trait TraceFold = PerfReport.traits.TraceFold {
     config {
       ;; the recorder's own traits: its figure write and its closing tick would otherwise record themselves without end
-      skipTraits: ["SelfTrace", "TraceStore", "TraceFold", "TraceFigures", "TraceBehaviors", "TraceEdges", "TraceSeries", "OperationsReader", "TraceStripReader", "DetailFold", "StripFold"]
+      skipTraits: ["SelfTrace", "TraceStore", "TraceInbox", "TraceFold", "TraceFigures", "TraceBehaviors", "TraceEdges", "TraceSeries", "OperationsReader", "TraceStripReader", "DetailFold", "StripFold"]
       skipBehavior: "launchpad"
     }
     listens {
-      GuestSession.GUEST_TRACED -> HOPS_FOLD
-      SelfTrace.SELF_TRACED -> HOPS_FOLD
+      TraceInbox.HOPS_READY -> HOPS_FOLD
       HOPS_FOLD -> input {
         behavior : string!
         at : instant!
@@ -1403,7 +1416,7 @@ orbital Launchpad {
   page "/logs/:search" as LaunchpadLogsPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip, StripFold, StripLayers, DetailFold, DetailLayers,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, LaunchpadLogsRoute, LogDiscoverLink [access: public]
   page "/ar/:package/:name" as LaunchpadBehaviorArPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip, StripFold, StripLayers, DetailFold, DetailLayers,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
   page "/sl/:package/:name" as LaunchpadBehaviorSlPage -> LaunchpadFrame, LaunchpadTheme, LaunchpadHeader, LaunchpadLive, LaunchpadTrace, LaunchpadPageTrace, LaunchpadSource, LaunchpadRail, LaunchpadStage, LaunchpadHome, RecentsStore, SystemOrb, UpdatesStore, UpdateRecord, UpdatesCli, UpdatesBanner, RunningStore, RunningView, OperationsReader, OperationsView, TraceStripReader, TraceStrip, StripFold, StripLayers, DetailFold, DetailLayers,FleetBoard,FleetBoardView, FleetSummaryView, FbLocalHttp, FbRemoteHttp, FbCli, BucketUsageView, DiskBoard, DiskBoardView, DbCli, LogDiscover, LogDiscoverView, LdLocalHttp, LdMacHttp, LdRemoteHttp, LdDelay, DbBoard, DbBoardView, DbbLocalHttp, DbbRemoteHttp, DbbDelay, AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange, PlaygroundFrame, PlaygroundTopics, PlaygroundStage, PlaygroundLoader, GuestOpener, GuestSession, GuestPersonas, GuestKernel, BehaviorCatalogData, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedHttp, PlaygroundMachine, PlaygroundOrbit, PlaygroundSource, PlaygroundStatus, PlaygroundRoute, LaunchpadBehaviorRoute [access: public]
-  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries, SelfTrace
+  page boot as LaunchpadMachineStats -> SystemStatsMeter, StorageCall, StorageHttp, StorageTimeout, StorageRetry, BucketUsage, StorageClient, StorageGate, StorageSigner, StorageKeyed, OrbStatsReader, OrbVersionRunner, OrbProcessSample, TraceStore, TraceInbox, TraceFold, TraceFigures, TraceBehaviors, TraceEdges, TraceSeries, SelfTrace
   page boot as GuestPlanBoot -> GuestPlan, GuestPlanStream
 }
 

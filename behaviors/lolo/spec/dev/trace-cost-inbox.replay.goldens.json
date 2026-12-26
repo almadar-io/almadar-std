@@ -1,0 +1,106 @@
+{
+  "atom": "dev/atoms/std-trace-cost.lolo",
+  "trait": "HopInbox",
+  "note": "A case's config reaches only steps of the file's trait, so a case that configures HopInbox lives here.",
+  "cases": [
+    {
+      "id": "a-full-inbox-lets-the-oldest-go-and-the-next-batch-says-how-many",
+      "config": {
+        "inboxBatches": 1
+      },
+      "steps": [
+        {
+          "trait": "HopInbox",
+          "event": "HOPS_PUT",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              {
+                "seq": 1,
+                "op": {
+                  "kernel": 1,
+                  "n": 1
+                },
+                "boot": "b",
+                "kind": "door",
+                "process": {
+                  "kind": "program",
+                  "ordinal": 0
+                },
+                "tInNs": 1000,
+                "outcome": "ok",
+                "replay": 0,
+                "declaredBy": {
+                  "kind": "none"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "i",
+            "held": [],
+            "lost": {}
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": []
+          }
+        },
+        {
+          "trait": "HopInbox",
+          "event": "HOPS_PUT",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": []
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [],
+            "entity": {
+              "lost": {
+                "server|game": {
+                  "n": 1,
+                  "sinceSeq": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "trait": "HopInbox",
+          "from": "ready",
+          "tick": "drain",
+          "now": 1760531445678,
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "HOPS_READY",
+                "payload": {
+                  "behavior": "game",
+                  "at": "2025-10-15T12:30:45.678Z",
+                  "side": "server",
+                  "dropped": {
+                    "n": 1,
+                    "sinceSeq": 1
+                  },
+                  "hops": []
+                }
+              }
+            ],
+            "entity": {
+              "held": [],
+              "lost": {},
+              "drainAt": null
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
+    }
+  ]
+}

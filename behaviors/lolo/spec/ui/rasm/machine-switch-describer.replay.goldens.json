@@ -3,7 +3,7 @@
   "trait": "RasmMachineDescriber",
   "cases": [
     {
-      "id": "queued-describer-tags-each-answer-with-the-name-it-was-asked-for",
+      "id": "the-newest-ask-answer-is-tagged-with-its-name",
       "steps": [
         {
           "from": "ready",
@@ -12,50 +12,28 @@
             "value": {
               "machine": {
                 "stateMachine": {
-                  "states": [
-                    {
-                      "name": "a",
-                      "isInitial": true
-                    }
-                  ],
+                  "states": [{ "name": "a", "isInitial": true }],
                   "transitions": []
                 }
               },
               "source": null
-            }
+            },
+            "key": "machine-subject-2"
           },
-          "entity": {
-            "id": "m",
-            "askedId": "m",
-            "askedName": "pack.traits.B",
-            "askedQueue": [
-              "pack.traits.A",
-              "pack.traits.B"
-            ]
-          },
+          "entity": { "id": "m", "askedId": "m", "askedName": "pack.traits.B", "subjectAttempt": 2 },
           "expect": {
             "fired": true,
             "state": "ready",
-            "entity": {
-              "askedQueue": [
-                "pack.traits.B"
-              ]
-            },
             "emits": [
               {
                 "event": "MACHINE_SUBJECT_DESCRIBED",
                 "payload": {
                   "id": "m",
-                  "name": "pack.traits.A",
+                  "name": "pack.traits.B",
                   "value": {
                     "machine": {
                       "stateMachine": {
-                        "states": [
-                          {
-                            "name": "a",
-                            "isInitial": true
-                          }
-                        ],
+                        "states": [{ "name": "a", "isInitial": true }],
                         "transitions": []
                       }
                     },
@@ -67,13 +45,31 @@
           }
         }
       ],
-      "config": {
-        "id": "m",
-        "subjects": [
-          "pack.traits.A",
-          "pack.traits.B"
-        ]
-      }
+      "config": { "id": "m", "subjects": ["pack.traits.A", "pack.traits.B"] }
+    },
+    {
+      "id": "an-older-ask-answer-is-dropped",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MACHINE_SUBJECT_ANSWER",
+          "payload": {
+            "value": {
+              "machine": {
+                "stateMachine": {
+                  "states": [{ "name": "a", "isInitial": true }],
+                  "transitions": []
+                }
+              },
+              "source": null
+            },
+            "key": "machine-subject-1"
+          },
+          "entity": { "id": "m", "askedId": "m", "askedName": "pack.traits.B", "subjectAttempt": 2 },
+          "expect": { "fired": true, "state": "ready", "exactEmits": [] }
+        }
+      ],
+      "config": { "id": "m", "subjects": ["pack.traits.A", "pack.traits.B"] }
     },
     {
       "id": "an-ask-records-the-name-it-is-asked-for",
@@ -81,38 +77,17 @@
         {
           "from": "ready",
           "event": "MACHINE_DESCRIBE",
-          "payload": {
-            "id": "m",
-            "name": "pack.traits.B"
-          },
-          "entity": {
-            "id": "m",
-            "askedQueue": [
-              "pack.traits.A"
-            ]
-          },
+          "payload": { "id": "m", "name": "pack.traits.B" },
+          "entity": { "id": "m", "subjectAttempt": 1 },
           "expect": {
             "fired": true,
             "state": "ready",
-            "entity": {
-              "askedId": "m",
-              "askedName": "pack.traits.B"
-            },
-            "effects": [
-              {
-                "type": "behavior/describe"
-              }
-            ]
+            "entity": { "askedId": "m", "askedName": "pack.traits.B", "subjectAttempt": 2 },
+            "effects": [{ "type": "behavior/describe" }]
           }
         }
       ],
-      "config": {
-        "id": "m",
-        "subjects": [
-          "pack.traits.A",
-          "pack.traits.B"
-        ]
-      }
+      "config": { "id": "m", "subjects": ["pack.traits.A", "pack.traits.B"] }
     },
     {
       "id": "a-failed-describe-refuses-the-name-it-was-asked-for",
@@ -120,83 +95,29 @@
         {
           "from": "ready",
           "event": "MACHINE_SUBJECT_ERROR",
-          "payload": {
-            "error": "boom"
-          },
-          "entity": {
-            "id": "m",
-            "askedId": "m",
-            "askedName": "pack.traits.B",
-            "askedQueue": [
-              "pack.traits.A",
-              "pack.traits.B"
-            ]
-          },
+          "payload": { "error": "boom", "key": "machine-subject-2" },
+          "entity": { "id": "m", "askedId": "m", "askedName": "pack.traits.B", "subjectAttempt": 2 },
           "expect": {
             "fired": true,
             "state": "ready",
-            "entity": {
-              "askedQueue": [
-                "pack.traits.B"
-              ]
-            },
-            "emits": [
-              {
-                "event": "MACHINE_SUBJECT_REFUSED",
-                "payload": {
-                  "id": "m",
-                  "name": "pack.traits.A"
-                }
-              }
-            ]
+            "emits": [{ "event": "MACHINE_SUBJECT_REFUSED", "payload": { "id": "m", "name": "pack.traits.B" } }]
           }
         }
       ],
-      "config": {
-        "id": "m",
-        "subjects": [
-          "pack.traits.A",
-          "pack.traits.B"
-        ]
-      }
+      "config": { "id": "m", "subjects": ["pack.traits.A", "pack.traits.B"] }
     },
     {
-      "id": "control-a-failed-describe-with-no-queue-refuses-the-last-asked-name",
+      "id": "an-older-failure-is-dropped",
       "steps": [
         {
           "from": "ready",
           "event": "MACHINE_SUBJECT_ERROR",
-          "payload": {
-            "error": "boom"
-          },
-          "entity": {
-            "id": "m",
-            "askedId": "m",
-            "askedName": "pack.traits.B",
-            "askedQueue": []
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "MACHINE_SUBJECT_REFUSED",
-                "payload": {
-                  "id": "m",
-                  "name": "pack.traits.B"
-                }
-              }
-            ]
-          }
+          "payload": { "error": "boom", "key": "machine-subject-1" },
+          "entity": { "id": "m", "askedId": "m", "askedName": "pack.traits.B", "subjectAttempt": 2 },
+          "expect": { "fired": true, "state": "ready", "exactEmits": [] }
         }
       ],
-      "config": {
-        "id": "m",
-        "subjects": [
-          "pack.traits.A",
-          "pack.traits.B"
-        ]
-      }
+      "config": { "id": "m", "subjects": ["pack.traits.A", "pack.traits.B"] }
     },
     {
       "id": "an-ask-describes-the-trait-value-of-the-name",
@@ -204,14 +125,8 @@
         {
           "from": "ready",
           "event": "MACHINE_DESCRIBE",
-          "payload": {
-            "id": "m",
-            "name": "almadar-behaviors/pack.traits.B"
-          },
-          "entity": {
-            "id": "m",
-            "askedQueue": []
-          },
+          "payload": { "id": "m", "name": "almadar-behaviors/pack.traits.B" },
+          "entity": { "id": "m" },
           "expect": {
             "fired": true,
             "state": "ready",
@@ -219,45 +134,15 @@
               {
                 "type": "behavior/describe",
                 "arg0": {
-                  "behavior": [
-                    "default",
-                    [
-                      "array/nth",
-                      [
-                        "str/split",
-                        "@payload.name",
-                        ".traits."
-                      ],
-                      0
-                    ],
-                    ""
-                  ],
-                  "trait": [
-                    "default",
-                    [
-                      "array/nth",
-                      [
-                        "str/split",
-                        "@payload.name",
-                        ".traits."
-                      ],
-                      1
-                    ],
-                    ""
-                  ]
+                  "behavior": ["default", ["array/nth", ["str/split", "@payload.name", ".traits."], 0], ""],
+                  "trait": ["default", ["array/nth", ["str/split", "@payload.name", ".traits."], 1], ""]
                 }
               }
             ]
           }
         }
       ],
-      "config": {
-        "id": "m",
-        "subjects": [
-          "almadar-behaviors/pack.traits.A",
-          "almadar-behaviors/pack.traits.B"
-        ]
-      }
+      "config": { "id": "m", "subjects": ["almadar-behaviors/pack.traits.A", "almadar-behaviors/pack.traits.B"] }
     }
   ]
 }

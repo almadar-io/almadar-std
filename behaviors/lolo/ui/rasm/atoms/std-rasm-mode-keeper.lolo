@@ -19,11 +19,11 @@ orbital RasmModeKeeperKit {
     state ready {
       INIT -> ready
         (kv/get @config.store "mode" { key: "mode", emit: { success: MODE_READ, failure: MODE_UNREAD } })
-      MODE_READ -> ready when (and (default ?found false) (!= (default ?value "") ""))
-        (set @entity.mode (default ?value ""))
-        (emit THEME_MODE_SHOWN { name: (default ?value "") })
-        (when (!= @config.listId "") (emit RASM_ITEM_ACTIVE { id: @config.listId, active: (default ?value "") }))
-      MODE_READ -> ready when (not (and (default ?found false) (!= (default ?value "") "")))
+      MODE_READ -> ready when (and ?value.found (!= (default ?value.value "") ""))
+        (set @entity.mode (default ?value.value ""))
+        (emit THEME_MODE_SHOWN { name: (default ?value.value "") })
+        (when (!= @config.listId "") (emit RASM_ITEM_ACTIVE { id: @config.listId, active: (default ?value.value "") }))
+      MODE_READ -> ready when (not (and ?value.found (!= (default ?value.value "") "")))
       MODE_UNREAD -> ready
         (emit MODE_KEEP_FAILED { error: (default ?error "") })
       MODE_PICKED -> ready
@@ -56,7 +56,7 @@ orbital RasmModeKeeperKit {
       SYSTEM_WORN { mode : string! }
         @description "The theme handed its layers over: its own mode is the marked one until the viewer picks another."
         @tier "internal"
-      MODE_READ { found : boolean!  value : string  key : string }
+      MODE_READ { value : { found : boolean!  value : string }!  key : string }
         @tier "internal"
       MODE_UNREAD { error : string, kind : string }
         @tier "internal"

@@ -51,6 +51,7 @@ orbital RasmSourceOrbital {
     hotTo : number @description "The last line SOURCE_FOCUS named, 0 for none." = 0
     hotMs : number @description "When the focused lines last changed, on the canvas epoch clock." = 0
     walkMs : number @description "With a focus over several lines, the delay between one line lighting and the next, 0 to light them together." = 0
+    attempt : number @description "Raised by each describe ask, keyed source-describe-<attempt>; an older answer changes nothing." = 0
   }
 
   trait RasmSource -> RasmSourceRun [client] {
@@ -103,15 +104,18 @@ orbital RasmSourceOrbital {
       SOURCE_SCROLL -> ready when (not (and (= ?id @config.id) (!= (math/ceil (default (/ ?offset (* @config.maxFont @config.lineHeight)) 0)) (math/ceil (default (/ @entity.offset (* @config.maxFont @config.lineHeight)) 0)))))
       INIT -> ready when (not @config.given)
         (set @entity.shown @config.open)
-        (behavior/describe @config.subject { emit: { success: SOURCE_DESCRIBED, failure: SOURCE_DESCRIBE_FAILED } })
-      SOURCE_DESCRIBED -> ready
+        (set @entity.attempt (+ @entity.attempt 1))
+        (behavior/describe @config.subject { key: (str/concat "source-describe-" @entity.attempt), emit: { success: SOURCE_DESCRIBED, failure: SOURCE_DESCRIBE_FAILED } })
+      SOURCE_DESCRIBED -> ready when (!= ?key (str/concat "source-describe-" @entity.attempt))
+      SOURCE_DESCRIBED -> ready when (= ?key (str/concat "source-describe-" @entity.attempt))
         (set @entity.text ?value.source.text)
         (set @entity.ranges ?value.source.transitions)
         (set @entity.transitions ?value.machine.stateMachine.transitions)
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
-      SOURCE_DESCRIBE_FAILED -> ready
+      SOURCE_DESCRIBE_FAILED -> ready when (!= ?key (str/concat "source-describe-" @entity.attempt))
+      SOURCE_DESCRIBE_FAILED -> ready when (= ?key (str/concat "source-describe-" @entity.attempt))
         (set @entity.error ?error)
       RASM_THEME -> ready
         (set @entity.looks (let ((all ?looks)) (object/filter @all (fn k v (or (array/includes [@config.look "text/code/idle" "text/code/active"] @k) (str/startsWith @k "text/code-"))))))
@@ -204,11 +208,13 @@ orbital RasmSourceOrbital {
     emits {
       SOURCE_DESCRIBED -> internal {
         value : DescribedSubject!
+        key : string!
       }
         @description "The subject described."
         @tier "internal"
       SOURCE_DESCRIBE_FAILED -> internal {
         error : string!
+        key : string!
       }
         @description "The subject could not be described."
         @tier "internal"
@@ -259,9 +265,9 @@ orbital RasmSourceOrbital {
     }
 
     listens {
-      SOURCE_DESCRIBED { value : DescribedSubject! }
+      SOURCE_DESCRIBED { value : DescribedSubject!  key : string! }
         @description "The subject's machine and source, from behavior/describe."
-      SOURCE_DESCRIBE_FAILED { error : string! }
+      SOURCE_DESCRIBE_FAILED { error : string!  key : string! }
         @description "The subject could not be described."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."

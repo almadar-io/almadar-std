@@ -1,6 +1,6 @@
 app std-trace-cost [
   version: "1.0.0",
-  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A failed hop does not fail its operation only when a declared failure route took it: the hop names the route's event (handledBy) and the same operation has an ok step for that event. A failed answer hop is also handled when a later effect or completed hop of its trait took its route; otherwise it fails the operation. A record says whether it is a tick firing (tick, titled by the trait and tick name) and whether it changed something (changed: a step that moved state, a fanout with listeners, an ok emit, persist or call-service, or a publish).A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed operations into rows per side, behavior, page, trait and event (browser timings are viewer-supplied and go only into rows of side browser, never into server rows): count, running average, fixed buckets, worst and errors by reason. An operation that stepped no trait also goes into a row of level origin, whose event is its door's name, outcome and reason and its first mailbox hop's name; at most maxOrigins labels per side and behavior, the rest counted under other origins. Rows are answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
+  description: "std-trace-cost — the fold of measured cost, in three traits. TraceCost folds step outcomes that carry cost (EXEC-COST-1, from std-page-trace with cost or a program/step's played outcomes) into a table per site, trait, event and effect operator: COST_FOLD { site, outcomes } adds to the count, the total and maximum time, the allocations and bytes, and a fixed set of time buckets (no sample is kept); an outcome without cost is counted as unmeasured, never as zero. COST_TABLE_ASK { key } answers COST_TABLE { key, steps, effects, unmeasured }, rows by total time, highest first; p50Ns and p95Ns are the upper bound of the bucket that holds the nearest rank (the row's maximum above the last bound), not exact percentiles. COST_RESET empties it. HopInbox holds hop batches (HOPS_PUT), at most inboxBatches with the let-go ones counted in dropped, and passes them on one by one as HOPS_READY, so a sender never waits for a fold. OpFold folds the kernel's hop batches (HOPS_FOLD) into operations grouped by boot and operation id. No hop says an operation ended, so one closes when no hop arrived for quietMs and nothing is outstanding, or for stuckMs with something outstanding (stalled). Over maxOpenOps the longest quiet ones are closed as evicted. Each closed operation keeps its first and last hops and every refused, failed or dropped one; the rest of the middle is counted by kind. OPS_CLOSED hands them on. A failed hop does not fail its operation only when a declared failure route took it: the hop names the route's event (handledBy) and the same operation has an ok step for that event. A failed answer hop is also handled when a later effect or completed hop of its trait took its route; otherwise it fails the operation. A record says whether it is a tick firing (tick, titled by the trait and tick name) and whether it changed something (changed: a step that moved state, a fanout with listeners, an ok emit, persist or call-service, or a publish).A browser batch makes operations of its own, never merged with a server one; a record carries its side and the door hop's clientRef so a reader can pair them. OpFigures folds closed operations into rows per side, behavior, page, trait and event (browser timings are viewer-supplied and go only into rows of side browser, never into server rows): count, running average, fixed buckets, worst and errors by reason. An operation that stepped no trait also goes into a row of level origin, whose event is its door's name, outcome and reason and its first mailbox hop's name; at most maxOrigins labels per side and behavior, the rest counted under other origins. Rows are answered as FIGURES_CHANGED with the touched rows; FIGURES_LOAD restores kept rows."
 ]
 ;; @capabilities "fold the measured time and allocations of steps and effects into a ranked table", "fold the kernel's hop feed into operations and figures"
 uses Spec from "almadar-std/trace-cost"
@@ -19,6 +19,7 @@ type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceO
 type TraceDropped = { n : number!, sinceSeq : number! }
 ;; a hop beside its operation's key; "" for a hop with no operation
 type TraceKeyedHop = { key : string!, hop : TraceHop! }
+type TraceHeldBatch = { behavior : string!, at : instant!, hops : [TraceHop]!, dropped : TraceDropped?, side : "server" | "browser"! }
 
 type TraceMark = { key : string!, opens : boolean!, ns : number!, seq : number!, at : string! }
 type TraceStepSample = { trait : string!, event : string!, ns : number!, measured : boolean! }
@@ -140,6 +141,92 @@ orbital TraceCostOrbital {
     droppedHops : number = 0
     unowned : number = 0
     wakeAt : instant?
+  }
+
+  entity HopInboxHeld [runtime] {
+    id : string!
+    held : [TraceHeldBatch] = []
+    lost : Map string TraceDropped = {}
+    drainAt : instant?
+  }
+
+  ;; on a boot page only: no client may send any of its events (EXEC-FIELD-3); it only holds, so its sender never waits for a fold
+  trait HopInbox -> HopInboxHeld [server] {
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @tier "internal"
+      inboxBatches : number = 256
+        @label "Hop batches held"
+        @description "Above this the oldest held batch is let go, at least 1; its hops are counted in dropped of the next batch passed on for the same behavior and side."
+        @tier "policy"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      HOPS_PUT -> ready
+        (let ((behavior : string ?behavior) (at : instant ?at) (hops : [TraceHop] ?hops) (dropped : TraceDropped? ?dropped) (side : "server" | "browser" ?side))
+          (let ((put : TraceHeldBatch { behavior: @behavior, at: @at, hops: @hops, dropped: @dropped, side: @side }))
+            (let ((all : [TraceHeldBatch] (array/append @entity.held @put)))
+              (let ((excess (math/max 0 (- (array/len @all) (math/max 1 @config.inboxBatches)))))
+                (do
+                  (set @entity.held (array/drop @all @excess))
+                  (set @entity.lost (array/reduce (array/take @all @excess) @entity.lost (fn acc b
+                    (let ((key (str/concat @b.side "|" @b.behavior))
+                          (own : TraceDropped? @b.dropped)
+                          (first : TraceHop? (array/first @b.hops)))
+                      (let ((was (object/get @acc @key))
+                            (count (+ (array/len @b.hops) (if (== @own null) 0 (default @own.n 0))))
+                            (since (if (== @own null)
+                              (if (== @first null) 0 (default @first.seq 0))
+                              (math/min (default @own.sinceSeq 0) (if (== @first null) (default @own.sinceSeq 0) (default @first.seq 0))))))
+                        (object/set @acc @key (as { n: (+ (if (== @was null) 0 (default @was.n 0)) @count), sinceSeq: (if (== @was null) @since (math/min (default @was.sinceSeq 0) @since)) } TraceDropped)))))))
+                  (set @entity.drainAt @now))))))
+    }
+
+    ticks {
+      ;; one batch per firing, the next at once, in arrival order
+      drain at @entity.drainAt in ready [background]
+        (let ((noHops : [TraceHop] []))
+          (let ((blank : TraceHeldBatch { behavior: "", at: @now, hops: @noHops, dropped: null, side: "server" }))
+            (let ((next : TraceHeldBatch (default (array/first @entity.held) @blank))
+                  (waiting (> (array/len @entity.held) 0)))
+              (let ((key (str/concat @next.side "|" @next.behavior))
+                    (own : TraceDropped? @next.dropped))
+                (let ((gone (object/get @entity.lost @key)))
+                  (let ((total : TraceDropped? (if (== @gone null) @own
+                          (as { n: (+ (default @gone.n 0) (if (== @own null) 0 (default @own.n 0))), sinceSeq: (if (== @own null) (default @gone.sinceSeq 0) (math/min (default @gone.sinceSeq 0) (default @own.sinceSeq 0))) } TraceDropped))))
+                    (do
+                      (when @waiting
+                        (emit HOPS_READY { behavior: @next.behavior, at: @next.at, hops: @next.hops, dropped: @total, side: @next.side }))
+                      (set @entity.held (array/drop @entity.held 1))
+                      (set @entity.lost (object/omit @entity.lost [@key]))
+                      (set @entity.drainAt (if (> (array/len @entity.held) 0) (time/add @now 1 "ms") null)))))))))
+    }
+
+    emits {
+      HOPS_READY -> external {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "One held hop batch, in arrival order, as it was put; dropped also counts the hops of batches let go before it."
+        @tier "domain"
+    }
+
+    listens {
+      HOPS_PUT -> input {
+        behavior : string!
+        at : instant!
+        hops : [TraceHop]!
+        dropped : TraceDropped?
+        side : "server" | "browser"!
+      }
+        @description "Hold one hop batch of the kernel's trace feed for behavior, received at at, to be folded after the sender has gone on."
+        @synonyms "hold hops, trace inbox, queue hop batch"
+    }
   }
 
   ;; on a boot page only: HOPS_FOLD is then a declared input no client may send (EXEC-FIELD-3)
@@ -1045,5 +1132,5 @@ orbital TraceCostOrbital {
     }
   }
 
-  page boot as TraceCostStart -> TraceCost, OpFold, OpFigures, OpBehaviors, OpEdges, OpSeries
+  page boot as TraceCostStart -> TraceCost, HopInbox, OpFold, OpFigures, OpBehaviors, OpEdges, OpSeries
 }
