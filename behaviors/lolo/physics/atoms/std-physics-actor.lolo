@@ -47,10 +47,13 @@ type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, coun
 type PhysSlot = { of : string!, thing : string, offset : number! }
 type StageBones = { of : string!, thing : string?, buffer : GpuBuffer!, offset : number! }
 
+type CastWant = { id : string!, clips : [string]! }
+
 orbital PhysicsActorOrbital {
   entity ActorRun [runtime] {
     id : string!
-    done : [PhysModel] @description "The models made ready so far, in the order they are declared." = []
+    cast : [CastModel] @description "The models to make ready, in this order." = []
+    done : [PhysModel] @description "The models made ready so far, in the same order." = []
     nodes : [GltfNode] = []
     skins : [GltfSkin] = []
     animations : [GltfAnimation] = []
@@ -78,18 +81,28 @@ orbital PhysicsActorOrbital {
     lifts : [CueLift] = []
     drivers : [CueDriver] = []
     holds : [StageSpan] @description "When the film stands still." = []
+    cars : [PhysCar] @description "The cars the scene brought." = []
   }
 
   trait PhysicsModel -> @rebindable ActorRun {
     initial: loading
 
     state loading {
-      INIT -> loading
+      INIT -> loading when @config.asked
+      INIT -> loading when (not @config.asked)
+        (set @entity.cast @config.models)
         (emit ACTOR_NEXT { })
-      ACTOR_NEXT -> loading when (< (array/len @entity.done) (array/len @config.models))
-        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+      ACTOR_WANTED -> loading when (and (= (array/len @entity.cast) 0) (array/every ?models (fn w (array/some @config.models (fn m (= @m.id @w.id))))))
+        (set @entity.cast (array/flatten (array/map ?models (fn w (array/map (array/filter @config.models (fn m (= @m.id @w.id))) (fn m (object/merge @m { clips: @w.clips })))))))
+        (emit ACTOR_NEXT { })
+      ACTOR_WANTED -> failed when (and (= (array/len @entity.cast) 0) (array/some ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))))
+        (emit ACTOR_FAILED { message: (str/concat "no such model: " (default (object/get (default (array/find ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))) {}) "id") "")) })
+      ACTOR_WANTED -> failed when (> (array/len @entity.cast) 0)
+        (emit ACTOR_FAILED { message: "asked for other models while some were loading" })
+      ACTOR_NEXT -> loading when (< (array/len @entity.done) (array/len @entity.cast))
+        (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_FETCH { key: @m.id, method: "GET", target: @m.target, headers: [], body: (bytes/from-string ""), stream: "none" }))
-      ACTOR_NEXT -> done when (>= (array/len @entity.done) (array/len @config.models))
+      ACTOR_NEXT -> done when (>= (array/len @entity.done) (array/len @entity.cast))
         (emit ACTOR_LOADED { models: @entity.done })
       ACTOR_FILE -> loading when (= @payload.status 200)
         (emit ACTOR_TAKE { tag: @payload.key, data: @payload.body })
@@ -99,12 +112,12 @@ orbital PhysicsActorOrbital {
         (set @entity.nodes @payload.nodes)
         (set @entity.skins @payload.skins)
         (set @entity.animations @payload.animations)
-        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+        (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_PARTS { tag: @m.id, tall: @m.tall, mass: @m.mass }))
       ACTOR_READ -> failed when (< (array/len @payload.skins) 1)
         (emit ACTOR_FAILED { message: (str/concat @payload.tag ": the model has no skin") })
       ACTOR_SHAPED -> loading
-        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+        (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_PREPARE { tag: @m.id, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @m.clips, parts: (array/concat @payload.parts @m.hangs), tall: (default (/ @m.tall @m.side) 0) }))
       ACTOR_NEEDS -> loading
         (emit ACTOR_BYTES { tag: @payload.tag, accessors: @payload.accessors })
@@ -117,10 +130,10 @@ orbital PhysicsActorOrbital {
         (set @entity.clips @payload.clips)
         (set @entity.keys @payload.keys)
         (set @entity.binds @payload.binds)
-        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+        (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_FIT { tag: @m.id, bones: @payload.bones, bodies: @payload.bodies, grips: @m.grips }))
       ACTOR_FITTED -> loading
-        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+        (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (set @entity.done (array/append @entity.done { id: @m.id, bodies: (array/concat @entity.bodies @payload.bodies), joints: @entity.joints, skin: { bones: @entity.bones, clips: @entity.clips, keys: @entity.keys, binds: @entity.binds, tall: (default (/ @m.tall @m.side) 0) }, things: @payload.things })))
         (emit ACTOR_NEXT { })
       ACTOR_FAULT -> failed
@@ -178,9 +191,15 @@ orbital PhysicsActorOrbital {
       ACTOR_FITTED { tag : string!, bodies : [PhysBody]!, things : [PhysThing]! }
       ACTOR_FAULT { message : string! }
         @description "Any of the pieces refused its work."
+      ACTOR_WANTED { models : [CastWant]! }
+        @description "Load these of the declared models with these clips, once; only when asked is on."
     }
 
     config {
+      asked : boolean = false
+        @label "Asked"
+        @description "Load nothing until ACTOR_WANTED names the models, instead of every declared one at the start."
+        @tier "domain"
       models : [CastModel] = []
         @label "Models"
         @description "Every different body of the cast, once each, however many figures wear it. target is the path of the .glb on the origin the fetching trait is set to; tall how tall it stands in metres, the width its sprite is drawn with; side the model's largest side in its own units; mass its weight in kilograms, clothes and armour included; clips the animations its timelines name; hangs the bones no clip moves, such as the skirt of a coat, one part each with loose; grips what it holds, in which hand and how, as std-physics-grip reads it."
@@ -211,13 +230,14 @@ orbital PhysicsActorOrbital {
         (set @entity.lifts @payload.lifts)
         (set @entity.drivers @payload.drivers)
         (set @entity.holds @payload.holds)
+        (set @entity.cars @payload.cars)
         (set @entity.set true)
         (emit ACTOR_GATHER { })
       ACTOR_GATHER -> waiting when (not (and @entity.ready (or @entity.set (not @config.staged))))
       ACTOR_GATHER -> starting when (and @entity.ready (or @entity.set (not @config.staged)))
         (set @entity.told false)
         (emit ACTOR_CUES { lifts: @entity.lifts, drivers: @entity.drivers, lines: (array/map (array/concat @config.figures @entity.figures) (fn f { of: @f.id, cues: @f.cues, hits: @f.hits, marks: @f.marks, clips: (array/map (array/flatten (array/map (array/filter @entity.models (fn m (= @m.id @f.model))) (fn m @m.skin.clips))) (fn c { name: @c.name, seconds: @c.seconds })) })) })
-        (emit ACTOR_START { models: @entity.models, figures: (array/map (array/concat @config.figures @entity.figures) (fn f { id: @f.id, model: @f.model })), bodies: (array/concat @config.bodies @entity.bodies), joints: @config.joints, drawn: (array/concat @config.drawn @entity.drawn), drives: (array/concat @config.drives @entity.driven), cars: @config.cars, gravity: @config.gravity, ground: @config.ground })
+        (emit ACTOR_START { models: @entity.models, figures: (array/map (array/concat @config.figures @entity.figures) (fn f { id: @f.id, model: @f.model })), bodies: (array/concat @config.bodies @entity.bodies), joints: @config.joints, drawn: (array/concat @config.drawn @entity.drawn), drives: (array/concat @config.drives @entity.driven), cars: (array/concat @config.cars @entity.cars), gravity: @config.gravity, ground: @config.ground })
         (set @entity.models [])
       ACTOR_FAULT -> failed
         (emit ACTOR_FAILED { message: @payload.message })
@@ -247,9 +267,9 @@ orbital PhysicsActorOrbital {
       ACTOR_BEAT -> acting when (> @entity.startMs 0)
         (let ((film (- (time/epoch-ms @now) @entity.startMs))) (emit ACTOR_ASK { ms: (- @film (array/reduce @entity.holds 0 (fn (sum q) (+ @sum (math/max 0 (- (math/min @film @q.to) @q.from)))))) }))
       ACTOR_BEAT -> acting when (<= @entity.startMs 0)
-      ACTOR_AIMS -> acting when (and (= (array/len (default @payload.drives [])) (array/len @entity.driven)) (and (= (array/len @entity.drives) (array/len @config.drives)) (= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (array/len @config.cars))))
+      ACTOR_AIMS -> acting when (and (= (array/len (default @payload.drives [])) (array/len @entity.driven)) (and (= (array/len @entity.drives) (array/len @config.drives)) (= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
         (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (let ((lift (default (object/get (default (array/find (array/concat @config.figures @entity.figures) (fn f (= @f.id @a.of))) {}) "lift") 0))) (object/merge @a { y: (+ @a.y @lift), lift: @lift })))), drives: (array/concat @entity.drives (default @payload.drives [])), goals: (array/concat @entity.goals (default @payload.goals [])), at: @payload.at })
-      ACTOR_AIMS -> acting when (or (!= (array/len (default @payload.drives [])) (array/len @entity.driven)) (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (array/len @config.cars))))
+      ACTOR_AIMS -> acting when (or (!= (array/len (default @payload.drives [])) (array/len @entity.driven)) (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
       ACTOR_SHOWN -> acting when (not @entity.told)
         (set @entity.told true)
         (let ((cast (array/map (array/concat @config.figures @entity.figures) (fn f @f.id))))
@@ -299,7 +319,7 @@ orbital PhysicsActorOrbital {
       PhysicsModel.ACTOR_LOADED -> ACTOR_LOADED
       ACTOR_LOADED { models : [PhysModel]! }
         @description "The models, ready for the engine, from PhysicsModel."
-      ACTOR_SCENE { bodies : [PhysBody]!, drawn : [PhysDrawn]!, drives : [string]!, figures : [CastFigure]!, lifts : [CueLift]!, drivers : [CueDriver]!, holds : [StageSpan]! }
+      ACTOR_SCENE { cars : [PhysCar]!, bodies : [PhysBody]!, drawn : [PhysDrawn]!, drives : [string]!, figures : [CastFigure]!, lifts : [CueLift]!, drivers : [CueDriver]!, holds : [StageSpan]! }
         @description "What the film's own parts and people are to the engine, from std-physics-scenery. Needed once, and only when staged."
       ACTOR_READY { }
         @description "The world takes steps."

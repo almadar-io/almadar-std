@@ -48,7 +48,16 @@ type FilmMove = { at : number!, ms : number!, x : number!, y : number!, w : numb
 type FilmLine = { at : number!, ms : number!, speakMs : number!, who : MessageKey?, text : string!, subKey : MessageKey? }
 type StageShot = { at : number!, ms : number!, x : number!, y : number!, z : number!, tx : number!, ty : number!, tz : number!, fov : number!, roll : number!, shake : number!, follow : string?, steady : boolean? }
 type StagePanel = { id : string!, z : number!, moves : [FilmMove]!, shots : [StageShot]!, fades : [StageLevel]! }
-type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]!, fx : [StageCue]?, cards : [StageCard]?, holds : [StageSpan]? }
+type StageBlow = { body : string!, x : number!, y : number!, z : number! }
+type StageMoment = { of : [string]!, at : number!, hold : number!, muscle : number!, easeMs : number!, held : [string]?, blow : StageBlow? }
+type StageRide = { at : number!, by : number!, speed : number!, gain : number! }
+type StageLift = { parts : [string]!, runs : [StageRide]! }
+type StageLeg = { at : number!, x : number!, y : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type StageDriver = { car : string!, legs : [StageLeg]! }
+type StageWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type StageCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [StageWheel]! }
+type StageDeeds = { moments : [StageMoment]?, lifts : [StageLift]?, drivers : [StageDriver]?, cars : [StageCar]? }
+type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]!, fx : [StageCue]?, cards : [StageCard]?, holds : [StageSpan]?, deeds : StageDeeds? }
 type StageArea = { radius : number, w : number, h : number }
 type StageOver = { opacity : [number]?, scale : [number]?, rotate : [number]?, color : [string]? }
 type StageSpray = { template : [node]!, lifetime : number!, speed : [number]!, rate : number?, burst : number?, delayMs : number?, spread : [number]?, gravity : number?, seed : number?, orientation : "camera" | "floor"?, over : StageOver?, area : StageArea?, sizeJitter : [number]? }
@@ -243,7 +252,7 @@ orbital RasmStageFilmOrbital {
           (do
           (when (and @fresh (and (!= @entity.told @entity.reel) (array/some @all (fn p (!= @p.solid null))))) (do
             (set @entity.told @entity.reel)
-            (emit STAGE_PARTS { parts: @all, cast: (array/flatten (array/map @reels (fn r @r.cast))), holds: @holds })))
+            (emit STAGE_PARTS { parts: @all, cast: (array/flatten (array/map @reels (fn r @r.cast))), holds: @holds, moments: (array/flatten (array/map @reels (fn r (default (object/get (default @r.deeds {}) "moments") [])))), lifts: (array/flatten (array/map @reels (fn r (default (object/get (default @r.deeds {}) "lifts") [])))), drivers: (array/flatten (array/map @reels (fn r (default (object/get (default @r.deeds {}) "drivers") [])))), cars: (array/flatten (array/map @reels (fn r (default (object/get (default @r.deeds {}) "cars") [])))) })))
           (when @fresh (do (set @entity.laid @laid) (set @entity.movers @movers) (set @entity.laidFor @entity.reel)))
           (emit RASM_PAINT {
             n: @entity.paints,
@@ -323,8 +332,8 @@ fn shade(px: Pixel) -> vec4<f32> {
       STAGE_CLOCK -> external { reel : number!  startMs : number! }
         @description "The film started, was wound, or went on to its next reel: the reel in the list, and the epoch ms its first moment counts from, for whoever moves things in step with it."
         @tier "primary"
-      STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]! }
-        @description "A reel starts in which some part is solid: everything on the stage as declared, for std-physics-scenery, so that the physics never needs it told again."
+      STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]!  moments : [StageMoment]!  lifts : [StageLift]!  drivers : [StageDriver]!  cars : [StageCar]! }
+        @description "A reel starts in which some part is solid: everything on the stage as declared, and the deeds of the reel (when somebody lets go of a clip or is struck, when lifts run, where cars drive), for std-physics-scenery, so that the physics never needs it told again."
         @tier "primary"
       STAGE_BONES_REFUSED -> external { of : string!  thing : string }
         @description "A row of STAGE_BONES names an actor, or a thing it carries, that the reel playing does not have, or a STAGE_DRIVEN a part that it does not have or that is not driven. The first such row is told."
