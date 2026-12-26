@@ -1677,6 +1677,135 @@
       "note": "three records under a bound of two: the oldest is cut and added to the drop count"
     },
     {
+      "id": "control-writes-on-two-files-are-both-admitted",
+      "note": "Two asks for different files never wait for each other: each opens its own file.",
+      "steps": [
+        {
+          "event": "ROWS_WRITE",
+          "from": "ready",
+          "payload": { "key": "k1", "batch": { "ops": [ { "kind": "create", "entityType": "Note", "data": { "id": "a" } } ], "onFailure": "stop" } },
+          "expect": { "fired": true, "state": "loading", "entity": { "key": "k1", "fileName": "Note" } }
+        },
+        {
+          "event": "ROWS_WRITE",
+          "from": "ready",
+          "payload": { "key": "k2", "batch": { "ops": [ { "kind": "create", "entityType": "Task", "data": { "id": "a" } } ], "onFailure": "stop" } },
+          "expect": { "fired": true, "state": "loading", "entity": { "key": "k2", "fileName": "Task" } }
+        }
+      ]
+    },
+    {
+      "id": "control-a-create-that-reads-the-earlier-row-is-duplicate-id",
+      "note": "Sequential flights: the second create reads the file the first one renamed, so it answers duplicate-id.",
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f2",
+            "key": "k2",
+            "op": "write",
+            "entityType": "Member",
+            "batch": { "ops": [ { "kind": "create", "entityType": "Member", "data": { "id": "x" } } ], "onFailure": "stop" },
+            "rows": [ { "id": "x" } ]
+          },
+          "expect": {
+            "state": "writing",
+            "entity": { "run": { "rows": [ { "id": "x" } ], "outcomes": [ { "kind": "duplicate-id" } ], "halted": true } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-an-update-in-the-middle-keeps-the-rows-place",
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "update", "entityType": "Job", "id": "b", "data": { "n": 2 } } ], "onFailure": "stop" },
+            "rows": [ { "id": "a" }, { "id": "b", "n": 1 }, { "id": "c" } ]
+          },
+          "expect": {
+            "state": "writing",
+            "entity": { "run": { "rows": [ { "id": "a" }, { "id": "b", "n": 2 }, { "id": "c" } ], "outcomes": [ { "kind": "updated", "row": { "id": "b", "n": 2 } } ], "halted": false } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-a-row-deleted-and-created-again-in-one-batch-goes-last",
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "delete", "entityType": "Job", "id": "b" }, { "kind": "create", "entityType": "Job", "data": { "id": "b", "n": 9 } } ], "onFailure": "atomic" },
+            "rows": [ { "id": "a" }, { "id": "b", "n": 1 }, { "id": "c" } ]
+          },
+          "expect": {
+            "state": "writing",
+            "entity": { "run": { "rows": [ { "id": "a" }, { "id": "c" }, { "id": "b", "n": 9 } ], "outcomes": [ { "kind": "deleted" }, { "kind": "created", "row": { "id": "b", "n": 9 } } ], "halted": false } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-an-upsert-batch-keeps-existing-places-and-appends-new-rows-in-op-order",
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "upsert", "entityType": "Job", "data": { "id": "d" } }, { "kind": "upsert", "entityType": "Job", "data": { "id": "a", "n": 2 } }, { "kind": "upsert", "entityType": "Job", "data": { "id": "c" } } ], "onFailure": "stop" },
+            "rows": [ { "id": "a", "n": 1 }, { "id": "b" } ]
+          },
+          "expect": {
+            "state": "writing",
+            "entity": { "run": { "rows": [ { "id": "a", "n": 2 }, { "id": "b" }, { "id": "d" }, { "id": "c" } ], "outcomes": [ { "kind": "created", "row": { "id": "d" } }, { "kind": "updated", "row": { "id": "a", "n": 2 } }, { "kind": "created", "row": { "id": "c" } } ], "halted": false } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-update-of-a-duplicated-id-rewrites-every-copy-from-the-first",
+      "steps": [
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "write",
+            "entityType": "Job",
+            "batch": { "ops": [ { "kind": "update", "entityType": "Job", "id": "a", "data": { "m": 3 } } ], "onFailure": "stop" },
+            "rows": [ { "id": "a", "n": 1 }, { "id": "x" }, { "id": "a", "n": 2 } ]
+          },
+          "expect": {
+            "state": "writing",
+            "entity": { "run": { "rows": [ { "id": "a", "n": 1, "m": 3 }, { "id": "x" }, { "id": "a", "n": 1, "m": 3 } ], "outcomes": [ { "kind": "updated", "row": { "id": "a", "n": 1, "m": 3 } } ], "halted": false } }
+          }
+        }
+      ]
+    },
+    {
       "id": "control-a-change-log-under-the-bound-is-kept-whole",
       "config": { "maxChanges": 2 },
       "now": 1760531445678,
