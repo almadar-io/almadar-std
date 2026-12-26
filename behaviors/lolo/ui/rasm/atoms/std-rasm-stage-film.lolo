@@ -15,7 +15,8 @@ type StageHabit = { every : number!, keys : [StageFaceKey]! }
 type StageFace = { keys : [StageFaceKey]?, habit : string?, during : [StageSpan]? }
 type StageShift = { name : string!, by : number! }
 type StageRole = { url : string!, tall : number!, tint : string? }
-type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]? }
+type StageCarry = { id : string!, url : string!, bone : string!, w : number!, x : number!, y : number!, z : number!, rx : number!, ry : number!, rz : number!, seen : [StageSpan]? }
+type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]?, carries : [StageCarry]? }
 type StageStand = { id : string!, x : number!, y : number!, z : number!, yaw : number! }
 type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, map : string?, wgsl : string?, opacity : number? }
 type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]? }
@@ -145,7 +146,8 @@ orbital RasmStageFilmOrbital {
                         (tint : string (default @c.tint (if (= @role null) "" (default @role.tint ""))))
                         (tinted (if (= @tint "") {} { tint: @tint }))
                         (shaped (if (= @c.faces null) {} { shapes: (array/reduce @shifts @rest (fn (acc q) (object/set @acc @q.name (math/max 0 (math/min 1 (+ (default (object/get @acc @q.name) 0) @q.by)))))) }))
-                        (body : [node] [(object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, anchor: "ground", asset: { url: (default @c.url (if (= @role null) "" @role.url)), dimension: "3d" }, width: (default @c.tall (if (= @role null) 1 @role.tall)), animation: @act.clip, play: @playing } @tinted) @shaped)]))
+                        (inHand (if (= @c.carries null) {} { carries: (array/map (array/filter (default @c.carries []) (fn q (or (= @q.seen null) (array/some (default @q.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn q { bone: @q.bone, items: [{ type: draw-group, id: (str/concat @config.id ":held:" @c.id ":" @q.id), position: { x: @q.x, y: @q.y, z: @q.z }, rotation: [@q.rx, @q.ry, @q.rz], items: [{ type: draw-sprite, id: (str/concat @config.id ":thing:" @c.id ":" @q.id), position: { x: 0, y: 0, z: 0 }, asset: { url: @q.url, dimension: "3d" }, width: @q.w }] }] })) }))
+                        (body : [node] [(object/merge (object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, anchor: "ground", asset: { url: (default @c.url (if (= @role null) "" @role.url)), dimension: "3d" }, width: (default @c.tall (if (= @role null) 1 @role.tall)), animation: @act.clip, play: @playing } @tinted) @shaped) @inHand)]))
                     { type: draw-group, id: (str/concat @config.id ":actor:" @c.id), position: { x: @st.x, y: @st.y, z: @st.z }, rotation: [0, (* @st.yaw 0.0174533), 0], items: @body }))))))))
               (flying : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter (default @r.fx []) (fn c (and (>= @t @c.at) (or (= @c.until null) (< @t (default @c.until 0)))))) (fn c
                 (let ((off : StageStand (default (array/find @stands (fn q (= @q.id (default @c.from "")))) { id: "", x: 0, y: 0, z: 0, yaw: 0 })) (sprays : [StageSpray] (default (object/get @config.effects @c.effect null) [])))

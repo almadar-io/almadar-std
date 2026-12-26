@@ -61,6 +61,7 @@ orbital GwOrbital {
     fresh : [number] @description "The joints of the part, by their place in it, that the model does not have." = []
     hung : [string] @description "The name of the bone each of them hangs on in the part." = []
     pics : [GltfAddedPicture] = []
+    under : [number] @description "The part named in the request and everything that hangs on it, by place in the node list, the part first." = []
     err : string = ""
   }
 
@@ -85,8 +86,60 @@ orbital GwOrbital {
         (let ((lost (array/find (default ?bare []) (fn b (not (array/some (default @entity.doc.nodes []) (fn n (= @n.name @b))))))))
           (when (and (= @entity.err "") (!= @lost null)) (set @entity.err (str/concat "bare: the model has no part named " @lost))))
         (when (and (= @entity.err "") (> (array/len (default ?bare [])) 0))
-          (set @entity.doc (object/merge (default @entity.doc { asset: { version: "2.0" } }) { nodes: (array/map (default @entity.doc.nodes []) (fn n (if (array/some (default ?bare []) (fn b (= @b @n.name))) (object/omit @n ["mesh", "skin"]) @n))) })))
+          (set @entity.doc (object/merge (default @entity.doc { asset: { version: "2.0" } }) { nodes: (let ((ns (default @entity.doc.nodes []))) (let ((off (array/reduce (array/range 0 (array/len @ns)) (array/filter (array/range 0 (array/len @ns)) (fn i (array/some (default ?bare []) (fn b (= @b (object/get (default (array/nth @ns @i) { }) "name")))))) (fn (acc step) (let ((at (default (array/nth @acc @step) (array/len @ns)))) (array/concat @acc (array/filter (default (object/get (default (array/nth @ns @at) { }) "children") []) (fn i (not (array/includes @acc @i)))))))))) (array/map (array/range 0 (array/len @ns)) (fn i (let ((n (default (array/nth @ns @i) { }))) (if (array/includes @off @i) (object/omit @n ["mesh", "skin"]) @n)))))) })))
         (emit GW_CHECKED { })
+      GLTF_PART -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.binLen (default (bytes/read-uint ?data (+ 20 @entity.jsonLen) 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GwDoc))
+        (let ((ns (default @entity.doc.nodes [])) (at (array/findIndex (default @entity.doc.nodes []) (fn n (= @n.name ?name)))))
+          (set @entity.under (if (< @at 0) [] (array/reduce (array/range 0 (array/len @ns)) [@at] (fn (acc step) (let ((at (default (array/nth @acc @step) (array/len @ns)))) (array/concat @acc (array/filter (default (object/get (default (array/nth @ns @at) { }) "children") []) (fn i (not (array/includes @acc @i)))))))))))
+        (set @entity.err (let ((ns (default @entity.doc.nodes []))) (if (= @entity.doc null) "part: the model is not a glTF document of the expected shape" (if (= (array/len @entity.under) 0) (str/concat "part: the model has no part named " ?name) (if (> (array/count @ns (fn n (= @n.name ?name))) 1) (str/concat "part: the model has more than one part named " ?name) (if (array/some @entity.under (fn i (!= (object/get (default (array/nth @ns @i) { }) "skin") null))) (str/concat "part: " ?name " bends with the skeleton and cannot be taken off") (if (not (array/some @entity.under (fn i (!= (object/get (default (array/nth @ns @i) { }) "mesh") null)))) (str/concat "part: nothing is drawn under " ?name) (if (!= (object/get (default (array/nth @ns (default (array/nth @entity.under 0) (array/len @ns))) { }) "matrix") null) (str/concat "part: " ?name " is placed by a matrix, not by translation, rotation and scale") ""))))))))
+        (emit GW_PARTED { })
+      GW_PARTED -> idle when (!= @entity.err "")
+        (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: @entity.err })
+      GW_PARTED -> idle
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
+          (let ((ns (default @d.nodes [])) (ms (default @d.meshes [])) (as (default @d.accessors [])) (ts (default @d.textures [])) (is (default @d.images [])) (vs (default @d.bufferViews [])) (gs (default @d.materials [])) (ss (default @d.samplers [])))
+          (let ((mi (array/filter (array/range 0 (array/len @ms)) (fn i (array/some @entity.under (fn k (= (object/get (default (array/nth @ns @k) { }) "mesh") @i)))))))
+          (let ((pr (array/flatten (array/map @mi (fn i (default (object/get (default (array/nth @ms @i) { primitives: [] }) "primitives") []))))))
+          (let ((ai (array/filter (array/range 0 (array/len @as)) (fn i (array/some @pr (fn p (or (= @p.indices @i) (array/includes (object/values (default @p.attributes { })) @i) (array/some (default @p.targets []) (fn t (array/includes (object/values @t) @i)))))))))
+                (gi (array/filter (array/range 0 (array/len @gs)) (fn i (array/some @pr (fn p (= @p.material @i)))))))
+          (let ((xi (array/filter (array/range 0 (array/len @ts)) (fn i (array/some @gi (fn g (let ((m (default (array/nth @gs @g) { }))) (or (= @m.pbrMetallicRoughness.baseColorTexture.index @i) (= @m.pbrMetallicRoughness.metallicRoughnessTexture.index @i) (= @m.normalTexture.index @i) (= @m.occlusionTexture.index @i) (= @m.emissiveTexture.index @i)))))))))
+          (let ((ii (array/filter (array/range 0 (array/len @is)) (fn i (array/some @xi (fn x (= (object/get (default (array/nth @ts @x) { }) "source") @i))))))
+                (si (array/filter (array/range 0 (array/len @ss)) (fn i (array/some @xi (fn x (= (object/get (default (array/nth @ts @x) { }) "sampler") @i)))))))
+          (let ((vi (array/filter (array/range 0 (array/len @vs)) (fn i (or (array/some @ai (fn a (let ((ac (default (array/nth @as @a) { componentType: 0, count: 0, type: "" }))) (or (= @ac.bufferView @i) (= @ac.sparse.indices.bufferView @i) (= @ac.sparse.values.bufferView @i))))) (array/some @ii (fn g (= (object/get (default (array/nth @is @g) { }) "bufferView") @i))))))))
+          (let ((lens (array/map @vi (fn i (let ((l (default (object/get (default (array/nth @vs @i) { buffer: 0, byteLength: 0 }) "byteLength") 0))) (+ @l (math/mod (- 4 (math/mod @l 4)) 4)))))))
+          (do
+            (set @entity.propBytes (bytes/concat (array/flatten (array/map @vi (fn i (let ((v (default (array/nth @vs @i) { buffer: 0, byteLength: 0 }))) (let ((from (+ 28 @entity.jsonLen (default @v.byteOffset 0)))) (list (bytes/slice @entity.data @from (+ @from @v.byteLength)) (bytes/slice @zero 0 (math/mod (- 4 (math/mod @v.byteLength 4)) 4))))))))))
+            (set @entity.jsonBytes (bytes/from-string (json/stringify {
+              asset: @d.asset, scene: 0, scenes: [{ nodes: [0] }],
+              nodes: (array/map (array/range 0 (array/len @entity.under)) (fn k (let ((n (default (array/nth @ns (default (array/nth @entity.under @k) (array/len @ns))) { }))) (let ((n1 (if (= @k 0) (object/omit @n ["translation", "rotation", "scale"]) @n))) (let ((n2 (if (= @n.mesh null) @n1 (object/merge @n1 { mesh: (array/findIndex @mi (fn i (= @i @n.mesh))) })))) (if (= @n.children null) @n2 (object/merge @n2 { children: (array/map (default @n.children []) (fn c (array/findIndex @entity.under (fn i (= @i @c))))) })))))))
+              meshes: (array/map @mi (fn i (let ((m (default (array/nth @ms @i) { primitives: [] }))) (object/merge @m { primitives: (array/map @m.primitives (fn p
+                (let ((p1 (object/merge @p { attributes: (array/reduce (object/keys (default @p.attributes { })) { } (fn (acc key) (object/set @acc @key (array/findIndex @ai (fn a (= @a (object/get (default @p.attributes { }) @key))))))) })))
+                (let ((p2 (if (= @p.indices null) @p1 (object/merge @p1 { indices: (array/findIndex @ai (fn a (= @a @p.indices))) }))))
+                (let ((p3 (if (= @p.material null) @p2 (object/merge @p2 { material: (array/findIndex @gi (fn a (= @a @p.material))) }))))
+                  (if (= @p.targets null) @p3 (object/merge @p3 { targets: (array/map (default @p.targets []) (fn t (array/reduce (object/keys @t) { } (fn (acc key) (object/set @acc @key (array/findIndex @ai (fn a (= @a (object/get @t @key))))))))) }))))))) }))))
+              materials: (array/map @gi (fn i (let ((m (default (array/nth @gs @i) { })))
+                (let ((m1 (if (= @m.normalTexture null) @m (object/merge @m { normalTexture: (object/merge @m.normalTexture { index: (array/findIndex @xi (fn x (= @x @m.normalTexture.index))) }) }))))
+                (let ((m2 (if (= @m.occlusionTexture null) @m1 (object/merge @m1 { occlusionTexture: (object/merge @m.occlusionTexture { index: (array/findIndex @xi (fn x (= @x @m.occlusionTexture.index))) }) }))))
+                (let ((m3 (if (= @m.emissiveTexture null) @m2 (object/merge @m2 { emissiveTexture: (object/merge @m.emissiveTexture { index: (array/findIndex @xi (fn x (= @x @m.emissiveTexture.index))) }) }))))
+                (let ((r0 (default @m.pbrMetallicRoughness { })))
+                (let ((r1 (if (= @r0.baseColorTexture null) @r0 (object/merge @r0 { baseColorTexture: (object/merge @r0.baseColorTexture { index: (array/findIndex @xi (fn x (= @x @r0.baseColorTexture.index))) }) }))))
+                (let ((r2 (if (= @r0.metallicRoughnessTexture null) @r1 (object/merge @r1 { metallicRoughnessTexture: (object/merge @r0.metallicRoughnessTexture { index: (array/findIndex @xi (fn x (= @x @r0.metallicRoughnessTexture.index))) }) }))))
+                  (if (= @m.pbrMetallicRoughness null) @m3 (object/merge @m3 { pbrMetallicRoughness: @r2 })))))))))))
+              textures: (array/map @xi (fn i (let ((t (default (array/nth @ts @i) { }))) (let ((t1 (if (= @t.sampler null) @t (object/merge @t { sampler: (array/findIndex @si (fn x (= @x @t.sampler))) })))) (if (= @t.source null) @t1 (object/merge @t1 { source: (array/findIndex @ii (fn x (= @x @t.source))) }))))))
+              images: (array/map @ii (fn i (let ((g (default (array/nth @is @i) { }))) (if (= @g.bufferView null) @g (object/merge @g { bufferView: (array/findIndex @vi (fn x (= @x @g.bufferView))) })))))
+              samplers: (array/map @si (fn i (default (array/nth @ss @i) { })))
+              accessors: (array/map @ai (fn i (let ((a (default (array/nth @as @i) { componentType: 0, count: 0, type: "" }))) (let ((a1 (if (= @a.bufferView null) @a (object/merge @a { bufferView: (array/findIndex @vi (fn x (= @x @a.bufferView))) })))) (if (= @a.sparse null) @a1 (let ((sp (default @a.sparse { count: 0, indices: { bufferView: 0 }, values: { bufferView: 0 } }))) (object/merge @a1 { sparse: (object/merge @sp { indices: (object/merge @sp.indices { bufferView: (array/findIndex @vi (fn x (= @x @sp.indices.bufferView))) }), values: (object/merge @sp.values { bufferView: (array/findIndex @vi (fn x (= @x @sp.values.bufferView))) }) }) })))))))
+              bufferViews: (array/map (array/range 0 (array/len @vi)) (fn k (object/merge (default (array/nth @vs (default (array/nth @vi @k) (array/len @vs))) { buffer: 0, byteLength: 0 }) { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)) })))
+              buffers: [{ byteLength: (array/sum @lens) }]
+            })))))))))))))
+        (let ((pad (math/mod (- 4 (math/mod (bytes/length @entity.jsonBytes) 4)) 4)) (blen (bytes/length @entity.propBytes)) (ns (default @entity.doc.nodes [])) (at (default (array/nth @entity.under 0) (array/len @ns))))
+          (let ((jlen (+ (bytes/length @entity.jsonBytes) @pad)) (n (default (array/nth @ns @at) { })))
+            (emit GLTF_PART_DONE { tag: @entity.tag, data: (bytes/concat (list (bytes/slice @entity.data 0 8) (default (bytes/write-uint (+ 28 @jlen @blen) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (bytes/slice @entity.data 16 20) @entity.jsonBytes (bytes/from-string (str/repeat " " @pad)) (default (bytes/write-uint @blen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 5130562 4 "le") (bytes/from-string "")) @entity.propBytes)), bone: (default (object/get (default (array/find @ns (fn h (array/includes (default @h.children []) @at))) { }) "name") ""), translation: (default @n.translation [0, 0, 0]), rotation: (default @n.rotation [0, 0, 0, 1]), scale: (default @n.scale [1, 1, 1]) })))
       GLTF_ADD_BONES -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
@@ -236,6 +289,16 @@ orbital GwOrbital {
       }
         @description "The model with the bones of the part added; the rest of the file is as it was."
         @tier "primary"
+      GLTF_PART_DONE -> external {
+        tag : string!
+        data : bytes!
+        bone : string!
+        translation : [number]!
+        rotation : [number]!
+        scale : [number]!
+      }
+        @description "The part as a model of its own, standing at the origin, and how it was held: the bone it hung on and its place there."
+        @tier "primary"
       GLTF_PICTURES_DONE -> external {
         tag : string!
         pictures : [GltfBasePicture]!
@@ -251,6 +314,7 @@ orbital GwOrbital {
       GW_LISTED -> internal { }
       GW_PICTURED -> internal { }
       GW_BONES -> internal { }
+      GW_PARTED -> internal { }
       GW_CHECKED -> internal { }
       GW_FLOATS -> internal { }
       GW_BUILT -> internal { }
@@ -265,9 +329,16 @@ orbital GwOrbital {
         animations : [GwInAnim]!
         matte : boolean?
         attach : [GltfAttach]?
-        bare : [string]? @description "The parts of the model, by name, that are written without their mesh, such as a weapon in the hand; none left out."
+        bare : [string]? @description "The parts of the model, by name, that are written without their mesh and the mesh of everything that hangs on them, such as a weapon in the hand; none left out."
       }
         @description "Append these animations to the .glb bytes and write the result to this path."
+      GLTF_PART {
+        tag : string!
+        data : bytes!
+        name : string!
+      }
+        @description "Take the part of this name, with everything that hangs on it, out of the model as a model of its own. It must not bend with the skeleton."
+        @synonyms "separate a weapon from a character, take a prop out of a glb, detach a held object"
       GLTF_ADD_BONES {
         tag : string!
         data : bytes!
