@@ -975,7 +975,9 @@ orbital KernelDispatchOrbital {
                           (set @entity.last (if @split (object/set @after "kids" (array/concat @groups (if (> (array/len @tail) 0) [{ items: @tail }] []) (default @after.kids []))) @after))
                           ;; a row trait's process is known only once its key is resolved; a tick is not compared by parity
                           (set @entity.took (array/concat @entity.took
-                            (array/map (array/filter @kept (fn a (and (!= @a.to @sender) (not (and (= (object/get @entity.owners @a.item.trait "session") "row") (= @a.item.row "")))))) (fn a { trait: @a.item.trait, process: @a.to }))
+                            (let ((viewer : string (if (!= (default @it.session "") "") (default @it.session "") (default @it.viewer ""))))
+                             (let ((home : string (if (= @viewer "") "program" (str/concat "session:" @viewer))))
+                              (array/map (array/filter @kept (fn a (and (!= @a.to @sender) (or (!= @a.to @home) (array/includes @postedItems @a.item)) (not (and (= (object/get @entity.owners @a.item.trait "session") "row") (= @a.item.row "")))))) (fn a { trait: @a.item.trait, process: @a.to }))))
                             (if (and (!= @it.row "") (!= @it.at -2) (= (object/get @entity.owners @it.trait "session") "row")) [{ trait: @it.trait, process: @sender }] [])))
                           (when (> (array/len @postTo) 0)
                             (do
