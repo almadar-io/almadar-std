@@ -640,24 +640,65 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: yes (`orb validate` rule).
-- **G-STD-902** [mechanical] — `std-guest-session` hashes the whole program on every open (`guestOpenKey`, `dev/atoms/std-guest-session.lolo:402`, :504, :724), about 1 s for a 20 MB program; live opens never read the key. Owner: almadar-std. Moving the hash to the mock arm saves it for live opens only; a mock open needs a content digest that travels with the program value, which no operator answers today. Reproduction: open a large program; the 1 s figure was not re-measured by the code read. Prevention rung: none in validate.
-  Pillar: none. Severity: low.
-  Root cause: one-off.
-  Evidence: observed.
-  Validate-preventable: no.
 - **G-STD-903** [mechanical] — `std-mock-seed` silently drops everything past 400 frames: the sampler walks a row with `(array/reduce (array/range 400) ...)` and ends with frames still on its stack without a word. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`). Symptom: a large declared shape is seeded partly empty. Reproduction: by reading; a row needing more than 400 sampler frames. Prevention rung: (3) a golden that expects a named failure past the limit.
   Pillar: none. Severity: low.
   Root cause: one-off.
   Evidence: latent.
   Validate-preventable: no.
-- **G-STD-904** [mechanical] — A program that draws a GPU program's buffer while the trait that owns the device runs on the server validates with 0 errors and never shows a picture: the handle that reaches the browser is not one of its canvas's (`not a GpuBuffer handle`, `scene not drawn`). Found 2026-12-26 in `std-physics-fluid-dam-break` and `std-physics-fluid-vortex` (almadar-behaviors), both fixed with `[client]` on the call of `GpuCompute`, measured in the browser: 0 steps before, 31 frames a second after. Owner: almadar-std (`cli/atoms/std-orb-lint-mem-handles.lolo`, which already follows GPU handles). Reproduction: remove `[client]` from one of the two calls, `orb validate` exits 0, the page shows the error on its canvas. Prevention rung: (1) the lint refuses a handle that crosses from a server trait into a drawable. Pillar: 1.
-- **G-STD-905** [mechanical] — A request event nobody in the program answers ends a script run silently with exit 0: `GltfWrite` asks for `GLTF_WRITE_ENCODE`, the program did not wire `std-f32`, no file was stored and nothing was said (2026-12-26, first run of `mesh-part-trait-wars`). Owner: almadar-std (lints). Reproduction: take the `F32` lines out of `mesh-part-trait-wars.lolo`, validate exits 0, the run exits 0 and stores no `static-general-bare.glb`. Prevention rung: (1) validate names an imported atom's request event that no trait of the program listens to when the atom waits for its answer. Pillar: none.
-- **G-STD-906** [mechanical] — `ui-draw-sprite` cannot declare `carries` and `bones`, although the renderer reads both (orbital-canvas, 2026-12-26): the list of props a sprite may have is `orbital-shell-typescript/core/src/patterns/patterns-registry.json`, kept by hand, and it does not name them. A scene that builds its sprite rows itself (`std-rasm-stage-film`) is not checked and works. Owner: almadar-std (`ui/game/draw/atoms/ui-draw-sprite.lolo`) after the registry. Reproduction: add either prop to the atom, `orb validate` refuses it. Prevention rung: (2) the registry is generated from the props the renderer reads. Pillar: 3.
-- **G-STD-907** [mechanical] — The program of `std-physics-bodies` has no automatic test of what it computes: goldens check the tables and the handing on, none runs the graphics program. A fault in the joint limits (limbs at 70 m/s once a figure let go of its clip, 2026-12-26) was seen only in the film and measured with scratch tools: known answers (fall, rest, slope, pendulum, chain, limits) and the real figure's rest. Owner: almadar-std. Reproduction: none in the repository. Prevention rung: (3) an e2e program that runs the known answers through `GpuCompute` and refuses numbers outside their limits. Pillar: none. Same for `std-physics-grains` (2026-12-26): the program was checked by scratch tools only (free fall, pool at rest, slope of a pile, a mortared wall standing and struck).
+- **G-STD-904** [mechanical] — A program that draws a GPU program's buffer while the trait that owns the device runs on the server validates with 0 errors and never shows a picture: the handle that reaches the browser is not one of its canvas's (`not a GpuBuffer handle`, `scene not drawn`). Found 2026-12-26 in `std-physics-fluid-dam-break` and `std-physics-fluid-vortex` (almadar-behaviors), both fixed with `[client]` on the call of `GpuCompute`, measured in the browser: 0 steps before, 31 frames a second after. Owner: almadar-std (`cli/atoms/std-orb-lint-mem-handles.lolo`, which already follows GPU handles). Reproduction: remove `[client]` from one of the two calls, `orb validate` exits 0, the page shows the error on its canvas. Prevention rung: (1) the lint refuses a handle that crosses from a server trait into a drawable. Severity: medium. Root cause: one-off. Pillar: 1.
+- **G-STD-905** [mechanical] — A request event nobody in the program answers ends a script run silently with exit 0: `GltfWrite` asks for `GLTF_WRITE_ENCODE`, the program did not wire `std-f32`, no file was stored and nothing was said (2026-12-26, first run of `mesh-part-trait-wars`). Owner: almadar-std (lints). Reproduction: take the `F32` lines out of `mesh-part-trait-wars.lolo`, validate exits 0, the run exits 0 and stores no `static-general-bare.glb`. Prevention rung: (1) validate names an imported atom's request event that no trait of the program listens to when the atom waits for its answer. Severity: medium. Root cause: one-off. Pillar: none.
+- **G-STD-906** [mechanical] — `ui-draw-sprite` cannot declare `carries` and `bones`, although the renderer reads both (orbital-canvas, 2026-12-26): the list of props a sprite may have is `orbital-shell-typescript/core/src/patterns/patterns-registry.json`, kept by hand, and it does not name them. A scene that builds its sprite rows itself (`std-rasm-stage-film`) is not checked and works. Owner: almadar-std (`ui/game/draw/atoms/ui-draw-sprite.lolo`) after the registry. Reproduction: add either prop to the atom, `orb validate` refuses it. Prevention rung: (2) the registry is generated from the props the renderer reads. Severity: low. Root cause: one-off. Pillar: 3.
+- **G-STD-907** [mechanical] — The program of `std-physics-bodies` has no automatic test of what it computes: goldens check the tables and the handing on, none runs the graphics program. A fault in the joint limits (limbs at 70 m/s once a figure let go of its clip, 2026-12-26) was seen only in the film and measured with scratch tools: known answers (fall, rest, slope, pendulum, chain, limits) and the real figure's rest. Owner: almadar-std. Reproduction: none in the repository. Prevention rung: (3) an e2e program that runs the known answers through `GpuCompute` and refuses numbers outside their limits. Severity: medium. Root cause: one-off. Pillar: none. Same for `std-physics-grains` (2026-12-26): the program was checked by scratch tools only (free fall, pool at rest, slope of a pile, a mortared wall standing and struck).
 
-- **G-STD-908** [mechanical] — A golden cannot send an event that carries a `GpuBuffer`: the runner refuses the payload (`driven[0].buffer (wrong-type, expected GpuBuffer)`), so the arms `STAGE_BONES` and `STAGE_DRIVEN` of `std-rasm-stage-film` with a real row, and `GRAINS_ON_CARD`, are proven only in films. Owner: orbital-cli goldens runner. Observed 2026-12-26 while writing the goldens for driven parts; the state after the event can be set directly and is tested. Severity: low. Fix: the runner takes `{ id, device, size }` as a handle, as it does in an entity.
+- **G-STD-908** [mechanical] — A golden cannot send an event that carries a `GpuBuffer`: the runner refuses the payload (`driven[0].buffer (wrong-type, expected GpuBuffer)`), so the arms `STAGE_BONES` and `STAGE_DRIVEN` of `std-rasm-stage-film` with a real row, and `GRAINS_ON_CARD`, are proven only in films. Root cause: one-off. Owner: orbital-cli goldens runner. Observed 2026-12-26 while writing the goldens for driven parts; the state after the event can be set directly and is tested. Severity: low. Pillar: none. Fix: the runner takes `{ id, device, size }` as a handle, as it does in an entity.
 
-Next code: `G-STD-910`
+Next code: `G-STD-919`
+
+- **G-STD-910** [owner-decision] — A first open right after a launchpad restart answered "persona sign-in refused: keys-unavailable" and sat on Loading; the toast offers only dismiss and nothing retries (a reload fixed it; std-nata shows the same refusal). A program with its own DevPersonas gets no dev-key verification in the launchpad (`std-guest-session.lolo:581-604`). Owner: almadar-std. Why the key fetch failed is not established. Prevention rung: (3) a golden for the refused-keys arm that expects a way out.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-911** [mechanical] — Persona sign-in waits are wrong at the edges: the 20 s `personaWaitMs` notice shows while a large app is still opening (the deadline starts at the ask); the split viewer's own wait (`guestViewerActing`) has no deadline; GUEST_STEP_FAILED does not disarm it; the firing itself has no golden. Owner: almadar-std (`dev/atoms/std-guest-session.lolo`). Reproduction: open a large Rasm app (false notice). Prevention rung: (3) goldens.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-912** [mechanical] — The program `orb serve --seed` builds for an app with an identity entity and no sign-in of its own may never wire persona sign-in (`std-orb-serve.lolo` ~307, `std-dev-persona-info.lolo:47`). Owner: almadar-std. Reproduction: by reading only; serve one such app. Prevention rung: (2) `orb validate`, std-orb-lint-event-wiring.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-913** [mechanical] — `std-fal`, `std-image` and `std-page-pictures` retry a refusal that cannot succeed (not granted, no credential): `FAL_HTTP_FAILED` ignores `@payload.kind`, `IMAGE_HTTP_FAILED` retries any error, while `std-storage.lolo:842` retries only timeout/io/tls. Owner: almadar-std. Symptom: 2 or 3 times the failed calls (700 of 903 failed effects in the 2026-12-26 traces). Reproduction: run a style board without the grant. Prevention rung: none in validate; goldens.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-914** [mechanical] — A failed edge row of the trace keeps no effect name or reason (`std-trace-cost.lolo:795`, :876). Owner: almadar-std. Symptom: the Traces page says an effect failed and not which or why. Reproduction: open any behaviour with failures. Prevention rung: none in validate; a fold golden.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-915** [mechanical] — The launchpad-trace goldens fail 11 of 15 on stale prop paths, before and after the 2026-12-26 trace view change. Owner: almadar-std. Reproduction: `orb goldens` on the launchpad-trace file. Prevention rung: none.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-916** [mechanical] — The launchpad's memory tile (`held_bytes`) walks every value the server holds on each reading, about a quarter of one thread in the 2026-12-26 samples. Owner: almadar-std (launchpad) with the kernel's reading. Reproduction: sample an idle launchpad with Home open. Prevention rung: none in validate.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-917** [mechanical] — A launchpad playground link with the wrong package segment (`/almadar-std/std-accounting`) shows the catalog and opens nothing, silently. Owner: almadar-std (launchpad). Reproduction: open that link. Prevention rung: (3) a golden expecting a named not-found.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-918** [mechanical] — The catalog shows std's `.orbital/` run folder (repro-ifrender, serve) as a topic. Owner: almadar-std (catalog walk). Related: G-CROSS-1204 (goldens walks the same folders). Reproduction: open the catalog after a run in the std tree. Prevention rung: none in validate.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-882** [architectural] — A page connection whose reader has stopped is not closed: its `ServerSse` row stays alive and refuses every message once its mailbox is full. Owner: almadar-std (`behaviors/lolo/net/organisms/std-http-server.lolo` `ServerSse`, `ServerLiveFeed`). Observed 2026-12-25 on `orb-dev serve` of `narration-fishing.lolo` after 9 hours with browser windows left open: `an owner's mailbox is full: the message is refused owner=ServerSse#sse-33 message:deliver:ServerSse:SSE_SEND bound=65536`, many times a second, while the server used about 60% of a core. That page gets no further updates and nothing tells it to reconnect. Not proven: whether the reader was asleep, closed or only slow; the volume may come from G-ORBITAL-CORE-628. Reproduce: serve a page with a live feed, stop reading its event stream without closing the socket, and keep the feed sending. Prevention rung: (3) the verifiers (a server golden with a stalled reader).
   Pillar: none. Severity: medium. Root cause: one-off.

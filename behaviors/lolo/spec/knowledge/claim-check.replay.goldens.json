@@ -646,6 +646,235 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-search-never-answered-fails-the-check-at-its-deadline",
+   "defaults": [
+    "ClaimCheck",
+    "ClaimCheckArxiv",
+    "ClaimCheckArxivWire",
+    "ClaimCheckArxivRequest",
+    "ClaimCheckArxivRequestDeadline",
+    "ClaimCheckArxivHttp"
+   ],
+   "steps": [
+    {
+     "trait": "ClaimCheck",
+     "from": "critiquing",
+     "event": "CRITIQUED",
+     "payload": {
+      "json": "{\"query\":\"q\"}"
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "s"
+     },
+     "expect": {
+      "state": "searching",
+      "emits": [
+       {
+        "event": "TIMEOUT_START",
+        "payload": {
+         "delayMs": 10000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ClaimCheckArxivRequest",
+     "from": "awaiting",
+     "event": "TIMEOUT_ELAPSED",
+     "payload": {
+      "waitedMs": 10000
+     },
+     "entity": {
+      "req": {
+       "key": "search",
+       "method": "GET",
+       "path": "/api/query",
+       "query": {},
+       "headers": {},
+       "form": {},
+       "multipartParts": [],
+       "stream": "none",
+       "retryMax": 0,
+       "retryOn": [],
+       "retryOnFailure": [],
+       "retryDelaysMs": [],
+       "paginate": "none",
+       "maxPages": 1
+      },
+      "attempt": 0,
+      "page": 1
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "HTTP_CANCEL",
+        "payload": {
+         "key": "search"
+        }
+       },
+       {
+        "event": "HTTP_REQUEST_FAILED",
+        "payload": {
+         "key": "search",
+         "error": "the request timed out",
+         "kind": "timeout"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ClaimCheck",
+     "from": "searching",
+     "event": "PAPERS_FAILED",
+     "payload": {
+      "error": "the request timed out",
+      "kind": "timeout"
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "s"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CLAIM_CHECK_FAILED",
+        "payload": {
+         "key": "k",
+         "stage": "search",
+         "error": "the request timed out"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-answered-search-reaches-the-papers-and-disarms-its-deadline",
+   "defaults": [
+    "ClaimCheck",
+    "ClaimCheckArxiv",
+    "ClaimCheckArxivWire",
+    "ClaimCheckArxivRequest",
+    "ClaimCheckArxivRequestDeadline",
+    "ClaimCheckArxivHttp"
+   ],
+   "steps": [
+    {
+     "trait": "ClaimCheck",
+     "from": "critiquing",
+     "event": "CRITIQUED",
+     "payload": {
+      "json": "{\"query\":\"q\"}"
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "s"
+     },
+     "expect": {
+      "state": "searching"
+     }
+    },
+    {
+     "trait": "ClaimCheckArxivRequest",
+     "from": "awaiting",
+     "entity": {
+      "req": {
+       "key": "search",
+       "method": "GET",
+       "path": "/api/query",
+       "query": {},
+       "headers": {},
+       "form": {},
+       "multipartParts": [],
+       "stream": "none",
+       "retryMax": 0,
+       "retryOn": [],
+       "retryOnFailure": [],
+       "retryDelaysMs": [],
+       "paginate": "none",
+       "maxPages": 1
+      },
+      "attempt": 0,
+      "page": 1
+     },
+     "event": "HTTP_REPLIED",
+     "payload": {
+      "key": "search",
+      "status": 200,
+      "headers": {},
+      "body": "PGZlZWQ+PGVudHJ5PjxpZD5lPC9pZD48L2VudHJ5PjwvZmVlZD4="
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TIMEOUT_STOP"
+       },
+       {
+        "event": "HTTP_RESULT",
+        "payload": {
+         "key": "search",
+         "status": 200
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLAIM_CHECK_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ClaimCheck",
+     "from": "searching",
+     "event": "PAPERS_FOUND",
+     "payload": {
+      "results": [
+       {
+        "id": "e",
+        "title": "",
+        "summary": "",
+        "authors": [],
+        "published": "",
+        "url": "e"
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "s"
+     },
+     "expect": {
+      "state": "weighing",
+      "emits": [
+       {
+        "event": "CLAIM_CLASSIFY",
+        "payload": {
+         "categories": [
+          "supports",
+          "contradicts",
+          "unrelated"
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLAIM_CHECK_FAILED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

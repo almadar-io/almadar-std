@@ -64,6 +64,7 @@ orbital AppSearchOrbital {
           filter: (or (= ?value "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?value)))
           emit: { success: AppSearchLoaded, failure: AppSearchFailed }
           limit: @config.pageSize
+          orderBy: @config.orderBy
           offset: 0
         })
         (render-ui main {
@@ -123,6 +124,7 @@ orbital AppSearchOrbital {
           filter: (or (= ?value "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?value)))
           emit: { success: AppSearchLoaded, failure: AppSearchFailed }
           limit: @config.pageSize
+          orderBy: @config.orderBy
           offset: 0
         })
         (render-ui main {
@@ -166,6 +168,7 @@ orbital AppSearchOrbital {
           filter: (or (= @entity.searchTerm "") (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))
           emit: { success: AppSearchLoaded, failure: AppSearchFailed }
           limit: @config.pageSize
+          orderBy: @config.orderBy
           offset: (* (- @entity.appSearchPage 1) @config.pageSize)
         })
       AppSearchLoaded -> results
@@ -244,6 +247,7 @@ orbital AppSearchOrbital {
           filter: (or (= ?value "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?value)))
           emit: { success: AppSearchLoaded, failure: AppSearchFailed }
           limit: @config.pageSize
+          orderBy: @config.orderBy
           offset: 0
         })
         (render-ui main {
@@ -287,6 +291,7 @@ orbital AppSearchOrbital {
           filter: (or (= @entity.searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.searchTerm)))
           emit: { success: AppSearchLoaded, failure: AppSearchFailed }
           limit: @config.pageSize
+          orderBy: @config.orderBy
           offset: (* (- ?page 1) @config.pageSize)
         })
       REFETCH_PAGE -> searching when (validate/required @config.searchRelation)
@@ -365,6 +370,11 @@ orbital AppSearchOrbital {
         @label "Results per page"
         @description "Search results shown per page; every search reads the first page and the results render their own page bar."
         @synonyms "page size, results per page, page limit"
+        @tier "presentation"
+      orderBy : string = ""
+        @label "Which field orders the results?"
+        @description "A field name, or field:desc for newest or largest first. Applied before paging. Empty keeps the stored order."
+        @synonyms "sort, sort by, order by, result order"
         @tier "presentation"
       relatedMaxRows : number = 500
         @label "Related rows matched per search"
