@@ -1,0 +1,247 @@
+app std-physics-bodies [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-physics-bodies - the jointed-bodies node of the physics engine: capsules with mass, joints with swing and twist limits and an optional drive towards a rest turn, gravity, flat ground at height 0 with friction, solved on the GPU by extended position based dynamics with small steps (Mueller et al. 2020). BODIES_START { bodies, joints, gravity } loads one figure, repeated figures times; every BODIES_STEP advances stepMs and answers BODIES_MOVED with the place and turn of every body. The node keeps no clock: whoever owns the simulation steps it. Units are metres, kilograms, seconds and radians; a body with mass 0 stands still; a capsule lies along its own y axis."
+]
+;; @capabilities "rigid body physics, ragdoll, joints with limits, capsule contacts, friction, deterministic simulation on the GPU"
+
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, swing : number!, twistMin : number!, twistMax : number!, stretch : number!, drive : number, damping : number! }
+type PhysPush = { x : number!, y : number!, z : number! }
+
+orbital PhysicsBodiesOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+  uses F32 from "std/behaviors/std-f32"
+
+  entity BodiesRun [runtime] {
+    id : string!
+    ids : [string] = []
+    values : [number] = []
+    split : int @description "How many of the values describe bodies; the rest is the plan." = 0
+    state : bytes = ""
+    plan : bytes = ""
+    err : string = ""
+  }
+
+  trait PhysicsBodies -> @rebindable BodiesRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      BODIES_START -> encoding
+        (set @entity.ids (array/map @payload.bodies (fn b @b.id)))
+        (set @entity.err (if (< (array/len @payload.bodies) 1) "bodies: none given" (if (> (array/len @payload.bodies) 64) "bodies: at most 64 in one figure" (if (array/some @payload.bodies (fn b (or (< @b.mass 0) (<= @b.radius 0) (< @b.half 0)))) "bodies: mass and half are 0 or more, radius is more than 0" (if (array/some @payload.joints (fn j (or (not (array/includes @entity.ids @j.a)) (not (array/includes @entity.ids @j.b))))) "joints: a joint names a body that is not there" "")))))
+        (emit BODIES_CHECKED { bodies: @payload.bodies, joints: @payload.joints, gravity: @payload.gravity })
+      BODIES_STEP -> idle
+        (emit BODIES_FAILED { message: "start the bodies before stepping them" })
+      BODIES_STOP -> idle
+    }
+
+    state encoding {
+      INIT -> encoding
+      BODIES_CHECKED -> idle when (!= @entity.err "")
+        (emit BODIES_FAILED { message: @entity.err })
+      BODIES_CHECKED -> encoding when (= @entity.err "")
+        (let ((n (array/len @entity.ids)))
+          (let ((one (array/flatten (array/map @payload.bodies (fn b (let ((len (* 2 (+ @b.half @b.radius))) (rr (* @b.radius @b.radius)))
+              (let ((side (if (> @b.mass 0) (/ 12 (* @b.mass (+ (* 3 @rr) (* @len @len)))) 0)) (own (if (> @b.mass 0) (/ 2 (* @b.mass @rr)) 0)))
+                (list @b.x @b.y @b.z (if (> @b.mass 0) (/ 1 @b.mass) 0) @b.qx @b.qy @b.qz @b.qw (default @b.vx 0) (default @b.vy 0) (default @b.vz 0) @b.radius 0 0 0 @b.half @side @own @side @b.friction 0 0 0 0 0 0 0 0))))))))
+            (do (set @entity.split (array/len @one))
+            (set @entity.values (array/concat @one (array/concat (list @n (array/len @payload.joints) @config.smallSteps (/ @config.stepMs 1000) @payload.gravity.x @payload.gravity.y @payload.gravity.z 0) (array/flatten (array/map @payload.joints (fn j (list (array/indexOf @entity.ids @j.a) (array/indexOf @entity.ids @j.b) @j.stretch @j.swing @j.ax @j.ay @j.az @j.twistMin @j.bx @j.by @j.bz @j.twistMax @j.qx @j.qy @j.qz @j.qw (default @j.drive -1) @j.damping 0 0))))))))))
+        (emit BODIES_ENCODE { values: @entity.values, tag: "bodies" })
+      BODIES_ENCODED -> opening
+        (let ((words (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+          (do
+            (set @entity.state (bytes/concat (array/flatten (array/map (array/range @config.figures) (fn f (array/slice @words 0 @entity.split))))))
+            (set @entity.plan (bytes/concat (array/slice @words @entity.split (array/len @words))))))
+        (set @entity.values [])
+        (emit BODIES_OPEN { })
+      BODIES_REFUSED -> idle
+        (emit BODIES_FAILED { message: (str/concat "a value is too large for the graphics card, at " @payload.index) })
+    }
+
+    state opening {
+      INIT -> opening
+      BODIES_OPENED -> opening
+        (let ((need (math/max (bytes/length @entity.state) (bytes/length @entity.plan))) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
+          (emit BODIES_LOAD {
+            a: (bytes/concat (array/concat [@entity.state] (array/map (array/range (/ (- @need (bytes/length @entity.state)) 4)) (fn i @zero)))),
+            b: (bytes/concat (array/concat [@entity.plan] (array/map (array/range (/ (- @need (bytes/length @entity.plan)) 4)) (fn i @zero)))) }))
+        (set @entity.state (bytes/from-string ""))
+      BODIES_RESULT -> ready
+        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice @payload.data 0 (* 32 @config.figures (array/len @entity.ids))) })
+      BODIES_GPU_FAILED -> idle
+        (emit BODIES_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit BODIES_CLOSE { })
+    }
+
+    state ready {
+      INIT -> ready
+      BODIES_STEP -> stepping
+        (emit BODIES_RUN { params: [(bytes/slice @entity.plan 0 32)] })
+      BODIES_START -> ready
+        (emit BODIES_FAILED { message: "stop the bodies before starting others" })
+      BODIES_STOP -> idle
+        (emit BODIES_CLOSE { })
+    }
+
+    state stepping {
+      INIT -> stepping
+      BODIES_STEP -> stepping
+      BODIES_RESULT -> ready
+        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice @payload.data 0 (* 32 @config.figures (array/len @entity.ids))) })
+      BODIES_GPU_FAILED -> idle
+        (emit BODIES_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit BODIES_CLOSE { })
+      BODIES_STOP -> idle
+        (emit BODIES_CLOSE { })
+    }
+
+    emits {
+      BODIES_MOVED -> external { ids : [string]!, data : bytes! }
+        @description "After a step: per figure and body, in the order of ids, eight little-endian 32-bit floats: place x y z, how hard the ground pushes, turn x y z w. The first answer after BODIES_START already holds one step."
+        @tier "primary"
+      BODIES_FAILED -> external { message : string! }
+        @description "The bodies could not be started or stepped, and why."
+        @tier "primary"
+      BODIES_CHECKED -> internal { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush! }
+      BODIES_ENCODE -> external { values : [number]!, tag : string }
+        @tier "internal"
+      BODIES_OPEN -> external { }
+        @tier "internal"
+      BODIES_LOAD -> external { a : bytes!, b : bytes! }
+        @tier "internal"
+      BODIES_RUN -> external { params : [bytes]! }
+        @tier "internal"
+      BODIES_CLOSE -> external { }
+        @tier "internal"
+    }
+
+    listens {
+      BODIES_START { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush! }
+        @description "Load one figure. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; stretch is the give in metres per newton; drive is how softly b is pulled to its rest turn in radians per newton metre, absent for a loose joint."
+        @synonyms "ragdoll, rigid bodies, physics world, jointed figure"
+      BODIES_STEP { }
+        @description "Advance by stepMs. A step asked for while one is still running is dropped."
+      BODIES_STOP { }
+        @description "Release the memory and the device."
+      F32.F32_ENCODED -> BODIES_ENCODED
+      BODIES_ENCODED { bits : [number]! }
+      F32.F32_REFUSED -> BODIES_REFUSED
+      BODIES_REFUSED { index : number! }
+      Gpu.GPU_OPENED -> BODIES_OPENED
+      BODIES_OPENED { }
+      Gpu.GPU_RESULT -> BODIES_RESULT
+      BODIES_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> BODIES_GPU_FAILED
+      BODIES_GPU_FAILED { error : string!, kind : string! }
+    }
+
+    config {
+      stepMs : number = 16.666666666666668
+        @description "How much time one BODIES_STEP covers, in milliseconds."
+      smallSteps : int = 8
+        @description "Into how many small steps the solver cuts one step; more makes joints stiffer."
+      figures : int = 1
+        @description "How many copies of the figure are solved side by side; set the graphics program's workgroups to the same number."
+    }
+  }
+
+  trait F32 = F32.traits.F32Encode {
+    listens {
+      PhysicsBodies.BODIES_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [1, 1, 1]
+      readback: true
+      wgsl: "
+// Jointed bodies, extended position based dynamics with small steps (Mueller et al. 2020, Detailed Rigid Body Simulation).
+// One invocation solves one figure: joints in the order given, contacts after them, substeps in a row.
+struct Body { x : vec4<f32>, q : vec4<f32>, v : vec4<f32>, w : vec4<f32>, i : vec4<f32>, px : vec4<f32>, pq : vec4<f32> };
+// px.xyz the way moved in this small step, kept apart from the place so that speed stays exact far from the origin
+// x.w inverse mass | v.w capsule radius | w.w half length along the body's own y | i.xyz inverse inertia, i.w friction
+struct Joint { link : vec4<f32>, ra : vec4<f32>, rb : vec4<f32>, rest : vec4<f32>, drive : vec4<f32> };
+// link a, b, stretch compliance, largest swing | ra.w smallest twist | rb.w largest twist | rest b's turn seen from a | drive compliance, damping
+struct Plan { count : vec4<f32>, gravity : vec4<f32>, joints : array<Joint> };
+// count bodies per figure, joints per figure, substeps, step in seconds
+@group(0) @binding(0) var<storage, read_write> bodies : array<Body>;
+@group(0) @binding(1) var<storage, read> plan : Plan;
+@group(0) @binding(2) var<storage, read_write> out : array<vec4<f32>>;
+var<private> press : array<vec2<f32>, 64>;
+var<private> h : f32;
+fn mul(a : vec4<f32>, b : vec4<f32>) -> vec4<f32> { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+fn inv(q : vec4<f32>) -> vec4<f32> { return vec4(-q.xyz, q.w); }
+fn turn(q : vec4<f32>, v : vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+fn ease(k : u32, t : vec3<f32>) -> vec3<f32> { let b = bodies[k]; return turn(b.q, b.i.xyz * turn(inv(b.q), t)); }
+fn spin(k : u32, r : vec3<f32>) { let q = bodies[k].q; bodies[k].q = normalize(q + 0.5 * mul(vec4(r, 0.0), q)); }
+fn weight(k : u32, r : vec3<f32>, n : vec3<f32>) -> f32 { let c = cross(r, n); return bodies[k].x.w + dot(c, ease(k, c)); }
+fn push(k : u32, r : vec3<f32>, p : vec3<f32>) { let b = bodies[k].x; bodies[k].x = vec4(b.xyz + p * b.w, b.w); bodies[k].px += vec4(p * b.w, 0.0); spin(k, ease(k, cross(r, p))); }
+fn twist(a : u32, b : u32, by : vec3<f32>, soft : f32) {
+  let angle = length(by); if (angle < 1e-7) { return; } let n = by / angle;
+  let w = dot(n, ease(a, n)) + dot(n, ease(b, n)) + soft / (h * h); if (w <= 0.0) { return; }
+  let p = n * angle / w; spin(b, ease(b, p)); spin(a, -ease(a, p));
+}
+fn joint(at : u32, j : Joint) {
+  let a = at + u32(j.link.x); let b = at + u32(j.link.y);
+  if (j.drive.x >= 0.0) { let e = mul(mul(bodies[a].q, j.rest), inv(bodies[b].q)); twist(a, b, 2.0 * e.xyz * select(-1.0, 1.0, e.w >= 0.0), j.drive.x); }
+  let up = vec3(0.0, 1.0, 0.0); let base = mul(bodies[a].q, j.rest); let u = turn(base, up); let v = turn(bodies[b].q, up);
+  let c = cross(v, u); let far = atan2(length(c), dot(u, v));
+  if (far > j.link.w && length(c) > 1e-6) { twist(a, b, normalize(c) * (far - j.link.w), 0.0); }
+  let r = mul(inv(mul(bodies[a].q, j.rest)), bodies[b].q); var t = 2.0 * atan2(r.y, r.w); if (t > 3.14159265) { t -= 6.2831853; } if (t < -3.14159265) { t += 6.2831853; }
+  let over = t - clamp(t, j.ra.w, j.rb.w); let n = turn(bodies[a].q, turn(j.rest, up)) + turn(bodies[b].q, up);
+  if (over != 0.0 && length(n) > 1e-3) { twist(a, b, -normalize(n) * over, 0.0); }
+  let ra = turn(bodies[a].q, j.ra.xyz); let rb = turn(bodies[b].q, j.rb.xyz); let d = bodies[b].x.xyz + rb - bodies[a].x.xyz - ra; let l = length(d);
+  if (l < 1e-8) { return; } let m = d / l; let s = weight(a, ra, m) + weight(b, rb, m) + j.link.z / (h * h); if (s <= 0.0) { return; }
+  let p = m * l / s; push(a, ra, p); push(b, rb, -p);
+}
+fn tip(k : u32, e : u32) -> vec3<f32> { let b = bodies[k]; return turn(b.q, vec3(0.0, b.w.w * select(-1.0, 1.0, e == 1u), 0.0)) - vec3(0.0, b.v.w, 0.0); }
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) id : vec3<u32>) {
+  let n = u32(plan.count.x); let at = id.x * n; if (at + n > arrayLength(&bodies)) { return; }
+  let jn = u32(plan.count.y); let steps = u32(plan.count.z); h = plan.count.w / plan.count.z; let g = plan.gravity.xyz; let up = vec3(0.0, 1.0, 0.0);
+  for (var s = 0u; s < steps; s++) {
+    for (var i = 0u; i < n; i++) {
+      let k = at + i; var b = bodies[k]; b.px = vec4(0.0); b.pq = b.q; press[i] = vec2(0.0);
+      if (b.x.w > 0.0) {
+        b.v = vec4(b.v.xyz + g * h, b.v.w); b.px = vec4(b.v.xyz * h, 0.0); b.x = vec4(b.x.xyz + b.px.xyz, b.x.w); bodies[k] = b;
+        let w = turn(inv(b.q), b.w.xyz); let m = w / max(b.i.xyz, vec3(1e-9)); let own = w - h * b.i.xyz * cross(w, m);
+        bodies[k].w = vec4(turn(b.q, own), b.w.w); spin(k, bodies[k].w.xyz * h);
+      } else { bodies[k] = b; }
+    }
+    for (var j = 0u; j < jn; j++) { joint(at, plan.joints[j]); }
+    for (var j = jn; j > 0u; j--) { joint(at, plan.joints[j - 1u]); }
+    for (var i = 0u; i < n; i++) { let k = at + i; if (bodies[k].x.w == 0.0) { continue; }
+      for (var e = 0u; e < 2u; e++) {
+        var r = tip(k, e); let deep = -(bodies[k].x.y + r.y); if (deep <= 0.0) { continue; }
+        let ln = deep / weight(k, r, up); push(k, r, up * ln); press[i][e] = ln;
+        r = tip(k, e); var slip = bodies[k].px.xyz + r - turn(bodies[k].pq, turn(inv(bodies[k].q), r)); slip.y = 0.0; let l = length(slip);
+        if (l > 1e-9) { let m = slip / l; let lt = l / weight(k, r, m); if (lt < bodies[k].i.w * ln) { push(k, r, -m * lt); } }
+      } }
+    for (var i = 0u; i < n; i++) { let k = at + i; var b = bodies[k]; if (b.x.w == 0.0) { continue; }
+      let d = mul(b.q, inv(b.pq)); b.v = vec4(b.px.xyz / h, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / h, b.w.w); bodies[k] = b; }
+    for (var i = 0u; i < n; i++) { let k = at + i; for (var e = 0u; e < 2u; e++) { let ln = press[i][e]; if (ln <= 0.0) { continue; }
+        let r = tip(k, e); let v = bodies[k].v.xyz + cross(bodies[k].w.xyz, r); let vt = vec3(v.x, 0.0, v.z); let l = length(vt); var dv = vec3(0.0, -v.y, 0.0);
+        if (l > 1e-9) { dv -= vt / l * min(bodies[k].i.w * ln / h * weight(k, r, vt / l), l); }
+        let m = length(dv); if (m < 1e-9) { continue; } let p = dv / weight(k, r, dv / m);
+        bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(k, cross(r, p)), 0.0); } }
+    for (var j = 0u; j < jn; j++) { let q = plan.joints[j]; let a = at + u32(q.link.x); let b = at + u32(q.link.y); let dw = (bodies[b].w.xyz - bodies[a].w.xyz) * min(q.drive.y * h, 1.0); let m = length(dw);
+      if (m > 1e-9) { let e = dw / m; let w = dot(e, ease(a, e)) + dot(e, ease(b, e)); if (w > 0.0) { let p = dw / w; bodies[a].w += vec4(ease(a, p), 0.0); bodies[b].w -= vec4(ease(b, p), 0.0); } } }
+  }
+  for (var i = 0u; i < n; i++) { let k = at + i; out[2u * k] = vec4(bodies[k].x.xyz, press[i].x + press[i].y); out[2u * k + 1u] = bodies[k].q; }
+}
+"
+    }
+    listens {
+      PhysicsBodies.BODIES_OPEN -> GPU_OPEN
+      PhysicsBodies.BODIES_LOAD -> GPU_RUN
+      PhysicsBodies.BODIES_RUN -> GPU_STEP
+      PhysicsBodies.BODIES_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PhysicsBodiesPage -> PhysicsBodies, F32, Gpu
+}

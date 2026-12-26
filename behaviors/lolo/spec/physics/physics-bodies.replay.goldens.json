@@ -1,0 +1,1443 @@
+{
+  "atom": "physics/atoms/std-physics-bodies.lolo",
+  "trait": "PhysicsBodies",
+  "cases": [
+    {
+      "id": "two bodies and a joint become the numbers the solver reads",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_START",
+          "payload": {
+            "bodies": [
+              {
+                "id": "hip",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "leg",
+                "mass": 0,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": -1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "joints": [
+              {
+                "a": "hip",
+                "b": "leg",
+                "ax": 0,
+                "ay": -1,
+                "az": 0,
+                "bx": 0,
+                "by": 1,
+                "bz": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1,
+                "swing": 0.5,
+                "twistMin": -0.25,
+                "twistMax": 0.25,
+                "stretch": 0,
+                "damping": 1
+              }
+            ],
+            "gravity": {
+              "x": 0,
+              "y": -10,
+              "z": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "encoding",
+            "emits": [
+              {
+                "event": "BODIES_ENCODE",
+                "payload": {
+                  "tag": "bodies",
+                  "values": [
+                    0,
+                    1,
+                    0,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    0.5,
+                    1.263157894736842,
+                    4,
+                    1.263157894736842,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    -1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    0.5,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    2,
+                    1,
+                    8,
+                    0.016666666666666666,
+                    0,
+                    -10,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0.5,
+                    0,
+                    -1,
+                    0,
+                    -0.25,
+                    0,
+                    1,
+                    0,
+                    0.25,
+                    0,
+                    0,
+                    0,
+                    1,
+                    -1,
+                    1,
+                    0,
+                    0
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BODIES_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no body is refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_START",
+          "payload": {
+            "bodies": [],
+            "joints": [],
+            "gravity": {
+              "x": 0,
+              "y": -10,
+              "z": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "bodies: none given"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BODIES_ENCODE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a joint to a body that is not there is refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_START",
+          "payload": {
+            "bodies": [
+              {
+                "id": "hip",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "joints": [
+              {
+                "a": "hip",
+                "b": "leg",
+                "ax": 0,
+                "ay": -1,
+                "az": 0,
+                "bx": 0,
+                "by": 1,
+                "bz": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1,
+                "swing": 0.5,
+                "twistMin": -0.25,
+                "twistMax": 0.25,
+                "stretch": 0,
+                "damping": 1
+              }
+            ],
+            "gravity": {
+              "x": 0,
+              "y": -10,
+              "z": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "joints: a joint names a body that is not there"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BODIES_ENCODE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a body without thickness is refused before any sum divides by it",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_START",
+          "payload": {
+            "bodies": [
+              {
+                "id": "hip",
+                "mass": 2,
+                "radius": 0,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "joints": [],
+            "gravity": {
+              "x": 0,
+              "y": -10,
+              "z": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "bodies: mass and half are 0 or more, radius is more than 0"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BODIES_ENCODE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "more bodies than one figure holds are refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_START",
+          "payload": {
+            "bodies": [
+              {
+                "id": "b0",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b1",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b2",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b3",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b4",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b5",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b6",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b7",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b8",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b9",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b10",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b11",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b12",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b13",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b14",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b15",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b16",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b17",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b18",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b19",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b20",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b21",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b22",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b23",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b24",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b25",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b26",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b27",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b28",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b29",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b30",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b31",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b32",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b33",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b34",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b35",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b36",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b37",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b38",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b39",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b40",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b41",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b42",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b43",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b44",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b45",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b46",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b47",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b48",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b49",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b50",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b51",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b52",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b53",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b54",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b55",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b56",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b57",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b58",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b59",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b60",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b61",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b62",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b63",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              },
+              {
+                "id": "b64",
+                "mass": 2,
+                "radius": 0.5,
+                "half": 0.5,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "joints": [],
+            "gravity": {
+              "x": 0,
+              "y": -10,
+              "z": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "bodies: at most 64 in one figure"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BODIES_ENCODE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step before the start is refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BODIES_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "start the bodies before stepping them"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "both blobs are filled up to the same length, which the graphics program asks for",
+      "steps": [
+        {
+          "from": "opening",
+          "event": "BODIES_OPENED",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "state": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "plan": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "BODIES_LOAD",
+                "payload": {
+                  "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "b": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step hands on only the plan head",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BODIES_STEP",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "ids": [
+              "hip"
+            ],
+            "plan": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BODIES_RUN",
+                "payload": {
+                  "params": [
+                    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answer holds only the bodies there are, not the filling",
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "BODIES_RESULT",
+          "payload": {
+            "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "BODIES_MOVED",
+                "payload": {
+                  "ids": [
+                    "hip"
+                  ],
+                  "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "g",
+            "ids": [
+              "hip"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step asked for while one runs is dropped",
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "BODIES_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "stepping",
+            "neverEmits": [
+              "BODIES_RUN",
+              "BODIES_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a fault of the graphics card is told and the device is released",
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "BODIES_GPU_FAILED",
+          "payload": {
+            "error": "gone",
+            "kind": "lost"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BODIES_FAILED",
+                "payload": {
+                  "message": "gpu: gone (lost)"
+                }
+              },
+              {
+                "event": "BODIES_CLOSE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stopping releases the device",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BODIES_STOP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BODIES_CLOSE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
