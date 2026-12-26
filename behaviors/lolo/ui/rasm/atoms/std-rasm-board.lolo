@@ -295,11 +295,15 @@ orbital RasmBoardOrbital {
       BOARD_FOLLOW_STEP -> ready when (and (not @entity.followHold) (!= @config.follow "") (array/some @entity.actors (fn a (= @a.id @config.follow))))
         (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))) (z : number @entity.viewZoom) (dt : number 0.016))
           (let ((tx : number (- (/ @config.width 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minX (/ @entity.window.x (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxX (/ @entity.window.x (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minX @bb.maxX) 2) (math/clamp @hero.x @lo @hi))))))) (ty : number (- (/ @config.height 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minY (/ @entity.window.y (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxY (/ @entity.window.y (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minY @bb.maxY) 2) (math/clamp @hero.y @lo @hi))))))))
-            (let ((vx : number (+ @entity.viewVel.x (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.x @tx)) (* @config.spring.damping @entity.viewVel.x)) @dt))) (vy : number (+ @entity.viewVel.y (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.y @ty)) (* @config.spring.damping @entity.viewVel.y)) @dt))))
-              (when (or (> (math/abs (- @entity.view.x @tx)) 0.001) (> (math/abs (- @entity.view.y @ty)) 0.001) (> (math/abs @entity.viewVel.x) 0.001) (> (math/abs @entity.viewVel.y) 0.001))
-                (do
-                  (set @entity.viewVel { x: @vx, y: @vy })
-                  (emit BOARD_VIEW_MOVE { x: (+ @entity.view.x (* @vx @dt)), y: (+ @entity.view.y (* @vy @dt)), zoom: @z }))))))
+            (if (and (> @config.cutBeyond 0) (> (math/max (math/abs (- @entity.view.x @tx)) (math/abs (- @entity.view.y @ty))) @config.cutBeyond))
+              (do
+                (set @entity.viewVel { x: 0, y: 0 })
+                (emit BOARD_VIEW_MOVE { x: @tx, y: @ty, zoom: @z }))
+              (let ((vx : number (+ @entity.viewVel.x (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.x @tx)) (* @config.spring.damping @entity.viewVel.x)) @dt))) (vy : number (+ @entity.viewVel.y (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.y @ty)) (* @config.spring.damping @entity.viewVel.y)) @dt))))
+                (when (or (> (math/abs (- @entity.view.x @tx)) 0.001) (> (math/abs (- @entity.view.y @ty)) 0.001) (> (math/abs @entity.viewVel.x) 0.001) (> (math/abs @entity.viewVel.y) 0.001))
+                  (do
+                    (set @entity.viewVel { x: @vx, y: @vy })
+                    (emit BOARD_VIEW_MOVE { x: (+ @entity.view.x (* @vx @dt)), y: (+ @entity.view.y (* @vy @dt)), zoom: @z })))))))
       BOARD_FOLLOW_STEP -> ready
       BOARD_CARRY_PLACE -> ready when (and (!= @entity.carrying "") (!= @entity.spot null) (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (s (default @entity.spot { x: 0, y: 0, w: 0, h: 0 })) (o (default (object/get @entity.pageOrigins @entity.origin null) { x: 0, y: 0 })) (ux (/ @r.w (math/max 1 @config.width))) (uy (/ @r.h (math/max 1 @config.height))))
@@ -579,6 +583,10 @@ orbital RasmBoardOrbital {
       depthSort : boolean = false
         @label "Nearer actors in front"
         @description "On, the actors are painted by their `layer` (0 when absent: floor marks take -1, a veil or an aim line 1), and within a layer by their y, the farthest up the board first, so a figure that stands taller than its cell passes behind what is nearer. Off, they are painted in the order sent."
+        @tier "presentation"
+      cutBeyond : number = 0
+        @label "Cut to a distant actor"
+        @description "How far, in board units, the view may be from the actor it follows before it cuts there instead of easing: at the start of a level, or after a jump to another place. 0 always eases."
         @tier "presentation"
       coverOpacity : number = 1
         @label "See-through cover"

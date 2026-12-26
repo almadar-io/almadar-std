@@ -51,6 +51,78 @@
           "expect": { "fired": true, "state": "idle", "neverEmits": ["EDIT", "DELETE"] }
         }
       ]
+    },
+    {
+      "id": "the modal look states CLOSE as its own close",
+      "config": { "detailLook": "modal" },
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Alpha", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "id": "r1" }, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "rendered": [{ "slot": "main", "props": { "type": "modal", "closeEvent": "CLOSE" } }] },
+          "options": { "render": true, "renderProps": true }
+        },
+        {
+          "from": "idle",
+          "event": "CLOSE",
+          "payload": {},
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "CLOSE_PRESSED" }] }
+        }
+      ]
+    },
+    {
+      "id": "the panel look's CLOSE action closes by the same route",
+      "config": { "closeEvent": "CLOSE" },
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Alpha", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "id": "r1" }, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "rendered": [{ "slot": "main", "props": { "type": "stack", "children.0.closeEvent": "CLOSE" } }] },
+          "options": { "render": true, "renderProps": true }
+        },
+        {
+          "from": "idle",
+          "event": "CLOSE",
+          "payload": {},
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "CLOSE_PRESSED" }] }
+        }
+      ]
+    },
+    {
+      "id": "the page look's CLOSE action closes by the same route",
+      "config": { "detailLook": "page", "closeEvent": "CLOSE" },
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Alpha", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "id": "r1" }, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "rendered": [{ "slot": "main", "props": { "type": "stack", "className": "w-full max-w-4xl", "children.0.closeEvent": "CLOSE" } }] },
+          "options": { "render": true, "renderProps": true }
+        },
+        {
+          "from": "idle",
+          "event": "CLOSE",
+          "payload": {},
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "CLOSE_PRESSED" }] }
+        }
+      ]
+    },
+    {
+      "id": "control: drawing a record in the panel look closes nothing",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Alpha", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "id": "r1" }, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["CLOSE_PRESSED"] }
+        }
+      ]
     }
   ]
 }

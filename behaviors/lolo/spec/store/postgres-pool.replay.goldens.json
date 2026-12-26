@@ -455,7 +455,9 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": [3],
+              "closing": [
+                3
+              ],
               "parked": -1
             },
             "emitCounts": {
@@ -557,7 +559,9 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": [3],
+              "closing": [
+                3
+              ],
               "parked": -1
             },
             "emitCounts": {
@@ -2032,7 +2036,7 @@
       "note": "The Sync could not be sent: nothing reached the server, so the ask connects fresh (the read is issued only after the send, so no second answer follows). A write, which never runs on a session it has not checked."
     },
     {
-      "id": "good-a-read-runs-at-once-on-a-session-it-takes",
+      "id": "good-a-read-checks-the-session-it-takes-and-then-runs-on-it",
       "steps": [
         {
           "event": "ROW_READ",
@@ -2069,6 +2073,38 @@
           ],
           "expect": {
             "state": "connecting",
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_PING_SENT",
+          "payload": {
+            "value": {
+              "bytes": 5
+            },
+            "key": "ping"
+          },
+          "expect": {
+            "state": "probing",
+            "neverEmits": [
+              "PG_WIRE_SENT"
+            ]
+          }
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "value": {
+              "data": "WgAAAAVJ",
+              "eof": false
+            },
+            "key": "recv"
+          },
+          "expect": {
+            "state": "running",
             "emits": [
               {
                 "event": "PG_WIRE_SENT",
@@ -2091,19 +2127,12 @@
             "entity": {
               "sock": 7,
               "lease": -1,
-              "uses": 4,
-              "unprobed": true
-            },
-            "emitCounts": {
-              "PG_OPEN": 1,
-              "PG_POOL_LISTED": 1,
-              "PG_POOL_TAKEN": 1,
-              "PG_PLAN": 1
+              "uses": 4
             }
           }
         }
       ],
-      "note": "A read can run twice, so it skips the Sync check and sends its statement on the taken session straight away."
+      "note": "A read checks the taken session with Sync, as a write does, then sends its statement on it."
     },
     {
       "id": "good-a-read-on-a-taken-session-that-turns-out-closed-connects-fresh",
@@ -2140,10 +2169,32 @@
                 "existed": true
               }
             }
-          ]
+          ],
+          "expect": {
+            "state": "connecting",
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED"
+            ]
+          }
         },
         {
-          "event": "PG_RECEIVED",
+          "event": "PG_PING_SENT",
+          "payload": {
+            "value": {
+              "bytes": 5
+            },
+            "key": "ping"
+          },
+          "expect": {
+            "state": "probing",
+            "neverEmits": [
+              "PG_WIRE_SENT"
+            ]
+          }
+        },
+        {
+          "event": "PG_PONG",
           "payload": {
             "value": {
               "data": "",
@@ -2162,17 +2213,17 @@
               }
             ],
             "neverEmits": [
-              "STORE_FAILED"
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
             ],
             "entity": {
               "sock": -1,
-              "uses": 0,
-              "unprobed": false
+              "uses": 0
             }
           }
         }
       ],
-      "note": "The stream ends with no reply: the session was closed, so the read connects fresh and runs again."
+      "note": "The stream ends with no reply to Sync: the session was closed, so the read connects fresh."
     },
     {
       "id": "good-a-read-on-a-session-the-server-closed-idle-connects-fresh",
@@ -2209,10 +2260,32 @@
                 "existed": true
               }
             }
-          ]
+          ],
+          "expect": {
+            "state": "connecting",
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED"
+            ]
+          }
         },
         {
-          "event": "PG_RECEIVED",
+          "event": "PG_PING_SENT",
+          "payload": {
+            "value": {
+              "bytes": 5
+            },
+            "key": "ping"
+          },
+          "expect": {
+            "state": "probing",
+            "neverEmits": [
+              "PG_WIRE_SENT"
+            ]
+          }
+        },
+        {
+          "event": "PG_PONG",
           "payload": {
             "value": {
               "data": "RQAAAD1TRkFUQUwAVkZBVEFMAEM1N1AwMQBNdGVybWluYXRpbmcgY29ubmVjdGlvbgAA",
@@ -2231,12 +2304,12 @@
               }
             ],
             "neverEmits": [
-              "STORE_FAILED"
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
             ],
             "entity": {
               "sock": -1,
-              "uses": 0,
-              "unprobed": false
+              "uses": 0
             }
           }
         }
@@ -2244,7 +2317,109 @@
       "note": "The server's idle farewell (FATAL 57P01) and the end of the stream: the read connects fresh instead of failing."
     },
     {
-      "id": "good-a-read-whose-send-fails-on-a-taken-session-connects-fresh",
+      "id": "good-a-read-whose-idle-farewell-arrives-before-the-end-of-the-stream-connects-fresh",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_PING_SENT",
+          "payload": {
+            "value": {
+              "bytes": 5
+            },
+            "key": "ping"
+          },
+          "expect": {
+            "state": "probing",
+            "neverEmits": [
+              "PG_WIRE_SENT"
+            ]
+          }
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "value": {
+              "data": "RQAAAE5TRkFUQUwAVkZBVEFMAEM1N1AwNQBNdGVybWluYXRpbmcgY29ubmVjdGlvbiBkdWUgdG8gaWRsZS1zZXNzaW9uIHRpbWVvdXQAAA==",
+              "eof": false
+            },
+            "key": "recv"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/close"
+              },
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
+            ],
+            "entity": {
+              "sock": -1,
+              "uses": 0
+            }
+          }
+        }
+      ],
+      "note": "The FATAL 57P05 arrives alone, the end of the stream not yet seen: the read connects fresh."
+    },
+    {
+      "id": "good-a-read-whose-check-cannot-be-sent-connects-fresh-with-no-read-left-open",
       "steps": [
         {
           "event": "ROW_READ",
@@ -2278,13 +2453,20 @@
                 "existed": true
               }
             }
-          ]
+          ],
+          "expect": {
+            "state": "connecting",
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED"
+            ]
+          }
         },
         {
-          "event": "PG_IO_FAILED",
+          "event": "PG_PING_FAILED",
           "payload": {
-            "error": "broken pipe",
-            "key": "send"
+            "error": "os/send: Broken pipe",
+            "key": "ping"
           },
           "expect": {
             "state": "connecting",
@@ -2297,17 +2479,17 @@
               }
             ],
             "neverEmits": [
-              "STORE_FAILED"
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
             ],
             "entity": {
               "sock": -1,
-              "uses": 0,
-              "unprobed": false
+              "uses": 0
             }
           }
         }
       ],
-      "note": "The send to the taken session fails: the read connects fresh."
+      "note": "The Sync cannot be sent. Nothing is being received on the dropped session, so its farewell cannot reach the fresh session's startup (a sign-in answered 500: store on the box, 2026-12-26)."
     },
     {
       "id": "control-a-read-on-a-session-it-connected-itself-fails-when-it-closes",
@@ -2326,8 +2508,7 @@
             "id": "f",
             "key": "k",
             "op": "read",
-            "sock": 3,
-            "unprobed": false
+            "sock": 3
           },
           "expect": {
             "state": "ready",
@@ -2340,7 +2521,7 @@
           }
         }
       ],
-      "note": "Only a taken, unchecked session is retried: a read on a session it opened (or already retried) fails when the stream ends."
+      "note": "A session is checked only when it is taken: a read fails when the stream ends under it."
     },
     {
       "id": "control-a-timed-out-read-on-a-taken-session-fails-as-a-timeout",
@@ -2360,7 +2541,6 @@
             "key": "k",
             "op": "read",
             "sock": 7,
-            "unprobed": true,
             "timedOut": true
           },
           "expect": {
@@ -2380,7 +2560,7 @@
           }
         }
       ],
-      "note": "A read the reply wait gave up on is a timeout, not a closed session: it fails rather than running again."
+      "note": "A read the reply wait gave up on is a timeout and fails as one."
     },
     {
       "id": "control-an-unreadable-pool-fails-the-ask",

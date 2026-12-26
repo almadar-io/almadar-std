@@ -527,6 +527,7 @@ orbital RecordItemOrbital {
       RecordItemDetail.EDIT_CONTENT -> EDIT_CONTENT
       RecordItemDetail.DONE_EDITING -> DONE_EDITING
       RecordItemDetail.TITLE_COMMITTED -> TITLE_COMMITTED
+      RecordItemDetail.CLOSE_PRESSED -> CLOSE_VIEW
       RecordItemDetailRasm.CLOSE_PRESSED -> CLOSE_VIEW
       RecordItemDetailRasm.RETRY_PRESSED -> RETRY
       INIT {
@@ -660,7 +661,7 @@ orbital RecordItemOrbital {
         @tier "policy"
       detailLook : "panel" | "modal" | "page" | "document" = panel
         @label "Detail look"
-        @description "Visual treatment for the record surface. panel = an inline detail-panel in the page flow (bodyContent); modal = the same panel in a centered dialog over the list, closed by closeEvent (modalBodyContent); page = a full-width record page with roomier spacing (pageBodyContent); document = a wiki-page/note/article surface — big editable title over a rich-text body, no labelled field rows, click-to-edit with autosave (documentBodyContent / documentEditingContent). Selecting a look swaps which body tree renders after the record loads; any body may still be overridden directly at the call site."
+        @description "Visual treatment for the record surface. panel = an inline detail-panel in the page flow (bodyContent); modal = the same panel in a centered dialog over the list, closed by the dialog's own X (modalBodyContent); page = a full-width record page with roomier spacing (pageBodyContent); document = a wiki-page/note/article surface — big editable title over a rich-text body, no labelled field rows, click-to-edit with autosave (documentBodyContent / documentEditingContent). Selecting a look swaps which body tree renders after the record loads; any body may still be overridden directly at the call site."
         @synonyms "detail style, full page, document, wiki page, note, article"
         @tier "presentation"
       contentField : (field @entity string)?
@@ -772,6 +773,9 @@ orbital RecordItemOrbital {
         (set @entity.loadedRow ?scene.row)
         (set @entity.openTab ?scene.openTab)
         (render-ui main { message: (default ?scene.error ""), title: (i18n/t "loadRecordFailed"), type: alert, variant: error })
+      CLOSE -> idle
+        (render-ui main null)
+        (emit CLOSE_PRESSED {})
     }
 
     listens {
@@ -781,9 +785,17 @@ orbital RecordItemOrbital {
       }
         @description "The scene to draw."
         @tier "presentation"
+      CLOSE {
+      }
+        @description "The record surface was dismissed."
+        @tier "presentation"
     }
 
     emits {
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the record surface; RecordItemDetailModel returns to blank."
+        @tier "presentation"
       EDIT -> external {
         id : string!
         row : RecordItem!
@@ -804,10 +816,6 @@ orbital RecordItemOrbital {
       }
         @description "The viewer renamed the record in place by editing the document title; carries the committed title and the row id for a partial persist."
         @synonyms "rename, retitle, change title, edit title"
-        @tier "domain"
-      CLOSE_VIEW -> external
-        @description "The viewer closed the modal or panel surface, when closeEvent names CLOSE_VIEW; the model returns to blank."
-        @synonyms "close, dismiss, back to list"
         @tier "domain"
       EDIT_CONTENT
         @description "The viewer clicked the document body (or its Edit button) to start an editing session."
@@ -849,7 +857,7 @@ orbital RecordItemOrbital {
         @tier "presentation"
       closeEvent : event = ""
         @label "Which action closes the record?"
-        @description "The `actions` entry whose event matches renders as the panel's close (×) button. Empty = no close button (a routed detail page navigates back instead)."
+        @description "The `actions` entry whose event matches renders as the panel's close (×) button. Empty = no close button (a routed detail page navigates back instead). Name CLOSE, with a CLOSE action, to close the record in the panel and page looks. The modal look's X does not read this: it always closes the record."
         @synonyms "close event, dismiss event, close button"
         @tier "presentation"
       sections : [RecordSection] = []
@@ -886,7 +894,7 @@ orbital RecordItemOrbital {
         @tier "presentation"
       detailLook : "panel" | "modal" | "page" | "document" = panel
         @label "Detail look"
-        @description "Visual treatment for the record surface. panel = an inline detail-panel in the page flow (bodyContent); modal = the same panel in a centered dialog over the list, closed by closeEvent (modalBodyContent); page = a full-width record page with roomier spacing (pageBodyContent); document = a wiki-page/note/article surface — big editable title over a rich-text body, no labelled field rows, click-to-edit with autosave (documentBodyContent / documentEditingContent). Selecting a look swaps which body tree renders after the record loads; any body may still be overridden directly at the call site."
+        @description "Visual treatment for the record surface. panel = an inline detail-panel in the page flow (bodyContent); modal = the same panel in a centered dialog over the list, closed by the dialog's own X (modalBodyContent); page = a full-width record page with roomier spacing (pageBodyContent); document = a wiki-page/note/article surface — big editable title over a rich-text body, no labelled field rows, click-to-edit with autosave (documentBodyContent / documentEditingContent). Selecting a look swaps which body tree renders after the record loads; any body may still be overridden directly at the call site."
         @synonyms "detail style, full page, document, wiki page, note, article"
         @tier "presentation"
       recordLook : "panel" | "profile" | "showcase" | "workflow" | "map" | "ledger" | "conversation" | "workspace" = panel
@@ -1017,7 +1025,7 @@ orbital RecordItemOrbital {
       modalBodyContent : render-ui = {
         type: modal
         size: lg
-        closeEvent: @config.closeEvent
+        closeEvent: CLOSE
         children: [{
           actions: (if @config.showActions (array/filter @config.actions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) [])
           entity: @entity.loadedRow
@@ -1046,7 +1054,7 @@ orbital RecordItemOrbital {
         }]
       }
         @label "Modal look body"
-        @description "Render-ui SExpr rendered after the record loads when detailLook = modal: the same panel in a centered dialog over the list; its close emits closeEvent. Use when the record is a glance and the app opens its other records centered."
+        @description "Render-ui SExpr rendered after the record loads when detailLook = modal: the same panel in a centered dialog over the list; its X closes the record. Use when the record is a glance and the app opens its other records centered."
         @tier "internal"
       pageBodyContent : render-ui = {
         children: [{

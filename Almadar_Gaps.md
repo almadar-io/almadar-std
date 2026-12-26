@@ -110,12 +110,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Pillar: none. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
   2026-12-23 sweep: stale suspect, to confirm before work: lint-navigate goldens now list OrbEffectLeaves and OrbLintExprNodes defaults.
 - **G-STD-630** [mechanical] — std-rasm-gallery's motion readout ("Tween value / Swipe / Fling / Dropped", trait painting id `readout`) shows as a stray column at the canvas's top-left (x 0, y about 64) on first load at 1440×900, beside the gallery title, and is gone once the page scrolls to the motion section. The paint uses `origin: ""` with the readout's page rect, so it lands at the wrong place until the section's placement and page origins settle. Seen 2026-12-13 on the orb.almadar.io demo /demos/rasm-gallery (local build). Owner: std-rasm-gallery READOUT_PAINT. Reproduce: open the gallery at 1440×900, look left of the title. Prevention rung: (3) verifiers (a frame golden of the first screen). Pillar: none. Severity: low. Root cause: one-off. Evidence: observed. Validate-preventable: no.
-- **G-STD-627** [mechanical] — std-claim-check's arXiv leg has no deadline: ClaimCheckArxiv → ClaimCheckArxivHttp goes straight to std-http-client without std-http-request's RequestDeadline (the model leg has one), so a search that never answers leaves the singleton ClaimCheck in `searching`, and later checks answer busy or are never seen. Seen 2026-12-12 on KFlow's local box (release 106). Fix: route arXiv through Req.HttpRequest + RequestDeadline like the chat leg. Prevention: verifier class (a server request chain with no deadline).
-  Pillar: 2. Severity: high.
-  Root cause: one-off.
-  Evidence: observed.
-  Validate-preventable: no.
-  2026-12-23 severity re-judged by one rubric, medium to high: Silent arXiv search leaves singleton claim check stuck; later checks never answered for users.
 - **G-STD-628** [mechanical] — std-agent-session's Confirm card for a `confirm: true` tool shows the raw JSON arguments and the internal address (for example `KnowledgeEdit.KnowledgeEditGraphEditor.KNOWLEDGE_MERGE_APPLY`) instead of the input's `@label`/`@description` and a readable summary of its fields. Seen 2026-12-13 in KFlow's companion (P-078 evals e18, e19).
   Pillar: none. Severity: medium.
   Root cause: one-off.
@@ -652,7 +646,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-908** [mechanical] — A golden cannot send an event that carries a `GpuBuffer`: the runner refuses the payload (`driven[0].buffer (wrong-type, expected GpuBuffer)`), so the arms `STAGE_BONES` and `STAGE_DRIVEN` of `std-rasm-stage-film` with a real row, and `GRAINS_ON_CARD`, are proven only in films. Root cause: one-off. Owner: orbital-cli goldens runner. Observed 2026-12-26 while writing the goldens for driven parts; the state after the event can be set directly and is tested. Severity: low. Pillar: none. Fix: the runner takes `{ id, device, size }` as a handle, as it does in an entity.
 
-Next code: `G-STD-919`
+Next code: `G-STD-920`
+
+- **G-STD-919** [owner-decision] — `OAuthGrant` rows are readable by any signed-in viewer. Owner: almadar-std (the atom declaring `OAuthGrant`). Source: nextlist.md B24 side item, p-secrets.md; the policy was not re-read here. Prevention rung: (2) `orb validate` (owner-scope lint).
+  Pillar: none. Severity: critical.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
 - **G-STD-910** [owner-decision] — A first open right after a launchpad restart answered "persona sign-in refused: keys-unavailable" and sat on Loading; the toast offers only dismiss and nothing retries (a reload fixed it; std-nata shows the same refusal). A program with its own DevPersonas gets no dev-key verification in the launchpad (`std-guest-session.lolo:581-604`). Owner: almadar-std. Why the key fetch failed is not established. Prevention rung: (3) a golden for the refused-keys arm that expects a way out.
   Pillar: none. Severity: medium.
