@@ -18,19 +18,29 @@ type StageRole = { url : string!, tall : number!, tint : string? }
 type StageCarry = { id : string!, url : string!, bone : string!, w : number!, x : number!, y : number!, z : number!, rx : number!, ry : number!, rz : number!, seen : [StageSpan]? }
 type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]?, carries : [StageCarry]? }
 type StageStand = { id : string!, x : number!, y : number!, z : number!, yaw : number! }
-type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, surface : string?, tile : number?, over : StageCover?, map : string?, wgsl : string?, opacity : number? }
-type StageSurface = { map : string!, normal : string!, surface : string!, tile : number!, relief : number!, cracks : number!, vary : boolean! }
+type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, surface : string?, tile : number?, over : StageCover?, mirrors : number?, map : string?, wgsl : string?, program : string?, opacity : number? }
+type StageSurface = { map : string?, normal : string!, surface : string?, tile : number!, relief : number!, cracks : number?, vary : boolean! }
 type StageCover = { surface : string!, color : string!, cover : number!, patch : number!, lies : boolean? }
 type StageAround = { map : string!, strength : number?, turn : number? }
 type StageCorners = { radius : number?, strength : number? }
-type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]?, driven : boolean?, segments : number? }
+type StageClear = { x : number!, y : number!, r : number! }
+type StageStrew = { count : int!, seed : int!, from : number!, to : number!, small : number!, large : number!, tall : [number]?, turned : number?, lean : number?, sink : number?, uneven : number?, clear : [StageClear]?, casts : boolean? }
+type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]?, driven : boolean?, segments : number?, strew : StageStrew? }
 type StageLevel = { at : number!, ms : number!, to : number! }
 type StageShade = { color : string!, intensity : number! }
 type StageSky = { color : string!, groundColor : string!, intensity : number! }
 type StageSun = { color : string!, x : number!, y : number!, z : number!, reach : number!, levels : [StageLevel]! }
 type StageLamp = { color : string!, x : number!, y : number!, z : number!, distance : number!, levels : [StageLevel]! }
 type StageMist = { color : string!, near : number!, far : number! }
-type StageLight = { background : string!, ambient : StageShade!, sky : StageSky!, sun : StageSun!, lamps : [StageLamp]!, mist : StageMist?, bloom : number!, vignette : number!, around : StageAround?, corners : StageCorners? }
+type StageRing = { lean : number!, from : number!, to : number!, dense : number!, color : [number]! }
+type StagePlanet = { turn : number!, up : number!, size : number!, color : [number]!, bands : number!, rim : [number]!, clear : number!, ring : StageRing? }
+type StageClouds = { cover : number!, size : number!, speed : number!, bright : [number]!, dark : [number]! }
+type StageRidge = { seed : number!, up : number!, low : number!, width : number!, color : [number]!, towers : number!, lights : number!, glowing : [number]! }
+type StageDome = { air : StageAir?, grade : StageGrade?, zenith : [number]!, horizon : [number]!, ground : [number]!, shine : [number]!, glow : number!, disc : number?, stars : number?, planets : [StagePlanet]?, clouds : StageClouds?, ridges : [StageRidge]? }
+type StageAir = { color : string!, dense : number!, base : number?, height : number!, shafts : number?, reach : number? }
+type StageLens = { range : number!, blur : number! }
+type StageGrade = { exposure : number?, contrast : number?, saturation : number?, shade : string?, light : string? }
+type StageLight = { air : StageAir?, lens : StageLens?, grade : StageGrade?, background : string!, dome : string?, ambient : StageShade!, sky : StageSky!, sun : StageSun!, lamps : [StageLamp]!, mist : StageMist?, bloom : number!, vignette : number!, around : StageAround?, corners : StageCorners? }
 type StageSet = { name : string!, matter : Map string StageMatter!, parts : [StagePart]! }
 type FilmMove = { at : number!, ms : number!, x : number!, y : number!, w : number!, h : number! }
 type FilmLine = { at : number!, ms : number!, speakMs : number!, who : MessageKey?, text : string!, subKey : MessageKey? }
@@ -56,6 +66,9 @@ orbital RasmStageFilmOrbital {
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
     driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
+    laidFor : number @description "The reel whose fixed parts are laid." = -1
+    laid : [node] @description "The drawn parts of the set that never change while the reel plays, laid once." = []
+    movers : [StagePart] @description "The parts of the set that move, come and go, or are painted by a program with the film's clock." = []
   }
 
   trait RasmStageFilm -> RasmStageFilmRun [client] {
@@ -147,24 +160,47 @@ orbital RasmStageFilmOrbital {
               (t (- @film @stood))
               (sets : [StageSet] (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))))
               (stands : [StageStand] (array/flatten (array/map @reels (fn r (array/map @r.cast (fn c (let ((m : StageMark (array/reduce (array/filter @c.marks (fn q (<= @q.at @t))) (as (default (array/nth @c.marks 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))) (as { id: @c.id, x: @m.x, y: @m.y, z: @m.z, yaw: @m.yaw } StageStand))))))))
-              (still : [node] (array/flatten (array/map @sets (fn s (array/map (array/filter (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts []))))) (fn p (and (or (!= @p.driven true) (array/some @entity.driven (fn d (= @d.part @p.id)))) (or (= @p.seen null) (array/some (default @p.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to)))))))) (fn p
+              (stock : Map string StageMatter (array/reduce @sets {} (fn (a s) (object/mapValues @s.matter (fn mt (if (= @mt.program null) @mt (object/merge @mt { wgsl: (object/get @config.programs (default @mt.program "") null) })))))))
+              (fresh (!= @entity.laidFor @entity.reel))
+              (all : [StagePart] (if @fresh (array/flatten (array/map @sets (fn s (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))))))) []))
+              (solid : [StagePart] (array/filter @all (fn p (let ((mt : StageMatter? (object/get @stock @p.role null))) (and (and (!= @p.driven true) (= @p.seen null)) (and (= (array/len (default @p.marks [])) 0) (or (!= @p.strew null) (or (= @mt null) (= @mt.wgsl null)))))))))
+              (movers : [StagePart] (if @fresh (array/filter @all (fn p (not (let ((mt : StageMatter? (object/get @stock @p.role null))) (and (and (!= @p.driven true) (= @p.seen null)) (and (= (array/len (default @p.marks [])) 0) (or (!= @p.strew null) (or (= @mt null) (= @mt.wgsl null))))))))) @entity.movers))
+              (made : [node] (array/map (array/concat @solid (array/filter @movers (fn p (and (or (!= @p.driven true) (array/some @entity.driven (fn d (= @d.part @p.id)))) (or (= @p.seen null) (array/some (default @p.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))))) (fn p
                 (let ((m : StageMark (array/reduce (array/filter (default @p.marks []) (fn q (<= @q.at @t))) (as (default (array/nth (default @p.marks []) 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))
-                      (mt : StageMatter (default (object/get @s.matter @p.role null) { color: "#808080", rough: 0.8, metal: 0, glow: 0 }))
+                      (mt : StageMatter (default (object/get @stock @p.role null) { color: "#808080", rough: 0.8, metal: 0, glow: 0 }))
                       (sf : StageSurface? (if (= @mt.surface null) null (object/get @config.surfaces (default @mt.surface "") null)))
                       (ov : StageSurface? (if (= @mt.over null) null (object/get @config.surfaces (default (object/get @mt.over "surface" "") "") null)))
-                      (at { x: (+ @p.x @m.x), y: (+ @p.y @m.y), z: (+ @p.z @m.z) })
-                      (rot [(default @p.rx 0), (+ (default @p.ry 0) (* @m.yaw 0.0174533)), (default @p.rz 0)])
+                      (at (if (!= @p.strew null) { x: 0, y: 0, z: 0 } { x: (+ @p.x @m.x), y: (+ @p.y @m.y), z: (+ @p.z @m.z) }))
+                      (rot (if (!= @p.strew null) [0, 0, 0] [(default @p.rx 0), (+ (default @p.ry 0) (* @m.yaw 0.0174533)), (default @p.rz 0)]))
+                      (strewn (if (= @p.strew null) {} { copies: { places: (array/flatten (array/map (array/range 0 @p.strew.count) (fn i
+                        (let ((s : StageStrew (default @p.strew { count: 0, seed: 0, from: 0, to: 0, small: 1, large: 1 }))
+                              ;; Seven numbers from 0 to 1, always the same for a copy: a whole number squared twice within a prime, so that neither neighbours nor its own numbers look alike.
+                              (dice : [number] (array/map (array/range 0 7) (fn k (let ((a (default (math/mod (+ (+ (* @i 7919) (* @k 104729)) (+ (* @s.seed 1299709) 17)) 94906249) 0))) (let ((b (default (math/mod (+ (* @a @a) 12345) 94906249) 0))) (default (/ (default (math/mod (+ (* @b @b) 7) 94906249) 0) 94906249) 0)))))))
+                          (let ((far (default (math/sqrt (+ (* @s.from @s.from) (* (default (array/nth @dice 0) 0) (- (* @s.to @s.to) (* @s.from @s.from))))) 0)) (round (* (default (array/nth @dice 1) 0) 6.283185307)))
+                            (let ((x (+ @p.x (* @far (math/cos @round)))) (y (+ @p.y (* @far (math/sin @round)))))
+                              (if (array/some (default @s.clear []) (fn c (< (+ (* (- @x @c.x) (- @x @c.x)) (* (- @y @c.y) (- @y @c.y))) (* @c.r @c.r)))) []
+                                (let ((big (+ @s.small (* (* (- @s.large @s.small) (default (array/nth @dice 2) 0)) (default (array/nth @dice 2) 0))))
+                                      (low (default (array/nth (default @s.tall []) 0) 1))
+                                      (high (default (array/nth (default @s.tall []) 1) 1))
+                                      (yaw (+ (default @p.ry 0) (* (- (* (default (array/nth @dice 4) 0) 2) 1) (default @s.turned 3.14159265))))
+                                      (lean (* (- (* (default (array/nth @dice 5) 0) 2) 1) (default @s.lean 0)))
+                                      (shade (+ 1 (* (- (* (default (array/nth @dice 6) 0) 2) 1) (default @s.uneven 0)))))
+                                  (let ((up (* @big (+ @low (* (* (- @high @low) (default (array/nth @dice 3) 0)) (default (array/nth @dice 3) 0))))) (ca (math/cos @yaw)) (sa (math/sin @yaw)) (cl (math/cos @lean)) (sl (math/sin @lean)))
+                                    [(* @ca @big), (* (* @sa @sl) @up), (* (* @sa @cl) @big), @x, 0, (* @cl @up), (* (- 0 @sl) @big), (- @p.z (* (default @s.sink 0) @big)), (* (- 0 @sa) @big), (* (* @ca @sl) @up), (* (* @ca @cl) @big), @y, @shade, @shade, @shade, 1]))))))))) } }))
+                      (casting (if (or (= @p.strew null) (= @p.shape "model")) {} { castShadow: (default @p.strew.casts true) }))
                       (from : StageDriven? (if (= @p.driven true) (array/find @entity.driven (fn d (= @d.part @p.id))) null))
                       (name (str/concat @config.id ":part:" @p.id))
                       (stuff (if (!= @mt.wgsl null) { kind: "shader", wgsl: @mt.wgsl, color: @mt.color, uniforms: { a: [(default @p.w 1), (default @p.h 1), @t, @mt.glow], b: [0, 0, 0, 0] }, blend: "opaque" }
-                        (object/merge (object/merge (if (> @mt.glow 0) { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal, emissive: @mt.color, emissiveIntensity: @mt.glow } { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal }) (if (= @mt.map null) {} { map: @mt.map })) (object/merge (object/merge (if (= @mt.opacity null) {} { opacity: @mt.opacity, side: "double" }) (if (= @sf null) {} { map: @sf.map, normalMap: @sf.normal, normalScale: @sf.relief, surfaceMap: @sf.surface, occlusion: @sf.cracks, tile: (default @mt.tile @sf.tile), vary: @sf.vary })) (if (or (= @sf null) (= @ov null)) {} { over: { map: @ov.map, normalMap: @ov.normal, surfaceMap: @ov.surface, color: @mt.over.color, tile: @ov.tile, cover: @mt.over.cover, patch: @mt.over.patch, lies: (= @mt.over.lies true) } }))))))
+                        (object/merge (object/merge (if (> @mt.glow 0) { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal, emissive: @mt.color, emissiveIntensity: @mt.glow } { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal }) (if (= @mt.map null) {} { map: @mt.map })) (object/merge (object/merge (object/merge (if (= @mt.mirrors null) {} { mirrors: @mt.mirrors }) (if (= @mt.opacity null) {} { opacity: @mt.opacity, side: "double" })) (if (= @sf null) {} { map: @sf.map, normalMap: @sf.normal, normalScale: @sf.relief, surfaceMap: @sf.surface, occlusion: @sf.cracks, tile: (default @mt.tile @sf.tile), vary: @sf.vary })) (if (or (= @sf null) (= @ov null)) {} { over: { map: @ov.map, normalMap: @ov.normal, surfaceMap: @ov.surface, color: @mt.over.color, tile: @ov.tile, cover: @mt.over.cover, patch: @mt.over.patch, lies: (= @mt.over.lies true) } }))))))
                   (object/merge (object/merge (if (= @p.shape "model") { type: draw-sprite, id: @name, position: @at, anchor: "ground", asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (+ (* 57.29578 (default @p.ry 0)) @m.yaw) }
                     (if (= @p.shape "box") { type: draw-mesh, id: @name, shape: "box", position: @at, width: (default @p.w 1), height: (default @p.h 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                       (if (= @p.shape "plane") { type: draw-mesh, id: @name, shape: "plane", position: @at, width: (default @p.w 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                         (if (= @p.shape "sphere") { type: draw-mesh, id: @name, shape: "sphere", position: @at, radius: (default @p.r 0.5), rotation: @rot, material: @stuff }
                           (if (= @p.shape "torus") { type: draw-mesh, id: @name, shape: "torus", position: @at, radius: (default @p.r 0.5), tube: (default @p.tube 0.1), segments: 64, pivot: "center", rotation: @rot, material: @stuff }
                             { type: draw-mesh, id: @name, shape: @p.shape, position: @at, radius: (default @p.r 0.5), height: (default @p.h 1), segments: 32, rotation: @rot, material: @stuff })))))
-                    (if (= @p.segments null) {} { segments: @p.segments })) (if (= @from null) {} (if (!= @from.count null) { pivot: "center", copies: { buffer: @from.buffer, offset: @from.offset, count: @from.count } } { pivot: "center", points: { buffer: @from.buffer, offset: @from.offset } }))))))))))
+                    (object/merge (object/merge (if (= @p.segments null) {} { segments: @p.segments }) @strewn) @casting)) (if (= @from null) {} (if (!= @from.count null) { pivot: "center", copies: { buffer: @from.buffer, offset: @from.offset, count: @from.count } } { pivot: "center", points: { buffer: @from.buffer, offset: @from.offset } })))))))
+              (laid : [node] (if @fresh (array/take @made (array/len @solid)) @entity.laid))
+              (still : [node] (array/concat @laid (array/drop @made (array/len @solid))))
               (acting : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.cast(fn c (or (= @c.seen null) (array/some (default @c.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn c
                 (let ((st : StageStand (default (array/find @stands (fn q (= @q.id @c.id))) { id: "", x: 0, y: 0, z: 0, yaw: 0 }))
                       (past : [StageAct] (array/filter @c.acts (fn q (<= @q.at @t))))
@@ -198,6 +234,8 @@ orbital RasmStageFilmOrbital {
                     (object/merge (object/merge { type: draw-emitter, id: (str/concat @config.id ":fx:" @c.id ":" @i), position: { x: (+ @off.x @c.x), y: (+ @off.y @c.y), z: (+ @off.z @c.z) }, orientation: (default @e.orientation "camera"), template: @e.template, lifetime: @e.lifetime, rate: (default @e.rate 0), burst: (default @e.burst 0), speed: @e.speed, spread: (default @e.spread [0, 6.2832]), gravity: (default @e.gravity 0), seed: (default @e.seed 0), over: (default @e.over {}), startMs: (+ (+ (+ @entity.startMs @stood) @c.at) (default @e.delayMs 0)) }
                       (if (= @e.area null) {} { area: @e.area })) (if (= @e.sizeJitter null) {} { sizeJitter: @e.sizeJitter }))]))))))))))))
               (t @film))
+          (do
+          (when @fresh (do (set @entity.laid @laid) (set @entity.movers @movers) (set @entity.laidFor @entity.reel)))
           (emit RASM_PAINT {
             n: @entity.paints,
             id: @config.id,
@@ -212,16 +250,30 @@ orbital RasmStageFilmOrbital {
                       (sx (* @cam.shake (+ (math/sin (* @t 0.0031)) (* 0.6 (math/sin (* @t 0.0077))))))
                       (sz (* @cam.shake (+ (math/sin (* @t 0.0043)) (* 0.5 (math/sin (* @t 0.0091))))))
                       (aim { x: (+ @led.x (+ @cam.tx @sx)), y: (+ @led.y @cam.ty), z: (+ @led.z (+ @cam.tz @sz)) }))
-                  (let ((none : [node] []) (view : [node] [{ type: draw-shape, id: (str/concat @config.id ":" @r.id ":" @p.id ":edge"), shape: rect, anchor: "top-left", position: { x: (- (+ @left (* @k @box.x)) @config.edgeWidth), y: (- (+ @top (* @k @box.y)) @config.edgeWidth), z: @p.z }, width: (+ (* @k @box.w) (* 2 @config.edgeWidth)), height: (+ (* @k @box.h) (* 2 @config.edgeWidth)), fill: @config.edge },
+                  (let ((dome : StageDome? (object/get @config.skies (default @r.light.dome "") null))
+                        (air : StageAir? (if (!= @r.light.air null) @r.light.air (if (= @dome null) null @dome.air)))
+                        (grade : StageGrade? (if (!= @r.light.grade null) @r.light.grade (if (= @dome null) null @dome.grade)))
+                        (none : [node] []) (view : [node] [{ type: draw-shape, id: (str/concat @config.id ":" @r.id ":" @p.id ":edge"), shape: rect, anchor: "top-left", position: { x: (- (+ @left (* @k @box.x)) @config.edgeWidth), y: (- (+ @top (* @k @box.y)) @config.edgeWidth), z: @p.z }, width: (+ (* @k @box.w) (* 2 @config.edgeWidth)), height: (+ (* @k @box.h) (* 2 @config.edgeWidth)), fill: @config.edge },
                      { type: draw-scene3d, id: (str/concat @config.id ":" @r.id ":" @p.id ":" @cuts), anchor: "top-left", position: { x: (+ @left (* @k @box.x)), y: (+ @top (* @k @box.y)), z: (+ @p.z 0.1) }, width: (* @k @box.w), height: (* @k @box.h),
                        scene: (object/merge { backgroundColor: @r.light.background, shadows: true, worldWidth: 1, worldHeight: 1,
-                         post: (object/merge { bloom: { intensity: @r.light.bloom, threshold: 0.7, smoothing: 0.4 }, vignette: { offset: 0.3, darkness: @r.light.vignette } } (if (= @r.light.corners null) {} { occlusion: @r.light.corners })),
+                         post: (object/merge (object/merge (object/merge (object/merge { bloom: { intensity: @r.light.bloom, threshold: 0.7, smoothing: 0.4 }, vignette: { offset: 0.3, darkness: @r.light.vignette } } (if (= @r.light.corners null) {} { occlusion: @r.light.corners })) (if (= @air null) {} { air: @air })) (if (= @r.light.lens null) {} { focus: { at: (default (math/sqrt (+ (+ (* (- @aim.x (+ @led.x @cam.x)) (- @aim.x (+ @led.x @cam.x))) (* (- @aim.y (+ @led.y @cam.y)) (- @aim.y (+ @led.y @cam.y)))) (* (- @aim.z (+ @led.z @cam.z)) (- @aim.z (+ @led.z @cam.z))))) 1), range: @r.light.lens.range, blur: @r.light.lens.blur } })) (if (= @grade null) {} { grade: @grade })),
                          camera: { mode: "perspective", pos: { x: (+ @led.x @cam.x), y: (+ @led.y @cam.y), z: (+ @led.z @cam.z) }, target: @aim, controls: false, fov: @cam.fov, roll: @cam.roll },
                          lighting: (object/merge { ambient: @r.light.ambient, hemisphere: @r.light.sky,
                            directional: { color: @r.light.sun.color, intensity: (object/get (array/reduce (array/filter @r.light.sun.levels (fn q (<= @q.at @t))) (as (default (array/nth @r.light.sun.levels 0) { at: 0, ms: 0, to: 1 }) StageLevel) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (as { at: @k.at, ms: @k.ms, to: (+ @a.to (* (- @k.to @a.to) @e)) } StageLevel)))) to 1), position: [(+ @aim.x @r.light.sun.x), @r.light.sun.z, (+ @aim.y @r.light.sun.y)], target: [@aim.x, 0, @aim.y], shadowExtent: @r.light.sun.reach },
                            points: (array/map @r.light.lamps (fn l { color: @l.color, position: [@l.x, @l.y, @l.z], distance: @l.distance, intensity: (object/get (array/reduce (array/filter @l.levels (fn q (<= @q.at @t))) (as (default (array/nth @l.levels 0) { at: 0, ms: 0, to: 1 }) StageLevel) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (as { at: @k.at, ms: @k.ms, to: (+ @a.to (* (- @k.to @a.to) @e)) } StageLevel)))) to 1) })) } (if (= @r.light.around null) {} { environment: @r.light.around })),
                          glide: { ms: @config.beatMs, ids: (array/map @r.cast (fn c (str/concat @config.id ":actor:" @c.id))), camera: true },
-                         drawables: (array/concat (array/concat @still @acting) @flying) } (if (= @r.light.mist null) {} { fog: @r.light.mist })) },
+                         drawables: (array/concat (array/concat (array/concat (let ((d : StageDome? (object/get @config.skies (default @r.light.dome "") null)) (none : [node] [])) (if (= @d null) @none [{ type: draw-mesh, id: (str/concat @config.id ":dome"), shape: "sphere", pivot: "center", position: { x: (+ @led.x @cam.x), y: (+ @led.y @cam.y), z: (+ @led.z @cam.z) }, radius: 980, segments: 48, material: { kind: "shader", side: "back", fog: false, blend: "opaque", wgsl: (str/concat @config.skyProgram "
+fn shade(px: Pixel) -> vec4<f32> {
+  let d = -px.view; let t = px.time; let s = normalize(vec3<f32>(" @r.light.sun.x ", " @r.light.sun.z ", " @r.light.sun.y "));
+  var c = air(d, s, " "vec3<f32>(" (str/join @d.zenith ", ") ")" ", " "vec3<f32>(" (str/join @d.horizon ", ") ")" ", " "vec3<f32>(" (str/join @d.shine ", ") ")" ", " @d.glow ");
+" (if (= @d.stars null) "" (str/concat "  c = stars(c, d, " @d.stars ", t);
+")) (if (= @d.disc null) "" (str/concat "  c = mix(c, " "vec3<f32>(" (str/join @d.shine ", ") ")" " * 3.0, smoothstep(cos(" @d.disc " * 0.01885), cos(" @d.disc " * 0.01606), dot(d, s)));
+")) (str/join (array/map (default @d.planets []) (fn p (str/concat "  c = planet(c, d, s, t, toward(" @p.turn ", " @p.up "), " @p.size ", " "vec3<f32>(" (str/join @p.color ", ") ")" ", " @p.bands ", " "vec3<f32>(" (str/join @p.rim ", ") ")" ", " (if (= @p.ring null) "vec4<f32>(0), vec3<f32>(0)" (str/concat "vec4<f32>(" @p.ring.lean ", " @p.ring.from ", " @p.ring.to ", " @p.ring.dense "), " "vec3<f32>(" (str/join @p.ring.color ", ") ")")) ", " @p.clear ");
+"))) "") (if (= @d.clouds null) "" (str/concat "  c = clouds(c, d, s, t, " @d.clouds.cover ", " @d.clouds.size ", " @d.clouds.speed ", " "vec3<f32>(" (str/join @d.clouds.bright ", ") ")" ", " "vec3<f32>(" (str/join @d.clouds.dark ", ") ")" ", " "vec3<f32>(" (str/join @d.horizon ", ") ")" ");
+")) (str/join (array/map (default @d.ridges []) (fn g (str/concat "  c = ridge(c, d, " @g.seed ", " @g.up ", " @g.low ", " @g.width ", " "vec3<f32>(" (str/join @g.color ", ") ")" ", " @g.towers ", " @g.lights ", " "vec3<f32>(" (str/join @g.glowing ", ") ")" ", t);
+"))) "") "  c = land(c, d, " "vec3<f32>(" (str/join @d.ground ", ") ")" ", " "vec3<f32>(" (str/join @d.horizon ", ") ")" ");
+  return vec4<f32>(c, 1.0);
+}") } }])) @still) @acting) @flying) } (if (= @r.light.mist null) {} { fog: @r.light.mist })) },
                      { type: draw-shape, id: (str/concat @config.id ":" @r.id ":" @p.id ":dark"), shape: rect, anchor: "top-left", position: { x: (+ @left (* @k @box.x)), y: (+ @top (* @k @box.y)), z: (+ @p.z 0.2) }, width: (* @k @box.w), height: (* @k @box.h), fill: @config.paper, opacity: (- 1 @lit) }])) (if (or (< @box.w 2) (< @box.h 2)) @none @view))))))))))
             texts: (let ((out : [RasmText] (array/concat (array/concat (if (= @config.leaves false) [] [{ id: (str/concat @config.id ":home"), text: @config.homeLabel, x: (+ @left (* @k 40)), y: (+ @top (* @k 13)), z: 50, align: "left", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: (* @k 280) }]) (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.lines (fn l (and (>= @t @l.at) (< @t (+ @l.at @l.ms))))) (fn l
               (let ((x (+ @left (* @k @config.lineInset))) (w (* @k (- @config.width (* 2 @config.lineInset)))) (key (str/concat @config.id ":" @r.id ":" @l.at)))
@@ -237,7 +289,7 @@ orbital RasmStageFilmOrbital {
                     (if (= @c.nameKey null) [] [{ id: (str/concat @id ":nameKey"), key: @c.nameKey, x: @x, y: (- @y (* @k 30)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 22 @k)) "px body"), width: @w }]))
                     (if (= @c.nickKey null) [] [{ id: (str/concat @id ":nickKey"), key: @c.nickKey, x: @x, y: (+ @y (* @k 156)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), width: @w }]))))))))))))
               @out)
-          }))
+          })))
       STAGE_PAINT -> playing when (= @entity.w 0)
     }
 
@@ -293,6 +345,98 @@ orbital RasmStageFilmOrbital {
         @label "Surfaces"
         @description "What matters are made of, by name: the pictures of its colour, its relief and its surface (red open, green rough, blue metal), tile, the metres one picture covers, relief, how strongly it stands out, cracks, how dark its creases are, and vary, whether it is turned here and there so that nothing repeats (not for bricks or tiles)."
         @tier "presentation"
+      programs : Map string string = {}
+        @label "Programs"
+        @description "Surface programs by name, for matters of several sets: a matter whose program names one is painted by it as if it were its own wgsl. Its a holds the part's width and height, the film's time in milliseconds and the matter's glow."
+        @tier "presentation"
+      skies : Map string StageDome = {}
+        @label "Skies"
+        @description "What the world is seen under, by name; a light names one as its dome, and the light's sun stands in it where it shines from. Colours are red, green and blue in linear light, 0 to 1. The air goes from horizon to zenith and is lit by shine around the sun (glow, how far; disc, half the sun's width in degrees). stars is how many there are. A planet stands at turn degrees to the right of straight ahead (away from the viewer's side) and up degrees high, size degrees from its middle to its edge; its phase follows the sun, bands goes from a rocky face (0) to belts (1), rim is its air, clear how much of it shows through the sky, and its ring leans by lean degrees from from to to planet radii. Clouds have a cover from 0 to 1, a size, a speed, and a bright and a dark side. Ridges stand on the horizon, the farthest first: hills (towers 0) or a city (towers 1) up to up degrees high over low, width degrees to a hill, with a share lights of its windows lit in glowing. Below the horizon lies land in the colour ground, fading into the haze. The sky goes along with the camera, so nobody gets out of it."
+        @tier "presentation"
+      skyProgram : string = "fn k1(p: vec3<f32>) -> f32 { let q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973)); let r = q + dot(q, q.yzx + 33.33); return fract((r.x + r.y) * r.z); }
+fn n3(p: vec3<f32>) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let e = vec2<f32>(0.0, 1.0);
+  return mix(mix(mix(k1(i), k1(i + e.yxx), u.x), mix(k1(i + e.xyx), k1(i + e.yyx), u.x), u.y), mix(mix(k1(i + e.xxy), k1(i + e.yxy), u.x), mix(k1(i + e.xyy), k1(i + e.yyy), u.x), u.y), u.z); }
+fn many(p: vec3<f32>) -> f32 { return n3(p) * 0.5 + n3(p * 2.03 + 7.1) * 0.25 + n3(p * 4.1 + 3.7) * 0.125 + n3(p * 8.3 + 1.9) * 0.0625 + n3(p * 16.9 + 5.3) * 0.03125; }
+fn toward(turn: f32, up: f32) -> vec3<f32> { let a = turn * 0.0174533; let h = up * 0.0174533; return vec3<f32>(sin(a) * cos(h), sin(h), -cos(a) * cos(h)); }
+fn air(d: vec3<f32>, s: vec3<f32>, zenith: vec3<f32>, horizon: vec3<f32>, sun: vec3<f32>, glow: f32) -> vec3<f32> {
+  let up = max(d.y, 0.0); let near = max(dot(d, s), 0.0);
+  let c = mix(horizon, zenith, 1.0 - exp(-3.6 * up));
+  return c + sun * glow * (0.5 * pow(near, 6.0) * exp(-3.0 * up) + 0.35 * pow(near, 48.0) + 0.5 * pow(near, 420.0));
+}
+fn stars(c: vec3<f32>, d: vec3<f32>, amount: f32, t: f32) -> vec3<f32> {
+  let p = d * 190.0; let i = floor(p); let r = k1(i);
+  let at = fract(p) - 0.5 - 0.6 * (vec3<f32>(k1(i + 11.0), k1(i + 23.0), k1(i + 37.0)) - 0.5);
+  let one = smoothstep(0.14, 0.0, length(at)) * step(1.0 - 0.09 * amount, r) * (0.35 + 1.5 * pow(k1(i + 5.0), 5.0));
+  let blink = 0.8 + 0.2 * sin(t * (1.5 + 3.0 * k1(i + 3.0)) + r * 40.0);
+  let band = exp(-pow(dot(d, normalize(vec3<f32>(0.5, 0.45, -0.74))) * 3.2, 2.0));
+  let milk = band * pow(many(d * 5.0), 2.0) * 0.16;
+  let warm = mix(vec3<f32>(1.0, 0.82, 0.66), vec3<f32>(0.72, 0.84, 1.0), k1(i + 17.0));
+  return c + (warm * one * blink + vec3<f32>(0.62, 0.66, 0.8) * milk) * min(amount, 1.0) * smoothstep(0.0, 0.28, d.y);
+}
+fn planet(c: vec3<f32>, d: vec3<f32>, s: vec3<f32>, t: f32, at: vec3<f32>, size: f32, body: vec3<f32>, bands: f32, rim: vec3<f32>, ring: vec4<f32>, ringed: vec3<f32>, clear: f32) -> vec3<f32> {
+  let right = normalize(cross(at, vec3<f32>(0.0, 1.0, 0.0))); let over = cross(right, at);
+  let r = sin(size * 0.0174533); let p = vec2<f32>(dot(d, right), dot(d, over)) / r; let q = dot(p, p);
+  let soft = fwidth(q) + 0.004; var out = c;
+  if (dot(d, at) < 0.2) { return c; }
+  let lean = ring.x * 0.0174533; let axis = vec3<f32>(sin(lean) * 0.5, cos(lean) , sin(lean) * 0.85);
+  let n0 = normalize(axis);
+  if (ring.z > 0.0) {
+    let z = -(n0.x * p.x + n0.y * p.y) / select(n0.z, 0.02, abs(n0.z) < 0.02); let far = length(vec3<f32>(p, z));
+    let grain = 0.45 + 0.55 * n3(vec3<f32>(far * 26.0, 3.0, 1.0)); let gap = 1.0 - 0.85 * smoothstep(0.035, 0.0, abs(far - mix(ring.y, ring.z, 0.62)));
+    let there = smoothstep(ring.y, ring.y + 0.05, far) * smoothstep(ring.z, ring.z - 0.06, far) * grain * gap * ring.w;
+    let hidden = select(0.0, 1.0, z < 0.0) * smoothstep(1.0 + soft, 1.0 - soft, q);
+    let ls = vec3<f32>(dot(s, right), dot(s, over), -dot(s, at)); let along = dot(vec3<f32>(p, z), ls);
+    let dark = step(along, 0.0) * smoothstep(1.02, 0.96, length(vec3<f32>(p, z) - ls * along));
+    out = mix(out, out * (1.0 - 0.35 * there) + ringed * there * (1.0 - 0.92 * dark), clear * (1.0 - hidden));
+  }
+  let halo = exp(-max(sqrt(q) - 1.0, 0.0) * 22.0) * smoothstep(1.0 - soft, 1.0 + soft, q);
+  let n = right * p.x + over * p.y - at * sqrt(max(1.0 - q, 0.0)); let lit = dot(n, s);
+  let rimlit = smoothstep(-0.35, 0.5, dot(normalize(right * p.x + over * p.y - at * 0.2), s));
+  out = out + rim * halo * rimlit * 0.5 * clear;
+  let a = vec3<f32>(dot(n, right), dot(n, over), -dot(n, at)); let lat = dot(a, n0);
+  let turn = vec3<f32>(a.x + t * 0.004, a.y, a.z);
+  let swirl = many(turn * 3.0) - 0.5;
+  let belts = 0.5 + 0.5 * sin(lat * 17.0 + swirl * 5.0 + 2.0 * sin(lat * 5.0)); let land = smoothstep(0.42, 0.58, many(turn * 2.2 + 9.0));
+  let pits = 0.7 + 0.6 * many(turn * 7.0);
+  let look = body * mix(mix(0.55, 1.15, land) * pits, mix(0.62, 1.12, belts) * (0.92 + 0.3 * swirl), bands);
+  let day = smoothstep(-0.12, 0.35, lit) * (0.25 + 0.75 * max(lit, 0.0));
+  let edge = pow(1.0 - sqrt(max(1.0 - q, 0.0)), 3.0);
+  let face = look * day + rim * edge * smoothstep(-0.2, 0.5, lit);
+  return mix(out, c * 0.95 + face, clear * smoothstep(1.0 + soft, 1.0 - soft, q));
+}
+fn clouds(c: vec3<f32>, d: vec3<f32>, s: vec3<f32>, t: f32, cover: f32, size: f32, speed: f32, bright: vec3<f32>, dark: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
+  if (d.y < 0.004) { return c; }
+  let p = d.xz / (d.y + 0.09) / size; let q = vec3<f32>(p.x + t * speed, t * speed * 0.25, p.y);
+  let bend = vec3<f32>(n3(q * 0.8 + 4.0), 0.0, n3(q * 0.8 + 19.0)) * 1.1;
+  let thick = many(q + bend); let toward_ = many(q + bend + vec3<f32>(s.x, 0.0, s.z) * 0.22);
+  let edge = mix(0.72, 0.18, cover); let share = smoothstep(edge, edge + 0.24, thick);
+  let lit = clamp(0.55 + (thick - toward_) * 3.4 - 0.5 * smoothstep(edge, 0.85, thick), 0.0, 1.0);
+  let silver = pow(max(dot(d, s), 0.0), 14.0) * (1.0 - share) * 0.7;
+  let col = mix(mix(dark, bright, lit) + bright * silver, horizon, exp(-d.y * 7.5));
+  return mix(c, col, share * smoothstep(0.004, 0.09, d.y));
+}
+fn ridge(c: vec3<f32>, d: vec3<f32>, seed: f32, up: f32, low: f32, width: f32, col: vec3<f32>, towers: f32, lights: f32, glowing: vec3<f32>, t: f32) -> vec3<f32> {
+  let a = atan2(d.x, -d.z) * 57.29578; let h = asin(clamp(d.y, -1.0, 1.0)) * 57.29578;
+  let x = a / width; let soft = fwidth(h) + 0.01;
+  let wave = n3(vec3<f32>(x, seed, 0.0)) * 0.55 + n3(vec3<f32>(x * 2.7, seed, 4.0)) * 0.28 + n3(vec3<f32>(x * 7.9, seed, 9.0)) * 0.12 + n3(vec3<f32>(x * 23.0, seed, 2.0)) * 0.05;
+  let lot = floor(x * 3.0); let in_lot = fract(x * 3.0); let tall = k1(vec3<f32>(lot, seed, 1.0)); let slim = 0.06 + 0.2 * k1(vec3<f32>(lot, seed, 2.0));
+  let body = step(slim, in_lot) * step(in_lot, 1.0 - slim); let step_ = select(1.0, 0.8, abs(in_lot - 0.5) > 0.27 && tall > 0.45);
+  let mast = step(abs(in_lot - 0.5), 0.014) * step(0.72, tall) * 1.18;
+  let built = mix(0.12, max(tall * tall * step_ * body, tall * tall * mast), step(0.18, tall));
+  let top = low + up * mix(wave, built, towers); let share = smoothstep(top + soft, top - soft, h);
+  let pane = vec2<f32>(fract(x * 3.0 * 9.0), fract(h * 3.4)); let id = vec3<f32>(floor(x * 27.0), floor(h * 3.4), seed);
+  let on = step(1.0 - lights, k1(id)) * step(0.25, pane.x) * step(pane.x, 0.75) * step(0.3, pane.y) * step(pane.y, 0.7) * body * step(h, top - 0.12) * step(0.0, h) * towers;
+  let blink = 0.75 + 0.25 * sin(t * 0.7 + k1(id + 3.0) * 60.0);
+  return mix(c, col + glowing * on * blink * (0.4 + 0.9 * k1(id + 8.0)), share);
+}
+fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<f32> {
+  let down = max(-d.y, 0.0); let p = d.xz / max(down, 0.012) * 1.6;
+  let look = 0.55 + 0.9 * many(vec3<f32>(p.x, 2.0, p.y)) * (0.7 + 0.6 * n3(vec3<f32>(p.x * 0.23, 5.0, p.y * 0.23)));
+  return mix(c, mix(horizon, col * look, 1.0 - exp(-26.0 * down)), smoothstep(0.0, 0.012, down));
+}"
+        @label "Sky program"
+        @description "The WGSL every sky is painted with: air, stars, planets, clouds, ridges and land, one function each."
+        @tier "policy"
       roles : Map string StageRole = {}
         @label "Cast table"
         @description "Who can act: each role's model, how tall it stands and its tint. An actor names its role; a height or a tint of its own goes before the role's."
@@ -367,7 +511,7 @@ orbital RasmStageFilmOrbital {
         @tier "presentation"
       sets : [StageSet] = []
         @label "Sets"
-        @description "The places the film is shot in: each a name, the matter each role is made of, and its parts in metres. A matter may name a surface of the surfaces table, seen through its color, and a second one over it that settles in its low places: cover is the share of it that is hidden, patch the size of the patches in metres; when it lies, as dust and sand do, it stays off upright walls. A part's x, y, z is the middle of its foot; a model part names a glb and its size."
+        @description "The places the film is shot in: each a name, the matter each role is made of, and its parts in metres. A matter may name a surface of the surfaces table, seen through its color (a surface without a map or surface picture keeps the color or the rough and metal of the matter; cracks needs the surface picture), and a second one over it that settles in its low places: cover is the share of it that is hidden, patch the size of the patches in metres; when it lies, as dust and sand do, it stays off upright walls. A part's x, y, z is the middle of its foot; a model part names a glb and its size. A part with strew is not one thing but count of them, laid out by chance around its x, y between from and to metres away, the same way for the same seed: small to large times the part's size, most of them small, tall the least and the greatest height in relation to that, turned by up to turned and leaning by up to lean radians, sunk into the ground by the share sink of their size, uneven the share by which their brightness differs; none stands in a circle of clear, and with casts off they throw no shadow."
         @tier "presentation"
       reels : [StageReel] = []
         @label "Reels"
