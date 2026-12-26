@@ -167,9 +167,9 @@ orbital GuestSessionOrbital {
     guestPersonaDueAt : instant? @description "When the wait for the persona sign-in (guestPersonaActing) is given up; null while none is waited for." = null
     guestPersonaDueFor : string @description "The guest whose persona sign-in guestPersonaDueAt bounds." = ""
     guestViewerActing : boolean @description "The split viewer's persona sign-in was asked and settles on a later tick, as guestPersonaActing." = false
-    guestLegHeld : string @description "The first viewer leg of a split guest, held while the viewer's persona sign-in settles so the leg replays signed in; empty when none is held." = ""
-    guestLegHeldOrbital : string @description "The orbital of the held viewer leg." = ""
-    guestLegHeldBody : string @description "The body of the held viewer leg." = ""
+    guestViewerDueAt : instant? @description "When the wait for the split viewer's persona sign-in is given up; only that wait sets it." = null
+    guestViewerDueFor : string @description "The guest whose viewer sign-in guestViewerDueAt bounds." = ""
+    guestLegsHeld : [GuestKernelWork] @description "The viewer legs of a split guest held while the viewer's persona sign-in settles so they replay signed in, in arrival order." = []
     guestReturnTo : string @description "The page a denied guest asked for, opened again once it has signed in." = ""
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
@@ -706,9 +706,13 @@ orbital GuestSessionOrbital {
       INIT -> idle
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
       GUEST_OPEN -> opening
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
         (set @entity.guestKernel (if (= ?kernel null) @entity.guestKernel ?kernel))
         (set @entity.guestKernelRefusal (if (= (default ?kernel @entity.guestKernel) "native") ""
           (if (not @config.split) "The .lolo kernel runs split guests only: open this program on native."
@@ -742,6 +746,8 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelQueue [])
         (set @entity.guestKernelThen "")
         (set @entity.guestKernelLeg "")
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
         (when (!= ?value.client null) (emit GUEST_CLIENT_AWAITED { guest: ?value.guest }))
@@ -755,6 +761,8 @@ orbital GuestSessionOrbital {
       GUEST_OPENED -> live when (= @entity.guestKernel "native")
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
         (when (> @config.traceCapacity 0) (cancel-call (str/concat "guest-trace-" @entity.guestHandle)))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestHandle ?value.guest)
@@ -803,6 +811,8 @@ orbital GuestSessionOrbital {
             (set @entity.guestHandle ?value.guest)
             (set @entity.guestPersonaActing false)
             (set @entity.guestPersonaDueAt null)
+            (set @entity.guestViewerActing false)
+            (set @entity.guestLegsHeld [])
             (when (> @config.traceCapacity 0) (cancel-call (str/concat "guest-trace-" @oldGuest)))
             (program/close @oldGuest { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } })
             (set @entity.guestHeader (as (object/omit @swapTheme ["orbitals"]) GuestHeader))
@@ -961,7 +971,7 @@ orbital GuestSessionOrbital {
               (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
               (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
-        (when (and (!= @entity.guestViewer "") (!= @entity.guestPersonaTrait "")) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "viewer", then: "viewer", address: (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS"), orbital: @entity.guestViewerOrbital, persona: @entity.guestPersona, clientId: @entity.guestViewer } }) (do (program/dispatch (str/concat @entity.guestViewerOrbital "..$MOUNT") {} { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, event: "$MOUNT", mount: [], clientId: @entity.guestViewer } { emit: { failure: GUEST_STEP_FAILED } }) (program/dispatch (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_STEP_FAILED } }))))
+        (when (and (!= @entity.guestViewer "") (!= @entity.guestPersonaTrait "")) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "viewer", then: "viewer", address: (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS"), orbital: @entity.guestViewerOrbital, persona: @entity.guestPersona, clientId: @entity.guestViewer } }) (do (program/dispatch (str/concat @entity.guestViewerOrbital "..$MOUNT") {} { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, event: "$MOUNT", mount: [], clientId: @entity.guestViewer } { emit: { failure: GUEST_STEP_FAILED } }) (program/dispatch (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_VIEWER_FAILED } }))))
         (when (!= @entity.guestViewer "") (emit GUEST_VIEW_RESET { guest: @entity.guestHandle }))
         (when (!= @entity.guestReturnTo "") (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo } { emit: { success: GUEST_FOLLOWED, failure: GUEST_NAVIGATE_FAILED } }))
         (set @entity.guestReturnTo "")
@@ -992,7 +1002,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestSigningIn true)
         (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "viewer-credential", address: "BEARER_PRESENT", row: "bind-0", payload: { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } } }) (program/dispatch "BEARER_PRESENT" { requestId: 0, authorization: (str/concat "Bearer " @entity.guestPendingToken), clientId: @entity.guestViewer } { guest: ?guest, entityId: "bind-0", emit: { success: GUEST_VIEWER_CREDENTIAL_ANSWERED, failure: GUEST_CREDENTIAL_FAILED } }))
         (set @entity.guestPendingToken "")
-        (emit GUEST_LEG_AGAIN { guest: ?guest, leg: ?leg, orbital: ?orbital, body: ?body })
+        (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "leg", then: "leg", leg: ?leg, orbital: ?orbital, body: ?body } }) (emit GUEST_LEG_AGAIN { guest: ?guest, leg: ?leg, orbital: ?orbital, body: ?body }))
       GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (!= @entity.guestPersona "") (!= @entity.guestPersonaTrait "") (!= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer))
         (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
         (set @entity.guestViewerOrbital ?orbital)
@@ -1002,11 +1012,21 @@ orbital GuestSessionOrbital {
             (emit GUEST_KERNEL_WORK { work: { kind: "leg", then: "leg", leg: ?leg, orbital: ?orbital, body: ?body } }))
           (do
             (program/dispatch (str/concat ?orbital "..$MOUNT") {} { guest: ?guest, wire: true, client: false, orbital: ?orbital, event: "$MOUNT", mount: [], clientId: @entity.guestViewer } { emit: { failure: GUEST_STEP_FAILED } })
-            (program/dispatch (str/concat ?orbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: ?guest, wire: true, client: false, orbital: ?orbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_STEP_FAILED } })
-            (set @entity.guestLegHeld ?leg)
-            (set @entity.guestLegHeldOrbital ?orbital)
-            (set @entity.guestLegHeldBody ?body)))
-      GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (or (= @entity.guestPersona "") (= @entity.guestPersonaTrait "") (= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer)))
+            (program/dispatch (str/concat ?orbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: ?guest, wire: true, client: false, orbital: ?orbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_VIEWER_FAILED } })
+            (set @entity.guestLegsHeld (array/concat @entity.guestLegsHeld [{ kind: "leg", then: "leg", leg: ?leg, orbital: ?orbital, body: ?body }]))
+            (set @entity.guestViewerDueFor @entity.guestHandle)
+            (set @entity.guestViewerDueAt (time/add (time/now) @config.personaWaitMs "ms"))))
+      ;; behind a sign-in still settling, or behind legs already held: wait in order
+      GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (or (= @entity.guestPersona "") (= @entity.guestPersonaTrait "") (= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer)) (or @entity.guestViewerActing (> (array/len @entity.guestLegsHeld) 0)))
+        (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
+        (set @entity.guestViewerOrbital ?orbital)
+        (set @entity.guestLegsHeld (array/concat @entity.guestLegsHeld [{ kind: "leg", then: "leg", leg: ?leg, orbital: ?orbital, body: ?body }]))
+      ;; the .lolo kernel runs one call at a time
+      GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (or (= @entity.guestPersona "") (= @entity.guestPersonaTrait "") (= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer)) (not (or @entity.guestViewerActing (> (array/len @entity.guestLegsHeld) 0))) (and (= @entity.guestKernel "lolo") (or (!= @entity.guestKernelThen "") (> (array/len @entity.guestKernelQueue) 0))))
+        (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
+        (set @entity.guestViewerOrbital ?orbital)
+        (emit GUEST_KERNEL_WORK { work: { kind: "leg", then: "leg", leg: ?leg, orbital: ?orbital, body: ?body } })
+      GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (or (= @entity.guestPersona "") (= @entity.guestPersonaTrait "") (= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer)) (not (or @entity.guestViewerActing (> (array/len @entity.guestLegsHeld) 0))) (not (and (= @entity.guestKernel "lolo") (or (!= @entity.guestKernelThen "") (> (array/len @entity.guestKernelQueue) 0)))))
         (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
         (set @entity.guestViewerOrbital ?orbital)
         (set @entity.guestLeg ?leg)
@@ -1068,13 +1088,31 @@ orbital GuestSessionOrbital {
           } { emit: { success: GUEST_LEG_ANSWERED, failure: GUEST_LEG_FAILED } }))
       GUEST_VIEWER_SIGNED -> live when (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))
         (set @entity.guestViewerActing false)
-        (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody "")))
+        (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) })
+      GUEST_VIEWER_FAILED -> live
+        (emit GUEST_NOTICE { message: ?error })
+        (set @entity.guestViewerActing false)
+        (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) })
       GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED")))))
         (set @entity.guestViewerActing true)
+        (set @entity.guestViewerDueFor @entity.guestHandle)
+        (set @entity.guestViewerDueAt (time/add (time/now) @config.personaWaitMs "ms"))
       GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
         (set @entity.guestViewerActing false)
-        (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody "")))
+        (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) })
         (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) })
+      ;; one held leg per step, always from the held list, so a leg that joins it meanwhile is taken in its turn; the .lolo kernel takes them all into its queue
+      GUEST_LEGS_RELEASE -> live when (and (> (array/len @entity.guestLegsHeld) 0) (= @entity.guestKernel "native"))
+        (let ((w : GuestKernelWork (default (array/first @entity.guestLegsHeld) { kind: "leg", then: "leg" })))
+          (do
+            (set @entity.guestLegsHeld (array/drop @entity.guestLegsHeld 1))
+            (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: (default @w.leg ""), orbital: (default @w.orbital ""), body: (default @w.body "") })
+            (when (> (array/len @entity.guestLegsHeld) 0) (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) }))))
+      GUEST_LEGS_RELEASE -> live when (and (> (array/len @entity.guestLegsHeld) 0) (= @entity.guestKernel "lolo"))
+        (set @entity.guestKernelQueue (array/concat @entity.guestKernelQueue @entity.guestLegsHeld))
+        (set @entity.guestLegsHeld [])
+        (emit GUEST_KERNEL_NEXT {})
+      GUEST_LEGS_RELEASE -> live when (= (array/len @entity.guestLegsHeld) 0)
       GUEST_LEG -> live when (!= ?guest @entity.guestHandle)
         (emit GUEST_LEG_DONE { guest: ?guest, leg: ?leg, error: "The guest this leg was sent to is closed" })
       GUEST_LEG_ANSWERED -> live when (= @entity.guestKernel "native")
@@ -1160,7 +1198,8 @@ orbital GuestSessionOrbital {
       GUEST_KERNEL_FAILURE -> live
         (when (!= @entity.guestKernelLeg "") (program/dispatch "" {} { guest: @entity.guestHandle, lolo: "abandon", leg: @entity.guestKernelLeg, error: ?error } { emit: { success: GUEST_KERNEL_ABANDONED, failure: GUEST_KERNEL_ABANDON_FAILED } }))
         (when (= @entity.guestKernelThen "leg") (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error }))
-        (when (array/includes ["viewer", "stepped", "persona-acted"] @entity.guestKernelThen) (emit GUEST_STEP_FAILED { error: ?error }))
+        (when (= @entity.guestKernelThen "viewer") (emit GUEST_VIEWER_FAILED { error: ?error }))
+        (when (array/includes ["stepped", "persona-acted"] @entity.guestKernelThen) (emit GUEST_STEP_FAILED { error: ?error }))
         (when (= @entity.guestKernelThen "personas") (emit GUEST_PERSONAS_FAILED { error: ?error }))
         (when (array/includes ["viewer-credential", "credential"] @entity.guestKernelThen) (emit GUEST_CREDENTIAL_FAILED { error: ?error }))
         (when (array/includes ["attach", "boot"] @entity.guestKernelThen) (emit GUEST_ERROR { message: (str/concat "The .lolo kernel could not run this program: " ?error) }))
@@ -1229,7 +1268,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_PAINTS { guest: @entity.guestHandle, route: @entity.guestRoute, page: @entity.guestPage, paints: @entity.guestPaints, seq: @entity.guestPaintSeq })
         (when (> (array/len (default ?value.hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?value.hostAsks []) }))
         (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?value.emitted []) }))
-        (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody ""))) (when (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
+        (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) }) (when (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
         (when (and (or @entity.guestPersonaActing (and (= @entity.guestPersonaLate @entity.guestHandle) (not @entity.guestViewerActing))) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestPersonaLate "") (set @entity.guestPersonaActing false) (set @entity.guestPersonaDueAt null) (emit GUEST_PERSONA_ACTED { value: { emitted: (default ?value.emitted []) } })))
         (let ((mine : [GuestHostDispatch] (array/filter (default ?value.dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
           (when (and @config.split (> (array/len @mine) 0)) (emit GUEST_DISPATCHED { guest: @entity.guestHandle, dispatches: @mine })))
@@ -1332,6 +1371,8 @@ orbital GuestSessionOrbital {
       GUEST_FAIL -> idle
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
         (set @entity.guestReach null)
         (when (> @config.traceCapacity 0) (cancel-call (str/concat "guest-trace-" @entity.guestHandle)))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
@@ -1343,6 +1384,8 @@ orbital GuestSessionOrbital {
       GUEST_RESET -> idle
         (set @entity.guestPersonaActing false)
         (set @entity.guestPersonaDueAt null)
+        (set @entity.guestViewerActing false)
+        (set @entity.guestLegsHeld [])
         (set @entity.guestReach null)
         (when (> @config.traceCapacity 0) (cancel-call (str/concat "guest-trace-" @entity.guestHandle)))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
@@ -1364,6 +1407,14 @@ orbital GuestSessionOrbital {
         (when (and @entity.guestPersonaActing (= @entity.guestPersonaDueFor @entity.guestHandle))
           (emit GUEST_PERSONA_ACTED { value: { emitted: [{ event: "PERSONA_SIGN_IN_REFUSED", payload: { error: @config.personaUnanswered } }] } }))
         (set @entity.guestPersonaDueAt null)
+      ;; the viewer's own sign-in unanswered: its held legs run. Its own due fields, so a persona pick cannot cancel the wait
+      viewerWait at @entity.guestViewerDueAt in live [background]
+        (when (and (or @entity.guestViewerActing (> (array/len @entity.guestLegsHeld) 0)) (= @entity.guestViewerDueFor @entity.guestHandle))
+          (do
+            (set @entity.guestViewerActing false)
+            (emit GUEST_LEGS_RELEASE { held: (array/len @entity.guestLegsHeld) })
+            (emit GUEST_NOTICE { message: @config.personaUnanswered })))
+        (set @entity.guestViewerDueAt null)
     }
 
     emits {
@@ -1451,6 +1502,9 @@ orbital GuestSessionOrbital {
         body : string!
       }
         @description "Internal: run a leg once its viewer session is signed in."
+      GUEST_LEGS_RELEASE -> internal { held : number! }
+        @description "Internal: the viewer's sign-in settled, so the held legs run in arrival order."
+      GUEST_VIEWER_FAILED -> internal { error : string! }
       GUEST_PAINTS -> external {
         guest : string!
         route : string!

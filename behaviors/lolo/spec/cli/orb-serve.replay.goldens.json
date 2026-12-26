@@ -1846,8 +1846,14 @@
                       "protocol": "http",
                       "address": {
                         "logLevels": [
-                          { "name": "almadar:trace:delivery", "level": "debug" },
-                          { "name": "almadar:program", "level": "info" }
+                          {
+                            "name": "almadar:trace:delivery",
+                            "level": "debug"
+                          },
+                          {
+                            "name": "almadar:program",
+                            "level": "info"
+                          }
                         ]
                       }
                     }
@@ -2052,6 +2058,84 @@
                     "orb-run": "server",
                     "orb-app": "/w/a.orb",
                     "orb-session-expiry-minutes": "30"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "path": "/w"
+      }
+    },
+    {
+      "id": "with no --session-expiry the declared ten minutes reach the hand-off",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {},
+            "positionals": [
+              "a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SERVE_START",
+                "payload": {
+                  "cwd": "/w",
+                  "path": "/w/a.lolo",
+                  "portText": "3030",
+                  "portOk": true,
+                  "host": "127.0.0.1",
+                  "hasClient": false,
+                  "clientDir": "",
+                  "clientGiven": "",
+                  "clientInside": true,
+                  "open": false,
+                  "noEmulators": false,
+                  "flagged": false,
+                  "clean": false,
+                  "seed": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbServe",
+          "from": "working",
+          "event": "SERVE_DONE",
+          "payload": {
+            "status": 200,
+            "body": "{}",
+            "stderr": "",
+            "headers": {
+              "orb-run": "server",
+              "orb-app": "/w/a.orb"
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SERVE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{}",
+                  "stderr": "",
+                  "headers": {
+                    "orb-run": "server",
+                    "orb-app": "/w/a.orb",
+                    "orb-session-expiry-minutes": "10"
                   }
                 }
               }
