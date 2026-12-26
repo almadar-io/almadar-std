@@ -1,11 +1,11 @@
 app std-physics-grains [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-physics-grains - the loose-matter node of the physics engine: water, sand, rubble, sparks and smoke as up to 16,384 grains of one world, solved on the GPU with position based dynamics in small steps (Macklin et al. 2013 and 2014). sources says where matter lies or pours out, solids are boxes, balls and posts it meets, which may move, appear and vanish. The world runs by the film's clock: GRAINS_CLOCK starts it, a tick keeps it in step, and GRAINS_SHOWN names once the memory a drawing takes its copies from."
+  description: "std-physics-grains - the loose-matter node of the physics engine: water, sand, rubble, sparks, smoke and blades of grass as up to 16,384 grains of one world, solved on the GPU with position based dynamics in small steps (Macklin et al. 2013 and 2014). sources says where matter lies or pours out, solids are boxes, balls and posts it meets, which may move, appear and vanish. The world runs by the film's clock: GRAINS_CLOCK starts it, a tick keeps it in step, and GRAINS_SHOWN names once the memory a drawing takes its copies from."
 ]
-;; @capabilities "fluid simulation, water, sand, rubble, sparks, smoke, particles, granular matter on the GPU"
+;; @capabilities "fluid simulation, water, sand, rubble, sparks, smoke, grass in the wind, particles, granular matter on the GPU"
 
-type GrainSource = { kind : "water" | "sand" | "rubble" | "spark" | "smoke"!, count : int!, from : number!, over : number!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, vx : number!, vy : number!, vz : number!, spread : number!, size : number!, life : number!, grow : number!, weight : number!, hold : number!, color : [number]!, late : [number]! }
+type GrainSource = { kind : "water" | "sand" | "rubble" | "spark" | "smoke" | "blade"!, count : int!, from : number!, over : number!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, vx : number!, vy : number!, vz : number!, spread : number!, size : number!, life : number!, grow : number!, weight : number!, hold : number!, color : [number]!, late : [number]! }
 type GrainSolid = { shape : "box" | "ball" | "post"!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, yaw : number!, vx : number!, vy : number!, vz : number!, from : number!, until : number! }
 type GrainSkin = { part : string!, kind : "water" | "sand" | "rubble"!, x : number!, z : number!, w : number!, d : number!, side : int!, color : [number]!, late : [number]! }
 type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
@@ -55,7 +55,7 @@ orbital PhysicsGrainsOrbital {
             (if (= @config.skin null) (list 1 1 1 1 1 1 1 1) (array/concat @config.skin.color @config.skin.late))
           (array/concat
             (array/flatten (array/map @config.sources (fn (s i) (array/concat
-              (list (array/reduce (array/take @config.sources @i) 0 (fn (sum o) (+ @sum @o.count))) @s.count (array/indexOf ["water", "sand", "rubble", "spark", "smoke"] @s.kind) @s.hold
+              (list (array/reduce (array/take @config.sources @i) 0 (fn (sum o) (+ @sum @o.count))) @s.count (array/indexOf ["water", "sand", "rubble", "spark", "smoke", "blade"] @s.kind) @s.hold
                 @s.x @s.y @s.z @s.from
                 (/ @s.w 2) (/ @s.h 2) (/ @s.d 2) @s.over
                 @s.vx @s.vy @s.vz @s.spread
@@ -173,7 +173,7 @@ orbital PhysicsGrainsOrbital {
         @tier "domain"
       sources : [GrainSource] = []
         @label "Sources"
-        @description "Where matter comes from. Lengths in metres, y up, times in seconds. The box w h d around x y z is filled at from when over is 0, in rows for water, sand and rubble; otherwise count grains pour out of it during over seconds with the speed vx vy vz, each off by up to spread. size is the drawn half width, life the seconds until a grain is gone (0 never; a pouring source gives it out again), grow how much wider it gets per second, weight how hard it pushes others aside. With hold above 0 the grains are set in mortar: each stays where it is, squarely, until something pushes it further than hold radii or the grain under it is gone. color and late are red, green, blue and cover from 0 to 1: at birth and at the end of life, for water at rest and in fast flow. For smoke, spread is how strongly it swirls."
+        @description "Where matter comes from. Lengths in metres, y up, times in seconds. The box w h d around x y z is filled at from when over is 0, in rows for water, sand and rubble; otherwise count grains pour out of it during over seconds with the speed vx vy vz, each off by up to spread. size is the drawn half width, life the seconds until a grain is gone (0 never; a pouring source gives it out again), grow how much wider it gets per second, weight how hard it pushes others aside. With hold above 0 the grains are set in mortar: each stays where it is, squarely, until something pushes it further than hold radii or the grain under it is gone. color and late are red, green, blue and cover from 0 to 1: at birth and at the end of life, for water at rest and in fast flow. For smoke, spread is how strongly it swirls. A blade is rooted on the ground of its box, h tall and size wide at its foot, for a cone of radius 1 and height 1: spread (0 to 1) is how unevenly the blades grow and lean, hold the radius of the tufts they stand in (0 for a lawn), weight how stiffly they stand up against the wind and against solids; its colour lies between color and late."
         @tier "domain"
       solids : [GrainSolid] = []
         @label "Solids"
@@ -239,7 +239,7 @@ orbital PhysicsGrainsOrbital {
 // plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow
 // source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
 // solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second | centre | half size, turn about y | speed
-const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u;
+const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u; const BLADE = 5u;
 const PI = 3.14159265; const COMPANY = 0.5;
 const GRIP = 20.0; const STILL = 0.01; const NEAR = 0.06; const THICK = 0.1; const EASE = 0.5;
 struct Source { first : u32, count : u32, kind : u32, at : f32, over : f32, spread : f32, size : f32, life : f32, grow : f32, weight : f32, hold : f32, centre : vec3<f32>, half : vec3<f32>, speed : vec3<f32>, colour : vec4<f32>, late : vec4<f32> };
@@ -290,6 +290,29 @@ fn born(i : u32, s : Source, round : u32) -> array<vec4<f32>, 2> {
   if (meets(s.kind) && s.over <= 0.0) { let d = 2.0 * r; let m = max(vec3<u32>(floor(2.0 * s.half / d + 0.001)), vec3(1u)); p = (vec3(f32(k % m.x), f32(k / (m.x * m.z)), f32((k / m.x) % m.z)) + 0.5) * d - s.half + select(0.02, 0.0, s.hold > 0.0) * d * dice3(i, 3u); }
   return array(vec4(s.centre + p, select(6.283 * dice(i, 6u), -1.0, s.hold > 0.0)), vec4(s.speed + s.spread * dice3(i + round * 104729u, 7u), 0.0));
 }
+// where a blade is rooted, and its height in w
+fn root(i : u32, s : Source) -> vec4<f32> {
+  var at = dice3(i, 0u).xz * s.half.xz;
+  if (s.hold > 0.0) { let tuft = i / 24u; at = dice3(tuft, 20u).xz * s.half.xz; let a = 6.283 * dice(i, 1u); at = at + vec2(cos(a), sin(a)) * s.hold * (0.4 + 0.6 * dice(tuft, 24u)) * sqrt(dice(i, 2u)); }
+  return vec4(s.centre.x + at.x, s.centre.y - s.half.y, s.centre.z + at.y, 2.0 * s.half.y * (1.0 - s.spread * dice(i, 3u)));
+}
+// how far a blade leans along x and z (sine of its angle) is a sprung weight: upright by its stiffness, out of it by wind and solids
+fn blade(i : u32, s : Source, me : vec4<f32>, v : vec4<f32>, dt : f32, now : f32) {
+  let r = root(i, s); let own = dice3(i, 4u).xz * 0.55 * s.spread; var lean = v.xy; var turn = v.zw;
+  if (me.y < -900.0) { lean = own; turn = vec2(0.0); }
+  let wind = f4(3u).xyz; let gust = 0.55 + 0.45 * sin(dot(r.xyz, normalize(wind + vec3(1e-4))) * -1.1 + now * 2.1) + 0.3 * sin(r.x * 2.3 + r.z * 1.7 + now * 5.3 + 6.0 * dice(i, 7u));
+  let stiff = 60.0 * s.weight; turn = turn + (stiff * (own - lean) + wind.xz * gust * 6.0) * dt; turn = turn * exp(-5.0 * dt); lean = lean + turn * dt;
+  for (var e = 1u; e <= 3u; e = e + 1u) { let far = r.w * f32(e) / 3.0; let up = sqrt(max(1.0 - dot(lean, lean), 0.02)); let p = r.xyz + vec3(lean.x, up, lean.y) * far;
+    for (var k = 0u; k < many(4u).x; k = k + 1u) { let o = outOf(k, p, s.size); if (o.w > 0.0) { let push = o.xz * o.w / far; lean = lean + push; turn = push * 4.0; } } }
+  let l = length(lean); if (l > 0.97) { lean = lean * (0.97 / l); turn = vec2(0.0); }
+  state[i] = vec4(r.xyz, r.w); state[n0() + i] = vec4(lean, turn);
+}
+fn n0() -> u32 { return many(0u).y; }
+fn drawBlade(i : u32, s : Source, me : vec4<f32>, lean : vec2<f32>) {
+  let y = vec3(lean.x, sqrt(max(1.0 - dot(lean, lean), 0.02)), lean.y); let a = 6.283 * dice(i, 9u); let x = normalize(cross(y, vec3(cos(a), 0.0, sin(a)))); let z = cross(x, y); let c = me.xyz + 0.5 * me.w * y; let wide = s.size * (0.6 + 0.8 * dice(i, 10u)); let tint = mix(s.colour, s.late, dice(i, 11u));
+  let rows = array(x.x * wide, y.x * me.w, z.x * wide * 0.3, c.x, x.y * wide, y.y * me.w, z.y * wide * 0.3, c.y, x.z * wide, y.z * me.w, z.z * wide * 0.3, c.z, tint.x, tint.y, tint.z, tint.w);
+  for (var k = 0u; k < 16u; k = k + 1u) { atomicStore(&out[16u * i + k], bitcast<u32>(rows[k])); }
+}
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   let n = many(0u).y; let cells = many(0u).z; let i = id.x; let phase = plan[0].x; if (i >= n && phase < 7u) { return; }
@@ -299,6 +322,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   if (phase == 0u) { state[i] = vec4(0.0, -1000.0, 0.0, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, -1.0); return; }
   if (phase == 1u) {
     for (var c = i; c < cells; c = c + n) { atomicStore(&out[heads + c], 0u); }
+    if (s.kind == BLADE) { blade(i, s, me, v, dt, now); return; }
     var p = me; var w = v;
     if (w.w < 0.0) { if (now < birth) { return; } let b = born(i, s, 0u); p = b[0]; w = b[1]; }
     else if (s.life > 0.0 && w.w >= s.life) { if (s.over <= 0.0) { state[i] = vec4(0.0, -1000.0, 0.0, 0.0); return; } let b = born(i, s, u32(now / s.life) + 1u); p = b[0]; w = b[1]; }
@@ -309,6 +333,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     let l = length(u); if (l > r / dt && meets(s.kind)) { u = u * (r / dt / l); }
     state[2u * n + i] = p; state[i] = vec4(p.xyz + u * dt, p.w); state[n + i] = vec4(u, w.w + dt); return;
   }
+  if (s.kind == BLADE) { if (phase == 6u) { drawBlade(i, s, me, v.xy); } return; }
   if (v.w < 0.0 || me.y < -900.0) { if (phase == 6u) { for (var k = 0u; k < 16u; k = k + 1u) { atomicStore(&out[16u * i + k], 0u); } } return; }
   if (phase == 2u) { if (meets(s.kind)) { let c = slot(cellOf(me.xyz, h)); atomicStore(&out[nexts + i], atomicExchange(&out[heads + c], i + 1u)); } return; }
   if (phase == 3u) {
