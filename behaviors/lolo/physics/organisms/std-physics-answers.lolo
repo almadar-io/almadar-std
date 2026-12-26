@@ -1,0 +1,155 @@
+app std-physics-answers [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  stdio: [out],
+  sys: [self-signal],
+  description: "std-physics-answers - runs the graphics program of std-physics-bodies on the real card and compares it with answers known from mechanics: free fall, a ball at rest on the ground, a hanging chain that stays together, an arm that stops at its joint's limit and comes to rest there. Prints one line per answer, `pass` or `fail` with the number found, then `physics <n> passed, <n> failed`. It ends its own process with TERM when all pass and with KILL when one fails, so a failure is a failing exit code. Run it with `orb run`."
+]
+;; @capabilities "check the physics solver against known answers on the graphics card"
+
+uses Bodies from "std/behaviors/std-physics-bodies"
+uses F32 from "std/behaviors/std-f32"
+
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
+type PhysPush = { x : number!, y : number!, z : number! }
+type Answer = { name : string!, found : number!, least : number!, most : number! }
+
+orbital PhysicsAnswersOrbital {
+  entity AnswersRun [runtime] {
+    id : string!
+    steps : int = 0
+    ids : [string] = []
+    fell : [number] @description "The numbers after one second." = []
+    late : [number] @description "The numbers after four seconds." = []
+    now : [number] = []
+    answers : [Answer] = []
+  }
+
+  trait Answers -> AnswersRun {
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+        (emit ANSWERS_START {
+          bodies: (array/concat (list
+            { id: "drop", mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: 5, y: 100, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "ball", mass: 2, radius: 0.1, half: 0, friction: 0.6, x: 8, y: 0.6, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "wall", mass: 0, radius: 0.05, half: 0.2, friction: 0.6, x: -5, y: 12, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "arm", mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: -4.75, y: 12, z: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476 }
+            { id: "l0", mass: 0, radius: 0.05, half: 0.2, friction: 0.6, x: 0, y: 24, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 })
+            (array/map (array/range 1 21) (fn i { id: (str/concat "l" @i), mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: (* 0.5 (- @i 0.5)), y: 24, z: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476 }))),
+          joints: (array/concat (list
+            { a: "wall", b: "arm", ax: 0, ay: 0, az: 0, bx: 0, by: 0.25, bz: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476, bendMin: -0.5, bendMax: 0.5, sideMin: -0.5, sideMax: 0.5, twistMin: -0.1, twistMax: 0.1, stretch: 0, damping: 0 })
+            (array/map (array/range 1 21) (fn i { a: (str/concat "l" (- @i 1)), b: (str/concat "l" @i), ax: 0, ay: (if (= @i 1) 0 -0.25), az: 0, bx: 0, by: 0.25, bz: 0, qx: 0, qy: 0, qz: 0, qw: 1, bendMin: -9, bendMax: 9, sideMin: -9, sideMax: 9, twistMin: -9, twistMax: 9, stretch: 0, damping: 0 }))),
+          gravity: { x: 0, y: -9.81, z: 0 } })
+      ANSWERS_MOVED -> waiting when (and (!= @entity.steps 59) (!= @entity.steps 239) (!= @entity.steps 240))
+        (set @entity.steps (+ @entity.steps 1))
+        (emit ANSWERS_NEXT { })
+      ANSWERS_MOVED -> waiting when (or (= @entity.steps 59) (= @entity.steps 239) (= @entity.steps 240))
+        (set @entity.ids @payload.ids)
+        (set @entity.steps (+ @entity.steps 1))
+        (emit ANSWERS_READ { data: @payload.data })
+      ANSWERS_NUMBERS -> waiting when (= @entity.steps 60)
+        (set @entity.fell @payload.values)
+        (emit ANSWERS_NEXT { })
+      ANSWERS_NUMBERS -> waiting when (= @entity.steps 240)
+        (set @entity.late @payload.values)
+        (emit ANSWERS_NEXT { })
+      ANSWERS_NUMBERS -> judging when (> @entity.steps 240)
+        (set @entity.now @payload.values)
+        (emit ANSWERS_STOP { })
+        (emit ANSWERS_JUDGE { })
+      ANSWERS_REFUSED -> ending
+        (os/stdout-write (bytes/from-string (str/concat "fail  " @payload.message "\nphysics 0 passed, 1 failed\n")))
+        (set @entity.answers (list { name: @payload.message, found: 0, least: 1, most: 1 }))
+        (os/pid { key: "self", emit: { success: ANSWERS_PID, failure: ANSWERS_END_FAILED } })
+      ANSWERS_UNREADABLE -> ending
+        (os/stdout-write (bytes/from-string (str/concat "fail  number " @payload.index ": " @payload.reason "\nphysics 0 passed, 1 failed\n")))
+        (set @entity.answers (list { name: @payload.reason, found: 0, least: 1, most: 1 }))
+        (os/pid { key: "self", emit: { success: ANSWERS_PID, failure: ANSWERS_END_FAILED } })
+    }
+
+    state judging {
+      INIT -> judging
+      ANSWERS_JUDGE -> ending
+        (set @entity.answers (array/concat
+          (array/map (list
+            { name: "a body falls freely for one second: height left of 100 m", body: "drop", at: "fell", least: 95.083, most: 95.087 }
+            { name: "a ball lies on the ground: height of its middle, radius 0.1 m", body: "ball", at: "late", least: 0.098, most: 0.101 }
+            { name: "a ball at rest stays there: way in one step", body: "ball", at: "step", least: 0, most: 0.0002 }
+            { name: "an arm hung at 12 m stops at its limit of 0.5: height of its middle", body: "arm", at: "late", least: 11.873, most: 11.888 }
+            { name: "an arm at its limit lies still: way in one step", body: "arm", at: "step", least: 0, most: 0.0005 })
+            (fn w { name: @w.name, least: @w.least, most: @w.most, found: (if (= @w.at "fell") (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (if (= @w.at "late") (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (math/abs (- (default (array/nth @entity.now (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0))))) }))
+          (list { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.52, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) })))
+        (os/stdout-write (bytes/from-string (str/concat
+          (str/join (array/map @entity.answers (fn a (str/concat (if (and (>= @a.found @a.least) (<= @a.found @a.most)) "pass  " "fail  ") @a.name ": " @a.found " (" @a.least " to " @a.most ")\n"))) "")
+          "physics " (array/len (array/filter @entity.answers (fn a (and (>= @a.found @a.least) (<= @a.found @a.most))))) " passed, " (array/len (array/filter @entity.answers (fn a (or (< @a.found @a.least) (> @a.found @a.most))))) " failed\n")))
+        (os/pid { key: "self", emit: { success: ANSWERS_PID, failure: ANSWERS_END_FAILED } })
+    }
+
+    state ending {
+      INIT -> ending
+      ANSWERS_PID -> ending when (array/some @entity.answers (fn a (or (< @a.found @a.least) (> @a.found @a.most))))
+        (os/kill @payload.value.pid "KILL" { key: "self", emit: { success: ANSWERS_ENDING, failure: ANSWERS_END_FAILED } })
+      ANSWERS_PID -> ending when (not (array/some @entity.answers (fn a (or (< @a.found @a.least) (> @a.found @a.most)))))
+        (os/kill @payload.value.pid "TERM" { key: "self", emit: { success: ANSWERS_ENDING, failure: ANSWERS_END_FAILED } })
+      ANSWERS_ENDING -> ending
+      ANSWERS_END_FAILED -> ending
+        (os/stdout-write (bytes/from-string (str/concat "physics answers could not end the process: " @payload.error "\n")))
+    }
+
+    emits {
+      ANSWERS_START -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush! }
+      ANSWERS_NEXT -> external { }
+      ANSWERS_STOP -> external { }
+      ANSWERS_READ -> external { data : bytes! }
+      ANSWERS_JUDGE -> internal { }
+    }
+
+    listens {
+      Phys.BODIES_MOVED -> ANSWERS_MOVED
+      ANSWERS_MOVED { ids : [string]!, data : bytes! }
+      Phys.BODIES_FAILED -> ANSWERS_REFUSED
+      ANSWERS_REFUSED { message : string! }
+      Back.F32_DECODED -> ANSWERS_NUMBERS
+      ANSWERS_NUMBERS { values : [number]! }
+      Back.F32_UNREADABLE -> ANSWERS_UNREADABLE
+      ANSWERS_UNREADABLE { index : number!, reason : string! }
+      ANSWERS_PID { value : { pid : number! }!, key : string }
+      ANSWERS_ENDING { key : string }
+      ANSWERS_END_FAILED { error : string!, kind : string!, key : string }
+    }
+  }
+
+  trait Phys = Bodies.traits.PhysicsBodies {
+    listens {
+      Answers.ANSWERS_START -> BODIES_START
+      Answers.ANSWERS_NEXT -> BODIES_STEP
+      Answers.ANSWERS_STOP -> BODIES_STOP
+      Enc.F32_ENCODED -> BODIES_ENCODED
+      Card.GPU_OPENED -> BODIES_OPENED
+      Card.GPU_RESULT -> BODIES_RESULT
+      Card.GPU_ERROR -> BODIES_GPU_FAILED
+    }
+  }
+
+  trait Enc = Bodies.traits.F32 {
+    listens { Phys.BODIES_ENCODE -> F32_ENCODE }
+  }
+
+  trait Back = F32.traits.F32Decode {
+    listens { Answers.ANSWERS_READ -> F32_DECODE }
+  }
+
+  trait Card = Bodies.traits.Gpu {
+    listens {
+      Phys.BODIES_OPEN -> GPU_OPEN
+      Phys.BODIES_LOAD -> GPU_RUN
+      Phys.BODIES_RUN -> GPU_STEP
+      Phys.BODIES_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PhysicsAnswersPage -> Answers, Phys, Enc, Back, Card
+}

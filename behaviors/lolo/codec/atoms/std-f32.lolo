@@ -60,5 +60,46 @@ orbital F32Orbital {
     }
   }
 
-  page boot as F32OrbitalStart -> F32Encode
+  entity F32Words [runtime] {
+    id : string!
+    tag : string = ""
+    cut : boolean = false
+    read : [number?] = []
+  }
+
+  trait F32Decode -> F32Words [client] {
+    initial: idle
+
+    state idle {
+      F32_DECODE -> idle
+        (set @entity.tag (default @payload.tag ""))
+        (set @entity.cut (!= (math/mod (bytes/length @payload.data) 4) 0))
+        (set @entity.read (array/map (array/range 0 (math/floor (default (/ (bytes/length @payload.data) 4) 0))) (fn i (let ((u (default (bytes/read-uint @payload.data (* 4 @i) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 255) null (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))
+        (emit F32_READ { })
+      F32_READ -> idle when @entity.cut
+        (emit F32_UNREADABLE { index: (array/len @entity.read), reason: "the bytes end inside a number", tag: @entity.tag })
+      F32_READ -> idle when (and (not @entity.cut) (array/some @entity.read (fn v (= @v null))))
+        (emit F32_UNREADABLE { index: (array/findIndex @entity.read (fn v (= @v null))), reason: "infinity or NaN", tag: @entity.tag })
+      F32_READ -> idle when (and (not @entity.cut) (not (array/some @entity.read (fn v (= @v null)))))
+        (emit F32_DECODED { values: (array/map @entity.read (fn v (default @v 0))), tag: @entity.tag })
+    }
+
+    emits {
+      F32_READ -> internal { }
+      F32_DECODED -> external { values : [number]!, tag : string }
+        @description "The numbers in the bytes, in their order."
+        @tier "primary"
+      F32_UNREADABLE -> external { index : number!, reason : string!, tag : string }
+        @description "The first place that holds no finite number."
+        @tier "primary"
+    }
+
+    listens {
+      F32_DECODE -> input { data : bytes!, tag : string? }
+        @description "Read little-endian binary32 numbers from bytes."
+        @synonyms "float32 decode, bytes to numbers, read back from the graphics card"
+    }
+  }
+
+  page boot as F32OrbitalStart -> F32Encode, F32Decode
 }

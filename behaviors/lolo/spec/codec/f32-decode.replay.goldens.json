@@ -1,0 +1,158 @@
+{
+ "source": "Expected numbers come from IEEE 754 binary32 as Node's Buffer.writeFloatLE lays it out; the smallest subnormal is 2^-149.",
+ "atom": "codec/atoms/std-f32.lolo",
+ "trait": "F32Decode",
+ "cases": [
+  {
+   "id": "whole, negative and broken numbers come back",
+   "steps": [
+    {
+     "event": "F32_DECODE",
+     "payload": {
+      "data": "AAAAAAAAgD8AAADAAAAAPwAAgL4AgH9D",
+      "tag": "t"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_READ",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "F32_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_DECODED",
+        "payload": {
+         "values": [
+          0,
+          1,
+          -2,
+          0.5,
+          -0.25,
+          255.5
+         ],
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the smallest number below the normal range is kept",
+   "steps": [
+    {
+     "event": "F32_DECODE",
+     "payload": {
+      "data": "AQAAAA==",
+      "tag": "t"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_READ",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "F32_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_DECODED",
+        "payload": {
+         "values": [
+          1.401298464324817e-45
+         ],
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an infinity is refused with its place",
+   "steps": [
+    {
+     "event": "F32_DECODE",
+     "payload": {
+      "data": "AACAPwAAgH8=",
+      "tag": "t"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_READ",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "F32_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_UNREADABLE",
+        "payload": {
+         "index": 1,
+         "reason": "infinity or NaN",
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "bytes that are no whole number of floats are refused",
+   "steps": [
+    {
+     "event": "F32_DECODE",
+     "payload": {
+      "data": "AQIDBAU=",
+      "tag": "t"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_READ",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "F32_READ",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "F32_UNREADABLE",
+        "payload": {
+         "index": 1,
+         "reason": "the bytes end inside a number",
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
