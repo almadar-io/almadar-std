@@ -1,11 +1,12 @@
 app std-physics-cues [
   version: "1.0.0",
-  description: "std-physics-cues - turns a timeline of cues and hits into the aim the bodies node of the physics engine takes each step, pure arithmetic, no I/O. CUES_SET { cues, hits, clips } loads the timeline; every CUES_AT { ms } answers CUES_AIM { aim }: the clip and its time of the cue in force, the fade from the cue before, hold, muscle, place and turn eased from the cue before, and the hits passed since the last answer. Every refusal is CUES_FAILED { message }. Units are metres and radians, times are milliseconds, clip times are seconds."
+  description: "std-physics-cues - turns a timeline of cues and hits into the aim the bodies node of the physics engine takes each step, pure arithmetic, no I/O. CUES_SET { cues, hits, clips } loads the timeline; every CUES_AT { ms } answers CUES_AIM { aim }: the clip and its time of the cue in force, the fade from the cue before, hold, muscle, place and turn eased from where the cue before had got to, and the hits passed since the last answer. Every refusal is CUES_FAILED { message }. Units are metres and radians, times are milliseconds, clip times are seconds."
 ]
 ;; @capabilities "animation timeline, clip cross fade, timed hits, aim for a physics figure"
 
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]! }
+type CuePlace = { hold : number!, muscle : number!, x : number!, y : number!, z : number!, yaw : number! }
 type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]! }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type CueClip = { name : string!, seconds : number! }
@@ -52,8 +53,13 @@ orbital PhysicsCuesOrbital {
       CUES_AT -> idle when (array/some @entity.cues (fn c (<= @c.at ?ms)))
         (let ((ms ?ms) (i (- (array/len (array/filter @entity.cues (fn c (<= @c.at ?ms)))) 1)) (back (and @entity.asked (< ?ms @entity.last))))
           (let ((cue (default (array/nth @entity.cues @i) { at: 0, clip: "", skip: 0, speed: 1, loop: false, fadeMs: 0, hold: 0, muscle: 0, easeMs: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [] })) (prev (default (array/nth @entity.cues (math/max 0 (- @i 1))) { at: 0, clip: "", skip: 0, speed: 1, loop: false, fadeMs: 0, hold: 0, muscle: 0, easeMs: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [] })))
-            (let ((since (- @ms @cue.at)) (times (array/map (list @cue @prev) (fn c (let ((long (default (object/get (default (array/find @entity.clips (fn k (= @k.name @c.clip))) { name: "", seconds: 0 }) "seconds") 0)) (t (+ @c.skip (* (/ (- @ms @c.at) 1000) @c.speed)))) (if (<= @long 0) 0 (if @c.loop (default (math/mod @t @long) 0) (math/min @t @long))))))))
-              (let ((fading (and (> @i 0) (< @since @cue.fadeMs))) (ease (if (or (= @i 0) (<= @cue.easeMs 0)) 1 (math/min 1 (default (/ @since @cue.easeMs) 1)))) (turn (- @cue.yaw @prev.yaw)))
+            (let ((first (default (array/nth @entity.cues 0) @cue)) (since (- @ms @cue.at)) (times (array/map (list @cue @prev) (fn c (let ((long (default (object/get (default (array/find @entity.clips (fn k (= @k.name @c.clip))) { name: "", seconds: 0 }) "seconds") 0)) (t (+ @c.skip (* (/ (- @ms @c.at) 1000) @c.speed)))) (if (<= @long 0) 0 (if @c.loop (default (math/mod @t @long) 0) (math/min @t @long))))))))
+              (let ((start : CuePlace (array/reduce (array/range 1 (+ @i 1)) { hold: @first.hold, muscle: @first.muscle, x: @first.x, y: @first.y, z: @first.z, yaw: @first.yaw }
+                (fn s k (let ((to (default (array/nth @entity.cues (- @k 1)) @first)) (next (default (array/nth @entity.cues @k) @first)))
+                  (let ((e (if (or (= @k 1) (<= @to.easeMs 0)) 1 (math/min 1 (default (/ (- @next.at @to.at) @to.easeMs) 1)))) (turned (- @to.yaw @s.yaw)))
+                    (if (>= @e 1) { hold: @to.hold, muscle: @to.muscle, x: @to.x, y: @to.y, z: @to.z, yaw: @to.yaw }
+                      { hold: (+ @s.hold (* (- @to.hold @s.hold) @e)), muscle: (+ @s.muscle (* (- @to.muscle @s.muscle) @e)), x: (+ @s.x (* (- @to.x @s.x) @e)), y: (+ @s.y (* (- @to.y @s.y) @e)), z: (+ @s.z (* (- @to.z @s.z) @e)), yaw: (+ @s.yaw (* @e (- @turned (* 6.283185307179586 (math/floor (default (/ (+ @turned 3.141592653589793) 6.283185307179586) 0)))))) })))))))
+              (let ((fading (and (> @i 0) (< @since @cue.fadeMs))) (ease (if (or (= @i 0) (<= @cue.easeMs 0)) 1 (math/min 1 (default (/ @since @cue.easeMs) 1)))) (turn (- @cue.yaw @start.yaw)))
                 (let ((short (- @turn (* 6.283185307179586 (math/floor (default (/ (+ @turn 3.141592653589793) 6.283185307179586) 0))))))
                   (do
                     (emit CUES_AIM { aim: {
@@ -62,19 +68,19 @@ orbital PhysicsCuesOrbital {
                       before: (if @fading @prev.clip ""),
                       beforeSeconds: (if @fading (default (array/nth @times 1) 0) 0),
                       share: (if @fading (default (/ @since @cue.fadeMs) 1) 1),
-                      hold: (+ @prev.hold (* (- @cue.hold @prev.hold) @ease)),
-                      muscle: (+ @prev.muscle (* (- @cue.muscle @prev.muscle) @ease)),
+                      hold: (+ @start.hold (* (- @cue.hold @start.hold) @ease)),
+                      muscle: (+ @start.muscle (* (- @cue.muscle @start.muscle) @ease)),
                       fresh: (or @back (and @cue.fresh (!= @i @entity.lastCue))),
-                      x: (+ @prev.x (* (- @cue.x @prev.x) @ease)),
-                      y: (+ @prev.y (* (- @cue.y @prev.y) @ease)),
-                      z: (+ @prev.z (* (- @cue.z @prev.z) @ease)),
-                      yaw: (if (>= @ease 1) @cue.yaw (+ @prev.yaw (* @short @ease))),
+                      x: (+ @start.x (* (- @cue.x @start.x) @ease)),
+                      y: (+ @start.y (* (- @cue.y @start.y) @ease)),
+                      z: (+ @start.z (* (- @cue.z @start.z) @ease)),
+                      yaw: (if (>= @ease 1) @cue.yaw (+ @start.yaw (* @short @ease))),
                       held: @cue.held,
                       blows: (if @back [] (array/map (array/filter @entity.hits (fn h (and (<= @h.at @ms) (or (not @entity.asked) (> @h.at @entity.last))))) (fn h { body: @h.body, px: @h.px, py: @h.py, pz: @h.pz, x: @h.x, y: @h.y, z: @h.z })))
                     } })
                     (set @entity.asked true)
                     (set @entity.last @ms)
-                    (set @entity.lastCue @i)))))))
+                    (set @entity.lastCue @i))))))))
     }
 
     emits {
@@ -89,7 +95,7 @@ orbital PhysicsCuesOrbital {
 
     listens {
       CUES_SET { cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]! }
-        @description "Load the timeline. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw from the cue before over easeMs. hits push a body once when their time is passed. clips gives each clip's length in seconds."
+        @description "Load the timeline. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw over easeMs from where the cue before had got to. hits push a body once when their time is passed. clips gives each clip's length in seconds."
       CUES_AT { ms : number! }
         @description "Ask for the aim at this time of the timeline. A time earlier than the one before starts over from there."
     }
