@@ -2,7 +2,7 @@ app std-fleet-cli [
   version: "1.0.0",
   inbound: ["cli-fleet"],
   fs: { env HOME: ".almadar/fleet/**": [read], cwd: "**": [read] },
-  description: "std-fleet-cli — a deploy command over std-deploy-host fleets: `orb <command> deploy [--target <name>] [--only <app>[,<app>…]] [--runtime]`, and `orb <command> db seed|reset --app <app> [--target <name>]`, which seeds an app's Postgres database from its declared mock data with orb store seed on the target (reset backs it up, drops it and creates it again first). The apps knob lists every app the command deploys ({ name, program, site, clientBuild, clientDir, staticDir, dataDir, env, firestoreDatabase, database, clientOrigin, auth, origins, secrets }; a prebuilt site has no program and names clientBuild (a sh -c command run from the working directory, the shell origin as $1 and its client origin as $2) and clientDir (its output, web-client/ and web-shell/), published to disk under its clientOrigin with no server release; database names a Postgres database and role ensured on the server before the release goes live, clientOrigin the origin its web client is compiled against instead of <apiOrigin>/apps/<name>, auth { issuer, googleClientId } the auth the client is published with; an app's secrets map env names to files under secretDir, read at deploy time and laid into that app's env only, so its app.env holds them and no program does, std-deploy-host's FleetAppSpec), and the targets knob the places it deploys to ({ name, env, indexes, stackEnv }): a target's env is laid over each app's env (a target name wins), and a target with indexes false deploys no store indexes (an emulator needs none). FLEET_CALLED { rawBody } (the cli hook, `{ argv, cwd }`) parses the words with std-args; a first word other than deploy, an unknown flag, an unknown target or an --only name the apps knob does not list answers the usage or the error (status 400). Otherwise it emits FLEET_DEPLOY { target, apps, only } once, which the composer routes to the std-deploy-host of that target as DEPLOY_FLEET, and answers when that host's FLEET_DONE arrives: one line per app (`ok <app> release <n>` or `failed <app>: <step error>; …`), status 200 when every app is ok, else 500. With --runtime the target's runtime record ({ steps, context, stack }) is built first: FLEET_RUNTIME_BUILD runs its steps as sh -c through std-step-runner (the first step prints the image tag), FLEET_RUNTIME_DEPLOY then starts that image on the target (std-deploy-host DEPLOY_RUNTIME from context, stack and env: CORS_ORIGIN, every app's origins in apps order without duplicates joined with a comma, under the target's stackEnv, which wins on a shared key), and the apps deploy only once FLEET_RUNTIME_UP arrives; a failed step or a runtime that did not come up answers status 500 and deploys no app. A target's secrets ({ NAME: file }) are read from secretDir under HOME after the build and written with the stack env (a file that cannot be read fails the runtime, status 500); no secret is kept in the manifest. A target without a runtime record refuses --runtime (400). A target that names releasesDir (a folder under the directory the command runs in, written relative to it, holding apps/<app>/current/app.orb) has its live releases checked first: once the runtime is built, the kernel checks every app's current release under releasesDir (every folder of <releasesDir>/apps, so previews and -next/-qa copies too) against the grants of the new runtime's host program (<runtime context>/central/app.orb), the check program/open makes (program/read guestPaths), and a runtime whose opener does not grant an env, net or fs entry a release declares answers status 400 naming each such app and its entries, deploying nothing; a folder with no current release is skipped, a releasesDir with no apps folder checks nothing, and a release that is there but does not read, or an apps folder that cannot be listed, fails the runtime (500); --force deploys without the check. The target defaults to the defaultTarget knob. Two more words run previews on a target whose record declares preview ({ orb, stage, origin, server, env, stopSteps }): `preview <file> [--name <name>] [--app <app>]` names the preview (--name, else the file name before its first dot; lower-case letters, digits and dashes, else 400), resolves the file and, when an orbital of it declares an http page, deploys the file itself (so the deploy resolves and compiles it with its lazy behaviors, as any app); otherwise runs `<orb> compose --app-name preview-<name> --resolve <file> <server> -o <stage>/preview-<name>.orb` (an atom is wrapped into an app with the preview record's server program, a std-http-server whose originFromEnv gives the web client its API origin; file and name reach the shell only as arguments) and deploys that program; either way as the app preview-<name> with its web client on the hosting site of the same name. With --app <app> the preview takes that fleet app as placed on the target (its env, secrets, database, auth and static folder, laid out exactly as a deploy of it would be, the auth naming that app as the issuer client its web client signs in as), then the preview record's env, so a program that names its own Postgres store reaches that app's data and signs in on its issuer, and no Firestore database is named; an --app the apps knob does not list is refused (400). Without --app it takes the env of the target, then of the preview record, then FIRESTORE_DATABASE_ID preview-<name> (each preview its own database). A preview reads its app's secrets as a deploy does before it deploys, and answers the deploy lines plus `preview <origin with {name} replaced>`; `stop <name>` runs the preview record's stopSteps as sh -c with preview-<name> as $1 and answers `stopped preview-<name>`. A target with no preview record refuses both (400). One call at a time: a call while one runs answers status 409."
+  description: "std-fleet-cli — a deploy command over std-deploy-host fleets: `orb <command> deploy [--target <name>] [--only <app>[,<app>…]] [--runtime]`, and `orb <command> db seed|reset --app <app> [--target <name>]`, which seeds an app's Postgres database from its declared mock data with orb store seed on the target (reset backs it up, drops it and creates it again first), and `orb <command> uninstall <app> --target <name> [--database <db>|--keep-database] [--yes]`, which takes an app off the target: its folders, its web client and its database, the data folder and the database backed up on the target first; without --yes it only reports what would go. The app need not be in the apps list; then only a database named with --database is dropped. A database another listed app declares is refused; --keep-database uninstalls the app and leaves its database. `deploy --hold <tag> --only <apps>` prepares those apps on the target without making them live (a failed one answers status 500), `deploy --runtime --switch <tag> --only <apps> [--offline <apps>]` makes them live together with the new runtime, refused while one is not prepared or a live app is named in neither list, and `deploy --switch-back <tag>` puts back the runtime and releases the last switch replaced, or finishes going back from one that was cut off; a live switch's tag is not used again. --replace-unreadable goes with --hold: the rows of such an app are still checked, against every entity the new program keeps, and rows that could not be read are named in the answer. The apps knob lists every app the command deploys ({ name, program, site, clientBuild, clientDir, staticDir, dataDir, env, firestoreDatabase, database, clientOrigin, auth, origins, secrets }; a prebuilt site has no program and names clientBuild (a sh -c command run from the working directory, the shell origin as $1 and its client origin as $2) and clientDir (its output, web-client/ and web-shell/), published to disk under its clientOrigin with no server release; database names a Postgres database and role ensured on the server before the release goes live, clientOrigin the origin its web client is compiled against instead of <apiOrigin>/apps/<name>, auth { issuer, googleClientId } the auth the client is published with; an app's secrets map env names to files under secretDir, read at deploy time and laid into that app's env only, so its app.env holds them and no program does, std-deploy-host's FleetAppSpec), and the targets knob the places it deploys to ({ name, env, indexes, stackEnv }): a target's env is laid over each app's env (a target name wins), and a target with indexes false deploys no store indexes (an emulator needs none). FLEET_CALLED { rawBody } (the cli hook, `{ argv, cwd }`) parses the words with std-args; a first word other than deploy, an unknown flag, an unknown target or an --only name the apps knob does not list answers the usage or the error (status 400). Otherwise it emits FLEET_DEPLOY { target, apps, only } once, which the composer routes to the std-deploy-host of that target as DEPLOY_FLEET, and answers when that host's FLEET_DONE arrives: one line per app (`ok <app> release <n>` or `failed <app>: <step error>; …`), status 200 when every app is ok, else 500. With --runtime the target's runtime record ({ steps, context, stack }) is built first: FLEET_RUNTIME_BUILD runs its steps as sh -c through std-step-runner (the first step prints the image tag), FLEET_RUNTIME_DEPLOY then starts that image on the target (std-deploy-host DEPLOY_RUNTIME from context, stack and env: CORS_ORIGIN, every app's origins in apps order without duplicates joined with a comma, under the target's stackEnv, which wins on a shared key), and the apps deploy only once FLEET_RUNTIME_UP arrives; a failed step or a runtime that did not come up answers status 500 and deploys no app. A target's secrets ({ NAME: file }) are read from secretDir under HOME after the build and written with the stack env (a file that cannot be read fails the runtime, status 500); no secret is kept in the manifest. A target without a runtime record refuses --runtime (400). A target that names releasesDir (a folder under the directory the command runs in, written relative to it, holding apps/<app>/current/app.orb) has its live releases checked first: once the runtime is built, the kernel checks every app's current release under releasesDir (every folder of <releasesDir>/apps, so previews and -next/-qa copies too) against the grants of the new runtime's host program (<runtime context>/central/app.orb), the check program/open makes (program/read guestPaths), and a runtime whose opener does not grant an env, net or fs entry a release declares answers status 400 naming each such app and its entries, deploying nothing; a folder with no current release is skipped, a releasesDir with no apps folder checks nothing, and a release that is there but does not read, or an apps folder that cannot be listed, fails the runtime (500); --force deploys without the check. The target defaults to the defaultTarget knob. Two more words run previews on a target whose record declares preview ({ orb, stage, origin, server, env, stopSteps }): `preview <file> [--name <name>] [--app <app>]` names the preview (--name, else the file name before its first dot; lower-case letters, digits and dashes, else 400), resolves the file and, when an orbital of it declares an http page, deploys the file itself (so the deploy resolves and compiles it with its lazy behaviors, as any app); otherwise runs `<orb> compose --app-name preview-<name> --resolve <file> <server> -o <stage>/preview-<name>.orb` (an atom is wrapped into an app with the preview record's server program, a std-http-server whose originFromEnv gives the web client its API origin; file and name reach the shell only as arguments) and deploys that program; either way as the app preview-<name> with its web client on the hosting site of the same name. With --app <app> the preview takes that fleet app as placed on the target (its env, secrets, database, auth and static folder, laid out exactly as a deploy of it would be, the auth naming that app as the issuer client its web client signs in as), then the preview record's env, so a program that names its own Postgres store reaches that app's data and signs in on its issuer, and no Firestore database is named; an --app the apps knob does not list is refused (400). Without --app it takes the env of the target, then of the preview record, then FIRESTORE_DATABASE_ID preview-<name> (each preview its own database). A preview reads its app's secrets as a deploy does before it deploys, and answers the deploy lines plus `preview <origin with {name} replaced>`; `stop <name>` runs the preview record's stopSteps as sh -c with preview-<name> as $1 and answers `stopped preview-<name>`. A target with no preview record refuses both (400). One call at a time: a call while one runs answers status 409."
 ]
 uses Args from "std/behaviors/std-args"
 uses Env from "std/behaviors/std-env-file"
@@ -33,9 +33,9 @@ type FleetCliGuestsRead = { guests : [FleetCliGuest]! }
 type FleetCliDirEntry = { name : string!, kind : string! }
 type FleetCliDirList = { entries : [FleetCliDirEntry]! }
 type FleetCliSecret = { name : string!, file : string! }
-type FleetCliDeploy = { target : string!, contextDir : string!, stackDir : string!, tag : string!, env : Map string string! }
+type FleetCliDeploy = { target : string!, contextDir : string!, stackDir : string!, tag : string!, env : Map string string!, switchTag : string?, switchApps : [string]?, switchOffline : [string]? }
 type FleetCliStep = { scope : string!, args : [string]!, stdin : string!, feed : boolean!, tolerate : boolean!, raw : boolean! }
-type FleetCliResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
+type FleetCliResult = { app : string!, version : number!, ok : boolean!, failures : [string]!, note : string? }
 
 orbital FleetCliOrbital {
   entity FleetCliRun [runtime] {
@@ -54,6 +54,9 @@ orbital FleetCliOrbital {
     cwd : string @description "The working directory of the call in flight; a relative preview file is read from it." = ""
     force : boolean @description "Whether the call in flight deploys the runtime without checking the live releases against its grants." = false
     replaceUnreadable : boolean @description "Whether the call in flight replaces a stored program the kernel cannot read as if there were none (--replace-unreadable)." = false
+    hold : string @description "The tag the call in flight prepares its apps under; empty: they go live." = ""
+    switchTag : string @description "The prepared set the call in flight makes live with the new runtime; empty: none." = ""
+    switchOffline : [string] @description "The live apps the call in flight names as staying on their current release." = []
     releasesLeft : [FleetCliRelease] @description "The live releases whose app.env is not read yet, in order." = []
     releaseGuests : [FleetCliGuestPath] @description "Each live release path with the env names its app.env lists, read so far." = []
     releaseRefusals : [FleetCliRefusal] @description "Live releases whose app.env could not be read or parsed." = []
@@ -104,10 +107,10 @@ orbital FleetCliOrbital {
         (let ((args (json/parse @payload.rawBody FleetCommandArgs)))
           (if (= @args null)
             (emit FLEET_ANSWERED { status: 400, body: "error: malformed cli command arguments" })
-            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }, { name: "force", aliases: [], takesValue: false, repeatable: false }, { name: "replace-unreadable", aliases: [], takesValue: false, repeatable: false }] }))))
-      FLEET_ARGS_DONE -> ready when (not (or (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "db") (= (array/len @payload.positionals) 2) (array/includes ["seed", "reset"] (default (array/nth @payload.positionals 1) ""))) (and (= (array/len @payload.errors) 0) (or (and (= (default (array/first @payload.positionals) "") "deploy") (= (array/len @payload.positionals) 1)) (and (array/includes ["preview", "stop"] (default (array/first @payload.positionals) "")) (= (array/len @payload.positionals) 2))))))
+            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }, { name: "force", aliases: [], takesValue: false, repeatable: false }, { name: "replace-unreadable", aliases: [], takesValue: false, repeatable: false }, { name: "database", aliases: [], takesValue: true, repeatable: false }, { name: "keep-database", aliases: [], takesValue: false, repeatable: false }, { name: "yes", aliases: [], takesValue: false, repeatable: false }, { name: "hold", aliases: [], takesValue: true, repeatable: false }, { name: "switch", aliases: [], takesValue: true, repeatable: false }, { name: "offline", aliases: [], takesValue: true, repeatable: true }, { name: "switch-back", aliases: [], takesValue: true, repeatable: false }] }))))
+      FLEET_ARGS_DONE -> ready when (not (or (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "uninstall") (= (array/len @payload.positionals) 2)) (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "db") (= (array/len @payload.positionals) 2) (array/includes ["seed", "reset"] (default (array/nth @payload.positionals 1) ""))) (and (= (array/len @payload.errors) 0) (or (and (= (default (array/first @payload.positionals) "") "deploy") (= (array/len @payload.positionals) 1)) (and (array/includes ["preview", "stop"] (default (array/first @payload.positionals) "")) (= (array/len @payload.positionals) 2))))))
         (let ((targets (str/join (array/map @config.targets (fn t @t.name)) "|")))
-          (emit FLEET_ANSWERED { status: 400, body: (str/concat (str/join (array/map @payload.errors (fn e (str/concat "error: " @e "\n"))) "") "usage: deploy [--target " @targets "] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--app <app>] [--target " @targets "]\n       stop <name> [--target " @targets "]\n       db seed|reset --app <app> [--target " @targets "]") }))
+          (emit FLEET_ANSWERED { status: 400, body: (str/concat (str/join (array/map @payload.errors (fn e (str/concat "error: " @e "\n"))) "") "usage: deploy [--target " @targets "] [--only <app>[,<app>…]] [--runtime]\n       deploy --hold <tag> --only <app>[,<app>…] [--target " @targets "]\n       deploy --runtime --switch <tag> --only <app>[,<app>…] [--offline <app>[,<app>…]] [--target " @targets "]\n       deploy --switch-back <tag> [--target " @targets "]\n       preview <file> [--name <name>] [--app <app>] [--target " @targets "]\n       stop <name> [--target " @targets "]\n       db seed|reset --app <app> [--target " @targets "]\n       uninstall <app> --target " @targets " [--database <db>|--keep-database] [--yes]") }))
       FLEET_ARGS_DONE -> ready when (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "db") (= (array/len @payload.positionals) 2) (array/includes ["seed", "reset"] (default (array/nth @payload.positionals 1) "")))
         (let ((target (default (array/first (default (object/get @payload.flags "target") [])) @config.defaultTarget))
               (name (default (array/first (default (object/get @payload.flags "app") [])) "")))
@@ -122,6 +125,32 @@ orbital FleetCliOrbital {
                     (set @entity.busy true)
                     (set @entity.target @target)
                     (emit FLEET_DB { target: @target, app: @name, database: (default (object/get @a "database") ""), reset: (= (array/nth @payload.positionals 1) "reset") })))))))
+      FLEET_ARGS_DONE -> ready when (and (= (array/len @payload.errors) 0) (= (default (array/first @payload.positionals) "") "uninstall") (= (array/len @payload.positionals) 2))
+        (let ((target (default (array/first (default (object/get @payload.flags "target") [])) ""))
+              (name (default (array/nth @payload.positionals 1) ""))
+              (named (default (array/first (default (object/get @payload.flags "database") [])) ""))
+              (known (str/join (array/map @config.targets (fn x @x.name)) ", ")))
+          (let ((a : FleetCliApp? (array/find @config.apps (fn x (= @x.name @name)))))
+            (let ((declared (if (= @a null) "" (default (object/get @a "database") ""))))
+              (let ((database (if (> (array/len (default (object/get @payload.flags "keep-database") [])) 0) "" (if (= @declared "") @named @declared))))
+                (let ((others (array/map (array/filter @config.apps (fn x (and (!= @database "") (!= @x.name @name) (= (default @x.database "") @database)))) (fn x @x.name))))
+                  (if (= @target "")
+                    (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: uninstall needs --target <name> (targets: " @known ")") })
+                    (if (not (array/some @config.targets (fn x (= @x.name @target))))
+                      (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: no target named " @target " (targets: " @known ")") })
+                      (if (and (!= @named "") (> (array/len (default (object/get @payload.flags "keep-database") [])) 0))
+                        (emit FLEET_ANSWERED { status: 400, body: "error: pass --database or --keep-database, not both" })
+                      (if (and (!= @declared "") (!= @named "") (!= @named @declared))
+                        (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: " @name " declares database " @declared ", not " @named) })
+                        (if (> (array/len @others) 0)
+                          (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: database " @database " belongs to " (str/join @others ", ") " too; it is not dropped with " @name " (pass --keep-database to leave it)") })
+                          (do
+                            (set @entity.busy true)
+                            (set @entity.target @target)
+                            (emit FLEET_UNINSTALL { target: @target, app: @name, database: @database, confirmed: (> (array/len (default (object/get @payload.flags "yes") [])) 0) }))))))))))))
+      FLEET_UNINSTALL_DONE -> ready
+        (set @entity.busy false)
+        (emit FLEET_ANSWERED { status: (if @payload.ok 200 500), body: @payload.output })
       FLEET_DB_DONE -> ready
         (set @entity.busy false)
         (emit FLEET_ANSWERED { status: (if @payload.ok 200 500), body: @payload.output })
@@ -143,9 +172,32 @@ orbital FleetCliOrbital {
                   (if (> (array/len @excluded) 0)
                   (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: " (str/join @excluded ", ") " does not deploy to target " @target) })
                   (if (= @verb "deploy")
+                    (let ((hold (default (array/first (default (object/get @payload.flags "hold") [])) ""))
+                          (switch (default (array/first (default (object/get @payload.flags "switch") [])) ""))
+                          (back (default (array/first (default (object/get @payload.flags "switch-back") [])) ""))
+                          (offline (array/filter (array/flatten (array/map (default (object/get @payload.flags "offline") []) (fn o (str/split @o ",")))) (fn o (!= (str/trim @o) ""))))
+                          (runtime (object/has @payload.flags "runtime")))
+                    (let ((wrong (if (array/some ["hold", "switch", "switch-back", "offline"] (fn f (and (object/has @payload.flags @f) (or (= (array/len (default (object/get @payload.flags @f) [])) 0) (array/some (default (object/get @payload.flags @f) []) (fn v (= (str/trim @v) ""))))))) "error: --hold, --switch, --switch-back and --offline each need a value"
+                                 (if (and (!= @switch "") (object/has @payload.flags "replace-unreadable")) "error: --replace-unreadable goes with --hold, where the apps are prepared"
+                                 (if (and (!= @hold "") (or @runtime (!= @switch ""))) "error: --hold prepares apps only; pass --runtime with --switch"
+                                 (if (and (!= @switch "") (not @runtime)) "error: --switch needs --runtime"
+                                 (if (and (or (!= @hold "") (!= @switch "")) (= (array/len @only) 0)) "error: --hold and --switch need --only, naming every app"
+                                 (if (and (> (array/len @offline) 0) (= @switch "")) "error: --offline goes with --switch"
+                                 (if (and (!= @back "") (or @runtime (!= @hold "") (!= @switch "") (> (array/len @only) 0) (object/has @payload.flags "force") (object/has @payload.flags "replace-unreadable"))) "error: --switch-back takes only --target"
+                                 (if (not (validate/pattern (str/concat @hold @switch @back) "^[A-Za-z0-9_-]*$")) (str/concat "error: a tag is letters, digits, dashes and underscores (got " @hold @switch @back ")")
+                                 (if (not (array/every @offline (fn o (validate/pattern @o "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))) "error: --offline takes app names" "")))))))))))
+                    (if (!= @wrong "")
+                      (emit FLEET_ANSWERED { status: 400, body: @wrong })
+                    (if (!= @back "")
+                      (do
+                        (set @entity.busy true)
+                        (emit FLEET_SWITCH_BACK { target: @target, tag: @back }))
                     (if (and (object/has @payload.flags "runtime") (= (default @t.runtime null) null))
                       (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: target " @target " declares no runtime build") })
                       (do
+                        (set @entity.hold @hold)
+                        (set @entity.switchTag @switch)
+                        (set @entity.switchOffline @offline)
                         (set @entity.busy true)
                         (set @entity.target @target)
                         (set @entity.only @only)
@@ -156,7 +208,7 @@ orbital FleetCliOrbital {
                         (let ((host (default @t.hostProgram "")))
                           (if (= @host "")
                             (emit FLEET_DEPLOY_GO {})
-                            (program/read "" { resolve: true text: false path: (if (str/startsWith @host "/") @host (str/concat @entity.cwd "/" @host)) } { key: "host" emit: { success: FLEET_HOST_READ, failure: FLEET_HOST_UNREAD } })))))
+                            (program/read "" { resolve: true text: false path: (if (str/startsWith @host "/") @host (str/concat @entity.cwd "/" @host)) } { key: "host" emit: { success: FLEET_HOST_READ, failure: FLEET_HOST_UNREAD } })))))))))
                     (let ((pv (default @t.preview null)))
                       (if (= @pv null)
                         (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: target " @target " declares no preview") })
@@ -165,6 +217,7 @@ orbital FleetCliOrbital {
                           (let ((app (str/concat "preview-" @name))
                                 (lent : FleetCliApp? (array/find @placed (fn a (= @a.name @borrow)))))
                             (do
+                              (set @entity.hold "")
                               (set @entity.busy true)
                               (set @entity.target @target)
                               (set @entity.only [])
@@ -221,7 +274,7 @@ orbital FleetCliOrbital {
         (let ((t (array/find @config.targets (fn x (= @x.name @entity.target)))))
           (let ((origins (array/unique (array/flatten (array/map (array/filter @config.apps (fn a (or (= @a.deployTo null) (array/includes (default @a.deployTo []) @entity.target)))) (fn a (default (object/get (default (array/find (default @a.targets []) (fn x (= @x.name @entity.target))) { name: @entity.target, env: {} }) "origins") (default @a.origins [])))))))
                 (secrets (array/map (object/entries (default (object/get (default @t {}) "secrets") {})) (fn e { name: (array/nth @e 0), file: (array/nth @e 1) }))))
-            (let ((deploy : FleetCliDeploy { target: @entity.target, contextDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") ""), stackDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "stack") ""), tag: (str/trim (default (array/first @payload.outputs) "")), env: (object/merge (if (> (array/len @origins) 0) { CORS_ORIGIN: (str/join @origins ",") } {}) (default (object/get (default @t {}) "stackEnv") {})) }))
+            (let ((deploy : FleetCliDeploy { target: @entity.target, contextDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") ""), stackDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "stack") ""), tag: (str/trim (default (array/first @payload.outputs) "")), env: (object/merge (if (> (array/len @origins) 0) { CORS_ORIGIN: (str/join @origins ",") } {}) (default (object/get (default @t {}) "stackEnv") {})), switchTag: @entity.switchTag, switchApps: (if (= @entity.switchTag "") [] @entity.only), switchOffline: @entity.switchOffline }))
               (if (or @entity.force (= (default (object/get (default @t {}) "releasesDir") "") ""))
                 (if (= (array/len @secrets) 0)
                   (emit FLEET_RUNTIME_DEPLOY @deploy)
@@ -335,7 +388,7 @@ orbital FleetCliOrbital {
         (let ((next (default (array/first @entity.appSecretsLeft) { app: "", name: "", file: "" })))
           (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.secretDir @next.file) } { key: (str/concat @next.app "|" @next.name) emit: { success: FLEET_APP_SECRET_READ, failure: FLEET_APP_SECRET_UNREAD } }))
       FLEET_APP_SECRET_NEXT -> ready when (= (array/len @entity.appSecretsLeft) 0)
-        (emit FLEET_DEPLOY { target: @entity.target, only: @entity.only, apps: @entity.apps, replaceUnreadable: @entity.replaceUnreadable })
+        (emit FLEET_DEPLOY { target: @entity.target, only: @entity.only, apps: @entity.apps, replaceUnreadable: @entity.replaceUnreadable, hold: @entity.hold })
       FLEET_APP_SECRET_READ -> ready
         (let ((next (default (array/first @entity.appSecretsLeft) { app: "", name: "", file: "" })))
           (do
@@ -353,14 +406,20 @@ orbital FleetCliOrbital {
         (set @entity.link "")
         (set @entity.stopping "")
         (emit FLEET_ANSWERED { status: 500, body: (str/concat "failed runtime build step " @payload.index ": " @payload.stderr) })
-      FLEET_RUNTIME_UP -> ready
+      FLEET_RUNTIME_UP -> ready when (= @entity.switchTag "")
         (emit FLEET_APP_SECRETS_START {})
+      FLEET_RUNTIME_UP -> ready when (!= @entity.switchTag "")
+        (set @entity.busy false)
+        (emit FLEET_ANSWERED { status: 200, body: (str/concat "switched " @entity.switchTag ": " (str/join @entity.only ", ") (if (= (default @payload.note "") "") "" (str/concat "\n" @payload.note))) })
+      FLEET_SWITCH_BACK_DONE -> ready
+        (set @entity.busy false)
+        (emit FLEET_ANSWERED { status: (if @payload.ok 200 500), body: @payload.output })
       FLEET_RUNTIME_DOWN -> ready
         (set @entity.busy false)
         (emit FLEET_ANSWERED { status: 500, body: (str/concat "failed runtime: " @payload.error) })
       FLEET_RESULTS -> ready
         (set @entity.busy false)
-        (emit FLEET_ANSWERED { status: (if (array/every @payload.results (fn r @r.ok)) 200 500), body: (str/concat (str/join (array/map @payload.results (fn r (if @r.ok (str/concat "ok " @r.app " release " @r.version) (str/concat "failed " @r.app ": " (str/join @r.failures "; "))))) "\n") (if (and (!= @entity.link "") (array/every @payload.results (fn r @r.ok))) (str/concat "\npreview " @entity.link) "")) })
+        (emit FLEET_ANSWERED { status: (if (array/every @payload.results (fn r @r.ok)) 200 500), body: (str/concat (str/join (array/map @payload.results (fn r (if @r.ok (str/concat (if (= @entity.hold "") "ok " "prepared ") @r.app " release " @r.version (if (= @entity.hold "") "" (str/concat " under " @entity.hold ", not live")) (if (= (default @r.note "") "") "" (str/concat " (" @r.note ")"))) (str/concat "failed " @r.app ": " (str/join @r.failures "; "))))) "\n") (if (and (!= @entity.link "") (array/every @payload.results (fn r @r.ok))) (str/concat "\npreview " @entity.link) "")) })
         (set @entity.link "")
     }
 
@@ -390,13 +449,19 @@ orbital FleetCliOrbital {
       FLEET_SECRET_NEXT -> internal { left : number! }
         @description "Read the next secret of the runtime deploy, or deploy once none is left."
         @tier "internal"
-      FLEET_RUNTIME_DEPLOY -> external { target : string!  contextDir : string!  stackDir : string!  tag : string!  env : Map string string }
+      FLEET_RUNTIME_DEPLOY -> external { target : string!  contextDir : string!  stackDir : string!  tag : string!  env : Map string string  switchTag : string?  switchApps : [string]?  switchOffline : [string]? }
         @description "Start the built runtime on the target; the composer routes it to that target's std-deploy-host as DEPLOY_RUNTIME and its RUNTIME_DEPLOYED back as FLEET_RUNTIME_UP, its RUNTIME_ROLLED_BACK or runtime DEPLOY_FAILED as FLEET_RUNTIME_DOWN."
         @tier "primary"
       FLEET_DB -> external { target : string!  app : string!  database : string!  reset : boolean! }
         @description "Seed (or, with reset, back up, drop, recreate and seed) the app's database on the named target; the composer routes it to that target's std-deploy-host as DB_SEED and its DB_SEEDED back as FLEET_DB_DONE."
         @tier "primary"
-      FLEET_DEPLOY -> external { target : string!  apps : [FleetCliApp]!  only : [string]!  replaceUnreadable : boolean! }
+      FLEET_SWITCH_BACK -> external { target : string!  tag : string! }
+        @description "Put back what the switch with this tag replaced on the named target; the composer routes it to that target's std-deploy-host as SWITCH_BACK and its SWITCHED_BACK back as FLEET_SWITCH_BACK_DONE."
+        @tier "primary"
+      FLEET_UNINSTALL -> external { target : string!  app : string!  database : string!  confirmed : boolean! }
+        @description "Remove the app from the named target with its database (empty: none), or only report what would go when not confirmed; the composer routes it to that target's std-deploy-host as UNINSTALL_APP and its APP_UNINSTALLED back as FLEET_UNINSTALL_DONE."
+        @tier "primary"
+      FLEET_DEPLOY -> external { target : string!  apps : [FleetCliApp]!  only : [string]!  replaceUnreadable : boolean!  hold : string! }
         @description "Deploy these apps (or only those named) to the named target; the composer routes it to that target's std-deploy-host as DEPLOY_FLEET and its FLEET_DONE back as FLEET_RESULTS."
         @tier "primary"
     }
@@ -416,6 +481,12 @@ orbital FleetCliOrbital {
         words : [string]!
       }
         @description "std-args's ARGS_PARSED: the call's words, parsed."
+      FLEET_SWITCH_BACK_DONE { ok : boolean!  output : string! }
+        @description "The target's SWITCHED_BACK: whether the earlier runtime and releases run again and its report."
+        @tier "internal"
+      FLEET_UNINSTALL_DONE { app : string!  ok : boolean!  output : string! }
+        @description "The target's APP_UNINSTALLED: whether it did what was asked and its report."
+        @tier "internal"
       FLEET_DB_DONE { app : string!  ok : boolean!  output : string! }
         @description "The target's DB_SEEDED: whether the seed ran and its report."
         @tier "internal"
@@ -478,7 +549,7 @@ orbital FleetCliOrbital {
       FLEET_SECRET_UNREAD { error : string, kind : string, key : string }
         @description "A secret file could not be read."
         @tier "internal"
-      FLEET_RUNTIME_UP { image : string! }
+      FLEET_RUNTIME_UP { image : string!  note : string? }
         @description "The target runs the new runtime image."
         @tier "internal"
       FLEET_RUNTIME_DOWN { error : string! }

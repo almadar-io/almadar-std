@@ -447,7 +447,7 @@
                 "event": "AR_REMOTE",
                 "payload": {
                   "stage": "shop|link",
-                  "cmd": "cd '/srv/orb/apps/shop' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                  "cmd": "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                 }
               },
               {
@@ -459,7 +459,7 @@
                     "BatchMode=yes",
                     "--",
                     "deploy@box",
-                    "cd '/srv/orb/apps/shop' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -521,7 +521,7 @@
                   "stage": "shop|link",
                   "argv": [
                     "-c",
-                    "cd '/srv/orb/apps/shop' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -796,6 +796,31 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|context",
@@ -817,31 +842,6 @@
           "event": "DH_RSYNC_DONE",
           "payload": {
             "stage": "#runtime|context",
-            "exitCode": 0,
-            "signal": 0,
-            "stdout": "",
-            "stdoutBytes": "",
-            "stderr": ""
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "DH_REMOTE",
-                "payload": {
-                  "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "trait": "DeployHost",
-          "from": "running",
-          "event": "DH_REMOTE_DONE",
-          "payload": {
-            "stage": "#runtime|keep",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -1046,6 +1046,31 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|context",
@@ -1067,31 +1092,6 @@
           "event": "DH_RSYNC_DONE",
           "payload": {
             "stage": "#runtime|context",
-            "exitCode": 0,
-            "signal": 0,
-            "stdout": "",
-            "stdoutBytes": "",
-            "stderr": ""
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "DH_REMOTE",
-                "payload": {
-                  "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "trait": "DeployHost",
-          "from": "running",
-          "event": "DH_REMOTE_DONE",
-          "payload": {
-            "stage": "#runtime|keep",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -1200,6 +1200,31 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|context",
@@ -1221,31 +1246,6 @@
           "event": "DH_RSYNC_DONE",
           "payload": {
             "stage": "#runtime|context",
-            "exitCode": 0,
-            "signal": 0,
-            "stdout": "",
-            "stdoutBytes": "",
-            "stderr": ""
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "DH_REMOTE",
-                "payload": {
-                  "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "trait": "DeployHost",
-          "from": "running",
-          "event": "DH_REMOTE_DONE",
-          "payload": {
-            "stage": "#runtime|keep",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -1751,7 +1751,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#rollback|link",
-                  "cmd": "cd '/srv/orb/apps/shop' && test -d 'releases/2' && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current"
+                  "cmd": "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && test -d 'releases/2' && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current"
                 }
               }
             ]
@@ -1910,7 +1910,7 @@
                   "stage": "shop|f-prep",
                   "argv": [
                     "-c",
-                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi && cd \"$1\" && pwd",
                     "sh",
                     "/w/fleet/shop",
                     "A=1\nB=x=y\n",
@@ -2011,7 +2011,7 @@
                   "stage": "shop|f-prep",
                   "argv": [
                     "-c",
-                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi && cd \"$1\" && pwd",
                     "sh",
                     "/w/fleet/shop",
                     "A=1\nK=\"-----BEGIN-----\\nAAA\\n-----END-----\\n\"\nQ=\"\\\"q\"\nS=\" s\"\n",
@@ -2571,7 +2571,8 @@
                       "app": "blog",
                       "version": 2,
                       "ok": true,
-                      "failures": []
+                      "failures": [],
+                      "note": ""
                     },
                     {
                       "app": "shop",
@@ -2579,7 +2580,8 @@
                       "ok": false,
                       "failures": [
                         "resolve: x"
-                      ]
+                      ],
+                      "note": ""
                     }
                   ]
                 }
@@ -2762,9 +2764,10 @@
             "state": "running",
             "emits": [
               {
-                "event": "DH_RSYNC_RUN",
+                "event": "DH_REMOTE",
                 "payload": {
-                  "stage": "#runtime|context"
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ],
@@ -2844,9 +2847,10 @@
             "state": "running",
             "emits": [
               {
-                "event": "DH_RSYNC_RUN",
+                "event": "DH_REMOTE",
                 "payload": {
-                  "stage": "#runtime|context"
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -3113,9 +3117,10 @@
             "state": "running",
             "emits": [
               {
-                "event": "DH_RSYNC_RUN",
+                "event": "DH_REMOTE",
                 "payload": {
-                  "stage": "#runtime|context"
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ],
@@ -3715,9 +3720,10 @@
             "state": "running",
             "emits": [
               {
-                "event": "DH_RSYNC_RUN",
+                "event": "DH_REMOTE",
                 "payload": {
-                  "stage": "#runtime|context"
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -3779,6 +3785,31 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|context",
@@ -3800,31 +3831,6 @@
           "event": "DH_RSYNC_DONE",
           "payload": {
             "stage": "#runtime|context",
-            "exitCode": 0,
-            "signal": 0,
-            "stdout": "",
-            "stdoutBytes": "",
-            "stderr": ""
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "DH_REMOTE",
-                "payload": {
-                  "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "trait": "DeployHost",
-          "from": "running",
-          "event": "DH_REMOTE_DONE",
-          "payload": {
-            "stage": "#runtime|keep",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -3945,7 +3951,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|prune",
-                  "cmd": "docker images 'almadar-central-orb' --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | while read -r t; do docker rmi 'almadar-central-orb:'\"$t\" >/dev/null || true; done; docker builder prune -af >/dev/null 2>&1; true"
+                  "cmd": "cd '/srv/orb' && docker images 'almadar-central-orb' --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | while read -r t; do grep -qsFx 'ORB_IMAGE=almadar-central-orb:'\"$t\" switches/*/env || docker rmi 'almadar-central-orb:'\"$t\" >/dev/null || true; done; docker builder prune -af >/dev/null 2>&1; true"
                 }
               }
             ]
@@ -3984,6 +3990,31 @@
             "state": "running",
             "emits": [
               {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
                 "event": "DH_RSYNC_RUN",
                 "payload": {
                   "stage": "#runtime|context",
@@ -4005,31 +4036,6 @@
           "event": "DH_RSYNC_DONE",
           "payload": {
             "stage": "#runtime|context",
-            "exitCode": 0,
-            "signal": 0,
-            "stdout": "",
-            "stdoutBytes": "",
-            "stderr": ""
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "DH_REMOTE",
-                "payload": {
-                  "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "trait": "DeployHost",
-          "from": "running",
-          "event": "DH_REMOTE_DONE",
-          "payload": {
-            "stage": "#runtime|keep",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -4150,7 +4156,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|prune",
-                  "cmd": "docker images 'almadar-central-orb' --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | while read -r t; do docker rmi 'almadar-central-orb:'\"$t\" >/dev/null || true; done; true"
+                  "cmd": "cd '/srv/orb' && docker images 'almadar-central-orb' --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +4 | while read -r t; do grep -qsFx 'ORB_IMAGE=almadar-central-orb:'\"$t\" switches/*/env || docker rmi 'almadar-central-orb:'\"$t\" >/dev/null || true; done; true"
                 }
               }
             ]
@@ -5522,7 +5528,7 @@
                     "BatchMode=yes",
                     "--",
                     "deploy@box",
-                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -5591,7 +5597,7 @@
                     "BatchMode=yes",
                     "--",
                     "deploy@box",
-                    "cd '/srv/orb/public/shop/releases/2' && mkdir -p __/firebase && printf '%s\\n' '{\"projectId\":\"p\"}' > __/firebase/init.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/public/shop/releases/2' && mkdir -p __/firebase && printf '%s\\n' '{\"projectId\":\"p\"}' > __/firebase/init.json && cd ../.. && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -5654,7 +5660,7 @@
                   "stage": "shop|publish",
                   "argv": [
                     "-c",
-                    "cd 'r/public/shop/releases/2' && true && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd 'r/public/shop/releases/2' && true && cd ../.. && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/2' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -6194,7 +6200,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -6264,7 +6271,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -6415,7 +6423,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -6488,7 +6497,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -6655,7 +6665,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -7668,7 +7679,8 @@
             "clientBuild": "pnpm --dir site build",
             "clientDir": "site/build",
             "authApp": "",
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "state": "building",
@@ -7744,7 +7756,8 @@
             "clientBuild": "",
             "clientDir": "",
             "authApp": "",
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "state": "preparing",
@@ -7803,7 +7816,8 @@
             "clientBuild": "",
             "clientDir": "",
             "authApp": "",
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "state": "preparing",
@@ -7814,7 +7828,7 @@
                   "stage": "site|f-prep",
                   "argv": [
                     "-c",
-                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi",
+                    "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\" && if [ -n \"$3\" ]; then printf '%s' \"$3\" > \"$1/release/origin\"; fi && cd \"$1\" && pwd",
                     "sh",
                     "/w/fleet/site",
                     "",
@@ -7893,7 +7907,8 @@
               }
             ],
             "index": 0,
-            "replaceUnreadable": false
+            "replaceUnreadable": false,
+            "hold": ""
           },
           "expect": {
             "emits": [
@@ -8421,7 +8436,8 @@
             "host": "deploy@box",
             "root": "/srv/orb",
             "keep": 3,
-            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true},{\"name\":\"days\",\"type\":\"int\"}]},\"traits\":[]}]}"
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true},{\"name\":\"days\",\"type\":\"int\"}]},\"traits\":[]}]}",
+            "sampler": "RUN"
           },
           "event": "AR_REMOTE_DONE",
           "payload": {
@@ -8439,7 +8455,7 @@
                 "event": "AR_REMOTE",
                 "payload": {
                   "stage": "shop|sample",
-                  "cmd": "cd '/srv/orb/apps/shop' && orb store-sample --size 9007199254740991 --app 'shop' -- releases/3/app.orb 'Leave'"
+                  "cmd": "cd '/srv/orb/apps/shop' && app='shop' size=9007199254740991 release=\"$PWD/releases/3\" image=\"$(sed -n 's/^ORB_IMAGE=//p' ../../stack/.env 2>/dev/null)\" sh -c 'RUN' sample 'Leave'"
                 }
               }
             ],
@@ -9327,7 +9343,7 @@
                     "BatchMode=yes",
                     "--",
                     "deploy@box",
-                    "cd '/srv/orb/public/preview-film/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"learn\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/public/preview-film/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"learn\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -9397,7 +9413,7 @@
                     "BatchMode=yes",
                     "--",
                     "deploy@box",
-                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do rm -rf -- \"$d\"; done; true; }"
+                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
                   ]
                 }
               }
@@ -9763,6 +9779,3885 @@
             "entity": {
               "checkOnly": false
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an uninstall moves the app aside, backs up and drops its database, then deletes its folders",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "shop",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#uninstall|uninstall",
+                  "cmd": "{ cd '/srv/orb' && { A='shop'; D='shop'; Y=1; W=10; T=\".uninstall-$A\"; PG=\"docker compose exec -T postgres\"; TS=$(date -u +%Y%m%d%H%M%S); case \"$D\" in postgres|template0|template1) echo \"error: $D is a database of the server itself; nothing was changed\"; exit 9;; esac; [ -d \"apps/$A\" ] || [ -d \"public/$A\" ] || [ -d \"$T\" ] || { echo \"error: $A is not installed on this server\"; exit 3; }; if [ -d \"apps/$A\" ] && [ -d \"$T\" ]; then echo \"error: $T is left from an earlier uninstall and $A is installed again; remove one of them first\"; exit 4; fi; HAS=\"\"; if [ -n \"$D\" ]; then HAS=$(cd stack && $PG psql -U postgres -tAc \"SELECT pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname='$D'\" </dev/null) || { echo \"error: postgres did not answer; nothing was changed\"; exit 5; }; [ -n \"$HAS\" ] || [ -d \"$T\" ] || { echo \"error: database $D is not on this server; nothing was changed\"; exit 9; }; fi; for p in \"apps/$A\" \"$T\" \"public/$A\" \"data/$A\"; do [ ! -d \"$p\" ] || echo \"folder $p $(du -sh \"$p\" | cut -f1)\"; done; if [ -z \"$D\" ]; then echo \"database none named, none touched\"; elif [ -z \"$HAS\" ]; then echo \"database $D is already gone\"; else echo \"database $D $HAS\"; fi; [ \"$Y\" = 1 ] || { echo \"nothing was changed; add --yes to uninstall $A\"; exit 0; }; L=0; back() { W2=\"$1\"; if [ \"$L\" = 1 ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D LOGIN\" </dev/null) || W2=\"$W2; the database role $D is still locked\"; fi; if [ -d \"$T\" ] && [ ! -e \"apps/$A\" ] && mv \"$T\" \"apps/$A\"; then echo \"error: $W2; the app folder is back in place\"; else echo \"error: $W2; the app folder is still at $T\"; fi; exit 7; }; if [ -d \"apps/$A\" ]; then mv \"apps/$A\" \"$T\" || { echo \"error: the app folder could not be moved; nothing was changed\"; exit 6; }; sleep \"$W\"; fi; if [ -d \"data/$A\" ]; then mkdir -p data/app-backups; K=\"data/app-backups/$A-$TS.tar.gz\"; tar -czf \"$K\" -C data \"$A\" || { rm -f \"$K\"; back \"the data folder could not be backed up\"; }; echo \"backup $K\"; fi; if [ -n \"$HAS\" ]; then ROLE=$(cd stack && $PG psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$D'\" </dev/null) || back \"postgres did not answer\"; if [ \"$ROLE\" = 1 ]; then L=1; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D NOLOGIN\" -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='$D'\" </dev/null) >/dev/null || back \"the database could not be locked\"; fi; mkdir -p data/db-backups; F=\"data/db-backups/$D-$TS.dump\"; { (cd stack && $PG pg_dump -U postgres -Fc \"$D\" </dev/null) > \"$F\" && [ -s \"$F\" ] && (cd stack && $PG pg_restore --list) < \"$F\" >/dev/null; } || { rm -f \"$F\"; back \"the database could not be backed up\"; }; echo \"backup $F\"; [ ! -e \"apps/$A\" ] || back \"$A was installed again while it was being removed\"; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP DATABASE IF EXISTS $D WITH (FORCE)\" </dev/null) || back \"the database could not be dropped\"; echo \"dropped database $D\"; fi; if [ -n \"$D\" ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP ROLE IF EXISTS $D\" </dev/null) || echo \"note: the database role $D was kept\"; P=stack/pgpass.d/pgpass; if [ -f \"$P\" ] && grep -q \"^[^:]*:[^:]*:$D:\" \"$P\"; then (umask 077; grep -v \"^[^:]*:[^:]*:$D:\" \"$P\" > \"$P.next\"; cat \"$P.next\" > \"$P\"; rm -f \"$P.next\"); fi; fi; [ ! -e \"apps/$A\" ] || { echo \"error: $A was installed again while it was being removed; its folders were kept\"; exit 8; }; rm -rf \"${T:?}\" \"public/${A:?}\" \"data/${A:?}\" || { echo \"error: some folders could not be deleted\"; exit 8; }; echo \"uninstalled $A\"; }; } 2>&1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#uninstall|uninstall",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "uninstalled shop",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_UNINSTALLED",
+                "payload": {
+                  "app": "shop",
+                  "ok": true,
+                  "output": "uninstalled shop"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "an uninstall that is not confirmed only reports what would go",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "shop",
+            "confirmed": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#uninstall|uninstall",
+                  "cmd": "{ cd '/srv/orb' && { A='shop'; D='shop'; Y=0; W=10; T=\".uninstall-$A\"; PG=\"docker compose exec -T postgres\"; TS=$(date -u +%Y%m%d%H%M%S); case \"$D\" in postgres|template0|template1) echo \"error: $D is a database of the server itself; nothing was changed\"; exit 9;; esac; [ -d \"apps/$A\" ] || [ -d \"public/$A\" ] || [ -d \"$T\" ] || { echo \"error: $A is not installed on this server\"; exit 3; }; if [ -d \"apps/$A\" ] && [ -d \"$T\" ]; then echo \"error: $T is left from an earlier uninstall and $A is installed again; remove one of them first\"; exit 4; fi; HAS=\"\"; if [ -n \"$D\" ]; then HAS=$(cd stack && $PG psql -U postgres -tAc \"SELECT pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname='$D'\" </dev/null) || { echo \"error: postgres did not answer; nothing was changed\"; exit 5; }; [ -n \"$HAS\" ] || [ -d \"$T\" ] || { echo \"error: database $D is not on this server; nothing was changed\"; exit 9; }; fi; for p in \"apps/$A\" \"$T\" \"public/$A\" \"data/$A\"; do [ ! -d \"$p\" ] || echo \"folder $p $(du -sh \"$p\" | cut -f1)\"; done; if [ -z \"$D\" ]; then echo \"database none named, none touched\"; elif [ -z \"$HAS\" ]; then echo \"database $D is already gone\"; else echo \"database $D $HAS\"; fi; [ \"$Y\" = 1 ] || { echo \"nothing was changed; add --yes to uninstall $A\"; exit 0; }; L=0; back() { W2=\"$1\"; if [ \"$L\" = 1 ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D LOGIN\" </dev/null) || W2=\"$W2; the database role $D is still locked\"; fi; if [ -d \"$T\" ] && [ ! -e \"apps/$A\" ] && mv \"$T\" \"apps/$A\"; then echo \"error: $W2; the app folder is back in place\"; else echo \"error: $W2; the app folder is still at $T\"; fi; exit 7; }; if [ -d \"apps/$A\" ]; then mv \"apps/$A\" \"$T\" || { echo \"error: the app folder could not be moved; nothing was changed\"; exit 6; }; sleep \"$W\"; fi; if [ -d \"data/$A\" ]; then mkdir -p data/app-backups; K=\"data/app-backups/$A-$TS.tar.gz\"; tar -czf \"$K\" -C data \"$A\" || { rm -f \"$K\"; back \"the data folder could not be backed up\"; }; echo \"backup $K\"; fi; if [ -n \"$HAS\" ]; then ROLE=$(cd stack && $PG psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$D'\" </dev/null) || back \"postgres did not answer\"; if [ \"$ROLE\" = 1 ]; then L=1; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D NOLOGIN\" -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='$D'\" </dev/null) >/dev/null || back \"the database could not be locked\"; fi; mkdir -p data/db-backups; F=\"data/db-backups/$D-$TS.dump\"; { (cd stack && $PG pg_dump -U postgres -Fc \"$D\" </dev/null) > \"$F\" && [ -s \"$F\" ] && (cd stack && $PG pg_restore --list) < \"$F\" >/dev/null; } || { rm -f \"$F\"; back \"the database could not be backed up\"; }; echo \"backup $F\"; [ ! -e \"apps/$A\" ] || back \"$A was installed again while it was being removed\"; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP DATABASE IF EXISTS $D WITH (FORCE)\" </dev/null) || back \"the database could not be dropped\"; echo \"dropped database $D\"; fi; if [ -n \"$D\" ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP ROLE IF EXISTS $D\" </dev/null) || echo \"note: the database role $D was kept\"; P=stack/pgpass.d/pgpass; if [ -f \"$P\" ] && grep -q \"^[^:]*:[^:]*:$D:\" \"$P\"; then (umask 077; grep -v \"^[^:]*:[^:]*:$D:\" \"$P\" > \"$P.next\"; cat \"$P.next\" > \"$P\"; rm -f \"$P.next\"); fi; fi; [ ! -e \"apps/$A\" ] || { echo \"error: $A was installed again while it was being removed; its folders were kept\"; exit 8; }; rm -rf \"${T:?}\" \"public/${A:?}\" \"data/${A:?}\" || { echo \"error: some folders could not be deleted\"; exit 8; }; echo \"uninstalled $A\"; }; } 2>&1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#uninstall|uninstall",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "nothing was changed",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_UNINSTALLED",
+                "payload": {
+                  "app": "shop",
+                  "ok": true,
+                  "output": "nothing was changed"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "an uninstall naming no database touches none",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#uninstall|uninstall",
+                  "cmd": "{ cd '/srv/orb' && { A='shop'; D=''; Y=1; W=10; T=\".uninstall-$A\"; PG=\"docker compose exec -T postgres\"; TS=$(date -u +%Y%m%d%H%M%S); case \"$D\" in postgres|template0|template1) echo \"error: $D is a database of the server itself; nothing was changed\"; exit 9;; esac; [ -d \"apps/$A\" ] || [ -d \"public/$A\" ] || [ -d \"$T\" ] || { echo \"error: $A is not installed on this server\"; exit 3; }; if [ -d \"apps/$A\" ] && [ -d \"$T\" ]; then echo \"error: $T is left from an earlier uninstall and $A is installed again; remove one of them first\"; exit 4; fi; HAS=\"\"; if [ -n \"$D\" ]; then HAS=$(cd stack && $PG psql -U postgres -tAc \"SELECT pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname='$D'\" </dev/null) || { echo \"error: postgres did not answer; nothing was changed\"; exit 5; }; [ -n \"$HAS\" ] || [ -d \"$T\" ] || { echo \"error: database $D is not on this server; nothing was changed\"; exit 9; }; fi; for p in \"apps/$A\" \"$T\" \"public/$A\" \"data/$A\"; do [ ! -d \"$p\" ] || echo \"folder $p $(du -sh \"$p\" | cut -f1)\"; done; if [ -z \"$D\" ]; then echo \"database none named, none touched\"; elif [ -z \"$HAS\" ]; then echo \"database $D is already gone\"; else echo \"database $D $HAS\"; fi; [ \"$Y\" = 1 ] || { echo \"nothing was changed; add --yes to uninstall $A\"; exit 0; }; L=0; back() { W2=\"$1\"; if [ \"$L\" = 1 ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D LOGIN\" </dev/null) || W2=\"$W2; the database role $D is still locked\"; fi; if [ -d \"$T\" ] && [ ! -e \"apps/$A\" ] && mv \"$T\" \"apps/$A\"; then echo \"error: $W2; the app folder is back in place\"; else echo \"error: $W2; the app folder is still at $T\"; fi; exit 7; }; if [ -d \"apps/$A\" ]; then mv \"apps/$A\" \"$T\" || { echo \"error: the app folder could not be moved; nothing was changed\"; exit 6; }; sleep \"$W\"; fi; if [ -d \"data/$A\" ]; then mkdir -p data/app-backups; K=\"data/app-backups/$A-$TS.tar.gz\"; tar -czf \"$K\" -C data \"$A\" || { rm -f \"$K\"; back \"the data folder could not be backed up\"; }; echo \"backup $K\"; fi; if [ -n \"$HAS\" ]; then ROLE=$(cd stack && $PG psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$D'\" </dev/null) || back \"postgres did not answer\"; if [ \"$ROLE\" = 1 ]; then L=1; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D NOLOGIN\" -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='$D'\" </dev/null) >/dev/null || back \"the database could not be locked\"; fi; mkdir -p data/db-backups; F=\"data/db-backups/$D-$TS.dump\"; { (cd stack && $PG pg_dump -U postgres -Fc \"$D\" </dev/null) > \"$F\" && [ -s \"$F\" ] && (cd stack && $PG pg_restore --list) < \"$F\" >/dev/null; } || { rm -f \"$F\"; back \"the database could not be backed up\"; }; echo \"backup $F\"; [ ! -e \"apps/$A\" ] || back \"$A was installed again while it was being removed\"; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP DATABASE IF EXISTS $D WITH (FORCE)\" </dev/null) || back \"the database could not be dropped\"; echo \"dropped database $D\"; fi; if [ -n \"$D\" ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP ROLE IF EXISTS $D\" </dev/null) || echo \"note: the database role $D was kept\"; P=stack/pgpass.d/pgpass; if [ -f \"$P\" ] && grep -q \"^[^:]*:[^:]*:$D:\" \"$P\"; then (umask 077; grep -v \"^[^:]*:[^:]*:$D:\" \"$P\" > \"$P.next\"; cat \"$P.next\" > \"$P\"; rm -f \"$P.next\"); fi; fi; [ ! -e \"apps/$A\" ] || { echo \"error: $A was installed again while it was being removed; its folders were kept\"; exit 8; }; rm -rf \"${T:?}\" \"public/${A:?}\" \"data/${A:?}\" || { echo \"error: some folders could not be deleted\"; exit 8; }; echo \"uninstalled $A\"; }; } 2>&1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: an uninstall that fails on the server answers its words",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "shop",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#uninstall|uninstall",
+                  "cmd": "{ cd '/srv/orb' && { A='shop'; D='shop'; Y=1; W=10; T=\".uninstall-$A\"; PG=\"docker compose exec -T postgres\"; TS=$(date -u +%Y%m%d%H%M%S); case \"$D\" in postgres|template0|template1) echo \"error: $D is a database of the server itself; nothing was changed\"; exit 9;; esac; [ -d \"apps/$A\" ] || [ -d \"public/$A\" ] || [ -d \"$T\" ] || { echo \"error: $A is not installed on this server\"; exit 3; }; if [ -d \"apps/$A\" ] && [ -d \"$T\" ]; then echo \"error: $T is left from an earlier uninstall and $A is installed again; remove one of them first\"; exit 4; fi; HAS=\"\"; if [ -n \"$D\" ]; then HAS=$(cd stack && $PG psql -U postgres -tAc \"SELECT pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname='$D'\" </dev/null) || { echo \"error: postgres did not answer; nothing was changed\"; exit 5; }; [ -n \"$HAS\" ] || [ -d \"$T\" ] || { echo \"error: database $D is not on this server; nothing was changed\"; exit 9; }; fi; for p in \"apps/$A\" \"$T\" \"public/$A\" \"data/$A\"; do [ ! -d \"$p\" ] || echo \"folder $p $(du -sh \"$p\" | cut -f1)\"; done; if [ -z \"$D\" ]; then echo \"database none named, none touched\"; elif [ -z \"$HAS\" ]; then echo \"database $D is already gone\"; else echo \"database $D $HAS\"; fi; [ \"$Y\" = 1 ] || { echo \"nothing was changed; add --yes to uninstall $A\"; exit 0; }; L=0; back() { W2=\"$1\"; if [ \"$L\" = 1 ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D LOGIN\" </dev/null) || W2=\"$W2; the database role $D is still locked\"; fi; if [ -d \"$T\" ] && [ ! -e \"apps/$A\" ] && mv \"$T\" \"apps/$A\"; then echo \"error: $W2; the app folder is back in place\"; else echo \"error: $W2; the app folder is still at $T\"; fi; exit 7; }; if [ -d \"apps/$A\" ]; then mv \"apps/$A\" \"$T\" || { echo \"error: the app folder could not be moved; nothing was changed\"; exit 6; }; sleep \"$W\"; fi; if [ -d \"data/$A\" ]; then mkdir -p data/app-backups; K=\"data/app-backups/$A-$TS.tar.gz\"; tar -czf \"$K\" -C data \"$A\" || { rm -f \"$K\"; back \"the data folder could not be backed up\"; }; echo \"backup $K\"; fi; if [ -n \"$HAS\" ]; then ROLE=$(cd stack && $PG psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$D'\" </dev/null) || back \"postgres did not answer\"; if [ \"$ROLE\" = 1 ]; then L=1; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D NOLOGIN\" -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='$D'\" </dev/null) >/dev/null || back \"the database could not be locked\"; fi; mkdir -p data/db-backups; F=\"data/db-backups/$D-$TS.dump\"; { (cd stack && $PG pg_dump -U postgres -Fc \"$D\" </dev/null) > \"$F\" && [ -s \"$F\" ] && (cd stack && $PG pg_restore --list) < \"$F\" >/dev/null; } || { rm -f \"$F\"; back \"the database could not be backed up\"; }; echo \"backup $F\"; [ ! -e \"apps/$A\" ] || back \"$A was installed again while it was being removed\"; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP DATABASE IF EXISTS $D WITH (FORCE)\" </dev/null) || back \"the database could not be dropped\"; echo \"dropped database $D\"; fi; if [ -n \"$D\" ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP ROLE IF EXISTS $D\" </dev/null) || echo \"note: the database role $D was kept\"; P=stack/pgpass.d/pgpass; if [ -f \"$P\" ] && grep -q \"^[^:]*:[^:]*:$D:\" \"$P\"; then (umask 077; grep -v \"^[^:]*:[^:]*:$D:\" \"$P\" > \"$P.next\"; cat \"$P.next\" > \"$P\"; rm -f \"$P.next\"); fi; fi; [ ! -e \"apps/$A\" ] || { echo \"error: $A was installed again while it was being removed; its folders were kept\"; exit 8; }; rm -rf \"${T:?}\" \"public/${A:?}\" \"data/${A:?}\" || { echo \"error: some folders could not be deleted\"; exit 8; }; echo \"uninstalled $A\"; }; } 2>&1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#uninstall|uninstall",
+            "exitCode": 7,
+            "signal": 0,
+            "stdout": "error: the database could not be backed up; the app folder is back in place",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_UNINSTALLED",
+                "payload": {
+                  "app": "shop",
+                  "ok": false,
+                  "output": "error: the database could not be backed up; the app folder is back in place"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: an uninstall never takes a path or the shared shell for an app name",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "..",
+            "database": "",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "uninstall",
+                  "error": "an uninstall needs the host knob, runtime docker, an app name (letters, digits, dashes) and a lower-case database name or none"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "_shell",
+            "database": "",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "uninstall",
+                  "error": "an uninstall needs the host knob, runtime docker, an app name (letters, digits, dashes) and a lower-case database name or none"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "a/b",
+            "database": "",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "uninstall",
+                  "error": "an uninstall needs the host knob, runtime docker, an app name (letters, digits, dashes) and a lower-case database name or none"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "",
+            "database": "",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "uninstall",
+                  "error": "an uninstall needs the host knob, runtime docker, an app name (letters, digits, dashes) and a lower-case database name or none"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: an uninstall refuses a database name that is not plain",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "shop'; x",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "uninstall",
+                  "error": "an uninstall needs the host knob, runtime docker, an app name (letters, digits, dashes) and a lower-case database name or none"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: an uninstall that never reached the server answers what ssh said",
+      "config": {
+        "host": "deploy@box"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "UNINSTALL_APP",
+          "payload": {
+            "app": "shop",
+            "database": "shop",
+            "confirmed": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#uninstall|uninstall",
+                  "cmd": "{ cd '/srv/orb' && { A='shop'; D='shop'; Y=1; W=10; T=\".uninstall-$A\"; PG=\"docker compose exec -T postgres\"; TS=$(date -u +%Y%m%d%H%M%S); case \"$D\" in postgres|template0|template1) echo \"error: $D is a database of the server itself; nothing was changed\"; exit 9;; esac; [ -d \"apps/$A\" ] || [ -d \"public/$A\" ] || [ -d \"$T\" ] || { echo \"error: $A is not installed on this server\"; exit 3; }; if [ -d \"apps/$A\" ] && [ -d \"$T\" ]; then echo \"error: $T is left from an earlier uninstall and $A is installed again; remove one of them first\"; exit 4; fi; HAS=\"\"; if [ -n \"$D\" ]; then HAS=$(cd stack && $PG psql -U postgres -tAc \"SELECT pg_size_pretty(pg_database_size(datname)) FROM pg_database WHERE datname='$D'\" </dev/null) || { echo \"error: postgres did not answer; nothing was changed\"; exit 5; }; [ -n \"$HAS\" ] || [ -d \"$T\" ] || { echo \"error: database $D is not on this server; nothing was changed\"; exit 9; }; fi; for p in \"apps/$A\" \"$T\" \"public/$A\" \"data/$A\"; do [ ! -d \"$p\" ] || echo \"folder $p $(du -sh \"$p\" | cut -f1)\"; done; if [ -z \"$D\" ]; then echo \"database none named, none touched\"; elif [ -z \"$HAS\" ]; then echo \"database $D is already gone\"; else echo \"database $D $HAS\"; fi; [ \"$Y\" = 1 ] || { echo \"nothing was changed; add --yes to uninstall $A\"; exit 0; }; L=0; back() { W2=\"$1\"; if [ \"$L\" = 1 ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D LOGIN\" </dev/null) || W2=\"$W2; the database role $D is still locked\"; fi; if [ -d \"$T\" ] && [ ! -e \"apps/$A\" ] && mv \"$T\" \"apps/$A\"; then echo \"error: $W2; the app folder is back in place\"; else echo \"error: $W2; the app folder is still at $T\"; fi; exit 7; }; if [ -d \"apps/$A\" ]; then mv \"apps/$A\" \"$T\" || { echo \"error: the app folder could not be moved; nothing was changed\"; exit 6; }; sleep \"$W\"; fi; if [ -d \"data/$A\" ]; then mkdir -p data/app-backups; K=\"data/app-backups/$A-$TS.tar.gz\"; tar -czf \"$K\" -C data \"$A\" || { rm -f \"$K\"; back \"the data folder could not be backed up\"; }; echo \"backup $K\"; fi; if [ -n \"$HAS\" ]; then ROLE=$(cd stack && $PG psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='$D'\" </dev/null) || back \"postgres did not answer\"; if [ \"$ROLE\" = 1 ]; then L=1; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"ALTER ROLE $D NOLOGIN\" -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename='$D'\" </dev/null) >/dev/null || back \"the database could not be locked\"; fi; mkdir -p data/db-backups; F=\"data/db-backups/$D-$TS.dump\"; { (cd stack && $PG pg_dump -U postgres -Fc \"$D\" </dev/null) > \"$F\" && [ -s \"$F\" ] && (cd stack && $PG pg_restore --list) < \"$F\" >/dev/null; } || { rm -f \"$F\"; back \"the database could not be backed up\"; }; echo \"backup $F\"; [ ! -e \"apps/$A\" ] || back \"$A was installed again while it was being removed\"; (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP DATABASE IF EXISTS $D WITH (FORCE)\" </dev/null) || back \"the database could not be dropped\"; echo \"dropped database $D\"; fi; if [ -n \"$D\" ]; then (cd stack && $PG psql -U postgres -v ON_ERROR_STOP=1 -qc \"DROP ROLE IF EXISTS $D\" </dev/null) || echo \"note: the database role $D was kept\"; P=stack/pgpass.d/pgpass; if [ -f \"$P\" ] && grep -q \"^[^:]*:[^:]*:$D:\" \"$P\"; then (umask 077; grep -v \"^[^:]*:[^:]*:$D:\" \"$P\" > \"$P.next\"; cat \"$P.next\" > \"$P\"; rm -f \"$P.next\"); fi; fi; [ ! -e \"apps/$A\" ] || { echo \"error: $A was installed again while it was being removed; its folders were kept\"; exit 8; }; rm -rf \"${T:?}\" \"public/${A:?}\" \"data/${A:?}\" || { echo \"error: some folders could not be deleted\"; exit 8; }; echo \"uninstalled $A\"; }; } 2>&1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#uninstall|uninstall",
+            "exitCode": 255,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "ssh: connect refused"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_UNINSTALLED",
+                "payload": {
+                  "app": "shop",
+                  "ok": false,
+                  "output": "ssh: connect refused"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: a held release with a data folder is refused, since its data would go live at once",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "hold": "t1",
+            "dataDir": "/w/data"
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "hold"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a switch is checked and saved on the server before anything is uploaded; the command that starts the earlier runtime again is saved with it (C1, M9, H7)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\"",
+        "stackMounts": [
+          {
+            "file": "Caddyfile",
+            "service": "caddy"
+          },
+          {
+            "file": "b",
+            "service": "caddy"
+          }
+        ],
+        "reloads": [
+          {
+            "service": "caddy",
+            "argv": [
+              "caddy",
+              "reload"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "switchTag": "t1",
+              "switchApps": [
+                "auth",
+                "shop"
+              ],
+              "switchOffline": [
+                "old"
+              ]
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch check 't1' 'almadar-central-orb:2' 'auth shop' 'old' 'docker compose up -d && for s in '\\''caddy'\\''; do ! docker compose config --services | grep -qx \"$s\" || docker compose up -d --force-recreate --no-deps \"$s\" || exit 1; done && docker compose exec -T '\\''caddy'\\'' '\\''caddy'\\'' '\\''reload'\\''' 'https://api.example/api/health'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_RSYNC_RUN"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|context",
+                  "argv": [
+                    "-a",
+                    "--delete",
+                    "--",
+                    "/w/ctx/",
+                    "deploy@box:/srv/orb/build/"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|context",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|stack",
+                  "argv": [
+                    "-a",
+                    "--out-format=%n",
+                    "--exclude",
+                    ".env",
+                    "--",
+                    "/w/stack/",
+                    "deploy@box:/srv/orb/switches/t1/stack.new/"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain runtime deploy clears an earlier switch and refuses while one is in progress (H2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "2"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "switchTag": "",
+              "switchApps": [],
+              "switchOffline": []
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|keep",
+                  "cmd": "cd '/srv/orb' && { [ ! -e switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && mkdir -p stack && rm -f stack/.env.prev && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "switchTag": "t0",
+            "switchApps": [
+              "x"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refused switch check stops there: nothing is uploaded, built or undone",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "switch t1 refused: apps/shop:not-prepared\n"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "keep",
+                  "error": "switch t1 refused: apps/shop:not-prepared\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_RSYNC_RUN",
+              "DH_REMOTE"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a connection lost during the check asks the server to let go of the switch",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|keep",
+            "exitCode": 255,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "closed"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch builds its image without touching what the running orb reads, and then checks the rows (M1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|stack",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "Caddyfile\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|build",
+                  "cmd": "cd '/srv/orb/build' && docker build -t 'almadar-central-orb:2' -t 'almadar-central-orb:latest' . >&2"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|build",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|rows",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && export SAMPLER='RUN \"$release\" \"$@\"' && sh -c \"$SWITCH\" switch rows 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows that fit, or that a declared migration converts, let the switch go on in one server step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|rows",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "auth\tmust\tok\t{\"misfits\":[],\"migrated\":[]}\nshop\tmay\tok\t{\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"day\",\"reason\":\"day is text\"}],\"migrated\":[{\"entity\":\"Leave\",\"field\":\"day\"}]}\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_ROWS",
+                "payload": {
+                  "bad": "",
+                  "note": ""
+                }
+              },
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch go 't1' 'almadar-central-orb:2' '' '' '{ grep -v '\\''^ORB_IMAGE='\\'' .env > .env.next || true; } && echo '\\''ORB_IMAGE=almadar-central-orb:2'\\'' >> .env.next && chmod 600 .env.next && mv .env.next .env'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_CURL_RUN"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a row that does not fit stops the switch before the runtime is touched",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|rows",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "shop\tmay\tok\t{\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"day\",\"reason\":\"day is text\"}],\"migrated\":[]}\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "the stored rows do not fit the new release: shop: Leave.day"
+            },
+            "emits": [
+              {
+                "event": "DH_ROWS",
+                "payload": {
+                  "bad": "shop: Leave.day",
+                  "note": ""
+                }
+              },
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows of a replaced unreadable program that cannot be read do not stop the switch, and the app is named (M2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|rows",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "shop\tmay\tfailed\tstore-sample: no driver\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "note": "rows not checked: shop: store-sample: no driver"
+            },
+            "emits": [
+              {
+                "event": "DH_ROWS",
+                "payload": {
+                  "bad": "",
+                  "note": "rows not checked: shop: store-sample: no driver"
+                }
+              },
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch go 't1' 'almadar-central-orb:2' '' '' '{ grep -v '\\''^ORB_IMAGE='\\'' .env > .env.next || true; } && echo '\\''ORB_IMAGE=almadar-central-orb:2'\\'' >> .env.next && chmod 600 .env.next && mv .env.next .env'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: rows that must be checked and cannot be read stop the switch",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|rows",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "shop\tmust\tfailed\tstore-sample: no driver\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_ROWS",
+                "payload": {
+                  "bad": "shop: store-sample: no driver",
+                  "note": ""
+                }
+              },
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that is live needs no second health check: old images are pruned and the note is answered",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|start",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "switched t1\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|prune"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_CURL_RUN"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx",
+            "note": "rows not checked: shop: x"
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|prune",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RUNTIME_DEPLOYED",
+                "payload": {
+                  "image": "almadar-central-orb:2",
+                  "note": "rows not checked: shop: x"
+                }
+              }
+            ],
+            "entity": {
+              "op": "",
+              "switchTag": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that fails at build is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|build",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "broke"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "broke"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that fails at rows is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|rows",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "broke"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "broke"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that fails at start is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|start",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "broke"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "broke"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose keep command is lost is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|keep",
+            "error": "timed out",
+            "code": "x"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "timed out"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose build command is lost is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|build",
+            "error": "timed out",
+            "code": "x"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "timed out"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose rows command is lost is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|rows",
+            "error": "timed out",
+            "code": "x"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "timed out"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose start command is lost is undone (H1)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|start",
+            "error": "timed out",
+            "code": "x"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "timed out"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose upload ends with DH_RSYNC_DONE is undone",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_DONE",
+          "payload": {
+            "stage": "#runtime|stack",
+            "exitCode": 12,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "gone"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "gone"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch whose upload ends with DH_RSYNC_FAILED is undone",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_RSYNC_FAILED",
+          "payload": {
+            "stage": "#runtime|context",
+            "error": "gone",
+            "code": "x"
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "reason": "gone"
+            },
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|undo",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch undo 't1' 'almadar-central-orb:2'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain runtime deploy whose build is lost still answers the failure",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|build",
+            "error": "timed out",
+            "code": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "step": "build"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an undone switch answers why and what the server did",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|undo",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "back from switch t1\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RUNTIME_ROLLED_BACK",
+                "payload": {
+                  "error": "closed\nback from switch t1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RUNTIME_DEPLOYED"
+            ],
+            "entity": {
+              "switchTag": "",
+              "op": ""
+            }
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx",
+            "reason": "closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that finished by itself after the connection was lost is answered as live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|undo",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "committed\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|prune"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RUNTIME_ROLLED_BACK"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx",
+            "reason": "closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that cannot be undone says the orb may be stopped and how to go back (M8)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#runtime|undo",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "no space"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "undo",
+                  "error": "closed | going back: no space\nthe orb may be stopped; run deploy --switch-back t1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RUNTIME_ROLLED_BACK"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx",
+            "reason": "closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an undo whose command is lost says the same (M8)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|undo",
+            "error": "no space",
+            "code": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "undo",
+                  "error": "closed | going back: no space\nthe orb may be stopped; run deploy --switch-back t1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx",
+            "reason": "closed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a live switch whose prune command is lost is still answered as live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#runtime|prune",
+            "error": "x",
+            "code": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RUNTIME_DEPLOYED",
+                "payload": {
+                  "image": "almadar-central-orb:2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a switch with a tag the server's shell could read is refused before any step (M6)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "2",
+            "switchTag": "a'b",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE",
+              "DH_RSYNC_RUN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a switch with a app the server's shell could read is refused before any step (M6)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "2",
+            "switchTag": "t1",
+            "switchApps": [
+              "a;b"
+            ],
+            "switchOffline": [
+              "old"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE",
+              "DH_RSYNC_RUN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a switch with a offline app the server's shell could read is refused before any step (M6)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "$(x)"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE",
+              "DH_RSYNC_RUN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "going back from a switch is one server step that answers its report",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "SWITCH_BACK",
+          "payload": {
+            "tag": "t1"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#switchback|back",
+                  "cmd": "cd '/srv/orb' && export SWITCH='IT'\\''S' && sh -c \"$SWITCH\" switch back 't1' 'back'"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#switchback|back",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "back from switch t1\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SWITCHED_BACK",
+                "payload": {
+                  "ok": true,
+                  "output": "back from switch t1\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_CURL_RUN"
+            ],
+            "entity": {
+              "op": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a refused going back answers the server's reason (H8)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "stage": "#switchback|back",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "no switch t0 to go back from (the last one: t1)\n"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SWITCHED_BACK",
+                "payload": {
+                  "ok": false,
+                  "output": "no switch t0 to go back from (the last one: t1)\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "switchback",
+            "switchTag": "t0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a going back whose command is lost says to run it again",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "DH_REMOTE_FAILED",
+          "payload": {
+            "stage": "#switchback|back",
+            "error": "closed",
+            "code": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SWITCHED_BACK",
+                "payload": {
+                  "ok": false,
+                  "output": "closed\nthe server may still be going back; run deploy --switch-back t1 again to see"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "switchback",
+            "switchTag": "t1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: going back with a bad tag, or while another call runs, starts nothing",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "SWITCH_BACK",
+          "payload": {
+            "tag": "a b"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SWITCHED_BACK",
+                "payload": {
+                  "ok": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "SWITCH_BACK",
+          "payload": {
+            "tag": "t1"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "SWITCHED_BACK",
+                "payload": {
+                  "ok": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:2",
+            "switchTag": "t1",
+            "switchApps": [
+              "auth",
+              "shop"
+            ],
+            "switchOffline": [
+              "old"
+            ],
+            "localPath": "/w/stack",
+            "contextDir": "/w/ctx"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a new hold drops what the tag held before, so a failed one leaves the app not prepared (M3)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "event": "AR_START",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "owner": "",
+            "hold": "t1"
+          },
+          "expect": {
+            "state": "history",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|number",
+                  "cmd": "mkdir -p '/srv/orb/apps/shop/releases' && cd '/srv/orb/apps/shop' && { [ ! -L 'prepared-t1' ] || rm -f 'prepared-t1/.keep-t1' 'prepared-t1' 'sample-t1'; } && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a held release is marked prepared and kept from pruning, with nothing left to check at the switch",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link",
+                  "cmd": "cd '/srv/orb/apps/shop' && rm -f 'sample-t1' && touch 'releases/5/.keep-t1' && ln -sfn 'releases/5' 'prepared-t1'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "hold": "t1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a held release whose declaration changed leaves its rows to be checked by the new image at the switch",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampling",
+          "event": "AR_SAMPLE_PLAN",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK"
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "hold": "t1",
+            "sampleTargets": [
+              "Leave",
+              "Day"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link",
+                  "cmd": "cd '/srv/orb/apps/shop' && printf '%s\\n' 'must 9 Leave Day' > 'sample-t1' && touch 'releases/5/.keep-t1' && ln -sfn 'releases/5' 'prepared-t1'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "hold": "t1",
+            "sampleTargets": [
+              "Leave",
+              "Day"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a held release that replaces an unreadable program is marked so",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link",
+                  "cmd": "cd '/srv/orb/apps/shop' && printf '%s\\n' 'may 9 Leave' > 'sample-t1' && touch 'releases/5/.keep-t1' && ln -sfn 'releases/5' 'prepared-t1'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "hold": "t1",
+            "storedUnread": true,
+            "sampleTargets": [
+              "Leave"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a release going live refuses while a switch is in progress, and its pruning keeps marked releases (H2, C2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link",
+                  "cmd": "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/5' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +4 | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "a rollback refuses while a switch is in progress (H2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "AR_CHECKED",
+          "payload": {
+            "app": "shop",
+            "version": 3
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#rollback|link",
+                  "cmd": "cd '/srv/orb/apps/shop' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && test -d 'releases/3' && ln -sfn 'releases/3' current.next && perl -e 'rename shift, shift or exit 1' current.next current"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "op": "rollback",
+            "app": "shop",
+            "version": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "a held client is marked prepared and kept from pruning",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "uploading",
+          "event": "CR_RSYNC_DONE",
+          "payload": {
+            "stage": "shop|rsync",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "publishing",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|publish",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "cd '/srv/orb/public/shop/releases/5' && mkdir -p __ && printf '%s\\n' '{\"issuer\":\"https://auth.example\",\"app\":\"shop\",\"googleClientId\":\"gid\"}' > __/auth.json && cd ../.. && touch 'releases/5/.keep-t1' && ln -sfn 'releases/5' 'prepared-t1'"
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/c",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "https://auth.example",
+            "googleClientId": "gid",
+            "hold": "t1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a new client hold drops what the tag held before (M3)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "idle",
+          "event": "CR_START",
+          "payload": {
+            "app": "shop",
+            "dir": "/w/c",
+            "shellDir": "",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "authApp": "",
+            "firebaseInit": "",
+            "hold": "t1"
+          },
+          "expect": {
+            "state": "numbering",
+            "emits": [
+              {
+                "event": "CR_SSH_RUN",
+                "payload": {
+                  "stage": "shop|number",
+                  "argv": [
+                    "-o",
+                    "BatchMode=yes",
+                    "--",
+                    "deploy@box",
+                    "mkdir -p '/srv/orb/public/shop/releases' && cd '/srv/orb/public/shop' && { [ ! -L 'prepared-t1' ] || rm -f 'prepared-t1/.keep-t1' 'prepared-t1' 'sample-t1'; } && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a replaced unreadable program still has its rows checked, against every persistent entity the new one declares (M2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitStored",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|stored",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "not a program",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitDeclared",
+            "entity": {
+              "storedUnread": true
+            },
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|declared"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FIT_OK"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "AR_DECLARED_UNREAD",
+                "payload": {
+                  "key": "declared"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_SAMPLE_PLAN",
+              "AR_FIT_OK"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "storedUnread": true
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "declaring",
+          "event": "AR_DECLARED",
+          "payload": {
+            "value": {
+              "program": {
+                "orbitals": [
+                  {
+                    "entity": {
+                      "name": "Leave",
+                      "persistence": "persistent"
+                    },
+                    "auxiliaryEntities": [
+                      {
+                        "name": "Draft",
+                        "persistence": "runtime"
+                      },
+                      {
+                        "name": "Day",
+                        "persistence": "persistent"
+                      },
+                      {
+                        "name": "Leave",
+                        "persistence": "persistent"
+                      }
+                    ]
+                  },
+                  {}
+                ]
+              }
+            }
+          },
+          "expect": {
+            "entity": {
+              "sampleTargets": [
+                "Leave",
+                "Day"
+              ]
+            },
+            "emits": [
+              {
+                "event": "AR_SAMPLE_PLAN"
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "storedUnread": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an unreadable new program is refused even when the stored one may be replaced",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "declaring",
+          "event": "AR_DECLARED_UNREAD",
+          "payload": {
+            "error": "not a program"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "step": "fit",
+                  "error": "the new program could not be read: not a program"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_SAMPLE_PLAN"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "storedUnread": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "the prepare step's folder is used by its full path, which the program reader needs",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "preparing",
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-prep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "/abs/w/shop\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "entity": {
+              "stageDir": "/abs/w/shop"
+            }
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "program": "p.lolo",
+            "stageDir": "w/shop"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without --replace-unreadable an unreadable stored program is refused",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitStored",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|stored",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "not a program",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitDeclared",
+            "entity": {
+              "storedUnread": false
+            }
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\": \"app\", \"orbitals\": [{\"name\": \"O\", \"entity\": {\"name\": \"Leave\", \"persistence\": \"persistent\", \"fields\": [{\"name\": \"id\", \"type\": \"string\", \"required\": true}]}, \"auxiliaryEntities\": [{\"name\": \"Draft\", \"persistence\": \"runtime\", \"fields\": []}, {\"$def\": 0, \"value\": {\"name\": \"Day\", \"persistence\": \"persistent\", \"fields\": []}}], \"traits\": []}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "step": "fit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_SAMPLE_PLAN"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "storedProgram": "not a program"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the rows are read by the declared sampler, given the release, the running image and the entities",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampling",
+          "event": "AR_SAMPLE_PLAN",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "sampleReading",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|sample",
+                  "cmd": "cd '/srv/orb/apps/shop' && app='shop' size=9 release=\"$PWD/releases/5\" image=\"$(sed -n 's/^ORB_IMAGE=//p' ../../stack/.env 2>/dev/null)\" sh -c 'RUN \"$release\" \"$@\"' sample 'Leave' 'Day'"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "sampleTargets": [
+              "Leave",
+              "Day"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows of a replaced unreadable program that cannot be read are named in the answer (M2)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "store-sample: no driver",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitted",
+            "entity": {
+              "note": "rows not checked: store-sample: no driver"
+            },
+            "emits": [
+              {
+                "event": "AR_FIT_OK"
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "storedUnread": true,
+            "sampleTargets": [
+              "Leave"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "linking",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|link",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_DONE",
+                "payload": {
+                  "app": "shop",
+                  "version": 3,
+                  "note": "rows not checked: store-sample: no driver"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "note": "rows not checked: store-sample: no driver"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: rows that cannot be read refuse any other release",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "store-sample: no driver",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "step": "fit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FIT_OK"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 5,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "sampleTargets": [
+              "Leave"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a misfit row refuses a replaced unreadable program too",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"day\",\"reason\":\"day is text\"}],\"migrated\":[]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "step": "fit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FIT_OK"
+            ]
+          },
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampler": "RUN \"$release\" \"$@\"",
+            "sampleSize": 9,
+            "replaceUnreadable": true,
+            "storedUnread": true,
+            "sampleTargets": [
+              "Leave"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the note reaches the app's answer",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "switchScript": "IT'S",
+        "sampler": "RUN \"$release\" \"$@\""
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "AR_DONE",
+          "payload": {
+            "app": "shop",
+            "version": 3,
+            "note": "rows not checked: x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "APP_DEPLOYED",
+                "payload": {
+                  "app": "shop",
+                  "version": 3,
+                  "note": "rows not checked: x"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "apps": [
+              "shop"
+            ]
           }
         }
       ]

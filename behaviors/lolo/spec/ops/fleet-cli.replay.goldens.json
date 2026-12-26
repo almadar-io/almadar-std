@@ -478,7 +478,7 @@
                 "event": "FLEET_ANSWERED",
                 "payload": {
                   "status": 400,
-                  "body": "usage: deploy [--target box|local] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--app <app>] [--target box|local]\n       stop <name> [--target box|local]\n       db seed|reset --app <app> [--target box|local]"
+                  "body": "usage: deploy [--target box|local] [--only <app>[,<app>…]] [--runtime]\n       deploy --hold <tag> --only <app>[,<app>…] [--target box|local]\n       deploy --runtime --switch <tag> --only <app>[,<app>…] [--offline <app>[,<app>…]] [--target box|local]\n       deploy --switch-back <tag> [--target box|local]\n       preview <file> [--name <name>] [--app <app>] [--target box|local]\n       stop <name> [--target box|local]\n       db seed|reset --app <app> [--target box|local]\n       uninstall <app> --target box|local [--database <db>|--keep-database] [--yes]"
                 }
               }
             ]
@@ -2560,7 +2560,10 @@
                 "tag": "20261125",
                 "env": {
                   "ALMADAR_LOG_DIR": "/srv/orb/logs"
-                }
+                },
+                "switchTag": "",
+                "switchApps": [],
+                "switchOffline": []
               },
               "secretsLeft": [
                 {
@@ -7062,6 +7065,3109 @@
                 }
               ]
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "uninstall names the app, its declared database and the target",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "shop",
+                  "database": "shop",
+                  "confirmed": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        },
+        {
+          "event": "FLEET_UNINSTALL_DONE",
+          "payload": {
+            "app": "shop",
+            "ok": true,
+            "output": "uninstalled shop"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "uninstalled shop"
+                }
+              }
+            ],
+            "entity": {
+              "busy": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "uninstall without --yes asks for a report only",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "shop",
+                  "database": "shop",
+                  "confirmed": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "uninstall takes an app the list no longer holds, with the database it is given",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "database": [
+                "old_shop"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "old-shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "old-shop",
+                  "database": "old_shop",
+                  "confirmed": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "uninstall of an unlisted app with no database named touches none",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "old-shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "old-shop",
+                  "database": "",
+                  "confirmed": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uninstall needs its target said",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: uninstall needs --target <name> (targets: box, local)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uninstall refuses an unknown target",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "moon"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: no target named moon (targets: box, local)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uninstall refuses a database another app declares",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "database": [
+                "common"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "old-blog"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: database common belongs to blog, wiki too; it is not dropped with old-blog (pass --keep-database to leave it)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        },
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "blog"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: database common belongs to wiki too; it is not dropped with blog (pass --keep-database to leave it)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uninstall refuses a database that is not the one the app declares",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "database": [
+                "other"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: shop declares database shop, not other"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failed uninstall answers 500 with its words",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "shop",
+                  "database": "shop",
+                  "confirmed": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        },
+        {
+          "event": "FLEET_UNINSTALL_DONE",
+          "payload": {
+            "app": "shop",
+            "ok": false,
+            "output": "error: x"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "error: x"
+                }
+              }
+            ],
+            "entity": {
+              "busy": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "uninstall with --keep-database leaves the database, a shared one too",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "keep-database": [
+                "true"
+              ],
+              "yes": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "blog"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_UNINSTALL",
+                "payload": {
+                  "target": "box",
+                  "app": "blog",
+                  "database": "",
+                  "confirmed": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_ANSWERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uninstall refuses --database together with --keep-database",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "shop"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          },
+          {
+            "name": "wiki",
+            "program": "p/wiki.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "database": "common"
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {},
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "defaults": [
+        "FleetArgs"
+      ],
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "database": [
+                "shop"
+              ],
+              "yes": [
+                "true"
+              ],
+              "keep-database": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "uninstall",
+              "shop"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: pass --database or --keep-database, not both"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_UNINSTALL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--hold prepares the named apps and deploys no runtime",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop,blog"
+              ],
+              "hold": [
+                "t1"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_DEPLOY",
+                "payload": {
+                  "target": "box",
+                  "only": [
+                    "shop",
+                    "blog"
+                  ],
+                  "hold": "t1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain deploy holds nothing",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_DEPLOY",
+                "payload": {
+                  "hold": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--switch builds the runtime, hands it the prepared apps and deploys no app after",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "offline": [
+                "blog"
+              ],
+              "switch": [
+                "t1"
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_RUNTIME_BUILD"
+              }
+            ]
+          }
+        },
+        {
+          "event": "FLEET_RUNTIME_BUILT",
+          "from": "ready",
+          "payload": {
+            "requestId": "runtime-box",
+            "outputs": [
+              "2026\n",
+              "built\n"
+            ],
+            "rawOuts": [
+              "",
+              ""
+            ],
+            "codes": [
+              0,
+              0
+            ],
+            "failures": [
+              "",
+              ""
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_RUNTIME_DEPLOY",
+                "payload": {
+                  "tag": "2026",
+                  "switchTag": "t1",
+                  "switchApps": [
+                    "shop"
+                  ],
+                  "switchOffline": [
+                    "blog"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "FLEET_RUNTIME_UP",
+          "from": "ready",
+          "payload": {
+            "image": "almadar-central-orb:2026"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "switched t1: shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_APP_SECRETS_START"
+            ],
+            "entity": {
+              "busy": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --switch without --runtime is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "switch": [
+                "t1"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --switch needs --runtime"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --hold with --runtime is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "hold": [
+                "t1"
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold prepares apps only; pass --runtime with --switch"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --hold without --only is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "hold": [
+                "t1"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold and --switch need --only, naming every app"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --switch without --only is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "switch": [
+                "t1"
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold and --switch need --only, naming every app"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a tag the server's shell could read is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "hold": [
+                "a b"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: a tag is letters, digits, dashes and underscores (got a b)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --offline without --switch is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "offline": [
+                "blog"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --offline goes with --switch"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--switch-back asks the named target to go back and answers its report",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "switch-back": [
+                "t1"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_SWITCH_BACK",
+                "payload": {
+                  "target": "box",
+                  "tag": "t1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY"
+            ],
+            "entity": {
+              "busy": true
+            }
+          }
+        },
+        {
+          "event": "FLEET_SWITCH_BACK_DONE",
+          "from": "ready",
+          "payload": {
+            "ok": true,
+            "output": "back from switch t1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "back from switch t1"
+                }
+              }
+            ],
+            "entity": {
+              "busy": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty --hold value is refused, never a live deploy (H4)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "hold": [
+                ""
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold, --switch, --switch-back and --offline each need a value"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty --switch value is refused (H4)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "switch": [
+                ""
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold, --switch, --switch-back and --offline each need a value"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty --switch-back value is refused, never a deploy of every app (H4)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "switch-back": [
+                ""
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold, --switch, --switch-back and --offline each need a value"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty --offline value is refused (H4)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "switch": [
+                "t1"
+              ],
+              "offline": [
+                ""
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --hold, --switch, --switch-back and --offline each need a value"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--replace-unreadable with --switch is refused, since the rows were judged at the hold (M2)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "switch": [
+                "t1"
+              ],
+              "runtime": [
+                "true"
+              ],
+              "replace-unreadable": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --replace-unreadable goes with --hold, where the apps are prepared"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--switch-back with --force is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "switch-back": [
+                "t1"
+              ],
+              "force": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --switch-back takes only --target"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "--switch-back with --replace-unreadable is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "switch-back": [
+                "t1"
+              ],
+              "replace-unreadable": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --switch-back takes only --target"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an --offline value that is not an app name is refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "shop"
+              ],
+              "switch": [
+                "t1"
+              ],
+              "offline": [
+                "a;b"
+              ],
+              "runtime": [
+                "true"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: --offline takes app names"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY",
+              "FLEET_RUNTIME_BUILD",
+              "FLEET_SWITCH_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a held app is answered as prepared, not as live (L3)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_RESULTS",
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "busy": true,
+            "hold": "t1"
+          },
+          "payload": {
+            "results": [
+              {
+                "app": "shop",
+                "version": 4,
+                "ok": true,
+                "failures": []
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "prepared shop release 4 under t1, not live"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an app whose rows could not be read is named in the answer (M2)",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_RESULTS",
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "busy": true
+          },
+          "payload": {
+            "results": [
+              {
+                "app": "shop",
+                "version": 4,
+                "ok": true,
+                "failures": [],
+                "note": "rows not checked: no driver"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "ok shop release 4 (rows not checked: no driver)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a switch that left rows unchecked names them",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_RUNTIME_UP",
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "busy": true,
+            "switchTag": "t1",
+            "only": [
+              "shop"
+            ]
+          },
+          "payload": {
+            "image": "i:2",
+            "note": "rows not checked: shop: no driver"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "switched t1: shop\nrows not checked: shop: no driver"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed going back answers status 500",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true,
+            "runtime": {
+              "steps": [
+                "date +%Y",
+                "echo built"
+              ],
+              "context": "/w/ctx",
+              "stack": "/w/stack"
+            }
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_SWITCH_BACK_DONE",
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "busy": true
+          },
+          "payload": {
+            "ok": false,
+            "output": "no switch t1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "no switch t1"
+                }
+              }
+            ]
           }
         }
       ]
