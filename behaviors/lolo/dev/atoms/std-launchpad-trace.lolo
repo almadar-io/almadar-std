@@ -45,12 +45,12 @@ orbital LaunchpadTraceOrbital {
     behaviors : [TraceBehavior] = []
     read : boolean = false
     error : string = ""
+    shown : boolean = false
   }
 
   trait TraceStripReader -> TraceStripPanel {
     config {
       shownBehaviors : number = 128
-      shownEdges : number = 8000
     }
     initial: idle
 
@@ -58,15 +58,10 @@ orbital LaunchpadTraceOrbital {
       INIT -> idle
       TRACE_STRIP_ASK -> idle
         (fetch TraceBehavior { limit: @config.shownBehaviors, orderBy: "lastAt:desc", emit: { success: TRACE_STRIP_GOT, failure: TRACE_STRIP_UNGOT } })
-        (fetch TraceEdge { limit: @config.shownEdges, emit: { success: TRACE_STRIP_EDGES_GOT, failure: TRACE_STRIP_EDGES_UNGOT } })
       TRACE_STRIP_GOT -> idle
         (emit TRACE_STRIP_LISTED { behaviors: ?data })
       TRACE_STRIP_UNGOT -> idle
         (emit TRACE_STRIP_UNREAD { error: ?error })
-      TRACE_STRIP_EDGES_GOT -> idle
-        (emit TRACE_STRIP_EDGES_LISTED { edges: ?data })
-      TRACE_STRIP_EDGES_UNGOT -> idle
-        (emit TRACE_STRIP_UNREAD { error: (str/concat "kernel stages: " ?error) })
     }
 
     emits {
@@ -79,11 +74,6 @@ orbital LaunchpadTraceOrbital {
         error : string!
       }
         @description "The behavior summary rows could not be read."
-        @tier "domain"
-      TRACE_STRIP_EDGES_LISTED -> external {
-        edges : [TraceEdge]!
-      }
-        @description "The dependency and kernel stage edge rows."
         @tier "domain"
     }
 
@@ -99,14 +89,6 @@ orbital LaunchpadTraceOrbital {
         error : string!
       }
         @tier "internal"
-      TRACE_STRIP_EDGES_GOT {
-        data : [TraceEdge]!
-      }
-        @tier "internal"
-      TRACE_STRIP_EDGES_UNGOT {
-        error : string!
-      }
-        @tier "internal"
     }
   }
 
@@ -116,14 +98,26 @@ orbital LaunchpadTraceOrbital {
         @label "Behaviors in the table"
         @description "The table lists this many behaviors, worst time first."
         @tier "presentation"
+      shown : boolean = true
+        @label "On screen at start"
+        @description "Whether the strip is on screen when it starts; it reads only while on screen (TRACE_ON_STAGE, TRACE_OFF_STAGE)."
+        @tier "policy"
     }
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when @config.shown
+        (set @entity.shown true)
         (emit TRACE_STRIP_ASK {})
         (emit TRACE_STRIP_SHOWN {})
-      TRACE_REFRESH -> ready
+      INIT -> ready
+        (emit TRACE_STRIP_SHOWN {})
+      TRACE_ON_STAGE -> ready when (not @entity.shown)
+        (set @entity.shown true)
+        (emit TRACE_STRIP_ASK {})
+      TRACE_OFF_STAGE -> ready
+        (set @entity.shown false)
+      TRACE_REFRESH -> ready when @entity.shown
         (emit TRACE_STRIP_ASK {})
       TRACE_STRIP_LISTED -> ready
         (set @entity.behaviors ?behaviors)
@@ -133,8 +127,6 @@ orbital LaunchpadTraceOrbital {
       TRACE_STRIP_UNREAD -> ready
         (set @entity.error ?error)
         (emit TRACE_STRIP_SHOWN {})
-      TRACE_STRIP_EDGES_LISTED -> ready
-        (emit TRACE_LAYERS_SHOW { edges: ?edges, behavior: "" })
       STRIP_PICKED -> ready
         (emit TRACE_BEHAVIOR_OPEN { behavior: ?behavior })
       STRIP_ROW_PICKED -> ready
@@ -163,12 +155,6 @@ orbital LaunchpadTraceOrbital {
       TRACE_STRIP_SHOWN { }
         @description "Internal: draw the strip."
         @tier "internal"
-      TRACE_LAYERS_SHOW -> external {
-        edges : [TraceEdge]!
-        behavior : string!
-      }
-        @description "The edge rows of all behaviors for the layers view."
-        @tier "internal"
       TRACE_BEHAVIOR_OPEN -> external {
         behavior : string!
       }
@@ -178,11 +164,12 @@ orbital LaunchpadTraceOrbital {
     listens {
       TraceStripReader.TRACE_STRIP_LISTED -> TRACE_STRIP_LISTED
       TraceStripReader.TRACE_STRIP_UNREAD -> TRACE_STRIP_UNREAD
-      TraceStripReader.TRACE_STRIP_EDGES_LISTED -> TRACE_STRIP_EDGES_LISTED
+      StripFold.TRACE_LAYERS_UNREAD -> TRACE_STRIP_UNREAD
       StripLayers.TRACE_LAYER_OPEN -> STRIP_PICKED
-      TRACE_STRIP_EDGES_LISTED {
-        edges : [TraceEdge]!
-      }
+      TRACE_ON_STAGE { }
+        @description "The strip came on screen: read once."
+      TRACE_OFF_STAGE { }
+        @description "The strip left the screen: read nothing until it is back."
       TRACE_STRIP_LISTED {
         behaviors : [TraceBehavior]!
       }
@@ -203,11 +190,17 @@ orbital LaunchpadTraceOrbital {
     }
   }
 
-  trait StripLayers = Layers.traits.TraceLayers {
+  trait StripFold = Layers.traits.TraceLayerFold {
     listens {
-      TraceStrip.TRACE_LAYERS_SHOW -> TRACE_LAYERS_SHOW
+      TraceStrip.TRACE_STRIP_ASK -> TRACE_LAYERS_ASK with { behavior: "" }
     }
   }
 
-  page "/" as LaunchpadTracePage -> TraceStripReader, TraceStrip, StripLayers [access: public]
+  trait StripLayers = Layers.traits.TraceLayers {
+    listens {
+      StripFold.TRACE_LAYERS_FOLDED -> TRACE_LAYERS_SHOW
+    }
+  }
+
+  page "/" as LaunchpadTracePage -> TraceStripReader, TraceStrip, StripFold, StripLayers [access: public]
 }

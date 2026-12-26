@@ -132,6 +132,7 @@ orbital LaunchpadTracesOrbital {
     figuresRead : boolean = false
     behaviorsRead : boolean = false
     error : string = ""
+    shown : boolean = false
   }
 
   trait OperationsReader -> OperationsPanel {
@@ -146,17 +147,19 @@ orbital LaunchpadTracesOrbital {
 
     state idle {
       INIT -> idle
-      TRACE_ASK -> idle
-        (fetch TraceOp { filter: (= (object/get @entity ring) "failed"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_FAILED_GOT, failure: TRACE_FAILED_UNGOT } })
-        (fetch TraceOp { filter: (= (object/get @entity ring) "slow"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_SLOW_GOT, failure: TRACE_SLOW_UNGOT } })
-        (fetch TraceOp { filter: (= (object/get @entity ring) "recent"), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_OPS_GOT, failure: TRACE_OPS_UNGOT } })
-        (fetch TraceFigure { limit: (* 2 @config.shownFigures),orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_GOT, failure: TRACE_FIGURES_UNGOT } })
+      TRACE_ASK -> idle when (= ?behavior "")
         (fetch TraceBehavior { limit: @config.shownBehaviors, orderBy: "lastAt:desc", emit: { success: TRACE_BEHAVIORS_GOT, failure: TRACE_BEHAVIORS_UNGOT } })
-        (fetch TraceEdge { limit: @config.shownEdges, emit: { success: TRACE_EDGES_GOT, failure: TRACE_EDGES_UNGOT } })
         (fetch TraceMinute { limit: @config.shownMinutes, orderBy: "minute:desc", emit: { success: TRACE_MINUTES_GOT, failure: TRACE_MINUTES_UNGOT } })
+      TRACE_ASK -> idle when (!= ?behavior "")
+        (fetch TraceOp { filter: (and (= (object/get @entity ring) "failed") (= (object/get @entity behavior) ?behavior)), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_FAILED_GOT, failure: TRACE_FAILED_UNGOT } })
+        (fetch TraceOp { filter: (and (= (object/get @entity ring) "slow") (= (object/get @entity behavior) ?behavior)), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_SLOW_GOT, failure: TRACE_SLOW_UNGOT } })
+        (fetch TraceOp { filter: (and (= (object/get @entity ring) "recent") (= (object/get @entity behavior) ?behavior)), orderBy: "keptSeq:desc", limit: @config.shownOps, emit: { success: TRACE_OPS_GOT, failure: TRACE_OPS_UNGOT } })
+        (fetch TraceFigure { filter: (= (object/get @entity behavior) ?behavior), limit: (* 2 @config.shownFigures), orderBy: "lastAt:desc", emit: { success: TRACE_FIGURES_GOT, failure: TRACE_FIGURES_UNGOT } })
+        (fetch TraceBehavior { limit: @config.shownBehaviors, orderBy: "lastAt:desc", emit: { success: TRACE_BEHAVIORS_GOT, failure: TRACE_BEHAVIORS_UNGOT } })
+        (fetch TraceEdge { filter: (and (= (object/get @entity behavior) ?behavior) (!= (object/get @entity kind) "kernel-stage")), limit: @config.shownEdges, emit: { success: TRACE_EDGES_GOT, failure: TRACE_EDGES_UNGOT } })
+        (fetch TraceMinute { filter: (= (object/get @entity behavior) ?behavior), limit: @config.shownMinutes, orderBy: "minute:desc", emit: { success: TRACE_MINUTES_GOT, failure: TRACE_MINUTES_UNGOT } })
       TRACE_EDGES_GOT -> idle
-        (emit TRACE_EDGES_LISTED { edges: ?data })
-      TRACE_MINUTES_GOT -> idle
+        (emit TRACE_EDGES_LISTED { edges: ?data })      TRACE_MINUTES_GOT -> idle
         (emit TRACE_MINUTES_LISTED { minutes: ?data })
       TRACE_EDGES_UNGOT -> idle
         (emit TRACE_UNREAD { error: (str/concat "dependencies: " ?error) })
@@ -220,8 +223,10 @@ orbital LaunchpadTracesOrbital {
 
     listens {
       OperationsView.TRACE_ASK -> TRACE_ASK
-      TRACE_ASK { }
-        @description "Read the kept operations, figures and behavior rows."
+      TRACE_ASK {
+        behavior : string!
+      }
+        @description "Read the rows: of every behavior the summary and minute rows, of a picked one everything it shows."
       TRACE_EDGES_GOT {
         data : [TraceEdge]!
       }
@@ -338,19 +343,31 @@ orbital LaunchpadTracesOrbital {
         @label "Behaviors kept in detail"
         @description "Equal to the maxBehaviors of the recorder; said on a behavior whose detail left."
         @tier "policy"
+      shown : boolean = true
+        @label "On screen at start"
+        @description "Whether the page is on screen when it starts; it reads only while on screen (TRACE_ON_STAGE, TRACE_OFF_STAGE)."
+        @tier "policy"
     }
 
     initial: ready
 
     state ready {
-      INIT -> ready
-        (emit TRACE_ASK {})
+      INIT -> ready when @config.shown
+        (set @entity.shown true)
+        (emit TRACE_ASK { behavior: @entity.behavior })
         (emit TRACE_SHOWN {})
-      TRACE_REFRESH -> ready
-        (emit TRACE_ASK {})
+      INIT -> ready
+        (emit TRACE_SHOWN {})
+      TRACE_ON_STAGE -> ready when (not @entity.shown)
+        (set @entity.shown true)
+        (emit TRACE_ASK { behavior: @entity.behavior })
+      TRACE_OFF_STAGE -> ready
+        (set @entity.shown false)
+      TRACE_REFRESH -> ready when @entity.shown
+        (emit TRACE_ASK { behavior: @entity.behavior })
       REFRESH_PRESSED -> ready
         (set @entity.error "")
-        (emit TRACE_ASK {})
+        (emit TRACE_ASK { behavior: @entity.behavior })
       TRACE_OPS_LISTED -> ready
         (set @entity.failedOps (if (= ?ring "failed") ?ops @entity.failedOps))
         (set @entity.slowOps (if (= ?ring "slow") ?ops @entity.slowOps))
@@ -370,7 +387,6 @@ orbital LaunchpadTracesOrbital {
         (emit TRACE_SHOWN {})
       TRACE_EDGES_LISTED -> ready
         (set @entity.edges ?edges)
-        (emit TRACE_LAYERS_SHOW { edges: ?edges, behavior: @entity.behavior })
         (emit TRACE_SHOWN {})
       TRACE_MINUTES_LISTED -> ready
         (set @entity.minutes ?minutes)
@@ -382,17 +398,62 @@ orbital LaunchpadTracesOrbital {
         (set @entity.behavior ?id)
         (set @entity.tab "overview")
         (set @entity.selected "")
-        (emit TRACE_ASK {})
+        (set @entity.ops [])
+        (set @entity.failedOps [])
+        (set @entity.slowOps [])
+        (set @entity.recentOps [])
+        (set @entity.figures [])
+        (set @entity.edges [])
+        (set @entity.minutes [])
+        (set @entity.opsRead false)
+        (set @entity.figuresRead false)
+        (emit TRACE_LAYERS_CLEAR {})
+        (emit TRACE_ASK { behavior: ?id })
+        (emit TRACE_SHOWN {})
+      BEHAVIOR_OPEN -> ready when @entity.shown
+        (set @entity.behavior ?behavior)
+        (set @entity.tab "overview")
+        (set @entity.selected "")
+        (set @entity.ops [])
+        (set @entity.failedOps [])
+        (set @entity.slowOps [])
+        (set @entity.recentOps [])
+        (set @entity.figures [])
+        (set @entity.edges [])
+        (set @entity.minutes [])
+        (set @entity.opsRead false)
+        (set @entity.figuresRead false)
+        (emit TRACE_LAYERS_CLEAR {})
+        (emit TRACE_ASK { behavior: ?behavior })
         (emit TRACE_SHOWN {})
       BEHAVIOR_OPEN -> ready
         (set @entity.behavior ?behavior)
         (set @entity.tab "overview")
         (set @entity.selected "")
-        (emit TRACE_ASK {})
+        (set @entity.ops [])
+        (set @entity.failedOps [])
+        (set @entity.slowOps [])
+        (set @entity.recentOps [])
+        (set @entity.figures [])
+        (set @entity.edges [])
+        (set @entity.minutes [])
+        (set @entity.opsRead false)
+        (set @entity.figuresRead false)
+        (emit TRACE_LAYERS_CLEAR {})
         (emit TRACE_SHOWN {})
       BACK_PRESSED -> ready
         (set @entity.behavior "")
         (set @entity.selected "")
+        (set @entity.ops [])
+        (set @entity.failedOps [])
+        (set @entity.slowOps [])
+        (set @entity.recentOps [])
+        (set @entity.figures [])
+        (set @entity.edges [])
+        (set @entity.minutes [])
+        (set @entity.opsRead false)
+        (set @entity.figuresRead false)
+        (emit TRACE_ASK { behavior: "" })
         (emit TRACE_SHOWN {})
       TAB_PICKED -> ready
         (set @entity.tab ?tabId)
@@ -796,17 +857,17 @@ orbital LaunchpadTracesOrbital {
     }
 
     emits {
-      TRACE_ASK -> external { }
-        @description "Ask the reader for the kept operations, figures and behavior rows."
+      TRACE_ASK -> external {
+        behavior : string!
+      }
+        @description "Ask the reader for the rows of the page as it stands (behavior empty on the overview)."
         @tier "internal"
       TRACE_SHOWN { }
         @description "Internal: draw the page."
         @tier "internal"
-      TRACE_LAYERS_SHOW -> external {
-        edges : [TraceEdge]!
-        behavior : string!
-      }
-        @description "The edge rows of the picked behavior for the layers view."
+      TRACE_LAYERS_CLEAR -> external { }
+        @description "Another behavior was picked: empty the layers view."
+        @tier "internal"
         @tier "internal"
     }
 
@@ -815,6 +876,7 @@ orbital LaunchpadTracesOrbital {
       OperationsReader.TRACE_FIGURES_LISTED -> TRACE_FIGURES_LISTED
       OperationsReader.TRACE_BEHAVIORS_LISTED -> TRACE_BEHAVIORS_LISTED
       OperationsReader.TRACE_UNREAD -> TRACE_UNREAD
+      DetailFold.TRACE_LAYERS_UNREAD -> TRACE_UNREAD
       OperationsReader.TRACE_EDGES_LISTED -> TRACE_EDGES_LISTED
       OperationsReader.TRACE_MINUTES_LISTED -> TRACE_MINUTES_LISTED
       TRACE_EDGES_LISTED {
@@ -837,7 +899,11 @@ orbital LaunchpadTracesOrbital {
         error : string!
       }
       TRACE_REFRESH { }
-        @description "New operations were kept, or the page was shown: read again."
+        @description "New operations were kept: read again while on screen."
+      TRACE_ON_STAGE { }
+        @description "The page came on screen: read once."
+      TRACE_OFF_STAGE { }
+        @description "The page left the screen: read nothing until it is back."
       REFRESH_PRESSED { }
         @description "The Refresh button."
       BEHAVIOR_PICKED {
@@ -867,11 +933,18 @@ orbital LaunchpadTracesOrbital {
     }
   }
 
-  trait DetailLayers = Layers.traits.TraceLayers {
+  trait DetailFold = Layers.traits.TraceLayerFold {
     listens {
-      OperationsView.TRACE_LAYERS_SHOW -> TRACE_LAYERS_SHOW
+      OperationsView.TRACE_ASK -> TRACE_LAYERS_ASK when (!= ?behavior "")
     }
   }
 
-  page "/" as LaunchpadTracesPage -> OperationsReader, OperationsView, DetailLayers [access: public]
+  trait DetailLayers = Layers.traits.TraceLayers {
+    listens {
+      OperationsView.TRACE_LAYERS_CLEAR -> TRACE_LAYERS_CLEAR
+      DetailFold.TRACE_LAYERS_FOLDED -> TRACE_LAYERS_SHOW
+    }
+  }
+
+  page "/" as LaunchpadTracesPage -> OperationsReader, OperationsView, DetailFold, DetailLayers [access: public]
 }

@@ -254,6 +254,7 @@ orbital TraceStoreOrbital {
 
   ;; fixed slot ids: an upsert on a used slot replaces its row
   entity TraceOp [persistent: trace_ops, store: TraceRows] {
+    @index { fields: ["ring", "behavior"], orderBy: "keptSeq:desc" }
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
@@ -297,6 +298,7 @@ orbital TraceStoreOrbital {
   }
 
   entity TraceFigure [persistent: trace_figures, store: TraceRows] {
+    @index { fields: ["behavior"], orderBy: "lastAt:desc" }
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
@@ -354,6 +356,7 @@ orbital TraceStoreOrbital {
 
   ;; one row per dependency of a behavior, its id the key; access lines are TraceFigure's
   entity TraceEdge [persistent: trace_edges, store: TraceRows] {
+    @index { fields: ["behavior"] }
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)
@@ -375,6 +378,7 @@ orbital TraceStoreOrbital {
 
   ;; fixed slot ids, one per side, behavior and minute of the kept span; access lines are TraceFigure's
   entity TraceMinute [persistent: trace_minutes, store: TraceRows] {
+    @index { fields: ["behavior"], orderBy: "minute:desc" }
     @read true
     @read public "Names and timings of what the launchpad opened, no row values: shown to whoever can open its home page."
     @create (= @user.program true)

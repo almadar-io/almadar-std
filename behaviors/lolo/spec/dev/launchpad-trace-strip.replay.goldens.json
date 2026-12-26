@@ -13,15 +13,50 @@
           "entity": {
             "id": "v",
             "behaviors": [
-              { "id": "server|chat", "side": "server", "behavior": "chat", "ops": 1, "failed": 0, "slow": 0, "worstNs": 1234567 },
-              { "id": "browser|shop", "side": "browser", "behavior": "shop", "ops": 3, "failed": 0, "slow": 0, "worstNs": 5000000 },
-              { "id": "browser|game", "side": "browser", "behavior": "game", "ops": 2, "failed": 0, "slow": 0, "worstNs": 950000000 },
-              { "id": "server|game", "side": "server", "behavior": "game", "ops": 4, "failed": 1, "slow": 2, "worstNs": 900000000 }
+              {
+                "id": "server|chat",
+                "side": "server",
+                "behavior": "chat",
+                "ops": 1,
+                "failed": 0,
+                "slow": 0,
+                "worstNs": 1234567
+              },
+              {
+                "id": "browser|shop",
+                "side": "browser",
+                "behavior": "shop",
+                "ops": 3,
+                "failed": 0,
+                "slow": 0,
+                "worstNs": 5000000
+              },
+              {
+                "id": "browser|game",
+                "side": "browser",
+                "behavior": "game",
+                "ops": 2,
+                "failed": 0,
+                "slow": 0,
+                "worstNs": 950000000
+              },
+              {
+                "id": "server|game",
+                "side": "server",
+                "behavior": "game",
+                "ops": 4,
+                "failed": 1,
+                "slow": 2,
+                "worstNs": 900000000
+              }
             ],
             "read": true,
             "error": ""
           },
-          "options": { "render": true, "renderProps": true },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
           "expect": {
             "fired": true,
             "rendered": [
@@ -52,8 +87,16 @@
           "from": "ready",
           "event": "TRACE_STRIP_SHOWN",
           "payload": {},
-          "entity": { "id": "v", "behaviors": [], "read": true, "error": "" },
-          "options": { "render": true, "renderProps": true },
+          "entity": {
+            "id": "v",
+            "behaviors": [],
+            "read": true,
+            "error": ""
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
           "expect": {
             "fired": true,
             "rendered": [
@@ -76,11 +119,22 @@
           "trait": "TraceStrip",
           "from": "ready",
           "event": "STRIP_ROW_PICKED",
-          "payload": { "id": "game" },
-          "entity": { "id": "v" },
+          "payload": {
+            "id": "game"
+          },
+          "entity": {
+            "id": "v"
+          },
           "expect": {
             "fired": true,
-            "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }]
+            "emits": [
+              {
+                "event": "TRACE_BEHAVIOR_OPEN",
+                "payload": {
+                  "behavior": "game"
+                }
+              }
+            ]
           }
         }
       ]
@@ -92,27 +146,129 @@
           "trait": "TraceStrip",
           "from": "ready",
           "event": "STRIP_PICKED",
-          "payload": { "behavior": "game" },
-          "entity": { "id": "v" },
+          "payload": {
+            "behavior": "game"
+          },
+          "entity": {
+            "id": "v"
+          },
           "expect": {
             "fired": true,
-            "emits": [{ "event": "TRACE_BEHAVIOR_OPEN", "payload": { "behavior": "game" } }]
+            "emits": [
+              {
+                "event": "TRACE_BEHAVIOR_OPEN",
+                "payload": {
+                  "behavior": "game"
+                }
+              }
+            ]
           }
         }
       ]
     },
     {
-      "id": "listed-stage-edges-are-sent-to-the-layers-view",
+      "id": "the-strip-reader-reads-no-edges",
+      "steps": [
+        {
+          "trait": "TraceStripReader",
+          "from": "idle",
+          "event": "TRACE_STRIP_ASK",
+          "payload": {},
+          "entity": {
+            "id": "v"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "TraceBehavior"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refresh-while-hidden-asks-nothing",
       "steps": [
         {
           "trait": "TraceStrip",
           "from": "ready",
-          "event": "TRACE_STRIP_EDGES_LISTED",
-          "payload": { "edges": [] },
-          "entity": { "id": "v" },
+          "event": "TRACE_REFRESH",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "shown": false
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "coming-on-stage-asks-once",
+      "steps": [
+        {
+          "trait": "TraceStrip",
+          "from": "ready",
+          "event": "TRACE_ON_STAGE",
+          "payload": {},
+          "entity": {
+            "id": "v",
+            "shown": false
+          },
           "expect": {
             "fired": true,
-            "emits": [{ "event": "TRACE_LAYERS_SHOW", "payload": { "edges": [], "behavior": "" } }]
+            "exactEmits": [
+              {
+                "event": "TRACE_STRIP_ASK",
+                "payload": {}
+              },
+              {
+                "event": "TRACE_STRIP_GOT",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              },
+              {
+                "event": "TRACE_STRIP_LISTED",
+                "payload": {
+                  "behaviors": []
+                }
+              },
+              {
+                "event": "TRACE_LAYERS_GOT",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              },
+              {
+                "event": "TRACE_LAYERS_FOLDED",
+                "payload": {
+                  "behavior": "",
+                  "rows": []
+                }
+              },
+              {
+                "event": "TRACE_STRIP_SHOWN",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shown": true
+            }
+          }
+        },
+        {
+          "trait": "TraceStrip",
+          "event": "TRACE_ON_STAGE",
+          "payload": {},
+          "expect": {
+            "fired": false
           }
         }
       ]

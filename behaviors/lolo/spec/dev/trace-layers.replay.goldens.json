@@ -3,7 +3,46 @@
   "trait": "TraceLayers",
   "cases": [
     {
-      "id": "the-layers-are-charted-upstream-first-and-an-untimed-layer-is-left-out",
+      "id": "the-stage-edges-fold-into-layer-rows-and-an-untimed-layer-is-left-out",
+      "steps": [
+        {
+          "trait": "TraceLayerFold",
+          "from": "idle",
+          "event": "TRACE_LAYERS_GOT",
+          "payload": {
+            "data": [
+              { "id": "g-effects", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 10, "totalNs": 1000000000, "worstNs": 90000000, "buckets": [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "g-step", "side": "server", "behavior": "game", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 3000000000, "worstNs": 20000000, "buckets": [98, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 1 },
+              { "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 500000000, "worstNs": 3000000, "buckets": [99, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
+              { "id": "g-wait", "side": "server", "behavior": "game", "from": "door", "to": "mailbox wait", "kind": "kernel-stage", "count": 5, "totalNs": 0, "worstNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+            ]
+          },
+          "entity": { "id": "v", "asked": "" },
+          "expect": {
+            "fired": true,
+            "exactEmits": [{ "event": "TRACE_LAYERS_FOLDED", "payload": { "behavior": "", "rows": [
+              { "id": "server/step", "side": "server", "stage": "step", "layer": "Server: trait logic", "about": "The app's state machines on the server, effects included.", "calls": 200, "timed": 200, "typical": "≤ 1 ms", "tail": "≤ 4 ms", "worst": "20 ms", "failed": 1, "totalNs": 3500000000, "slowestIn": "game", "open": "game" },
+              { "id": "server/effects", "side": "server", "stage": "effects", "layer": "Server: effects", "about": "Running effect lines; part of trait logic.", "calls": 10, "timed": 10, "typical": "≤ 100 ms", "tail": "≤ 100 ms", "worst": "90 ms", "failed": 0, "totalNs": 1000000000, "slowestIn": "game", "open": "game" }
+            ] } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-older-answer-does-not-show-under-a-newer-pick",
+      "steps": [
+        {
+          "trait": "TraceLayerFold",
+          "from": "idle",
+          "event": "TRACE_LAYERS_GOT",
+          "payload": { "data": [{ "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 1, "totalNs": 1000000, "worstNs": 1000000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }] },
+          "entity": { "id": "v", "asked": "game" },
+          "expect": { "fired": false }
+        }
+      ]
+    },
+    {
+      "id": "the-layers-are-charted-upstream-first",
       "steps": [
         {
           "trait": "TraceLayers",
@@ -11,11 +50,9 @@
           "event": "TRACE_LAYERS_SHOW",
           "payload": {
             "behavior": "",
-            "edges": [
-              { "id": "g-effects", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 10, "totalNs": 1000000000, "worstNs": 90000000, "buckets": [0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0], "failed": 0 },
-              { "id": "g-step", "side": "server", "behavior": "game", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 3000000000, "worstNs": 20000000, "buckets": [98, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 1 },
-              { "id": "s-step", "side": "server", "behavior": "shop", "from": "mailbox wait", "to": "step", "kind": "kernel-stage", "count": 100, "totalNs": 500000000, "worstNs": 3000000, "buckets": [99, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 },
-              { "id": "g-wait", "side": "server", "behavior": "game", "from": "door", "to": "mailbox wait", "kind": "kernel-stage", "count": 5, "totalNs": 0, "worstNs": 0, "buckets": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0 }
+            "rows": [
+              { "id": "server/step", "side": "server", "stage": "step", "layer": "Server: trait logic", "about": "The app's state machines on the server, effects included.", "calls": 200, "timed": 200, "typical": "≤ 1 ms", "tail": "≤ 4 ms", "worst": "20 ms", "failed": 1, "totalNs": 3500000000, "slowestIn": "game", "open": "game" },
+              { "id": "server/effects", "side": "server", "stage": "effects", "layer": "Server: effects", "about": "Running effect lines; part of trait logic.", "calls": 10, "timed": 10, "typical": "≤ 100 ms", "tail": "≤ 100 ms", "worst": "90 ms", "failed": 0, "totalNs": 1000000000, "slowestIn": "game", "open": "game" }
             ]
           },
           "entity": { "id": "v" },
@@ -52,7 +89,7 @@
           "trait": "TraceLayers",
           "from": "ready",
           "event": "TRACE_LAYERS_SHOW",
-          "payload": { "behavior": "", "edges": [] },
+          "payload": { "behavior": "", "rows": [] },
           "entity": { "id": "v" },
           "options": { "render": true, "renderProps": true },
           "expect": {

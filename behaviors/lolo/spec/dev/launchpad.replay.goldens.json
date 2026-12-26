@@ -3,7 +3,7 @@
   "trait": "LaunchpadHome",
   "cases": [
     {
-      "id": "the-traces-section-asks-for-the-kept-rows-on-init-and-on-refresh",
+      "id": "the-traces-section-reads-only-while-on-stage",
       "steps": [
         {
           "session": "tab",
@@ -11,8 +11,29 @@
           "from": "ready",
           "event": "INIT",
           "payload": {},
-          "entity": { "id": "t", "ops": [], "figures": [], "selected": "", "opsRead": false, "figuresRead": false, "error": "" },
-          "expect": { "fired": true, "emits": [{ "event": "TRACE_ASK" }, { "event": "TRACE_SHOWN" }] }
+          "entity": { "id": "t", "ops": [], "figures": [], "behavior": "", "selected": "", "opsRead": false, "figuresRead": false, "error": "", "shown": false },
+          "expect": { "fired": true, "exactEmits": [{ "event": "TRACE_SHOWN", "payload": {} }] }
+        },
+        {
+          "session": "tab",
+          "trait": "OperationsView",
+          "event": "TRACE_REFRESH",
+          "payload": {},
+          "expect": { "fired": false }
+        },
+        {
+          "session": "tab",
+          "trait": "OperationsView",
+          "event": "TRACE_ON_STAGE",
+          "payload": {},
+          "expect": { "fired": true, "emits": [{ "event": "TRACE_ASK", "payload": { "behavior": "" } }] }
+        },
+        {
+          "session": "tab",
+          "trait": "OperationsView",
+          "event": "TRACE_ON_STAGE",
+          "payload": {},
+          "expect": { "fired": false }
         },
         {
           "session": "tab",

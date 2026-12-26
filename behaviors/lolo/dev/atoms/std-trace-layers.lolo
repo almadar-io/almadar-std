@@ -1,6 +1,6 @@
 app std-trace-layers [
   version: "1.0.0",
-  description: "std-trace-layers — where the time goes, per layer from upstream to downstream: a bar chart of the total seconds of each layer and a table of calls, typical, p99, worst and failures. The edge rows arrive with TRACE_LAYERS_SHOW; it reads and writes nothing.",
+  description: "std-trace-layers — where the time goes, per layer from upstream to downstream: a bar chart of the total seconds of each layer and a table of calls, typical, p99, worst and failures. TraceLayerFold reads the kernel stage edge rows on TRACE_LAYERS_ASK and folds them into layer rows on the server, so no stage edge row leaves it; TraceLayers draws the rows of TRACE_LAYERS_SHOW. It writes nothing.",
   egress: []
 ]
 ;; @capabilities "chart where the time of traced operations goes, layer by layer"
@@ -30,9 +30,10 @@ orbital TraceLayersOrbital {
     @update anyone
     @delete none "Never removed by a step: the row ends with its session."
     id : string!
+    asked : string = ""
   }
 
-  trait TraceLayers -> TraceLayersPanel [client] {
+  trait TraceLayerFold -> TraceLayersPanel [server] {
     config {
       bucketsMs : [number] = [1, 2, 4, 8, 16, 33, 50, 100, 250, 500, 1000, 2500, 5000]
         @label "Time buckets (ms)"
@@ -50,17 +51,25 @@ orbital TraceLayersOrbital {
         @label "Layers"
         @description "The layers in upstream order: the side and kernel stage of each, its name and what happens in it."
         @tier "policy"
+      shownEdges : number = 8000
+        @label "Stage edge rows read"
+        @description "The most kernel stage edge rows one fold reads."
+        @tier "policy"
     }
-    initial: ready
+    initial: idle
 
-    state ready {
-      INIT -> ready
-        (render-ui main { type: box, children: [] })
-      TRACE_LAYERS_SHOW -> ready
-        (render-ui main { type: stack, direction: vertical, gap: none, children: [(let ((picked : string ?behavior)
-              (stageEdges : [TraceEdge] (array/filter ?edges (fn e (and (= @e.kind "kernel-stage") (!= @e.from "asks"))))))
+    state idle {
+      INIT -> idle
+      TRACE_LAYERS_ASK -> idle
+        (set @entity.asked ?behavior)
+        (fetch TraceEdge { filter: (and (= (object/get @entity kind) "kernel-stage") (or (= ?behavior "") (= (object/get @entity behavior) ?behavior))), limit: @config.shownEdges, emit: { success: TRACE_LAYERS_GOT, failure: TRACE_LAYERS_UNGOT } })
+      TRACE_LAYERS_UNGOT -> idle
+        (emit TRACE_LAYERS_UNREAD { error: (str/concat "kernel stages: " ?error) })
+      TRACE_LAYERS_GOT -> idle when (or (= @entity.asked "") (not (array/some ?data (fn d (!= @d.behavior @entity.asked)))))
+        (emit TRACE_LAYERS_FOLDED { behavior: @entity.asked, rows: (let ((picked : string @entity.asked)
+              (stageEdges : [TraceEdge] (array/filter ?data (fn e (and (= @e.kind "kernel-stage") (!= @e.from "asks"))))))
           (let ((edges : [TraceEdge] (array/filter @stageEdges (fn e (or (= @picked "") (= @e.behavior @picked))))))
-            (let ((rows : [TraceLayerRow] (array/filter (array/map @config.layers (fn l
+            (array/filter (array/map @config.layers (fn l
                     (let ((mine : [TraceEdge] (array/filter @edges (fn e (and (= @e.side @l.side) (= @e.to @l.stage))))))
                       (let ((merged : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn j (array/sum (array/map @mine (fn c (default (array/nth @c.buckets @j) 0))))))))
                         (let ((timed : number (array/sum @merged))
@@ -81,7 +90,50 @@ orbital TraceLayersOrbital {
                                     slowestIn: (if (= (array/len @mine) 0) "" @slowest.name),
                                     open: (if (and (= @picked "") (> (array/len @mine) 0)) @slowest.name "") }))
                               @row)))))))
-                    (fn r (> @r.timed 0)))))
+                    (fn r (> @r.timed 0))))) })
+    }
+
+    emits {
+      TRACE_LAYERS_FOLDED -> external {
+        rows : [TraceLayerRow]!
+        behavior : string!
+      }
+        @description "The layer rows of the folded edge rows."
+        @tier "domain"
+      TRACE_LAYERS_UNREAD -> external {
+        error : string!
+      }
+        @description "The stage edge rows could not be read."
+        @tier "domain"
+    }
+
+    listens {
+      TRACE_LAYERS_ASK {
+        behavior : string!
+      }
+        @description "Read and fold the stage edges; an empty behavior means all behaviors."
+      TRACE_LAYERS_GOT {
+        data : [TraceEdge]!
+      }
+        @tier "internal"
+      TRACE_LAYERS_UNGOT {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait TraceLayers -> TraceLayersPanel [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main { type: box, children: [] })
+      TRACE_LAYERS_CLEAR -> ready
+        (render-ui main { type: box, children: [] })
+      TRACE_LAYERS_SHOW -> ready
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [(let ((picked : string ?behavior)
+              (rows : [TraceLayerRow] ?rows))
               (let ((browser : [TraceLayerRow] (array/filter @rows (fn r (and (= @r.side "browser") (array/some ["mailbox wait", "step", "asks"] (fn s (= @s @r.stage)))))))
                     (server : [TraceLayerRow] (array/filter @rows (fn r (and (= @r.side "server") (array/some ["mailbox wait", "step", "asks"] (fn s (= @s @r.stage))))))))
                 (let ((apart : [TraceLayerRow] (if (> (array/len @browser) 0) @browser (if (> (array/len @server) 0) @server @rows))))
@@ -103,7 +155,7 @@ orbital TraceLayersOrbital {
                              { key: "worst", field: "worst", label: "Worst", align: right, width: "4.5rem" },
                              { key: "failed", field: "failed", label: "Failed", format: number, emptyOnZero: true, align: right, width: "4.25rem" }]
                             (if (= @picked "") [{ key: "slowestIn", field: "slowestIn", label: "Most in", wrap: true, width: "minmax(10.5rem, 1fr)" }] [])) }
-                      ] }]) }] }))))))] })
+                      ] }]) }] }))))] })
       TRACE_LAYER_PICKED -> ready when (!= (default ?row.open "") "")
         (emit TRACE_LAYER_OPEN { behavior: (default ?row.open "") })
     }
@@ -117,10 +169,12 @@ orbital TraceLayersOrbital {
 
     listens {
       TRACE_LAYERS_SHOW {
-        edges : [TraceEdge]!
+        rows : [TraceLayerRow]!
         behavior : string!
       }
-        @description "Draw the layers of these edge rows; an empty behavior means all behaviors."
+        @description "Draw these layer rows; an empty behavior means all behaviors."
+      TRACE_LAYERS_CLEAR { }
+        @description "Draw nothing until the next rows arrive."
       TRACE_LAYER_PICKED {
         id : string!
         row : TraceLayerRow
@@ -129,5 +183,5 @@ orbital TraceLayersOrbital {
     }
   }
 
-  page "/" as TraceLayersPage -> TraceLayers [access: public]
+  page "/" as TraceLayersPage -> TraceLayerFold, TraceLayers [access: public]
 }
