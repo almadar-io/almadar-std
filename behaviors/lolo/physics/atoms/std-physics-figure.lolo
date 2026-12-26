@@ -1,0 +1,235 @@
+app std-physics-figure [
+  version: "1.0.0",
+  description: "std-physics-figure - builds a jointed figure from a skinned glTF skeleton for the bodies node of the physics engine, pure arithmetic, no I/O. FIGURE_PREPARE { tag, nodes, skin, animations, clips, parts, tall } takes what std-gltf-read answers, computes the rest place and turn of every node, one capsule per part, a joint from every part to the nearest ancestor bone with a part and one record per skin joint, and answers FIGURE_NEEDS { tag, accessors } with the accessors to read. FIGURE_RUN { tag, accessors } (std-gltf-read's GLTF_BYTES rows) checks the clips' keys and answers FIGURE_DONE { tag, bodies, joints, bones, clips, keys, binds }. Every refusal is FIGURE_FAILED { tag, message }. Units are metres, kilograms and radians, quaternions are x y z w, y is up, the figure faces +z and its left is +x; tall is metres per model unit."
+]
+;; @capabilities "ragdoll from a skinned model, capsules and joints from a skeleton, animation clips as key buffers"
+
+type GltfNode = { name : string?, mesh : number?, skin : number?, children : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type GltfSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type GltfTarget = { node : number?, path : string! }
+type GltfChannel = { sampler : number!, target : GltfTarget! }
+type GltfSampler = { input : number!, output : number!, interpolation : string? }
+type GltfAnimation = { name : string?, channels : [GltfChannel]!, samplers : [GltfSampler]! }
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number! }
+type FigPart = { bone : string!, to : string, length : number, across : "x" | "z"!, radius : number!, mass : number!, friction : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, damping : number! }
+type FigBone = { name : string!, parent : number!, body : number!, tx : number!, ty : number!, tz : number!, qx : number!, qy : number!, qz : number!, qw : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type FigTrack = { bone : number!, turn : number!, turns : number!, place : number!, places : number! }
+type FigClip = { name : string!, seconds : number!, tracks : [FigTrack]! }
+type FigBytes = { index : number!, count : number!, components : number!, data : bytes! }
+type FigSegment = { node : number!, origin : [number]!, along : [number]!, problem : string! }
+type FigFrame = { q : [number]!, mid : [number]!, half : number!, problem : string! }
+type FigPair = { a : number!, b : number! }
+type FigPlan = { clip : number!, bone : number!, path : string!, input : number!, output : number!, interpolation : string! }
+type FigTime = { index : number!, count : number!, last : number!, even : boolean! }
+type FigKey = { index : number!, offset : number! }
+type FigRot = { q : [number]!, v : [number]! }
+
+orbital PhysicsFigureOrbital {
+  entity FigureRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    err : string @description "The failure message; blank while the request is sound." = ""
+    prepared : boolean @description "True once a FIGURE_PREPARE passed every check, so FIGURE_RUN has a figure to finish." = false
+    nodes : [GltfNode] = []
+    skinJoints : [number] @description "The node index of every bone, in skin.joints order." = []
+    inverseBinds : number @description "The accessor of the skin's inverse bind matrices; -1 when the skin has none." = -1
+    anims : [GltfAnimation] = []
+    clipNames : [string] = []
+    parts : [FigPart] = []
+    tall : number = 1
+    names : [string] @description "The name of every node, blank when it has none." = []
+    parentOf : [number] @description "The parent node of every node; -1 for a root." = []
+    chainOf : [[number]] @description "Per node the nodes from its root down to itself." = []
+    partNode : [number] @description "Per part the node of its bone." = []
+    worldQ : [[number]] @description "Per node its rest turn in model space." = []
+    worldP : [[number]] @description "Per node its rest place in model space, in model units." = []
+    chains : [[[number]]] @description "Quaternion products waiting to be multiplied, each list left to right." = []
+    products : [[number]] = []
+    rotJobs : [FigRot] @description "Vectors waiting to be turned." = []
+    rotated : [[number]] = []
+    phase : number @description "Which table the running multiplication feeds: 1 node turns, 2 node places, 3 joints and bones." = 0
+    segments : [FigSegment] @description "Per part its bone's origin and the way to its end, in metres." = []
+    frames : [FigFrame] @description "Per part the turn, middle and half length of its capsule." = []
+    bodies : [PhysBody] = []
+    pairs : [FigPair] @description "Per joint the parent part and the child part, from the root outwards." = []
+    joints : [PhysJoint] = []
+    boneBody : [number] @description "Per bone the part on it; -1 for none." = []
+    bones : [FigBone] = []
+    plan : [FigPlan] @description "Per clip channel that moves a bone, the accessors it reads." = []
+    needs : [number] @description "The accessors asked for, each once." = []
+    given : [FigBytes] = []
+    givenAt : [number] @description "The accessor each given row holds." = []
+    times : [FigTime] @description "Per distinct times accessor its key count, end and whether its keys are evenly spaced." = []
+    keyAt : [FigKey] @description "Per distinct key accessor its first 32-bit word inside keys." = []
+    seconds : [number] @description "Per wanted clip its length in seconds." = []
+  }
+
+  trait PhysicsFigure -> @rebindable FigureRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      FIGURE_PREPARE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.prepared false)
+        (set @entity.nodes ?nodes)
+        (set @entity.skinJoints ?skin.joints)
+        (set @entity.inverseBinds (default ?skin.inverseBindMatrices -1))
+        (set @entity.anims ?animations)
+        (set @entity.clipNames ?clips)
+        (set @entity.parts ?parts)
+        (set @entity.tall ?tall)
+        (set @entity.names (array/map @entity.nodes (fn n (default @n.name ""))))
+        (set @entity.parentOf (array/map (array/range 0 (array/len @entity.nodes)) (fn i (array/findIndex @entity.nodes (fn n (array/includes (default @n.children []) @i))))))
+        (set @entity.chainOf (array/map (array/range 0 (array/len @entity.nodes)) (fn i (array/reduce (array/range 0 (array/len @entity.nodes)) (list @i) (fn acc s (let ((p (default (array/nth @entity.parentOf (default (array/first @acc) 0)) -1))) (if (< @p 0) @acc (array/prepend @acc @p))))))))
+        (set @entity.partNode (array/map @entity.parts (fn p (default (array/find @entity.skinJoints (fn j (= (default (array/nth @entity.names @j) "") @p.bone))) -1))))
+        (set @entity.err (if (< (array/len @entity.parts) 1) "no parts given" (if (<= @entity.tall 0) "tall must be more than 0" (if (< @entity.inverseBinds 0) "skin: no inverse bind matrices" (default (array/find (array/map @entity.parts (fn p (if (not (array/some @entity.skinJoints (fn j (= (default (array/nth @entity.names @j) "") @p.bone)))) (str/concat "part " @p.bone ": the skeleton has no such bone") (if (> (array/len (array/filter @entity.parts (fn o (= @o.bone @p.bone)))) 1) (str/concat "part " @p.bone ": given twice") (if (= (= @p.to null) (= @p.length null)) (str/concat "part " @p.bone ": give either to or length") (if (and (!= @p.to null) (not (array/some @entity.skinJoints (fn j (= (default (array/nth @entity.names @j) "") (default @p.to "")))))) (str/concat "part " @p.bone ": no such bone to reach: " (default @p.to "")) "")))))) (fn m (!= @m ""))) "")))))
+        (emit FIG_NAMED { })
+
+      FIG_NAMED -> idle when (!= @entity.err "")
+        (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
+      FIG_NAMED -> idle when (= @entity.err "")
+        (set @entity.plan (array/flatten (array/map (array/range 0 (array/len @entity.clipNames)) (fn c (let ((a (default (array/find @entity.anims (fn an (= (default @an.name "") (default (array/nth @entity.clipNames @c) "")))) { channels: [], samplers: [] }))) (array/map (array/filter @a.channels (fn ch (and (array/includes @entity.skinJoints (default @ch.target.node -1)) (or (= @ch.target.path "rotation") (= @ch.target.path "translation"))))) (fn ch (let ((s (default (array/nth @a.samplers @ch.sampler) { input: -1, output: -1 }))) { clip: @c, bone: (array/indexOf @entity.skinJoints (default @ch.target.node -1)), path: @ch.target.path, input: @s.input, output: @s.output, interpolation: (default @s.interpolation "LINEAR") }))))))))
+        (set @entity.needs (array/unique (array/concat (list @entity.inverseBinds) (array/flatten (array/map @entity.plan (fn p (list @p.input @p.output)))))))
+        (set @entity.err (let ((missing (default (array/find @entity.clipNames (fn name (not (array/some @entity.anims (fn an (= (default @an.name "") @name)))))) "")) (bent (array/find @entity.plan (fn p (!= @p.interpolation "LINEAR"))))) (if (!= @missing "") (str/concat "clip " @missing ": not in this model") (if (!= @bent null) (str/concat "clip " (default (array/nth @entity.clipNames (default @bent.clip 0)) "") ", " (default (array/nth @entity.names (default (array/nth @entity.skinJoints (default @bent.bone 0)) 0)) "") ": only LINEAR keys are read") (let ((shifted (array/find @entity.skinJoints (fn j (array/some (default (array/nth @entity.chainOf @j) []) (fn c (and (not (array/includes @entity.skinJoints @c)) (let ((n (default (array/nth @entity.nodes @c) { name: "" }))) (or (array/some (default (object/get @n "translation") (list 0 0 0)) (fn v (> (math/abs @v) 0.000001))) (< (math/abs (default (array/nth (default (object/get @n "rotation") (list 0 0 0 1)) 3) 1)) 0.999999999999)))))))))) (if (!= @shifted null) (str/concat (default (array/nth @entity.names (default @shifted 0)) "") ": its skeleton stands under a moved node") (let ((scaled (array/find @entity.skinJoints (fn j (array/some (default (array/nth @entity.chainOf @j) []) (fn c (array/some (default (object/get (default (array/nth @entity.nodes @c) { name: "" }) "scale") (list 1 1 1)) (fn s (> (math/abs (- @s 1)) 0.001))))))))) (if (!= @scaled null) (str/concat (default (array/nth @entity.names (default @scaled 0)) "") ": a scaled skeleton is not read") ""))))))))
+        (emit FIG_CHECKED { })
+
+      FIG_CHECKED -> idle when (!= @entity.err "")
+        (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
+      FIG_CHECKED -> idle when (= @entity.err "")
+        (set @entity.chains (array/map @entity.chainOf (fn ch (array/map @ch (fn n (default (object/get (default (array/nth @entity.nodes @n) { name: "" }) "rotation") (list 0 0 0 1)))))))
+        (set @entity.rotJobs [])
+        (set @entity.phase 1)
+        (emit FIG_MUL { })
+
+      FIG_MUL -> idle
+        (set @entity.products (array/map @entity.chains (fn ch (array/reduce @ch (list 0 0 0 1) (fn a b (let ((ax (default (array/nth @a 0) 0)) (ay (default (array/nth @a 1) 0)) (az (default (array/nth @a 2) 0)) (aw (default (array/nth @a 3) 1)) (bx (default (array/nth @b 0) 0)) (by (default (array/nth @b 1) 0)) (bz (default (array/nth @b 2) 0)) (bw (default (array/nth @b 3) 1))) (let ((x (+ (* @aw @bx) (* @ax @bw) (* @ay @bz) (- 0 (* @az @by)))) (y (+ (* @aw @by) (- 0 (* @ax @bz)) (* @ay @bw) (* @az @bx))) (z (+ (* @aw @bz) (* @ax @by) (- 0 (* @ay @bx)) (* @az @bw))) (w (+ (* @aw @bw) (- 0 (* @ax @bx)) (- 0 (* @ay @by)) (- 0 (* @az @bz))))) (let ((l (default (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z) (* @w @w))) 1))) (let ((d (if (> @l 0) @l 1))) (list (default (/ @x @d) 0) (default (/ @y @d) 0) (default (/ @z @d) 0) (default (/ @w @d) 1)))))))))))
+        (set @entity.rotated (array/map @entity.rotJobs (fn j (let ((qx (default (array/nth @j.q 0) 0)) (qy (default (array/nth @j.q 1) 0)) (qz (default (array/nth @j.q 2) 0)) (qw (default (array/nth @j.q 3) 1)) (vx (default (array/nth @j.v 0) 0)) (vy (default (array/nth @j.v 1) 0)) (vz (default (array/nth @j.v 2) 0))) (let ((tx (* 2 (- (* @qy @vz) (* @qz @vy)))) (ty (* 2 (- (* @qz @vx) (* @qx @vz)))) (tz (* 2 (- (* @qx @vy) (* @qy @vx))))) (list (+ @vx (* @qw @tx) (- (* @qy @tz) (* @qz @ty))) (+ @vy (* @qw @ty) (- (* @qz @tx) (* @qx @tz))) (+ @vz (* @qw @tz) (- (* @qx @ty) (* @qy @tx)))))))))
+        (emit FIG_MULTIPLIED { })
+
+      FIG_MULTIPLIED -> idle when (= @entity.phase 1)
+        (set @entity.worldQ @entity.products)
+        (set @entity.rotJobs (array/flatten (array/map @entity.chainOf (fn ch (array/map @ch (fn c (let ((p (default (array/nth @entity.parentOf @c) -1))) { q: (if (< @p 0) (list 0 0 0 1) (default (array/nth @entity.worldQ @p) (list 0 0 0 1))), v: (default (object/get (default (array/nth @entity.nodes @c) { name: "" }) "translation") (list 0 0 0)) })))))))
+        (set @entity.chains [])
+        (set @entity.phase 2)
+        (emit FIG_MUL { })
+
+      FIG_MULTIPLIED -> idle when (= @entity.phase 2)
+        (set @entity.worldP (array/map (array/range 0 (array/len @entity.chainOf)) (fn i (let ((start (array/sum (array/map (array/slice @entity.chainOf 0 @i) (fn ch (array/len @ch))))) (n (array/len (default (array/nth @entity.chainOf @i) [])))) (let ((steps (array/slice @entity.rotated @start (+ @start @n)))) (list (array/sum (array/map @steps (fn r (default (array/nth @r 0) 0)))) (array/sum (array/map @steps (fn r (default (array/nth @r 1) 0)))) (array/sum (array/map @steps (fn r (default (array/nth @r 2) 0))))))))))
+        (emit FIG_PLACED { })
+
+      FIG_PLACED -> idle
+        (set @entity.segments (array/map (array/range 0 (array/len @entity.parts)) (fn i (let ((p (default (array/nth @entity.parts @i) { bone: "", across: "x", radius: 0, mass: 0, friction: 0, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 0 })) (node (default (array/nth @entity.partNode @i) 0))) (let ((chain (default (array/nth @entity.chainOf @node) []))) (let ((above (array/filter (array/slice @chain 0 (- (array/len @chain) 1)) (fn c (array/includes @entity.skinJoints @c)))) (origin (array/map (default (array/nth @entity.worldP @node) (list 0 0 0)) (fn v (* @v @entity.tall))))) (if (!= @p.to null) (let ((reach (default (array/find @entity.skinJoints (fn j (= (default (array/nth @entity.names @j) "") (default @p.to "")))) 0))) { node: @node, origin: @origin, along: (array/map (array/zip (default (array/nth @entity.worldP @reach) (list 0 0 0)) @origin) (fn pr (- (* (default (array/nth @pr 0) 0) @entity.tall) (default (array/nth @pr 1) 0)))), problem: "" }) (if (= (array/len @above) 0) { node: @node, origin: @origin, along: (list 0 0 0), problem: (str/concat "part " @p.bone ": length needs a parent bone") } (let ((from (array/map (default (array/nth @entity.worldP (default (array/last @above) 0)) (list 0 0 0)) (fn v (* @v @entity.tall))))) (let ((way (array/map (array/zip @origin @from) (fn pr (- (default (array/nth @pr 0) 0) (default (array/nth @pr 1) 0)))))) (let ((l (default (math/sqrt (array/sum (array/map @way (fn v (* @v @v))))) 0))) { node: @node, origin: @origin, along: (array/map @way (fn v (if (> @l 0) (default (/ (* @v (default @p.length 0)) @l) 0) 0))), problem: "" })))))))))))
+        (set @entity.frames (array/map (array/range 0 (array/len @entity.parts)) (fn i (let ((p (default (array/nth @entity.parts @i) { bone: "", across: "x", radius: 0, mass: 0, friction: 0, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 0 })) (s (default (array/nth @entity.segments @i) { node: 0, origin: [0, 0, 0], along: [0, 0, 0], problem: "" }))) (let ((dist (default (math/sqrt (array/sum (array/map @s.along (fn v (* @v @v))))) 0))) (let ((y (array/map @s.along (fn v (if (> @dist 0) (default (/ @v @dist) 0) 0)))) (model (if (= @p.across "x") (list 1 0 0) (list 0 0 1)))) (let ((dot (array/sum (array/map (array/zip @y @model) (fn pr (* (default (array/nth @pr 0) 0) (default (array/nth @pr 1) 0))))))) (let ((square (array/map (array/zip @model @y) (fn pr (- (default (array/nth @pr 0) 0) (* @dot (default (array/nth @pr 1) 0))))))) (let ((sl (default (math/sqrt (array/sum (array/map @square (fn v (* @v @v))))) 0))) (let ((x (array/map @square (fn v (if (> @sl 0) (default (/ @v @sl) 0) 0))))) (let ((m00 (default (array/nth @x 0) 0)) (m10 (default (array/nth @x 1) 0)) (m20 (default (array/nth @x 2) 0)) (m01 (default (array/nth @y 0) 0)) (m11 (default (array/nth @y 1) 0)) (m21 (default (array/nth @y 2) 0))) (let ((m02 (- (* @m10 @m21) (* @m20 @m11))) (m12 (- (* @m20 @m01) (* @m00 @m21))) (m22 (- (* @m00 @m11) (* @m10 @m01)))) (let ((trace (+ @m00 @m11 @m22))) { q: (if (> @trace 0) (let ((k (* 2 (default (math/sqrt (+ @trace 1)) 1)))) (list (default (/ (- @m21 @m12) @k) 0) (default (/ (- @m02 @m20) @k) 0) (default (/ (- @m10 @m01) @k) 0) (/ @k 4))) (if (and (> @m00 @m11) (> @m00 @m22)) (let ((k (* 2 (default (math/sqrt (- (- (+ 1 @m00) @m11) @m22)) 1)))) (list (/ @k 4) (default (/ (+ @m01 @m10) @k) 0) (default (/ (+ @m02 @m20) @k) 0) (default (/ (- @m21 @m12) @k) 0))) (if (> @m11 @m22) (let ((k (* 2 (default (math/sqrt (- (- (+ 1 @m11) @m00) @m22)) 1)))) (list (default (/ (+ @m01 @m10) @k) 0) (/ @k 4) (default (/ (+ @m12 @m21) @k) 0) (default (/ (- @m02 @m20) @k) 0))) (let ((k (* 2 (default (math/sqrt (- (- (+ 1 @m22) @m00) @m11)) 1)))) (list (default (/ (+ @m02 @m20) @k) 0) (default (/ (+ @m12 @m21) @k) 0) (/ @k 4) (default (/ (- @m10 @m01) @k) 0)))))), mid: (array/map (array/zip @s.origin @s.along) (fn pr (+ (default (array/nth @pr 0) 0) (/ (default (array/nth @pr 1) 0) 2)))), half: (math/max 0 (- (/ @dist 2) @p.radius)), problem: (if (!= @s.problem "") @s.problem (if (<= @dist 0.000001) (str/concat "part " @p.bone ": it has no direction") (if (<= @sl 0.000001) (str/concat "part " @p.bone ": across lies along the bone") ""))) })))))))))))))
+        (set @entity.err (default (object/get (default (array/find @entity.frames (fn f (!= @f.problem ""))) { problem: "" }) "problem") ""))
+        (emit FIG_SHAPED { })
+
+      FIG_SHAPED -> idle when (!= @entity.err "")
+        (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
+      FIG_SHAPED -> idle when (= @entity.err "")
+        (set @entity.bodies (array/map (array/range 0 (array/len @entity.parts)) (fn i (let ((p (default (array/nth @entity.parts @i) { bone: "", across: "x", radius: 0, mass: 0, friction: 0, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 0 })) (f (default (array/nth @entity.frames @i) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }))) { id: @p.bone, mass: @p.mass, radius: @p.radius, half: @f.half, friction: @p.friction, x: (default (array/nth @f.mid 0) 0), y: (default (array/nth @f.mid 1) 0), z: (default (array/nth @f.mid 2) 0), qx: (default (array/nth @f.q 0) 0), qy: (default (array/nth @f.q 1) 0), qz: (default (array/nth @f.q 2) 0), qw: (default (array/nth @f.q 3) 1) }))))
+        (set @entity.pairs (array/flatten (array/map (array/range 0 (array/len @entity.nodes)) (fn depth (array/map (array/filter (array/range 0 (array/len @entity.parts)) (fn i (let ((chain (default (array/nth @entity.chainOf (default (array/nth @entity.partNode @i) 0)) []))) (and (= (array/len @chain) (+ @depth 1)) (array/some (array/slice @chain 0 @depth) (fn c (array/includes @entity.partNode @c))))))) (fn i (let ((chain (default (array/nth @entity.chainOf (default (array/nth @entity.partNode @i) 0)) []))) { a: (array/indexOf @entity.partNode (default (array/last (array/filter (array/slice @chain 0 @depth) (fn c (array/includes @entity.partNode @c)))) 0)), b: @i })))))))
+        (set @entity.boneBody (array/map @entity.skinJoints (fn j (array/indexOf @entity.partNode @j))))
+        (set @entity.chains (array/concat (array/map @entity.pairs (fn pr (let ((q (default (object/get (default (array/nth @entity.frames @pr.a) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }) "q") (list 0 0 0 1)))) (list (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1)) (default (object/get (default (array/nth @entity.frames @pr.b) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }) "q") (list 0 0 0 1)))))) (array/map (array/range 0 (array/len @entity.skinJoints)) (fn k (let ((body (default (array/nth @entity.boneBody @k) -1))) (if (< @body 0) [] (let ((q (default (object/get (default (array/nth @entity.frames @body) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }) "q") (list 0 0 0 1)))) (list (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1)) (default (array/nth @entity.worldQ (default (array/nth @entity.skinJoints @k) 0)) (list 0 0 0 1))))))))))
+        (set @entity.rotJobs (array/concat (array/flatten (array/map @entity.pairs (fn pr (let ((origin (default (object/get (default (array/nth @entity.segments @pr.b) { node: 0, origin: [0, 0, 0], along: [0, 0, 0], problem: "" }) "origin") (list 0 0 0)))) (array/map (list @pr.a @pr.b) (fn i (let ((f (default (array/nth @entity.frames @i) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }))) { q: (list (- 0 (default (array/nth @f.q 0) 0)) (- 0 (default (array/nth @f.q 1) 0)) (- 0 (default (array/nth @f.q 2) 0)) (default (array/nth @f.q 3) 1)), v: (array/map (array/zip @origin @f.mid) (fn z (- (default (array/nth @z 0) 0) (default (array/nth @z 1) 0)))) }))))))) (array/map (array/range 0 (array/len @entity.skinJoints)) (fn k (let ((body (default (array/nth @entity.boneBody @k) -1))) (if (< @body 0) { q: (list 0 0 0 1), v: (list 0 0 0) } (let ((f (default (array/nth @entity.frames @body) { q: [0, 0, 0, 1], mid: [0, 0, 0], half: 0, problem: "" }))) { q: (list (- 0 (default (array/nth @f.q 0) 0)) (- 0 (default (array/nth @f.q 1) 0)) (- 0 (default (array/nth @f.q 2) 0)) (default (array/nth @f.q 3) 1)), v: (array/map (array/zip (default (array/nth @entity.worldP (default (array/nth @entity.skinJoints @k) 0)) (list 0 0 0)) @f.mid) (fn z (- (* (default (array/nth @z 0) 0) @entity.tall) (default (array/nth @z 1) 0)))) })))))))
+        (set @entity.phase 3)
+        (emit FIG_MUL { })
+
+      FIG_MULTIPLIED -> idle when (= @entity.phase 3)
+        (set @entity.joints (array/map (array/range 0 (array/len @entity.pairs)) (fn i (let ((pr (default (array/nth @entity.pairs @i) { a: 0, b: 0 })) (q (default (array/nth @entity.products @i) (list 0 0 0 1))) (pa (default (array/nth @entity.rotated (* 2 @i)) (list 0 0 0))) (pb (default (array/nth @entity.rotated (+ (* 2 @i) 1)) (list 0 0 0)))) (let ((up (default (array/nth @entity.parts @pr.a) { bone: "", across: "x", radius: 0, mass: 0, friction: 0, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 0 })) (p (default (array/nth @entity.parts @pr.b) { bone: "", across: "x", radius: 0, mass: 0, friction: 0, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 0 }))) { a: @up.bone, b: @p.bone, ax: (default (array/nth @pa 0) 0), ay: (default (array/nth @pa 1) 0), az: (default (array/nth @pa 2) 0), bx: (default (array/nth @pb 0) 0), by: (default (array/nth @pb 1) 0), bz: (default (array/nth @pb 2) 0), qx: (default (array/nth @q 0) 0), qy: (default (array/nth @q 1) 0), qz: (default (array/nth @q 2) 0), qw: (default (array/nth @q 3) 1), bendMin: @p.bendMin, bendMax: @p.bendMax, sideMin: @p.sideMin, sideMax: @p.sideMax, twistMin: @p.twistMin, twistMax: @p.twistMax, stretch: 0, damping: @p.damping })))))
+        (set @entity.bones (array/map (array/range 0 (array/len @entity.skinJoints)) (fn k (let ((node (default (array/nth @entity.skinJoints @k) 0))) (let ((chain (default (array/nth @entity.chainOf @node) [])) (n (default (array/nth @entity.nodes @node) { name: "" }))) (let ((above (array/filter (array/slice @chain 0 (- (array/len @chain) 1)) (fn c (array/includes @entity.skinJoints @c)))) (t (default @n.translation (list 0 0 0))) (q (default @n.rotation (list 0 0 0 1))) (o (default (array/nth @entity.products (+ (array/len @entity.pairs) @k)) (list 0 0 0 1))) (p (default (array/nth @entity.rotated (+ (* 2 (array/len @entity.pairs)) @k)) (list 0 0 0)))) { name: (default @n.name ""), parent: (if (= (array/len @above) 0) -1 (array/indexOf @entity.skinJoints (default (array/last @above) 0))), body: (default (array/nth @entity.boneBody @k) -1), tx: (* @entity.tall (default (array/nth @t 0) 0)), ty: (* @entity.tall (default (array/nth @t 1) 0)), tz: (* @entity.tall (default (array/nth @t 2) 0)), qx: (default (array/nth @q 0) 0), qy: (default (array/nth @q 1) 0), qz: (default (array/nth @q 2) 0), qw: (default (array/nth @q 3) 1), px: (default (array/nth @p 0) 0), py: (default (array/nth @p 1) 0), pz: (default (array/nth @p 2) 0), ox: (default (array/nth @o 0) 0), oy: (default (array/nth @o 1) 0), oz: (default (array/nth @o 2) 0), ow: (default (array/nth @o 3) 1) }))))))
+        (set @entity.chains [])
+        (set @entity.rotJobs [])
+        (set @entity.prepared true)
+        (emit FIGURE_NEEDS { tag: @entity.tag, accessors: @entity.needs })
+
+      FIGURE_RUN -> idle
+        (set @entity.tag ?tag)
+        (set @entity.given ?accessors)
+        (set @entity.givenAt (array/map @entity.given (fn d @d.index)))
+        (set @entity.err (if (not @entity.prepared) "prepare the figure before running it" (let ((absent (array/find @entity.needs (fn a (not (array/includes @entity.givenAt @a)))))) (if (!= @absent null) (str/concat "accessor " (default @absent -1) " was not given") (let ((ibm (array/find @entity.given (fn d (= @d.index @entity.inverseBinds))))) (if (or (!= (default @ibm.components 0) 16) (!= (default @ibm.count 0) (array/len @entity.skinJoints))) "skin: the inverse bind matrices do not match the joints" ""))))))
+        (emit FIG_GIVEN { })
+
+      FIG_GIVEN -> idle when (!= @entity.err "")
+        (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
+      FIG_GIVEN -> idle when (= @entity.err "")
+        (set @entity.times (array/map (array/unique (array/map @entity.plan (fn p @p.input))) (fn input (let ((d (default (array/find @entity.given (fn g (= @g.index @input))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }))) (let ((values (array/map (array/range 0 @d.count) (fn k (let ((u (default (bytes/read-uint @d.data (* 4 @k) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608))))))))))) (let ((last (default (array/last @values) 0))) { index: @input, count: @d.count, last: @last, even: (not (array/some (array/range 0 @d.count) (fn i (> (math/abs (- (default (array/nth @values @i) 0) (if (> @d.count 1) (default (/ (* @i @last) (- @d.count 1)) 0) 0))) 0.002)))) }))))))
+        (set @entity.seconds (array/map (array/range 0 (array/len @entity.clipNames)) (fn c (let ((first (array/find @entity.plan (fn p (= @p.clip @c))))) (if (= @first null) 0 (default (object/get (default (array/find @entity.times (fn t (= @t.index (default @first.input -1)))) { index: -1, count: 0, last: 0, even: false }) "last") 0))))))
+        (set @entity.err (default (array/find (array/map @entity.plan (fn p (let ((t (default (array/find @entity.times (fn x (= @x.index @p.input))) { index: -1, count: 0, last: 0, even: false })) (out (default (array/find @entity.given (fn g (= @g.index @p.output))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") })) (who (str/concat "clip " (default (array/nth @entity.clipNames @p.clip) "") ", " (default (array/nth @entity.names (default (array/nth @entity.skinJoints @p.bone) 0)) "")))) (if (or (not @t.even) (> (math/abs (- @t.last (default (array/nth @entity.seconds @p.clip) 0))) 0.002)) (str/concat @who ": keys are not evenly spaced") (if (or (!= @out.count @t.count) (!= @out.components (if (= @p.path "rotation") 4 3))) (str/concat @who ": the keys do not match their times") ""))))) (fn m (!= @m ""))) ""))
+        (emit FIG_TIMED { })
+
+      FIG_TIMED -> idle when (!= @entity.err "")
+        (emit FIGURE_FAILED { tag: @entity.tag, message: @entity.err })
+      FIG_TIMED -> idle when (= @entity.err "")
+        (set @entity.keyAt (array/reduce (array/unique (array/map @entity.plan (fn p @p.output))) [] (fn acc output (let ((before (array/sum (array/map @acc (fn k (let ((d (default (array/find @entity.given (fn g (= @g.index @k.index))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }))) (* @d.count @d.components))))))) (array/append @acc { index: @output, offset: @before })))))
+        (emit FIG_KEYED { })
+
+      FIG_KEYED -> idle
+        (emit FIGURE_DONE {
+          tag: @entity.tag,
+          bodies: @entity.bodies,
+          joints: @entity.joints,
+          bones: @entity.bones,
+          clips: (array/map (array/range 0 (array/len @entity.clipNames)) (fn c (let ((mine (array/filter @entity.plan (fn p (= @p.clip @c))))) { name: (default (array/nth @entity.clipNames @c) ""), seconds: (default (array/nth @entity.seconds @c) 0), tracks: (array/map (array/range 0 (array/len @entity.skinJoints)) (fn k (let ((turning (array/find @mine (fn p (and (= @p.bone @k) (= @p.path "rotation"))))) (placing (array/find @mine (fn p (and (= @p.bone @k) (= @p.path "translation")))))) { bone: @k, turn: (if (= @turning null) -1 (default (object/get (default (array/find @entity.keyAt (fn x (= @x.index (default @turning.output -1)))) { index: -1, offset: -1 }) "offset") -1)), turns: (if (= @turning null) 0 (default (object/get (default (array/find @entity.times (fn x (= @x.index (default @turning.input -1)))) { index: -1, count: 0, last: 0, even: false }) "count") 0)), place: (if (= @placing null) -1 (default (object/get (default (array/find @entity.keyAt (fn x (= @x.index (default @placing.output -1)))) { index: -1, offset: -1 }) "offset") -1)), places: (if (= @placing null) 0 (default (object/get (default (array/find @entity.times (fn x (= @x.index (default @placing.input -1)))) { index: -1, count: 0, last: 0, even: false }) "count") 0)) }))) }))),
+          keys: (bytes/concat (array/concat (list (bytes/from-string "")) (array/map @entity.keyAt (fn k (default (object/get (default (array/find @entity.given (fn g (= @g.index @k.index))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }) "data") (bytes/from-string "")))))),
+          binds: (default (object/get (default (array/find @entity.given (fn g (= @g.index @entity.inverseBinds))) { index: -1, count: 0, components: 0, data: (bytes/from-string "") }) "data") (bytes/from-string "")) })
+    }
+
+    emits {
+      FIGURE_NEEDS -> external {
+        tag : string!
+        accessors : [number]!
+      }
+        @description "The figure is built; read these float accessors (inverse binds, key times, rotation and translation keys) as bytes and answer FIGURE_RUN."
+        @tier "primary"
+      FIGURE_DONE -> external {
+        tag : string!
+        bodies : [PhysBody]!
+        joints : [PhysJoint]!
+        bones : [FigBone]!
+        clips : [FigClip]!
+        keys : bytes!
+        binds : bytes!
+      }
+        @description "Bodies in the order of parts at the rest pose, joints from the root outwards, bones in skin.joints order, clips with one track per bone (turn and place are first 32-bit words inside keys, -1 when the clip does not move them; place keys stay in model units), keys as the raw little-endian floats of the file and binds as the skin's inverse bind matrices."
+        @tier "primary"
+      FIGURE_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The figure could not be built, and why."
+        @tier "primary"
+      FIG_NAMED -> internal { }
+      FIG_CHECKED -> internal { }
+      FIG_MUL -> internal { }
+      FIG_MULTIPLIED -> internal { }
+      FIG_PLACED -> internal { }
+      FIG_SHAPED -> internal { }
+      FIG_GIVEN -> internal { }
+      FIG_TIMED -> internal { }
+      FIG_KEYED -> internal { }
+    }
+
+    listens {
+      FIGURE_PREPARE {
+        tag : string!
+        nodes : [GltfNode]!
+        skin : GltfSkin!
+        animations : [GltfAnimation]!
+        clips : [string]!
+        parts : [FigPart]!
+        tall : number!
+      }
+        @description "Build the figure from this skeleton. parts names one capsule per bone, reaching to the bone to or length metres on; clips names the animations to carry; tall is metres per model unit."
+      FIGURE_RUN {
+        tag : string!
+        accessors : [FigBytes]!
+      }
+        @description "Finish the prepared figure from these accessor bytes, tightly packed."
+    }
+  }
+
+  page boot as PhysicsFigurePage -> PhysicsFigure
+}

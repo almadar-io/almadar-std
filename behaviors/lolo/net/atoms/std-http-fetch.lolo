@@ -81,7 +81,8 @@ orbital HttpFetchOrbital {
         (emit HTTP_FAILED { key: @payload.key, error: "the request cannot be written: a method, header, target or stream is not allowed, or a header names framing the fetch sets or carries a credential", kind: "refused" })
 
       HTTP_SEND -> ready when (and (= @payload.stream "none") (and (validate/pattern @payload.method @config.tokenPattern) (validate/pattern @payload.target @config.targetPattern) (array/includes @config.streams @payload.stream) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))) (not (array/includes @config.credentialHeaders (str/lower @h.name))))))))
-        (os/fetch @payload.method (str/concat @config.origin @payload.target) { headers: @payload.headers, body: @payload.body, timeoutMs: @config.timeoutMs } { key: @payload.key, emit: { success: HF_REPLIED, failure: HF_FAILED } })
+        ;; A browser refuses a GET that carries a body, even an empty one.
+        (os/fetch @payload.method (str/concat @config.origin @payload.target) (if (= (bytes/length @payload.body) 0) { headers: @payload.headers, timeoutMs: @config.timeoutMs } { headers: @payload.headers, body: @payload.body, timeoutMs: @config.timeoutMs }) { key: @payload.key, emit: { success: HF_REPLIED, failure: HF_FAILED } })
 
       HTTP_SEND -> opening when (and (!= @payload.stream "none") (and (validate/pattern @payload.method @config.tokenPattern) (validate/pattern @payload.target @config.targetPattern) (array/includes @config.streams @payload.stream) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))) (not (array/includes @config.credentialHeaders (str/lower @h.name))))))))
         (set @entity.key @payload.key)
@@ -91,7 +92,8 @@ orbital HttpFetchOrbital {
         (set @entity.total 0)
         (set @entity.eof false)
         (set @entity.flushed false)
-        (os/fetch @payload.method (str/concat @config.origin @payload.target) { headers: @payload.headers, body: @payload.body, timeoutMs: @config.timeoutMs, stream: true } { key: @payload.key, emit: { success: HF_HEAD, failure: HF_HEAD_FAILED } })
+        ;; A browser refuses a GET that carries a body, even an empty one.
+        (os/fetch @payload.method (str/concat @config.origin @payload.target) (if (= (bytes/length @payload.body) 0) { headers: @payload.headers, timeoutMs: @config.timeoutMs, stream: true } { headers: @payload.headers, body: @payload.body, timeoutMs: @config.timeoutMs, stream: true }) { key: @payload.key, emit: { success: HF_HEAD, failure: HF_HEAD_FAILED } })
 
       HF_REPLIED -> ready
         (emit HTTP_REPLIED { key: @payload.key, status: @payload.value.status, headers: (default (object/fromEntries (array/map @payload.value.headers (fn h [(str/lower @h.name), (str/join (array/map (array/filter @payload.value.headers (fn g (= (str/lower @g.name) (str/lower @h.name)))) (fn g @g.value)) ", ")]))) {}), body: @payload.value.body })

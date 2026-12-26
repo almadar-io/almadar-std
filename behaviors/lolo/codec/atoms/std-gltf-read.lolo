@@ -1,7 +1,7 @@
 app std-gltf-read [
   version: "2.0.0",
   fs: { cwd: "**": [read] },
-  description: "std-gltf-read — reads a binary glTF (.glb) file in .lolo, with no float-decoding operator. GLTF_READ { tag, path } reads the file, checks the 12-byte header (magic glTF, version 2) and the JSON and BIN chunk headers, parses the JSON chunk into typed nodes, skins and animations and answers GLTF_READ_DONE { tag, nodes, skins, animations, accessorCount } (nodes carry name, children, rotation, translation and scale; skins carry joints and inverseBindMatrices; animations carry channels and samplers). GLTF_DECODE { tag, accessors } decodes the named float accessors of the file read last (SCALAR, VEC2, VEC3, VEC4 or MAT4, componentType 5126, honouring bufferView byteOffset, accessor byteOffset and byteStride) and answers GLTF_DECODE_DONE { tag, accessors: [{ index, count, components, values }] }, values flat in element order. Each little-endian IEEE 754 binary32 is rebuilt from bytes/read-uint: (-1)^s * 2^(e-127) * (1 + m/2^23), subnormals (e = 0) as (-1)^s * 2^-126 * (m/2^23), and e = 255 (inf, NaN) is refused. GLTF_READ_FAILED { tag, message } answers an unreadable file, a bad header or chunk, a JSON chunk not of the glTF shape, a bad accessor, a range past the BIN chunk or a non-finite float."
+  description: "std-gltf-read — reads a binary glTF (.glb) file in .lolo, with no float-decoding operator. GLTF_READ { tag, path } reads the file, checks the 12-byte header (magic glTF, version 2) and the JSON and BIN chunk headers, parses the JSON chunk into typed nodes, skins and animations and answers GLTF_READ_DONE { tag, nodes, skins, animations, accessorCount } (nodes carry name, children, rotation, translation and scale; skins carry joints and inverseBindMatrices; animations carry channels and samplers). GLTF_DECODE { tag, accessors } decodes the named float accessors of the file read last (SCALAR, VEC2, VEC3, VEC4 or MAT4, componentType 5126, honouring bufferView byteOffset, accessor byteOffset and byteStride) and answers GLTF_DECODE_DONE { tag, accessors: [{ index, count, components, values }] }, values flat in element order. Each little-endian IEEE 754 binary32 is rebuilt from bytes/read-uint: (-1)^s * 2^(e-127) * (1 + m/2^23), subnormals (e = 0) as (-1)^s * 2^-126 * (m/2^23), and e = 255 (inf, NaN) is refused. GLTF_TAKE { tag, data } does what GLTF_READ does with the .glb bytes already in hand. GLTF_BYTES { tag, accessors } answers GLTF_BYTES_DONE { tag, accessors: [{ index, count, components, data }] } with the bytes of the named float accessors of the file read last, tightly packed (byteStride taken out), under the same accessor checks as GLTF_DECODE. GLTF_READ_FAILED { tag, message } answers an unreadable file, a bad header or chunk, a JSON chunk not of the glTF shape, a bad accessor, a range past the BIN chunk or a non-finite float."
 ]
 ;; @capabilities "read the skeleton, skins, animations and float accessors of a .glb 3D model file"
 
@@ -17,6 +17,7 @@ type GltfDoc = { accessors : [GltfAccessor]?, bufferViews : [GltfBufferView]?, n
 type GltfPlan = { index : number!, count : number!, components : number!, base : number!, stride : number!, problem : string! }
 type GltfRaw = { index : number!, count : number!, components : number!, values : [number?]! }
 type GltfValues = { index : number!, count : number!, components : number!, values : [number]! }
+type GltfBytes = { index : number!, count : number!, components : number!, data : bytes! }
 
 orbital GltfOrbital {
   entity GltfRun [runtime] {
@@ -32,6 +33,8 @@ orbital GltfOrbital {
     skins : [GltfSkin] = []
     animations : [GltfAnimation] = []
     plan : [GltfPlan] = []
+    wanted : [number] @description "The accessor numbers of the request in flight." = []
+    packed : boolean @description "True when the request in flight asks for bytes, false for decoded values." = false
     raw : [GltfRaw] = []
     err : string @description "The failure message; blank while the request is sound." = ""
   }
@@ -49,10 +52,17 @@ orbital GltfOrbital {
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: (str/concat "glb: cannot read file: " ?error) })
       GLTF_GOT -> idle
         (set @entity.data ?value.data)
-        (set @entity.jsonLen (default (bytes/read-uint ?value.data 12 4 "le") 0))
+        (emit GLTF_LOADED { })
+      GLTF_TAKE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.err "")
+        (set @entity.data ?data)
+        (emit GLTF_LOADED { })
+      GLTF_LOADED -> idle
+        (set @entity.jsonLen (default (bytes/read-uint @entity.data 12 4 "le") 0))
         (set @entity.binStart (+ 28 @entity.jsonLen))
-        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?value.data 20 (+ 20 @entity.jsonLen))) "") GltfDoc))
-        (set @entity.err (if (< (bytes/length ?value.data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?value.data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?value.data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?value.data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?value.data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?value.data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice @entity.data 20 (+ 20 @entity.jsonLen))) "") GltfDoc))
+        (set @entity.err (if (< (bytes/length @entity.data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint @entity.data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint @entity.data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint @entity.data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length @entity.data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint @entity.data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
         (emit GLTF_HEADER_CHECKED { })
       GLTF_HEADER_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: @entity.err })
@@ -66,13 +76,24 @@ orbital GltfOrbital {
 
       GLTF_DECODE -> idle
         (set @entity.tag ?tag)
-        (set @entity.plan (array/map ?accessors (fn ai (let ((acc (default (array/nth @entity.accessors (math/max 0 @ai)) { componentType: 0, count: 0, type: "" }))) (let ((comps (if (= @acc.type "SCALAR") 1 (if (= @acc.type "VEC2") 2 (if (= @acc.type "VEC3") 3 (if (= @acc.type "VEC4") 4 (if (= @acc.type "MAT4") 16 0)))))) (bv (default (array/nth @entity.bufferViews (math/max 0 (default @acc.bufferView 0))) { buffer: 0, byteLength: 0 }))) (let ((stride (default @bv.byteStride (* 4 @comps))) (base (+ @entity.binStart (default @bv.byteOffset 0) (default @acc.byteOffset 0)))) { index: @ai, count: @acc.count, components: @comps, base: @base, stride: @stride, problem: (if (or (< @ai 0) (>= @ai (array/len @entity.accessors))) "accessor index is out of range" (if (!= @acc.componentType 5126) "accessor is not float32 (componentType 5126)" (if (= @comps 0) "accessor type is not SCALAR, VEC2, VEC3, VEC4 or MAT4" (if (= (default @acc.bufferView -1) -1) "accessor has no bufferView" (if (< @acc.count 1) "accessor is empty" (if (> (+ @base (* (- @acc.count 1) @stride) (* 4 @comps)) (bytes/length @entity.data)) "accessor runs past the BIN chunk" "")))))) }))))))
+        (set @entity.wanted ?accessors)
+        (set @entity.packed false)
+        (emit GLTF_WANTED { })
+      GLTF_BYTES -> idle
+        (set @entity.tag ?tag)
+        (set @entity.wanted ?accessors)
+        (set @entity.packed true)
+        (emit GLTF_WANTED { })
+      GLTF_WANTED -> idle
+        (set @entity.plan (array/map @entity.wanted (fn ai(let ((acc (default (array/nth @entity.accessors (math/max 0 @ai)) { componentType: 0, count: 0, type: "" }))) (let ((comps (if (= @acc.type "SCALAR") 1 (if (= @acc.type "VEC2") 2 (if (= @acc.type "VEC3") 3 (if (= @acc.type "VEC4") 4 (if (= @acc.type "MAT4") 16 0)))))) (bv (default (array/nth @entity.bufferViews (math/max 0 (default @acc.bufferView 0))) { buffer: 0, byteLength: 0 }))) (let ((stride (default @bv.byteStride (* 4 @comps))) (base (+ @entity.binStart (default @bv.byteOffset 0) (default @acc.byteOffset 0)))) { index: @ai, count: @acc.count, components: @comps, base: @base, stride: @stride, problem: (if (or (< @ai 0) (>= @ai (array/len @entity.accessors))) "accessor index is out of range" (if (!= @acc.componentType 5126) "accessor is not float32 (componentType 5126)" (if (= @comps 0) "accessor type is not SCALAR, VEC2, VEC3, VEC4 or MAT4" (if (= (default @acc.bufferView -1) -1) "accessor has no bufferView" (if (< @acc.count 1) "accessor is empty" (if (> (+ @base (* (- @acc.count 1) @stride) (* 4 @comps)) (bytes/length @entity.data)) "accessor runs past the BIN chunk" "")))))) }))))))
         (set @entity.err (default (object/get (default (array/find @entity.plan (fn p (!= @p.problem ""))) { problem: "" }) "problem") ""))
         (emit GLTF_DECODE_PLANNED { })
       GLTF_DECODE_PLANNED -> idle when (!= @entity.err "")
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: (str/concat "glb: " @entity.err) })
-      GLTF_DECODE_PLANNED -> idle when (= @entity.err "")
-        (set @entity.raw (array/map @entity.plan (fn p (let ((region (bytes/slice @entity.data @p.base (+ @p.base (* (- @p.count 1) @p.stride) (* 4 @p.components))))) { index: @p.index, count: @p.count, components: @p.components, values: (array/map (array/range 0 (* @p.count @p.components)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (default (/ @j @p.components) 0)) @p.stride) (* 4 (default (math/mod @j @p.components) 0))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 255) null (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))) }))))
+      GLTF_DECODE_PLANNED -> idle when (and (= @entity.err "") @entity.packed)
+        (emit GLTF_BYTES_DONE { tag: @entity.tag, accessors: (array/map @entity.plan (fn p (let ((row (* 4 @p.components))) { index: @p.index, count: @p.count, components: @p.components, data: (if (= @p.stride @row) (bytes/slice @entity.data @p.base (+ @p.base (* @p.count @row))) (bytes/concat (array/map (array/range 0 @p.count) (fn k (bytes/slice @entity.data (+ @p.base (* @k @p.stride)) (+ @p.base (* @k @p.stride) @row)))))) }))) })
+      GLTF_DECODE_PLANNED -> idle when (and (= @entity.err "") (not @entity.packed))
+        (set @entity.raw(array/map @entity.plan (fn p (let ((region (bytes/slice @entity.data @p.base (+ @p.base (* (- @p.count 1) @p.stride) (* 4 @p.components))))) { index: @p.index, count: @p.count, components: @p.components, values: (array/map (array/range 0 (* @p.count @p.components)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (default (/ @j @p.components) 0)) @p.stride) (* 4 (default (math/mod @j @p.components) 0))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 255) null (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))) }))))
         (emit GLTF_DECODED { })
       GLTF_DECODED -> idle when (array/some @entity.raw (fn r (>= (array/findIndex @r.values (fn v (= @v null))) 0)))
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: "glb: an accessor holds an infinity or NaN" })
@@ -96,13 +117,21 @@ orbital GltfOrbital {
       }
         @description "The requested float accessors, values flat in element order."
         @tier "primary"
+      GLTF_BYTES_DONE -> external {
+        tag : string!
+        accessors : [GltfBytes]!
+      }
+        @description "The requested float accessors as their little-endian bytes, tightly packed in element order."
+        @tier "primary"
       GLTF_READ_FAILED -> external {
         tag : string!
         message : string!
       }
         @description "The file could not be read or decoded."
         @tier "primary"
+      GLTF_LOADED -> internal { }
       GLTF_HEADER_CHECKED -> internal { }
+      GLTF_WANTED -> internal { }
       GLTF_DECODE_PLANNED -> internal { }
       GLTF_DECODED -> internal { }
     }
@@ -113,6 +142,16 @@ orbital GltfOrbital {
         path : string!
       }
         @description "Read this local .glb file and parse its nodes, skins and animations."
+      GLTF_TAKE {
+        tag : string!
+        data : bytes!
+      }
+        @description "Parse the nodes, skins and animations of these .glb bytes already in hand."
+      GLTF_BYTES {
+        tag : string!
+        accessors : [number]!
+      }
+        @description "Hand out the bytes of these float accessors of the .glb read last, tightly packed."
       GLTF_DECODE {
         tag : string!
         accessors : [number]!

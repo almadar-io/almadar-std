@@ -1,0 +1,361 @@
+{
+  "atom": "physics/atoms/std-physics-actor.lolo",
+  "trait": "PhysicsModel",
+  "cases": [
+    {
+      "id": "the start asks for the model file",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ACTOR_FETCH",
+                "payload": {
+                  "key": "actor",
+                  "method": "GET",
+                  "target": "/model.glb",
+                  "headers": [],
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file that came goes to the reader",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_FILE",
+          "payload": {
+            "key": "actor",
+            "status": 200,
+            "body": "AAAA"
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "ACTOR_TAKE",
+                "payload": {
+                  "tag": "actor",
+                  "data": "AAAA"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file that is not there is told",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_FILE",
+          "payload": {
+            "key": "actor",
+            "status": 404,
+            "body": ""
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "ACTOR_FAILED",
+                "payload": {
+                  "message": "the model file answered 404"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ACTOR_TAKE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no connection is told",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_HTTP_FAULT",
+          "payload": {
+            "key": "actor",
+            "error": "timeout"
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "ACTOR_FAILED",
+                "payload": {
+                  "message": "timeout"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a model without a skin is refused",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_READ",
+          "payload": {
+            "tag": "actor",
+            "nodes": [],
+            "skins": [],
+            "animations": [],
+            "accessorCount": 0
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "ACTOR_FAILED",
+                "payload": {
+                  "message": "the model has no skin"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ACTOR_PARTS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a model with a skin asks for its parts",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_READ",
+          "payload": {
+            "tag": "actor",
+            "nodes": [],
+            "skins": [
+              {
+                "joints": [
+                  0
+                ]
+              }
+            ],
+            "animations": [],
+            "accessorCount": 0
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "ACTOR_PARTS",
+                "payload": {
+                  "tag": "actor",
+                  "tall": 1.8,
+                  "mass": 80
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the held things join the bodies and the model is ready",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_FITTED",
+          "payload": {
+            "tag": "actor",
+            "bodies": [
+              {
+                "id": "sword",
+                "mass": 10,
+                "radius": 0.125,
+                "half": 0.25,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "things": [
+              {
+                "id": "sword",
+                "hand": "hip",
+                "ax": 0,
+                "ay": 0,
+                "az": 0,
+                "bx": 0,
+                "by": 0,
+                "bz": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1,
+                "size": 1,
+                "px": 0,
+                "py": 0,
+                "pz": 0,
+                "ox": 0,
+                "oy": 0,
+                "oz": 0,
+                "ow": 1
+              }
+            ]
+          },
+          "entity": {
+            "id": "g",
+            "bodies": [
+              {
+                "id": "hip",
+                "mass": 10,
+                "radius": 0.125,
+                "half": 0.25,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "done",
+            "emits": [
+              {
+                "event": "ACTOR_LOADED",
+                "payload": {
+                  "bodies": [
+                    {
+                      "id": "hip",
+                      "mass": 10,
+                      "radius": 0.125,
+                      "half": 0.25,
+                      "friction": 0.5,
+                      "x": 0,
+                      "y": 1,
+                      "z": 0,
+                      "qx": 0,
+                      "qy": 0,
+                      "qz": 0,
+                      "qw": 1
+                    },
+                    {
+                      "id": "sword",
+                      "mass": 10,
+                      "radius": 0.125,
+                      "half": 0.25,
+                      "friction": 0.5,
+                      "x": 0,
+                      "y": 1,
+                      "z": 0,
+                      "qx": 0,
+                      "qy": 0,
+                      "qz": 0,
+                      "qw": 1
+                    }
+                  ],
+                  "things": [
+                    {
+                      "id": "sword",
+                      "hand": "hip",
+                      "ax": 0,
+                      "ay": 0,
+                      "az": 0,
+                      "bx": 0,
+                      "by": 0,
+                      "bz": 0,
+                      "qx": 0,
+                      "qy": 0,
+                      "qz": 0,
+                      "qw": 1,
+                      "size": 1,
+                      "px": 0,
+                      "py": 0,
+                      "pz": 0,
+                      "ox": 0,
+                      "oy": 0,
+                      "oz": 0,
+                      "ow": 1
+                    }
+                  ],
+                  "clips": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a piece that refuses its work ends it",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "ACTOR_FAULT",
+          "payload": {
+            "message": "hip: no such bone"
+          },
+          "entity": {
+            "id": "g"
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "ACTOR_FAILED",
+                "payload": {
+                  "message": "hip: no such bone"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

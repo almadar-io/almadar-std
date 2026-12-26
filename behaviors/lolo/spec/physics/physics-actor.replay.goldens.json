@@ -1,0 +1,306 @@
+{
+  "atom": "physics/atoms/std-physics-actor.lolo",
+  "trait": "PhysicsActor",
+  "cases": [
+    {
+      "id": "a ready model loads the timeline and the engine",
+      "steps": [
+        {
+          "from": "waiting",
+          "event": "ACTOR_LOADED",
+          "payload": {
+            "bodies": [
+              {
+                "id": "hip",
+                "mass": 10,
+                "radius": 0.125,
+                "half": 0.25,
+                "friction": 0.5,
+                "x": 0,
+                "y": 1,
+                "z": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1
+              }
+            ],
+            "joints": [],
+            "skin": {
+              "bones": [],
+              "clips": [],
+              "keys": "",
+              "binds": "",
+              "tall": 2
+            },
+            "things": [
+              {
+                "id": "sword",
+                "hand": "hip",
+                "ax": 0,
+                "ay": 0,
+                "az": 0,
+                "bx": 0,
+                "by": 0,
+                "bz": 0,
+                "qx": 0,
+                "qy": 0,
+                "qz": 0,
+                "qw": 1,
+                "size": 1,
+                "px": 0,
+                "py": 0,
+                "pz": 0,
+                "ox": 0,
+                "oy": 0,
+                "oz": 0,
+                "ow": 1
+              }
+            ],
+            "clips": [
+              {
+                "name": "walk",
+                "seconds": 1
+              }
+            ]
+          },
+          "entity": {
+            "id": "g",
+            "startMs": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "starting",
+            "emits": [
+              {
+                "event": "ACTOR_CUES",
+                "payload": {
+                  "cues": [],
+                  "hits": [],
+                  "clips": [
+                    {
+                      "name": "walk",
+                      "seconds": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "ACTOR_START",
+                "payload": {
+                  "bodies": [
+                    {
+                      "id": "hip",
+                      "mass": 10,
+                      "radius": 0.125,
+                      "half": 0.25,
+                      "friction": 0.5,
+                      "x": 0,
+                      "y": 1,
+                      "z": 0,
+                      "qx": 0,
+                      "qy": 0,
+                      "qz": 0,
+                      "qw": 1
+                    }
+                  ],
+                  "joints": [],
+                  "gravity": {
+                    "x": 0,
+                    "y": -9.81,
+                    "z": 0
+                  },
+                  "things": [
+                    {
+                      "id": "sword",
+                      "hand": "hip",
+                      "ax": 0,
+                      "ay": 0,
+                      "az": 0,
+                      "bx": 0,
+                      "by": 0,
+                      "bz": 0,
+                      "qx": 0,
+                      "qy": 0,
+                      "qz": 0,
+                      "qw": 1,
+                      "size": 1,
+                      "px": 0,
+                      "py": 0,
+                      "pz": 0,
+                      "ox": 0,
+                      "oy": 0,
+                      "oz": 0,
+                      "ow": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the clock is kept while the model is on its way",
+      "steps": [
+        {
+          "from": "waiting",
+          "event": "ACTOR_CLOCK",
+          "payload": {
+            "reel": 0,
+            "startMs": 5000
+          },
+          "entity": {
+            "id": "g",
+            "startMs": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "waiting",
+            "entity": {
+              "startMs": 5000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a rewound film moves the clock",
+      "steps": [
+        {
+          "from": "acting",
+          "event": "ACTOR_CLOCK",
+          "payload": {
+            "reel": 0,
+            "startMs": 9000
+          },
+          "entity": {
+            "id": "g",
+            "startMs": 5000
+          },
+          "expect": {
+            "fired": true,
+            "state": "acting",
+            "entity": {
+              "startMs": 9000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "without a clock nothing is asked",
+      "steps": [
+        {
+          "from": "acting",
+          "event": "ACTOR_BEAT",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "startMs": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "acting",
+            "neverEmits": [
+              "ACTOR_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an aim is raised from the soles to the origin of the model",
+      "steps": [
+        {
+          "from": "acting",
+          "event": "ACTOR_AIM",
+          "payload": {
+            "aim": {
+              "clip": "",
+              "seconds": 0,
+              "before": "",
+              "beforeSeconds": 0,
+              "share": 1,
+              "hold": 0,
+              "muscle": 0,
+              "fresh": false,
+              "x": 0.5,
+              "y": 0.25,
+              "z": 0,
+              "yaw": 0,
+              "held": [],
+              "blows": []
+            }
+          },
+          "entity": {
+            "id": "g",
+            "startMs": 5000
+          },
+          "expect": {
+            "fired": true,
+            "state": "acting",
+            "emits": [
+              {
+                "event": "ACTOR_STEP",
+                "payload": {
+                  "aim": {
+                    "clip": "",
+                    "seconds": 0,
+                    "before": "",
+                    "beforeSeconds": 0,
+                    "share": 1,
+                    "hold": 0,
+                    "muscle": 0,
+                    "fresh": false,
+                    "x": 0.5,
+                    "y": 1.15,
+                    "z": 0,
+                    "yaw": 0,
+                    "held": [],
+                    "blows": []
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a fault gives the actor back to its clips",
+      "steps": [
+        {
+          "from": "acting",
+          "event": "ACTOR_FAULT",
+          "payload": {
+            "message": "gpu: lost"
+          },
+          "entity": {
+            "id": "g",
+            "startMs": 5000
+          },
+          "expect": {
+            "fired": true,
+            "state": "failed",
+            "emits": [
+              {
+                "event": "ACTOR_BONES",
+                "payload": {
+                  "bones": []
+                }
+              },
+              {
+                "event": "ACTOR_FAILED",
+                "payload": {
+                  "message": "gpu: lost"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

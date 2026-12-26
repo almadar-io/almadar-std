@@ -1,0 +1,87 @@
+app std-physics-grip [
+  version: "1.0.0",
+  description: "std-physics-grip - fits things held in the hands of a jointed figure to the bodies node of the physics engine, pure arithmetic, no I/O. GRIP_FIT { tag, bones, bodies, grips } takes the bones and bodies std-physics-figure answers and one grip per held thing, and answers GRIP_DONE { tag, bodies, things }: one capsule body per thing at the figure's rest pose and one record that ties it to the body of the hand. Every refusal is GRIP_FAILED { tag, message }. Units are metres, kilograms and radians, quaternions are x y z w, y is up; size is metres per unit of the thing's model."
+]
+;; @capabilities "things held by a ragdoll, weapon capsules, attach a model to a hand bone"
+
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type FigBone = { name : string!, parent : number!, body : number!, tx : number!, ty : number!, tz : number!, qx : number!, qy : number!, qz : number!, qw : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysGrip = { id : string!, bone : string!, w : number!, side : number!, x : number!, y : number!, z : number!, rx : number!, ry : number!, rz : number!, mass : number!, radius : number!, friction : number!, fromX : number!, fromY : number!, fromZ : number!, toX : number!, toY : number!, toZ : number! }
+type PhysThing = { id : string!, hand : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type GripShape = { size : number!, length : number!, centre : [number]!, qb : [number]! }
+
+orbital PhysicsGripOrbital {
+  entity GripRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    err : string @description "The failure message; blank while the request is sound." = ""
+    bones : [FigBone] @description "The figure's bones, in skin.joints order." = []
+    bodies : [PhysBody] @description "The figure's bodies at its rest pose." = []
+    grips : [PhysGrip] @description "One per held thing." = []
+    rows : [FigBone] @description "Per grip the bone that holds it." = []
+    hands : [PhysBody] @description "Per grip the body of that bone." = []
+    shapes : [GripShape] @description "Per grip the model's size, the capsule's length in metres, its centre from the model's origin in metres and the turn from +y to it." = []
+    products : [[[number]]] @description "Per grip the turns r, q, r qb, the thing's rest turn and hand times bone." = []
+    turned : [[[number]]] @description "Per grip the vectors p, r centre and the hand point turned into the world." = []
+    reached : [[[number]]] @description "Per grip the thing's point b, in its own axes and in the world." = []
+    things : [PhysThing] = []
+    made : [PhysBody] @description "The bodies of the held things." = []
+  }
+
+  trait PhysicsGrip -> @rebindable GripRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      GRIP_FIT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.bones ?bones)
+        (set @entity.bodies ?bodies)
+        (set @entity.grips ?grips)
+        (set @entity.err (default (array/find (array/map @entity.grips (fn g (let ((b (array/find @entity.bones (fn o (= @o.name @g.bone))))) (if (= @b null) (str/concat "grip " @g.id ": no such bone: " @g.bone) (if (< (default (object/get @b "body") -1) 0) (str/concat "grip " @g.id ": " @g.bone " has no body of its own") (if (or (<= @g.w 0) (<= @g.side 0)) (str/concat "grip " @g.id ": w and side must be more than 0") (if (and (= @g.fromX @g.toX) (and (= @g.fromY @g.toY) (= @g.fromZ @g.toZ))) (str/concat "grip " @g.id ": from and to are the same point") ""))))))) (fn m (!= @m ""))) ""))
+        (set @entity.rows (if (!= @entity.err "") [] (array/map @entity.grips (fn g (default (array/find @entity.bones (fn o (= @o.name @g.bone))) { name: "", parent: -1, body: -1, tx: 0, ty: 0, tz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 })))))
+        (set @entity.hands (array/map @entity.rows (fn b (default (array/nth @entity.bodies @b.body) { id: "", mass: 0, radius: 0, half: 0, friction: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))))
+        (set @entity.shapes (if (!= @entity.err "") [] (array/map @entity.grips (fn g (let ((size (default (/ @g.w @g.side) 0)) (dx (- @g.toX @g.fromX)) (dy (- @g.toY @g.fromY)) (dz (- @g.toZ @g.fromZ))) (let ((d (default (math/sqrt (+ (* @dx @dx) (* @dy @dy) (* @dz @dz))) 1))) (let ((ux (default (/ @dx @d) 0)) (uy (default (/ @dy @d) 0)) (uz (default (/ @dz @d) 0))) (let ((w (+ 1 @uy))) (let ((l (default (math/sqrt (+ (* @uz @uz) (* @ux @ux) (* @w @w))) 1))) { size: @size, length: (* @d @size), centre: (list (* (/ (+ @g.fromX @g.toX) 2) @size) (* (/ (+ @g.fromY @g.toY) 2) @size) (* (/ (+ @g.fromZ @g.toZ) 2) @size)), qb: (if (< @w 0.000000001) (list 1 0 0 0) (list (default (/ @uz @l) 0) 0 (default (/ (- 0 @ux) @l) 0) (default (/ @w @l) 1))) }
+          )))
+          )))
+          )))
+        (set @entity.products (array/map (array/range 0 (array/len @entity.shapes)) (fn i (let ((g (default (array/nth @entity.grips @i) { id: "", bone: "", w: 0, side: 0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, mass: 0, radius: 0, friction: 0, fromX: 0, fromY: 0, fromZ: 0, toX: 0, toY: 0, toZ: 0 })) (s (default (array/nth @entity.shapes @i) { size: 0, length: 0, centre: [0, 0, 0], qb: [0, 0, 0, 1] })) (b (default (array/nth @entity.rows @i) { name: "", parent: -1, body: -1, tx: 0, ty: 0, tz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 })) (h (default (array/nth @entity.hands @i) { id: "", mass: 0, radius: 0, half: 0, friction: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))) (let ((ex (list (math/sin (/ @g.rx 2)) 0 0 (math/cos (/ @g.rx 2)))) (ey (list 0 (math/sin (/ @g.ry 2)) 0 (math/cos (/ @g.ry 2)))) (ez (list 0 0 (math/sin (/ @g.rz 2)) (math/cos (/ @g.rz 2)))) (o (list @b.ox @b.oy @b.oz @b.ow)) (hq (list @h.qx @h.qy @h.qz @h.qw))) (array/map (list (list @ex @ey @ez) (list @o @ex @ey @ez @s.qb) (list @ex @ey @ez @s.qb) (list @hq @o @ex @ey @ez @s.qb) (list @hq @o)) (fn ch (array/reduce @ch (list 0 0 0 1) (fn a c (let ((ax (default (array/nth @a 0) 0)) (ay (default (array/nth @a 1) 0)) (az (default (array/nth @a 2) 0)) (aw (default (array/nth @a 3) 1)) (bx (default (array/nth @c 0) 0)) (by (default (array/nth @c 1) 0)) (bz (default (array/nth @c 2) 0)) (bw (default (array/nth @c 3) 1))) (let ((x (+ (* @aw @bx) (* @ax @bw) (* @ay @bz) (- 0 (* @az @by)))) (y (+ (* @aw @by) (- 0 (* @ax @bz)) (* @ay @bw) (* @az @bx))) (z (+ (* @aw @bz) (* @ax @by) (- 0 (* @ay @bx)) (* @az @bw))) (w (+ (* @aw @bw) (- 0 (* @ax @bx)) (- 0 (* @ay @by)) (- 0 (* @az @bz))))) (let ((l (default (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z) (* @w @w))) 1))) (let ((n (if (> @l 0) @l 1))) (list (default (/ @x @n) 0) (default (/ @y @n) 0) (default (/ @z @n) 0) (default (/ @w @n) 1)))))))))))))))
+        (set @entity.turned (array/map (array/range 0 (array/len @entity.shapes)) (fn i (let ((s (default (array/nth @entity.shapes @i) { size: 0, length: 0, centre: [0, 0, 0], qb: [0, 0, 0, 1] })) (b (default (array/nth @entity.rows @i) { name: "", parent: -1, body: -1, tx: 0, ty: 0, tz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 })) (h (default (array/nth @entity.hands @i) { id: "", mass: 0, radius: 0, half: 0, friction: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 })) (made (default (array/nth @entity.products @i) []))) (let ((jobs (list { q: (list (- 0 (default (array/nth @s.qb 0) 0)) (- 0 (default (array/nth @s.qb 1) 0)) (- 0 (default (array/nth @s.qb 2) 0)) (default (array/nth @s.qb 3) 1)), v: (array/map @s.centre (fn c (- 0 @c))) } { q: (default (array/nth @made 0) (list 0 0 0 1)), v: @s.centre } { q: (list @h.qx @h.qy @h.qz @h.qw), v: (list @b.px @b.py @b.pz) }))) (array/map @jobs (fn j (let ((qx (default (array/nth (object/get @j "q") 0) 0)) (qy (default (array/nth (object/get @j "q") 1) 0)) (qz (default (array/nth (object/get @j "q") 2) 0)) (qw (default (array/nth (object/get @j "q") 3) 1)) (vx (default (array/nth (object/get @j "v") 0) 0)) (vy (default (array/nth (object/get @j "v") 1) 0)) (vz (default (array/nth (object/get @j "v") 2) 0))) (let ((tx (* 2 (- (* @qy @vz) (* @qz @vy)))) (ty (* 2 (- (* @qz @vx) (* @qx @vz)))) (tz (* 2 (- (* @qx @vy) (* @qy @vx))))) (list (+ @vx (* @qw @tx) (- (* @qy @tz) (* @qz @ty))) (+ @vy (* @qw @ty) (- (* @qz @tx) (* @qx @tz))) (+ @vz (* @qw @tz) (- (* @qx @ty) (* @qy @tx)))))))))))))
+        (set @entity.reached (array/map (array/range 0 (array/len @entity.shapes)) (fn i (let ((g (default (array/nth @entity.grips @i) { id: "", bone: "", w: 0, side: 0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, mass: 0, radius: 0, friction: 0, fromX: 0, fromY: 0, fromZ: 0, toX: 0, toY: 0, toZ: 0 })) (made (default (array/nth @entity.products @i) [])) (first (default (array/nth @entity.turned @i) []))) (let ((rc (default (array/nth @first 1) (list 0 0 0))) (rqb (default (array/nth @made 2) (list 0 0 0 1)))) (let ((far (list (- 0 (+ @g.x (default (array/nth @rc 0) 0))) (- 0 (+ @g.z (default (array/nth @rc 1) 0))) (- 0 (+ @g.y (default (array/nth @rc 2) 0)))))) (let ((turns (list (list (- 0 (default (array/nth @rqb 0) 0)) (- 0 (default (array/nth @rqb 1) 0)) (- 0 (default (array/nth @rqb 2) 0)) (default (array/nth @rqb 3) 1)) (default (array/nth @made 4) (list 0 0 0 1))))) (array/map @turns (fn q (let ((qx (default (array/nth @q 0) 0)) (qy (default (array/nth @q 1) 0)) (qz (default (array/nth @q 2) 0)) (qw (default (array/nth @q 3) 1)) (vx (default (array/nth @far 0) 0)) (vy (default (array/nth @far 1) 0)) (vz (default (array/nth @far 2) 0))) (let ((tx (* 2 (- (* @qy @vz) (* @qz @vy)))) (ty (* 2 (- (* @qz @vx) (* @qx @vz)))) (tz (* 2 (- (* @qx @vy) (* @qy @vx))))) (list (+ @vx (* @qw @tx) (- (* @qy @tz) (* @qz @ty))) (+ @vy (* @qw @ty) (- (* @qz @tx) (* @qx @tz))) (+ @vz (* @qw @tz) (- (* @qx @ty) (* @qy @tx)))))))))))))))
+        (set @entity.made (array/map (array/range 0 (array/len @entity.shapes)) (fn i (let ((g (default (array/nth @entity.grips @i) { id: "", bone: "", w: 0, side: 0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, mass: 0, radius: 0, friction: 0, fromX: 0, fromY: 0, fromZ: 0, toX: 0, toY: 0, toZ: 0 })) (s (default (array/nth @entity.shapes @i) { size: 0, length: 0, centre: [0, 0, 0], qb: [0, 0, 0, 1] })) (h (default (array/nth @entity.hands @i) { id: "", mass: 0, radius: 0, half: 0, friction: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))) (let ((q (default (array/nth (default (array/nth @entity.products @i) []) 3) (list 0 0 0 1))) (a (default (array/nth (default (array/nth @entity.turned @i) []) 2) (list 0 0 0))) (b (default (array/nth (default (array/nth @entity.reached @i) []) 1) (list 0 0 0)))) { id: @g.id, mass: @g.mass, radius: @g.radius, half: (math/max 0 (- (/ @s.length 2) @g.radius)), friction: @g.friction, x: (- (+ @h.x (default (array/nth @a 0) 0)) (default (array/nth @b 0) 0)), y: (- (+ @h.y (default (array/nth @a 1) 0)) (default (array/nth @b 1) 0)), z: (- (+ @h.z (default (array/nth @a 2) 0)) (default (array/nth @b 2) 0)), qx: (default (array/nth @q 0) 0), qy: (default (array/nth @q 1) 0), qz: (default (array/nth @q 2) 0), qw: (default (array/nth @q 3) 1) })))))
+        (set @entity.things (array/map (array/range 0 (array/len @entity.shapes)) (fn i (let ((g (default (array/nth @entity.grips @i) { id: "", bone: "", w: 0, side: 0, x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, mass: 0, radius: 0, friction: 0, fromX: 0, fromY: 0, fromZ: 0, toX: 0, toY: 0, toZ: 0 })) (s (default (array/nth @entity.shapes @i) { size: 0, length: 0, centre: [0, 0, 0], qb: [0, 0, 0, 1] })) (b (default (array/nth @entity.rows @i) { name: "", parent: -1, body: -1, tx: 0, ty: 0, tz: 0, qx: 0, qy: 0, qz: 0, qw: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 })) (h (default (array/nth @entity.hands @i) { id: "", mass: 0, radius: 0, half: 0, friction: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))) (let ((q (default (array/nth (default (array/nth @entity.products @i) []) 1) (list 0 0 0 1))) (p (default (array/nth (default (array/nth @entity.turned @i) []) 0) (list 0 0 0))) (at (default (array/nth (default (array/nth @entity.reached @i) []) 0) (list 0 0 0)))) { id: @g.id, hand: @h.id, ax: @b.px, ay: @b.py, az: @b.pz, bx: (default (array/nth @at 0) 0), by: (default (array/nth @at 1) 0), bz: (default (array/nth @at 2) 0), qx: (default (array/nth @q 0) 0), qy: (default (array/nth @q 1) 0), qz: (default (array/nth @q 2) 0), qw: (default (array/nth @q 3) 1), size: @s.size, px: (default (array/nth @p 0) 0), py: (default (array/nth @p 1) 0), pz: (default (array/nth @p 2) 0), ox: (- 0 (default (array/nth @s.qb 0) 0)), oy: (- 0 (default (array/nth @s.qb 1) 0)), oz: (- 0 (default (array/nth @s.qb 2) 0)), ow: (default (array/nth @s.qb 3) 1) })))))
+        (if (= @entity.err "")
+          (emit GRIP_DONE { tag: @entity.tag, bodies: @entity.made, things: @entity.things })
+          (emit GRIP_FAILED { tag: @entity.tag, message: @entity.err }))
+    }
+
+    emits {
+      GRIP_DONE -> external {
+        tag : string!
+        bodies : [PhysBody]!
+        things : [PhysThing]!
+      }
+        @description "Only the held things: their bodies at the figure's rest pose and how each is tied to its hand, both in the order of grips."
+        @tier "primary"
+      GRIP_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The grips could not be fitted, and why."
+        @tier "primary"
+    }
+
+    listens {
+      GRIP_FIT {
+        tag : string!
+        bones : [FigBone]!
+        bodies : [PhysBody]!
+        grips : [PhysGrip]!
+      }
+        @description "Fit these held things to the figure. bones and bodies are what the figure answered; each grip names the bone that holds, the place and turn of the thing and the two ends of its capsule in model units."
+    }
+  }
+
+  page boot as PhysicsGripPage -> PhysicsGrip
+}
