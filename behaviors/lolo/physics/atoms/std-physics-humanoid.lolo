@@ -18,7 +18,7 @@ orbital PhysicsHumanoidOrbital {
       INIT -> idle
       HUMANOID_PARTS -> idle
         (emit HUMANOID_DONE { tag: @payload.tag, parts: (let ((k (/ @payload.tall 1.8)))
-          (array/map @config.parts (fn r
+          (array/map (array/map @config.parts (fn p (if (object/has @config.ends @p.bone) (object/set (object/omit @p ["to"]) "length" (object/get @config.ends @p.bone 0)) @p))) (fn r
             (let ((base (object/set (object/set (object/set @r "bone" (str/concat @config.prefix @r.bone)) "radius" (* @k @r.radius)) "mass" (* @payload.mass @r.mass))))
               (let ((sized (if (!= @r.length null) (object/set @base "length" (* @k (default @r.length 0))) @base)))
                 (if (!= @r.to null) (object/set @sized "to" (str/concat @config.prefix (default @r.to ""))) @sized)))))) })
@@ -39,6 +39,9 @@ orbital PhysicsHumanoidOrbital {
     config {
       prefix : string = "mixamorig:"
         @description "Put before every bone name in the rows, both bone and to."
+      ends : Map string number = {}
+        @label "Bones that end here"
+        @description "For a model that lacks the next bone, such as one without toes: bone name without prefix to the length in metres its part gets instead, for a person 1.8 m tall. The part then continues the line from its parent joint."
       parts : [FigPart] = [
         { bone: "Hips", to: "Spine1", across: "x", radius: 0.13, mass: 0.1416015625, friction: 0.6, bendMin: 0, bendMax: 0, sideMin: 0, sideMax: 0, twistMin: 0, twistMax: 0, damping: 10 },
         { bone: "Spine1", to: "Neck", across: "x", radius: 0.15, mass: 0.35546875, friction: 0.6, bendMin: -0.5, bendMax: 1.2, sideMin: -0.5, sideMax: 0.5, twistMin: -0.7, twistMax: 0.7, damping: 12 },
