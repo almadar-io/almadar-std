@@ -175,6 +175,9 @@ orbital GpuComputeOrbital {
       GPU_BINDGROUP -> submitting when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null)) (>= (+ 1 (array/len @entity.commandGroups)) (array/len @config.commands)))
         (set @entity.commandGroups (array/append @entity.commandGroups @payload.value.bindGroup))
         (gpu/submit @entity.device (array/concat (array/concat [{ write: { buffer: @entity.bufA, data: @entity.inputA } }, { write: { buffer: @entity.bufB, data: @entity.inputB } }] (array/map @config.commands (fn (c i) { write: { buffer: @entity.bufCommands, offset: (* 256 @i), data: @c } }))) (array/concat [{ compute: { pipeline: @entity.pipeline, bindGroups: [(default (array/first @entity.commandGroups) @payload.value.bindGroup)], dispatch: @config.workgroups } }] (if @config.readback [{ read: { buffer: @entity.bufOut } }] []))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        ;; the job owns them from here; a row that kept them would carry them in every answer
+        (set @entity.inputA (bytes/from-string ""))
+        (set @entity.inputB (bytes/from-string ""))
       GPU_BINDGROUP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (not (= @entity.bufCommands null))))
         (set @entity.errorText "the job holds no device, pipeline or buffers")
         (set @entity.errorKind "closed")
@@ -190,6 +193,8 @@ orbital GpuComputeOrbital {
       GPU_BINDGROUP -> submitting when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
         (set @entity.bindGroup @payload.value.bindGroup)
         (gpu/submit @entity.device (array/concat [{ write: { buffer: @entity.bufA, data: @entity.inputA } }, { write: { buffer: @entity.bufB, data: @entity.inputB } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@payload.value.bindGroup], dispatch: @config.workgroups } }] (if @config.readback [{ read: { buffer: @entity.bufOut } }] [])) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (set @entity.inputA (bytes/from-string ""))
+        (set @entity.inputB (bytes/from-string ""))
       GPU_BINDGROUP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufA null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
         (set @entity.errorText "the job holds no device, pipeline or buffers")
         (set @entity.errorKind "closed")

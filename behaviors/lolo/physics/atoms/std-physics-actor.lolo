@@ -92,12 +92,13 @@ orbital PhysicsActorOrbital {
       INIT -> loading when (not @config.asked)
         (set @entity.cast @config.models)
         (emit ACTOR_NEXT { })
-      ACTOR_WANTED -> loading when (and (= (array/len @entity.cast) 0) (array/every ?models (fn w (array/some @config.models (fn m (= @m.id @w.id))))))
+      ACTOR_WANTED -> loading when (not @config.asked)
+      ACTOR_WANTED -> loading when (and @config.asked (and (= (array/len @entity.cast) 0) (array/every ?models (fn w (array/some @config.models (fn m (= @m.id @w.id)))))))
         (set @entity.cast (array/flatten (array/map ?models (fn w (array/map (array/filter @config.models (fn m (= @m.id @w.id))) (fn m (object/merge @m { clips: @w.clips })))))))
         (emit ACTOR_NEXT { })
-      ACTOR_WANTED -> failed when (and (= (array/len @entity.cast) 0) (array/some ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))))
+      ACTOR_WANTED -> failed when (and @config.asked (and (= (array/len @entity.cast) 0) (array/some ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id))))))))
         (emit ACTOR_FAILED { message: (str/concat "no such model: " (default (object/get (default (array/find ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))) {}) "id") "")) })
-      ACTOR_WANTED -> failed when (> (array/len @entity.cast) 0)
+      ACTOR_WANTED -> failed when (and @config.asked (> (array/len @entity.cast) 0))
         (emit ACTOR_FAILED { message: "asked for other models while some were loading" })
       ACTOR_NEXT -> loading when (< (array/len @entity.done) (array/len @entity.cast))
         (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
@@ -144,6 +145,8 @@ orbital PhysicsActorOrbital {
 
     state done {
       INIT -> done
+      ACTOR_WANTED -> done
+        (emit ACTOR_LOADED { models: @entity.done })
       ACTOR_FAULT -> done
       ACTOR_HTTP_FAULT -> done
     }
@@ -192,7 +195,7 @@ orbital PhysicsActorOrbital {
       ACTOR_FAULT { message : string! }
         @description "Any of the pieces refused its work."
       ACTOR_WANTED { models : [CastWant]! }
-        @description "Load these of the declared models with these clips, once; only when asked is on."
+        @description "A page wants the models. With asked on, load these of the declared ones with these clips, once. With asked off all are loaded at the start and kept: who asks later gets them at once, who asks earlier when they are ready."
     }
 
     config {

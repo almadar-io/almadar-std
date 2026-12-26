@@ -151,6 +151,8 @@ orbital PhysicsBodiesOrbital {
           (do
             (set @entity.front (bytes/concat (array/take @words 20)))
             (set @entity.plan (bytes/concat (array/concat (array/take @words 20) (array/concat (array/map (array/range 0 @told) (fn i (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))) (array/concat (array/drop @words 20) (array/flatten (array/map @entity.models (fn m [@m.skin.keys, @m.skin.binds]))))))))))
+        ;; the plan holds the tables from here on; a row that kept them would carry them in every answer
+        (set @entity.models (array/map @entity.models (fn m { id: @m.id, bodies: @m.bodies, joints: [], things: @m.things, skin: { bones: [], clips: (array/map @m.skin.clips (fn c { name: @c.name, seconds: @c.seconds, tracks: [] })), tall: @m.skin.tall, keys: (bytes/from-string ""), binds: (bytes/from-string "") } })))
         (set @entity.values [])
         (emit BODIES_OPEN { })
       BODIES_REFUSED -> idle
@@ -405,13 +407,17 @@ fn floor_(p : vec3<f32>, reachUp : f32) -> vec2<f32> { var best = vec2(-1e9, -2.
     for (var i = 0u; i < 3u; i++) { if (abs(d[i]) < 1e-6) { if (abs(o[i]) > b.h[i]) { hit = false; } continue; } let t1 = (-b.h[i] - o[i]) / d[i]; let t2 = (b.h[i] - o[i]) / d[i]; near_ = max(near_, min(t1, t2)); far = min(far, max(t1, t2)); }
     if (hit && near_ <= far && near_ >= 0.0) { let y = p.y + reachUp - near_; if (y > best.x) { best = vec2(y, f32(k)); } } }
   return best; }
+// what a person stands on: the floor under the middle of the feet; over a gap narrower than a step, its rim
+fn footing(p : vec3<f32>) -> vec2<f32> { var best = floor_(p, 0.5); if (best.y > -2.0 && best.x >= p.y - 0.25) { return best; }
+  for (var i = 0u; i < 4u; i++) { let way = select(vec2(0.0, 1.0), vec2(1.0, 0.0), i < 2u) * select(-0.18, 0.18, (i & 1u) == 0u); let f = floor_(p + vec3(way.x, 0.0, way.y), 0.5); if (f.y > -2.0 && f.x >= p.y - 0.25 && f.x > best.x) { best = f; } }
+  return best; }
 fn pose_(m : u32) {
   let at = at4(2u).z + m * 4u; let m0 = at4(at); let m1 = f4(at + 1u); let m2 = at4(at + 2u); let m3 = at4(at + 3u); let aim = at4(4u).x + 8u * m; let bones = m0.y; let first = u32(m1.w);
   if (bones == 0u) { return; }
   let tune = fine(aim + 1u); let b = fine(aim + 2u); let last = bitcast<vec4<i32>>(plan[aim + 7u]); let held = plan[aim + 7u].x; let led = tune.y >= 1.0 && tune.z >= 1.0; let fresh = tune.w > 0.0; let muscle = tune.z;
   var base = array(vec4(b.xyz, 0.0), vec4(0.0, sin(b.w * 0.5), 0.0, cos(b.w * 0.5)));
   // told to stand: it looks for its ground from where it stood last, so that a platform or a slope carries it and only a fresh start uses the height it was given
-  if (last.z > 0) { let lift = f32(last.y) / 1000000.0; let was = select(s.foot[m], b.y - lift, fresh || s.foot[m] < -1e8); let f = floor_(vec3(b.x, was, b.z), 0.5); if (f.y > -2.0) { base[0].y = f.x + lift; s.foot[m] = f.x; } }
+  if (last.z > 0) { let lift = f32(last.y) / 1000000.0; let was = select(s.foot[m], b.y - lift, fresh || s.foot[m] < -1e8); let f = footing(vec3(b.x, was, b.z)); if (f.y > -2.0) { base[0].y = f.x + lift; s.foot[m] = f.x; } }
   if (last.w > 0) { let k = last.w - 1; let c = s.body[k]; base = under(array(c.ax, c.aq), base); }
   for (var i = 0u; i < bones; i++) { let row = m0.x + i * 4u; let up = i32(f4(row).w); let l = mixed(m0, m1, aim, i); if (up < 0) { s.pose[first + i] = under(base, l); } else { s.pose[first + i] = under(s.pose[first + u32(up)], l); }
     var k = i32(f4(row + 2u).w); if (k >= 0) { k += i32(m2.x); let p = s.pose[first + i]; let turned = mul(p[1], inv(f4(row + 3u))); s.body[k].ax = vec4(p[0].xyz - turn(turned, f4(row + 2u).xyz), s.body[k].ax.w); s.body[k].aq = turned; s.next[k] = i32(i) + 1; } }
