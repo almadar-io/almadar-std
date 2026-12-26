@@ -2484,7 +2484,8 @@
                   "database": "app",
                   "key": "",
                   "bytes": 0,
-                  "error": "pg_dump exited 1: boom"
+                  "error": "pg_dump exited 1: boom",
+                  "at": "2026-11-26T00:00:00.000Z"
                 }
               ]
             }
@@ -2499,6 +2500,60 @@
           "app",
           "other"
         ]
+      }
+    },
+    {
+      "id": "past the last database a run asks the server for its databases when reportUnlisted is on",
+      "now": 1795651200000,
+      "steps": [
+        {
+          "trait": "DbBackup",
+          "from": "ready",
+          "event": "DB_NEXT",
+          "payload": {
+            "index": 2
+          },
+          "entity": {
+            "id": "b",
+            "box": "remote",
+            "phase": "clean",
+            "day": "2026-11-26",
+            "lastDay": "",
+            "index": 1,
+            "database": "other",
+            "key": "",
+            "bytes": 0,
+            "doomed": [],
+            "cursor": 0,
+            "unpacked": null,
+            "outcomes": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DB_PSQL_EXEC",
+                "payload": {
+                  "stage": "unlisted"
+                }
+              }
+            ],
+            "entity": {
+              "phase": "check"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "StorageClient",
+        "PsqlCli"
+      ],
+      "config": {
+        "databases": [
+          "app",
+          "other"
+        ],
+        "reportUnlisted": true
       }
     },
     {

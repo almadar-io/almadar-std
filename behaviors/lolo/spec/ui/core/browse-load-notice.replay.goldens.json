@@ -1,0 +1,129 @@
+{
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemLoadNotice",
+  "note": "A composer with no std-browse view says a failed first load, once for an outage; every other phase says nothing.",
+  "cases": [
+    {
+      "id": "a-failed-first-load-is-said",
+      "steps": [
+        {
+          "trait": "BrowseItemLoadNotice",
+          "from": "ready",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "failed",
+            "error": "down"
+          },
+          "expect": {
+            "fired": true,
+            "state": "said",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-list-failing-in-the-same-outage-says-nothing-more",
+      "steps": [
+        {
+          "trait": "BrowseItemLoadNotice",
+          "from": "said",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "failed",
+            "error": "down"
+          },
+          "expect": {
+            "fired": true,
+            "state": "said",
+            "neverEffects": [
+              "notify",
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after-a-list-opens-again-the-next-failure-is-said",
+      "steps": [
+        {
+          "trait": "BrowseItemLoadNotice",
+          "from": "said",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "reopening"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEffects": [
+              "notify",
+              "render-ui"
+            ]
+          }
+        },
+        {
+          "trait": "BrowseItemLoadNotice",
+          "from": "ready",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "failed",
+            "error": "down"
+          },
+          "expect": {
+            "fired": true,
+            "state": "said",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-loaded-scene-says-nothing",
+      "steps": [
+        {
+          "trait": "BrowseItemLoadNotice",
+          "from": "ready",
+          "entity": {
+            "id": "b"
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "loaded"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEffects": [
+              "notify",
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -11,6 +11,10 @@ type ColumnSpec = { key : string!, field : field @entity, header : string, label
 type MobileCardSpec = { primary : string!, secondary : string, meta : [string] }
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type BrowseItemRelatedRow = { id : string! }
+type BrowseRelationOption = { value : string!, label : string! }
+type BrowseIncludedCell = string | number | boolean | [BrowseIncludedCell?] | Map string BrowseIncludedCell?
+type BrowseIncludedRow = Map string BrowseIncludedCell?
+type BrowseIncludedRows = [BrowseIncludedRow]
 type BrowseKeptRow = { id : string! }
 type BrowseRuleValue = string | number | boolean
 type BrowseFilterSelection = { field : string!, value : BrowseRuleValue! }
@@ -39,7 +43,7 @@ type ConstLeaf = { kind : "const", value : boolean! }
 type RowPredicate = CompareLeaf | MemberLeaf | HasElementLeaf | ContainsLeaf | IsNullLeaf | AllNode | AnyNode | NotNode | ConstLeaf
 type BrowseRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string], rowWhen : RowPredicate? }
 orbital BrowseItemOrbital {
-  type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]! }
+  type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]!, relationsData : Map string [BrowseRelationOption] }
   type BrowseKeptItems = [BrowseItem]
 
   type BrowseDetailAction = {
@@ -57,10 +61,10 @@ orbital BrowseItemOrbital {
     type RowsIncluded = Event { rows : [BrowseItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
 
 
-    type BrowseItemLoaded = Event { data : [BrowseItem]!, totalCount : number } "Fired when the BrowseItem collection finishes loading; payload.data holds the (possibly paginated) slice and totalCount holds the unsliced filter total. totalCount is optional so compiled-path emitters that haven't been migrated yet still validate"
+    type BrowseItemLoaded = Event { data : [BrowseItem]!, totalCount : number, relationsData : Map string [BrowseRelationOption] } "Fired when the BrowseItem collection finishes loading; payload.data holds the (possibly paginated) slice and totalCount holds the unsliced filter total. totalCount is optional so compiled-path emitters that haven't been migrated yet still validate"
 
 
-    type BrowseMasterRows = Event { data : [BrowseItem]!, totalCount : number } "Internal: the loaded rows, handed to the master-detail list pane again after the body that mounts it has painted, so a pane that mounted on the load itself still receives them."
+    type BrowseMasterRows = Event { data : [BrowseItem]!, totalCount : number, relationsData : Map string [BrowseRelationOption] } "Internal: the loaded rows, handed to the master-detail list pane again after the body that mounts it has painted, so a pane that mounted on the load itself still receives them."
 
     type BrowseItemLoadedFetched = Event { data : [BrowseItem]!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
 
@@ -81,6 +85,7 @@ orbital BrowseItemOrbital {
     filterSelections : [BrowseFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the list asks the store for the rows matching all of them." = []
     browseTotalCount : number @intrinsic @description "Rows the list's filter matches, across every page." = 0
     browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
+    relationsData : Map string [BrowseRelationOption] @intrinsic @description "The web view's labels for the related rows the drawn rows hold, by relation field." = {}
     columnHeaders : Map string string @intrinsic @description "The column headers the last SET_COLUMN_HEADERS carried, by column key; empty when none was sent, so each column keeps its configured header." = {}
     browseParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
@@ -161,7 +166,7 @@ orbital BrowseItemOrbital {
       BrowseItemLoadedFetched -> loading
         (emit BrowseItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
       RowsIncluded -> loading when @config.relationsIncluded
-        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal, relationsData: (array/reduce (array/filter (entity/relations "BrowseItem") (fn r (validate/string @r.display))) {} (fn acc rel (let ((options : [BrowseRelationOption] (array/flatten (array/map ?rows (fn row (let ((held (as (object/get @row @rel.field null) BrowseIncludedCell))) (array/flatten (array/map (if (validate/array @held) (default (as @held BrowseIncludedRows) []) (if (validate/object @held) [(default (as @held BrowseIncludedRow) {})] [])) (fn related (let ((id (default (as (object/get @related "id" null) string) "")) (label (default (as (object/get @related (default @rel.display "") null) string) ""))) (if (or (= @id "") (= @label "")) [] [{ value: @id, label: @label }]))))))))))) (if (= (array/len @options) 0) @acc (object/set @acc @rel.field @options))))) })
       SET_SCOPE -> loading
         (set @entity.browsePage 1)
         (set @entity.browseParentId ?value)
@@ -174,8 +179,8 @@ orbital BrowseItemOrbital {
         })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data }))
-        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data, relationsData: (default ?relationsData {}) }))
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, relationsData: (default ?relationsData {}), totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoadFailed -> error
         (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: (default ?error "") })
     }
@@ -263,12 +268,12 @@ orbital BrowseItemOrbital {
       BrowseItemLoadedFetched -> browsing
         (emit BrowseItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
       RowsIncluded -> browsing when @config.relationsIncluded
-        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+        (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal, relationsData: (array/reduce (array/filter (entity/relations "BrowseItem") (fn r (validate/string @r.display))) {} (fn acc rel (let ((options : [BrowseRelationOption] (array/flatten (array/map ?rows (fn row (let ((held (as (object/get @row @rel.field null) BrowseIncludedCell))) (array/flatten (array/map (if (validate/array @held) (default (as @held BrowseIncludedRows) []) (if (validate/object @held) [(default (as @held BrowseIncludedRow) {})] [])) (fn related (let ((id (default (as (object/get @related "id" null) string) "")) (label (default (as (object/get @related (default @rel.display "") null) string) ""))) (if (or (= @id "") (= @label "")) [] [{ value: @id, label: @label }]))))))))))) (if (= (array/len @options) 0) @acc (object/set @acc @rel.field @options))))) })
       BROWSE_RESHOW -> browsing
         (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"reshown", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { selections: @entity.filterSelections, phase:"loaded", columnHeaders: @entity.columnHeaders, data: ?data, relationsData: (default ?relationsData {}), totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       ;; A refetch keeps the populated body on screen; only the failure
       ;; itself has to reach the user.
       BrowseItemLoadFailed -> browsing
@@ -348,6 +353,7 @@ orbital BrowseItemOrbital {
         keptKey : string!
         error : string
         columnHeaders : Map string string
+        relationsData : Map string [BrowseRelationOption]
         selections : [BrowseFilterSelection]!
       }
         @description "The list changed: opening (first load, draw the kept copy or a skeleton), reopening (a reload, keep the rows), loaded (the rows of this page, the filter total and the page count), failed (the first load failed, with the error) or reshown (the master-detail record closed); with the parent id, whether a kept copy is kept and its key."
@@ -560,6 +566,7 @@ orbital BrowseItemOrbital {
         (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
         (set @entity.filterSelections ?selections)
+        (set @entity.relationsData (default ?relationsData {}))
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -583,7 +590,7 @@ orbital BrowseItemOrbital {
           gap: md
           type: stack
         })
-        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: ?totalCount }))
+        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: ?totalCount, relationsData: (default ?relationsData {}) }))
       BROWSE_SCENE -> shown when (= ?phase "failed")
         (render-ui main { message: ?error, title: (i18n/t "loadListFailed"), type: alert, variant: error })
       BROWSE_SCENE -> shown when (= ?phase "reshown")
@@ -618,6 +625,7 @@ orbital BrowseItemOrbital {
       BrowseMasterRows {
         data : [BrowseItem]!
         totalCount : number
+        relationsData : Map string [BrowseRelationOption]
       }
         @description "The loaded rows again, after the master-detail body mounted its list pane."
         @tier "internal"
@@ -707,6 +715,7 @@ orbital BrowseItemOrbital {
         error : string
         columnHeaders : Map string string
         selections : [BrowseFilterSelection]!
+        relationsData : Map string [BrowseRelationOption]
       }
         @description "The scene to draw."
         @tier "presentation"
@@ -835,6 +844,7 @@ orbital BrowseItemOrbital {
       listBodyContent : render-ui = {
         children: [(if (and (= @config.whenEmpty "line") (= (array/len (default ?data [])) 0)) { content: @config.emptyTitle, color: secondary, type: typography, variant: caption } {
           entity: (if (= @config.sortBy null) ?data (array/sort ?data @config.sortBy @config.sortDirection))
+          relationsData: @entity.relationsData
           fields: @config.fields
           itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
           itemClickEvent: @config.itemClickEvent
@@ -970,6 +980,7 @@ orbital BrowseItemOrbital {
         }), {
           cols: @config.cols
           entity: ?data
+          relationsData: @entity.relationsData
           fields: @config.fields
           gap: @config.gap
           imageField: (as @config.imageField string)
@@ -1038,6 +1049,7 @@ orbital BrowseItemOrbital {
           children: [{
             columns: (let ((hs : Map string string (default ?columnHeaders {}))) (array/map @config.columns (fn c (if (object/has @hs @c.key) (object/merge @c { header: (object/get @hs @c.key) }) @c))))
             mobileCard: (as @config.mobileCard MobileCardSpec)
+            relationsData: @entity.relationsData
             entity: (array/map ?data (fn row (array/reduce @config.columns @row (fn (acc col) (if (= (array/len (object/get @col keys [])) 0) @acc (object/set @acc (object/get @col key) (str/join (array/filter (array/map (object/get @col keys []) (fn k (default (as (object/get @row @k "") string) ""))) (fn v (!= @v ""))) (default (object/get @col separator) " › "))))))))
             itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
             itemClickEvent: @config.itemClickEvent
@@ -1102,6 +1114,7 @@ orbital BrowseItemOrbital {
           type: stack
         }), {
           entity: ?data
+          relationsData: @entity.relationsData
           fields: @config.fields
           gap: none
           itemClickEvent: @config.itemClickEvent
@@ -1164,6 +1177,7 @@ orbital BrowseItemOrbital {
         }), {
           className: (if @config.fitHeight "w-full min-h-0 flex-1 overflow-y-auto" "w-full")
           entity: ?data
+          relationsData: @entity.relationsData
           fields: @config.fields
           gap: lg
           imageField: (as @config.imageField string)
@@ -1225,6 +1239,7 @@ orbital BrowseItemOrbital {
         }), {
           children: [{
             entity: ?data
+            relationsData: @entity.relationsData
             fields: @config.fields
             itemClickEvent: @config.itemClickEvent
             itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
@@ -1356,6 +1371,7 @@ orbital BrowseItemOrbital {
             fields: @config.detailFields
             closeEvent: @config.detailCloseEvent
             initialData: ?row
+            relationsData: @entity.relationsData
             showActions: true
             surface: none
             type: detail-panel
@@ -2318,6 +2334,34 @@ orbital BrowseItemOrbital {
     }
   }
 
+  trait BrowseItemLoadNotice -> BrowseItemRasmView [client] {
+    @description "Says a failed first load as a toast, for a composer that draws no std-browse view of the list (form options, figures, its own list of the rows). One notice may hear every such list of a page: an outage is said once, and again only after a list has tried to open again."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BROWSE_SCENE -> said when (= ?phase "failed")
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "loadListFailed") " — " ?error) (i18n/t "loadListFailed")))
+      BROWSE_SCENE -> ready when (!= ?phase "failed")
+    }
+
+    state said {
+      INIT -> ready
+      BROWSE_SCENE -> ready when (or (= ?phase "opening") (= ?phase "reopening"))
+      BROWSE_SCENE -> said when (not (or (= ?phase "opening") (= ?phase "reopening")))
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        error : string
+      }
+        @description "The scene whose failed first load is said."
+        @tier "presentation"
+    }
+  }
+
   ;; Generic CRUD item-action events fired when a consumer-supplied
   ;; `itemActions[]` button is clicked in the data-grid. Declared here
   ;; so any consumer that wires VIEW / EDIT / DELETE actions doesn't
@@ -2326,5 +2370,5 @@ orbital BrowseItemOrbital {
   ;; consumer or wired via call-site emits override.
   trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
 
-  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemTable, BrowseItemGauge, BrowseItemKeptCache [access: public]
+  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemTable, BrowseItemGauge, BrowseItemLoadNotice, BrowseItemKeptCache [access: public]
 }

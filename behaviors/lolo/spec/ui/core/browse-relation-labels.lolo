@@ -1,0 +1,33 @@
+app browse-relation-labels-spec [
+  version: "1.0.0",
+  description: "std-browse labels the related rows its rows hold by each relation's declared display field, for the list's web bodies."
+]
+
+orbital BrowseRelationLabelsSpec {
+  uses Browse from "std/behaviors/std-browse"
+
+  entity Work [runtime] {
+    id : string!
+    name : string!
+    client : Client? @display title
+    helpers : [Client] @display title
+    owner : Client?
+  }
+
+  entity Client [runtime] {
+    id : string!
+    title : string
+  }
+
+  trait Model = Browse.traits.BrowseItemModel -> Work {
+    config { relationsIncluded: true }
+  }
+
+  trait Table = Browse.traits.BrowseItemBrowse -> Work {
+    config { browseLook: dense, columns: [{ key: client }] }
+  }
+
+  trait Cards = Browse.traits.BrowseItemBrowse -> Work {
+    config { browseLook: feed, fields: [{ name: client }] }
+  }
+}

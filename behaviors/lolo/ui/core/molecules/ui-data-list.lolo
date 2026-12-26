@@ -7,7 +7,7 @@ app ui-data-list [
 uses CollectionFetch from "std/behaviors/std-collection-fetch"
 
 orbital DataListOrbital {
-    type DataListLoaded = Event { data : [DataListItem]! } "DataList rows finished loading; payload.data holds the collection"
+    type DataListLoaded = Event { data : [DataListItem]!, relationsData : Map string [DataListRelationsDataValueItem] } "DataList rows finished loading; payload.data holds the collection"
   type DataListEmptyAction = {
     label : string!
     event : event
@@ -182,7 +182,7 @@ orbital DataListOrbital {
           hasMore: @config.hasMore
           look: @config.look
           surface: @config.surface
-          relationsData: @config.relationsData
+          relationsData: (default @payload.relationsData @config.relationsData)
           enter: @config.enter
           enterDelay: @config.enterDelay
           aria-label: @config.ariaLabel
@@ -250,6 +250,7 @@ orbital DataListOrbital {
         @tier "internal"
       DataListLoaded {
         data : [DataListItem]!
+        relationsData : Map string [DataListRelationsDataValueItem]
       }
         @description "DataList rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
