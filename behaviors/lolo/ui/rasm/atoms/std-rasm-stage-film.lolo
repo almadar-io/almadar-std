@@ -57,7 +57,7 @@ type StageDriver = { car : string!, legs : [StageLeg]! }
 type StageWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type StageCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [StageWheel]! }
 type StageDeeds = { moments : [StageMoment]?, lifts : [StageLift]?, drivers : [StageDriver]?, cars : [StageCar]? }
-type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]!, fx : [StageCue]?, cards : [StageCard]?, holds : [StageSpan]?, deeds : StageDeeds? }
+type StageReel = { id : string!, ms : number!, set : string!, parts : [StagePart]?, light : StageLight!, cast : [StageActor]!, panels : [StagePanel]!, lines : [FilmLine]!, fx : [StageCue]?, cards : [StageCard]?, holds : [StageSpan]?, waits : boolean?, deeds : StageDeeds? }
 type StageArea = { radius : number, w : number, h : number }
 type StageOver = { opacity : [number]?, scale : [number]?, rotate : [number]?, color : [string]? }
 type StageSpray = { template : [node]!, lifetime : number!, speed : [number]!, rate : number?, burst : number?, delayMs : number?, spread : [number]?, gravity : number?, seed : number?, orientation : "camera" | "floor"?, over : StageOver?, area : StageArea?, sizeJitter : [number]? }
@@ -78,6 +78,7 @@ orbital RasmStageFilmOrbital {
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
     driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
     told : number @description "The reel whose parts were handed to the physics." = -1
+    stood : number @description "The reel whose physics stands, for a reel that waits for it." = -1
     laidFor : number @description "The reel whose fixed parts are laid." = -1
     laid : [node] @description "The drawn parts of the set that never change while the reel plays, laid once." = []
     movers : [StagePart] @description "The parts of the set that move, come and go, or are painted by a program with the film's clock." = []
@@ -127,6 +128,10 @@ orbital RasmStageFilmOrbital {
         (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
+      STAGE_TICK -> playing when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true))
+        (set @entity.startMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAGE_PAINT { n: @entity.paints })
       STAGE_TICK -> playing when (and (< (+ @entity.reel 1) (array/len (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))))) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms))))
         (set @entity.bones [])
         (set @entity.reel (+ @entity.reel 1))
@@ -160,8 +165,17 @@ orbital RasmStageFilmOrbital {
               (if (= @bad null)
                 (do
                   (set @entity.laidFor -1)
-                  (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven)))
+                  (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven))
+                  (when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)) (do
+                    (set @entity.stood @entity.reel)
+                    (set @entity.startMs (time/epoch-ms @now))
+                    (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs }))))
                 (emit STAGE_BONES_REFUSED { of: @bad.part })))))
+      STAGE_ALONE -> playing when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true))
+        (set @entity.stood @entity.reel)
+        (set @entity.startMs (time/epoch-ms @now))
+        (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
+      STAGE_ALONE -> playing when (not (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)))
       STAGE_PAINT -> playing when (> @entity.w 0)
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
               (left (/ (- @entity.w (* @config.width @k)) 2))
@@ -345,6 +359,8 @@ fn shade(px: Pixel) -> vec4<f32> {
         @description "Draw these actors and things from their bone matrices instead of clips and hands, from the next beat on; the list replaces the one before, and an empty list gives everyone back."
       STAGE_DRIVEN { driven : [StageDriven]! }
         @description "Move these parts, which the film declares driven, from a program's memory: a shape drawn count times where the copies stand, or, without a count, its corners at the points. With whole the memory holds the finished place in metres, 64 bytes of a shape's middle or a model's origin as std-physics-bodies writes them, so the place the part was declared at no longer counts. A part declared driven is not drawn before; one whose solid is free or driven stands where it was declared until then, and stays there on a device without the physics; new memory replaces its old one, and parts not named keep theirs."
+      STAGE_ALONE { message : string }
+        @description "The physics will not come: a reel that waits for it starts without."
       RASM_RESIZE { width : number!  height : number! }
         @description "Fit the page to the canvas; the first size starts the film."
       RASM_HOTKEY { code : string! }
@@ -536,7 +552,7 @@ fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<
         @tier "presentation"
       reels : [StageReel] = []
         @label "Reels"
-        @description "The film's scenes in order: how long each runs, the set it plays in, its light, its cast with marks and acts, its panels with their shots, and its lines. fx calls effects by name at a moment and a place (from an actor when from names one), cards show a name with a nickname under it, and holds stop the world for a span: actors, parts and the start of effects wait and go on where they stopped, while cameras, light, cards and lines keep the film's time."
+        @description "The film's scenes in order: how long each runs, the set it plays in, its light, its cast with marks and acts, its panels with their shots, and its lines. fx calls effects by name at a moment and a place (from an actor when from names one), cards show a name with a nickname under it, and holds stop the world for a span: actors, parts and the start of effects wait and go on where they stopped, while cameras, light, cards and lines keep the film's time. With waits the reel stays at its first moment until STAGE_DRIVEN says that the physics has its free parts, or STAGE_ALONE that it will not come."
         @tier "presentation"
     }
   }
