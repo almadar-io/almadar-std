@@ -142,9 +142,9 @@ orbital TraceLayersOrbital {
                       { type: stack, direction: vertical, gap: none, children: (if (= (array/len @rows) 0) [{ type: empty-state, icon: "activity", title: "No kernel stage is recorded", description: "Server stages of traced operations show here." }] []) },
                       { type: stack, direction: vertical, gap: none, children: (if (= (array/len @rows) 0) [] [{ type: stack, direction: vertical, gap: md, children: [
                         { type: typography, variant: h4, weight: semibold, content: "Where the time goes" },
-                        { type: typography, variant: body2, content: (str/concat @lead.layer " takes the most: " (/ (math/round (/ @lead.totalNs 10000000)) 100) " s of " (/ (math/round (/ (array/sum (array/map @apart (fn r @r.totalNs))) 10000000)) 100) " s recorded" (if (= @picked "") (str/concat ", mostly in " @lead.slowestIn) "") ".") },
+                        { type: typography, variant: body2, content: (str/concat @lead.layer " takes the most time. Typical " @lead.typical ", slowest " @lead.worst ", over " @lead.calls " recorded calls" (if (= @picked "") (str/concat ", mostly in " @lead.slowestIn) "") ".") },
                         { type: chart, look: "bar-horizontal", showLegend: false, showValues: true, xAxisLabel: "Total seconds", height: (* 28 (array/len @rows)), data: (array/map @rows (fn r { label: @r.layer, value: (/ (math/round (/ @r.totalNs 10000000)) 100), color: (if (= @r.id @lead.id) "var(--color-primary)" "var(--color-muted-foreground)") })) },
-                        { type: typography, variant: caption, color: muted, content: "Top is upstream. Total seconds spent in each layer. A wait includes the layers under it, so the bars overlap and do not add up." },
+                        { type: typography, variant: caption, color: muted, content: "Top is upstream. Seconds added up over every call on record, older visits and tests included; calls that ran at the same time each count in full. A wait includes the layers under it, so the bars overlap and do not add up." },
                         { type: table-view, look: dense, itemClickEvent: TRACE_LAYER_PICKED, entity: @rows,
                           columns: (array/concat
                             [{ key: "layer", field: "layer", label: "Layer", wrap: true, width: "minmax(10rem, 1.2fr)" },
