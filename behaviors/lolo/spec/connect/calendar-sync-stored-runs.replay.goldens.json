@@ -1,0 +1,113 @@
+{
+ "atom": "connect/atoms/std-calendar-sync.lolo",
+ "trait": "CalendarSync",
+ "store": "memory",
+ "cases": [
+  {
+   "id": "a-switched-off-sync-with-six-stored-run-rows-sends-nothing",
+   "now": 1798444800000,
+   "config": {
+    "enabled": false
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "c1",
+      "title": "Kickoff",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ],
+    "CalendarSyncRun": [
+     {
+      "id": "CalendarSyncRun Id 1"
+     },
+     {
+      "id": "CalendarSyncRun Id 2"
+     },
+     {
+      "id": "CalendarSyncRun Id 3"
+     },
+     {
+      "id": "CalendarSyncRun Id 4"
+     },
+     {
+      "id": "CalendarSyncRun Id 5"
+     },
+     {
+      "id": "CalendarSyncRun Id 6"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "syncCycle",
+     "expect": {
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT",
+       "CALENDAR_LIST_EVENTS",
+       "CAL_SYNC_FAILED",
+       "PUSH_ROWS_LOADED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-switched-on-the-same-six-rows-do-fire-it",
+   "now": 1798444800000,
+   "config": {
+    "enabled": true
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "c1",
+      "title": "Kickoff",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ],
+    "CalendarSyncRun": [
+     {
+      "id": "CalendarSyncRun Id 1"
+     },
+     {
+      "id": "CalendarSyncRun Id 2"
+     },
+     {
+      "id": "CalendarSyncRun Id 3"
+     },
+     {
+      "id": "CalendarSyncRun Id 4"
+     },
+     {
+      "id": "CalendarSyncRun Id 5"
+     },
+     {
+      "id": "CalendarSyncRun Id 6"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "syncCycle",
+     "expect": {
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
