@@ -4750,6 +4750,23 @@
       ]
     },
     {
+      "id": "good-query-required-and-ordered-date-filter-binds-no-empty-text",
+      "steps": [{"event": "ROWS_QUERY", "payload": {"key": "k", "entityType": "Ticket", "query": {"filter": {"kind": "all", "of": [{"kind": "isNull", "field": "day", "isNull": false}, {"kind": "compare", "field": "day", "op": "!=", "value": ""}, {"kind": "compare", "field": "day", "op": ">=", "value": "2026-12-01"}, {"kind": "isNull", "field": "day", "isNull": false}, {"kind": "compare", "field": "day", "op": "!=", "value": ""}, {"kind": "compare", "field": "day", "op": "<=", "value": "2026-12-31"}]}}, "project": "ids"}, "from": "ready", "entity": {"id": "f", "sock": 3, "schema": {"tickets": {"id": "text", "created_at": "other", "day": "other"}}, "types": {"tickets": {"id": "text", "created_at": "timestamp with time zone", "day": "date"}}}, "expect": {"state": "running", "emits": [{"event": "PG_WIRE_SENT", "payload": {"stage": "statement", "sql": "SELECT \"id\", (COUNT(*) OVER ())::int AS \"__total\" FROM \"tickets\" WHERE (\"day\" IS NOT NULL AND TRUE AND \"day\" >= $1 AND \"day\" IS NOT NULL AND TRUE AND \"day\" <= $2) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC", "params": [{"kind": "text", "text": "2026-12-01"}, {"kind": "text", "text": "2026-12-31"}]}}], "neverEmits": ["STORE_FAILED"]}}],
+      "note": "The kernel lowers validate/required on a field ordered against a text date to IS NOT NULL and != \"\". A stored date is never the empty text, so != \"\" is TRUE with no bind; binding '' made the server refuse the whole read.",
+      "defaults": ["ReplyTimer"]
+    },
+    {
+      "id": "good-query-empty-text-equality-on-a-date-column-is-false",
+      "steps": [{"event": "ROWS_QUERY", "payload": {"key": "k", "entityType": "Ticket", "query": {"filter": {"kind": "any", "of": [{"kind": "compare", "field": "day", "op": "==", "value": ""}, {"kind": "member", "field": "day", "values": [""]}, {"kind": "member", "field": "day", "values": ["", "2026-12-05"]}]}}, "project": "ids"}, "from": "ready", "entity": {"id": "f", "sock": 3, "schema": {"tickets": {"id": "text", "created_at": "other", "day": "other"}}, "types": {"tickets": {"id": "text", "created_at": "timestamp with time zone", "day": "date"}}}, "expect": {"state": "running", "emits": [{"event": "PG_WIRE_SENT", "payload": {"stage": "statement", "sql": "SELECT \"id\", (COUNT(*) OVER ())::int AS \"__total\" FROM \"tickets\" WHERE (FALSE OR FALSE OR \"day\" = ANY($1)) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC", "params": [{"kind": "text", "text": "{\"2026-12-05\"}"}]}}], "neverEmits": ["STORE_FAILED"]}}],
+      "defaults": ["ReplyTimer"]
+    },
+    {
+      "id": "good-query-empty-text-on-text-and-unlisted-type-columns-still-binds",
+      "steps": [{"event": "ROWS_QUERY", "payload": {"key": "k", "entityType": "Ticket", "query": {"filter": {"kind": "all", "of": [{"kind": "compare", "field": "title", "op": "!=", "value": ""}, {"kind": "compare", "field": "code", "op": "!=", "value": ""}]}}, "project": "ids"}, "from": "ready", "entity": {"id": "f", "sock": 3, "schema": {"tickets": {"id": "text", "created_at": "other", "title": "text", "code": "other"}}, "types": {"tickets": {"id": "text", "created_at": "timestamp with time zone", "title": "text", "code": "USER-DEFINED"}}}, "expect": {"state": "running", "emits": [{"event": "PG_WIRE_SENT", "payload": {"stage": "statement", "sql": "SELECT \"id\", (COUNT(*) OVER ())::int AS \"__total\" FROM \"tickets\" WHERE (\"title\" IS DISTINCT FROM $1 AND \"code\" IS DISTINCT FROM $2) ORDER BY \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC", "params": [{"kind": "text", "text": ""}, {"kind": "text", "text": ""}]}}], "neverEmits": ["STORE_FAILED"]}}],
+      "note": "CONTROL: a text column, and a column of a type this rule does not know (citext is USER-DEFINED, kind other), keep the bind.",
+      "defaults": ["ReplyTimer"]
+    },
+    {
       "id": "bad-query-type-mismatch-is-unsupported-so-the-kernel-filters-itself",
       "steps": [
         {
