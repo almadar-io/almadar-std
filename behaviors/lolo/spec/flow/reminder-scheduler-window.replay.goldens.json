@@ -1,0 +1,75 @@
+{
+ "atom": "flow/atoms/std-reminder-scheduler.lolo",
+ "trait": "ReminderScheduler",
+ "store": "memory",
+ "note": "Nobody signed in. A deadline scan reminds only of a date still ahead and inside its window.",
+ "cases": [
+  {
+   "id": "a-date-already-passed-is-never-reminded",
+   "now": 1798444800000,
+   "config": {
+    "enabled": true
+   },
+   "held": {
+    "ReminderRunLog": [
+     {
+      "id": "past",
+      "dueAt": "2026-12-20T08:00:00Z"
+     },
+     {
+      "id": "just-past",
+      "dueAt": "2026-12-28T07:59:00Z"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "scanCycle",
+     "expect": {
+      "neverEmits": [
+       "ReminderDue",
+       "ReminderScanFailed"
+      ],
+      "neverEffects": [
+       "persist"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-date-inside-the-window-is-reminded-once",
+   "now": 1798444800000,
+   "config": {
+    "enabled": true
+   },
+   "held": {
+    "ReminderRunLog": [
+     {
+      "id": "soon",
+      "dueAt": "2026-12-28T20:00:00Z"
+     },
+     {
+      "id": "far",
+      "dueAt": "2027-02-01T08:00:00Z"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "scanCycle",
+     "expect": {
+      "emitCounts": {
+       "ReminderDue": 1
+      },
+      "neverEmits": [
+       "ReminderScanFailed"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
