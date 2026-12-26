@@ -321,6 +321,16 @@ fn joint(j : Joint, muscle : f32) {
   if (l < 1e-8) { return; } let m = d / l; let s = weight(a, ra, m) + weight(b, rb, m) + j.stretch / (h * h); if (s <= 0.0) { return; }
   let p = m * l / s; push(a, ra, p); push(b, rb, -p);
 }
+// how near two bodies may come: the sum of their radii, or less where the model itself holds them closer; 0 = they never touch
+var<private> near : array<f32, 4096>;
+var<private> meet : array<vec3<f32>, 2>;
+// the two nearest points of two capsules' middle lines, from their centres
+fn nearest(a : array<vec4<f32>, 2>, la : f32, b : array<vec4<f32>, 2>, lb : f32) -> f32 {
+  let u = turn(a[1], vec3(0.0, 1.0, 0.0)); let v = turn(b[1], vec3(0.0, 1.0, 0.0)); let d = a[0].xyz - b[0].xyz; let c = dot(u, v); let e = dot(u, d); let f = dot(v, d); let m = 1.0 - c * c;
+  var s = 0.0; if (m > 1e-6) { s = clamp((c * f - e) / m, -la, la); } let t = clamp(f + s * c, -lb, lb); s = clamp(t * c - e, -la, la);
+  meet = array(u * s, v * t); return length(d + meet[0] - meet[1]);
+}
+fn placed(k : u32) -> array<vec4<f32>, 2> { return array(vec4(bodies[k].x.xyz, 0.0), bodies[k].q); }
 fn tip(k : u32, e : u32) -> vec3<f32> { let b = bodies[k]; return turn(b.q, vec3(0.0, b.w.w * select(-1.0, 1.0, e == 1u), 0.0)) - vec3(0.0, b.v.w, 0.0); }
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) id : vec3<u32>) {
@@ -340,6 +350,13 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   if (led) { for (var k = 0u; k < n; k++) { var b = bodies[k]; if (tune.w > 0.0) { b.v = vec4(0.0, 0.0, 0.0, b.v.w); b.w = vec4(0.0, 0.0, 0.0, b.w.w); } else { let d = mul(aim[k][1], inv(b.q)); b.v = vec4((aim[k][0].xyz - b.x.xyz) / dt, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / dt, b.w.w); }
       b.x = vec4(aim[k][0].xyz, b.x.w); b.q = aim[k][1]; bodies[k] = b; press[k] = vec2(0.0); } }
   for (var e = 8u; e < 12u; e += 2u) { let k = bitcast<i32>(plan[e].x); if (k < 0) { continue; } let p = fine(e).yzw; let r = turn(bodies[k].q, fine(e + 1u).xyz); bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(u32(k), cross(r, p)), 0.0); }
+  if (!led && bones > 0u) {
+    var stand : array<array<vec4<f32>, 2>, 64>; stand[0] = array(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0));
+    for (var j = 0u; j < jn; j++) { let t = row(j); let q = mul(stand[t.a][1], t.rest); stand[t.b] = array(vec4(stand[t.a][0].xyz + turn(stand[t.a][1], t.ra) - turn(q, t.rb), 0.0), q); }
+    for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let sum = bodies[a].v.w + bodies[b].v.w; var d = min(sum, nearest(stand[a], bodies[a].w.w, stand[b], bodies[b].w.w));
+      if (muscle > 0.0) { d = min(d, mix(sum, nearest(aim[a], bodies[a].w.w, aim[b], bodies[b].w.w), muscle)); } near[64u * a + b] = d; } }
+    for (var j = 0u; j < jn; j++) { let t = tied[j]; if (t.thing < 0) { near[64u * min(t.a, t.b) + max(t.a, t.b)] = 0.0; continue; }
+      for (var k = 0u; k < n; k++) { if (k != t.b) { near[64u * min(k, t.b) + max(k, t.b)] = select(bodies[k].v.w + bodies[t.b].v.w, 0.0, (held & (1u << u32(t.thing))) != 0u); } } } }
   for (var s = 0u; s < steps && !led; s++) {
     for (var i = 0u; i < n; i++) {
       let k = at + i; var b = bodies[k]; b.px = vec4(0.0); b.pq = b.q; press[i] = vec2(0.0);
@@ -359,6 +376,11 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         r = tip(k, e); var slip = bodies[k].px.xyz + r - turn(bodies[k].pq, turn(inv(bodies[k].q), r)); slip.y = 0.0; let l = length(slip);
         if (l > 1e-9) { let m = slip / l; let lt = l / weight(k, r, m); if (lt < bodies[k].i.w * ln) { push(k, r, -m * lt); } }
       } }
+    // bodies that reach into each other are set apart, a share of it at a time and without speed; what drives them together is stopped in the speed pass
+    if (bones > 0u) { for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let room = near[64u * a + b]; if (room <= 0.0) { continue; }
+      let d = nearest(placed(a), bodies[a].w.w, placed(b), bodies[b].w.w); if (d >= room || d < 1e-6) { continue; } let ra = meet[0]; let rb = meet[1]; let m = (bodies[a].x.xyz + ra - bodies[b].x.xyz - rb) / d;
+      let w = weight(a, ra, m) + weight(b, rb, m); if (w <= 0.0) { continue; } let p = m * ((room - d) * min(150.0 * h, 1.0) / w);
+      bodies[a].x += vec4(p * bodies[a].x.w, 0.0); still(a, ease(a, cross(ra, p))); bodies[b].x -= vec4(p * bodies[b].x.w, 0.0); still(b, -ease(b, cross(rb, p))); } } }
     for (var i = 0u; i < n; i++) { let k = at + i; var b = bodies[k]; if (b.x.w == 0.0) { continue; }
       let d = mul(b.q, inv(b.pq)); b.v = vec4(b.px.xyz / h, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / h, b.w.w); bodies[k] = b; }
     for (var i = 0u; i < n; i++) { let k = at + i; for (var e = 0u; e < 2u; e++) { let ln = press[i][e]; if (ln <= 0.0) { continue; }
@@ -367,6 +389,11 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         let m = length(dv); if (m > 1e-9) { let p = dv / weight(k, r, dv / m); bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(k, cross(r, p)), 0.0); }
         // nothing here is truly round: the ground resists rolling with as much as friction times the radius
         let w = bodies[k].w.xyz; let turning = length(w); if (turning > 1e-6) { let e = w / turning; bodies[k].w -= vec4(ease(k, e * min(turning / dot(e, ease(k, e)), bodies[k].i.w * bodies[k].v.w * ln / h)), 0.0); } } }
+    if (bones > 0u) { for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let room = near[64u * a + b]; if (room <= 0.0) { continue; }
+      let d = nearest(placed(a), bodies[a].w.w, placed(b), bodies[b].w.w); if (d >= room || d < 1e-6) { continue; } let ra = meet[0]; let rb = meet[1]; let m = (bodies[a].x.xyz + ra - bodies[b].x.xyz - rb) / d;
+      let v = bodies[a].v.xyz + cross(bodies[a].w.xyz, ra) - bodies[b].v.xyz - cross(bodies[b].w.xyz, rb); let vn = dot(v, m); if (vn >= 0.0) { continue; } let ln = -vn / (weight(a, ra, m) + weight(b, rb, m)); var p = m * ln;
+      let vt = v - m * vn; let l = length(vt); if (l > 1e-6) { let e = vt / l; p -= e * min(l / (weight(a, ra, e) + weight(b, rb, e)), min(bodies[a].i.w, bodies[b].i.w) * ln); }
+      bodies[a].v += vec4(p * bodies[a].x.w, 0.0); bodies[a].w += vec4(ease(a, cross(ra, p)), 0.0); bodies[b].v -= vec4(p * bodies[b].x.w, 0.0); bodies[b].w -= vec4(ease(b, cross(rb, p)), 0.0); } } }
     if (muscle < 0.999 || bones == 0u) { for (var j = 0u; j < jn; j++) { let q = tied[j]; if (q.thing >= 0) { continue; } let over = past(q, j); let l = length(over); if (l < 1e-5) { continue; }
       let e = over / l; let gone = dot(bodies[q.b].w.xyz - bodies[q.a].w.xyz, e); let w = dot(e, ease(q.a, e)) + dot(e, ease(q.b, e)); if (gone <= 0.0 || w <= 0.0) { continue; }
       let p = e * gone / w; bodies[q.a].w += vec4(ease(q.a, p), 0.0); bodies[q.b].w -= vec4(ease(q.b, p), 0.0); } }
