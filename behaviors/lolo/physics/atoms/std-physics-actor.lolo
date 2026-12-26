@@ -1,6 +1,6 @@
 app std-physics-actor [
-  version: "1.0.0",
-  description: "std-physics-actor - brings one rigged model into the physics engine and keeps it in step with a film, in two halves. PhysicsModel runs beside the files: it asks for the model file, lets std-gltf-read, std-physics-humanoid, std-physics-figure and std-physics-grip turn it into bodies, joints, bones and held things, and answers ACTOR_LOADED, so that a visitor receives a finished body and never the file. PhysicsActor runs with the graphics card: it loads the body into std-physics-bodies and the timeline into std-physics-cues, then asks the timeline for an aim every 16 ms and steps the bodies with it. The first memory the solver answers goes out as ACTOR_BONES, ready for STAGE_BONES of std-rasm-stage-film; the film's clips show until then. It holds the order of the pieces and no physics of its own."
+  version: "2.0.0",
+  description: "std-physics-actor - brings a whole cast into the one physics world and keeps it in step with a film, in two halves. PhysicsModel runs beside the files: one after another it asks for each model file, lets std-gltf-read, std-physics-humanoid, std-physics-figure and std-physics-grip turn it into bodies, joints, bones and held things, and answers ACTOR_LOADED with all of them, so that a visitor receives finished bodies and never the files. PhysicsActor runs with the graphics card: it loads the models, the figures and everything else of the scene (loose, fixed and driven bodies, cars) into std-physics-bodies and the timelines into std-physics-cues, then asks for the aims every 16 ms and steps the world with them, with the latest places of driven bodies and the latest goals of cars. The first memory the solver answers goes out as ACTOR_BONES, ready for STAGE_BONES, and ACTOR_PLACES, ready for STAGE_DRIVEN of std-rasm-stage-film; the film's clips show until then. It holds the order of the pieces and no physics of its own."
 ]
 ;; @capabilities "ragdoll actor in a film, animation clips followed by a physics body, dropped weapon"
 
@@ -13,26 +13,38 @@ type GltfAnimation = { name : string?, channels : [GltfChannel]!, samplers : [Gl
 type GltfBytes = { index : number!, count : number!, components : number!, data : bytes! }
 type HttpHeader = { name : string!, value : string! }
 type FigPart = { bone : string!, to : string, length : number, across : "x" | "z"!, radius : number!, mass : number!, friction : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, damping : number!, loose : boolean }
-type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
-type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
 type PhysPush = { x : number!, y : number!, z : number! }
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, box : PhysPush, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
 type FigBone = { name : string!, parent : number!, body : number!, tx : number!, ty : number!, tz : number!, qx : number!, qy : number!, qz : number!, qw : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type FigTrack = { bone : number!, turn : number!, turns : number!, place : number!, places : number! }
 type FigClip = { name : string!, seconds : number!, tracks : [FigTrack]! }
 type PhysSkin = { bones : [FigBone]!, clips : [FigClip]!, keys : bytes!, binds : bytes!, tall : number! }
 type PhysThing = { id : string!, hand : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
-type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, at : number? }
+type PhysModel = { id : string!, bodies : [PhysBody]!, joints : [PhysJoint]!, skin : PhysSkin!, things : [PhysThing]! }
+type PhysFigure = { id : string!, model : string! }
+type PhysDrawn = { id : string!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [PhysWheel]! }
+type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string? }
+type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
+type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
 type PhysGrip = { id : string!, bone : string!, w : number!, side : number!, x : number!, y : number!, z : number!, rx : number!, ry : number!, rz : number!, mass : number!, radius : number!, friction : number!, fromX : number!, fromY : number!, fromZ : number!, toX : number!, toY : number!, toZ : number! }
-type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]! }
+type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string? }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type CueClip = { name : string!, seconds : number! }
-type PhysSlot = { id : string!, offset : number! }
+type CueLine = { of : string!, cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]! }
+type CastModel = { id : string!, target : string!, tall : number!, side : number!, mass : number!, clips : [string]!, hangs : [FigPart]!, grips : [PhysGrip]! }
+type CastFigure = { id : string!, model : string!, lift : number!, cues : [PhysCue]!, hits : [PhysHit]! }
+type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
+type PhysSlot = { of : string!, thing : string, offset : number! }
 type StageBones = { of : string!, thing : string?, buffer : GpuBuffer!, offset : number! }
 
 orbital PhysicsActorOrbital {
   entity ActorRun [runtime] {
     id : string!
+    done : [PhysModel] @description "The models made ready so far, in the order they are declared." = []
     nodes : [GltfNode] = []
     skins : [GltfSkin] = []
     animations : [GltfAnimation] = []
@@ -47,6 +59,9 @@ orbital PhysicsActorOrbital {
   entity ActorStage [runtime] {
     id : string!
     startMs : number @description "The epoch ms the timeline counts from; 0 until the film told it." = 0
+    told : boolean @description "Whether the memory went out." = false
+    drives : [PhysDrive] = []
+    goals : [PhysGoal] = []
   }
 
   trait PhysicsModel -> @rebindable ActorRun {
@@ -54,24 +69,31 @@ orbital PhysicsActorOrbital {
 
     state loading {
       INIT -> loading
-        (emit ACTOR_FETCH { key: @config.actor, method: "GET", target: @config.target, headers: [], body: (bytes/from-string ""), stream: "none" })
+        (emit ACTOR_NEXT { })
+      ACTOR_NEXT -> loading when (< (array/len @entity.done) (array/len @config.models))
+        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+          (emit ACTOR_FETCH { key: @m.id, method: "GET", target: @m.target, headers: [], body: (bytes/from-string ""), stream: "none" }))
+      ACTOR_NEXT -> done when (>= (array/len @entity.done) (array/len @config.models))
+        (emit ACTOR_LOADED { models: @entity.done })
       ACTOR_FILE -> loading when (= @payload.status 200)
-        (emit ACTOR_TAKE { tag: @config.actor, data: @payload.body })
+        (emit ACTOR_TAKE { tag: @payload.key, data: @payload.body })
       ACTOR_FILE -> failed when (!= @payload.status 200)
-        (emit ACTOR_FAILED { message: (str/concat "the model file answered " @payload.status) })
+        (emit ACTOR_FAILED { message: (str/concat @payload.key ": the model file answered " @payload.status) })
       ACTOR_READ -> loading when (>= (array/len @payload.skins) 1)
         (set @entity.nodes @payload.nodes)
         (set @entity.skins @payload.skins)
         (set @entity.animations @payload.animations)
-        (emit ACTOR_PARTS { tag: @config.actor, tall: @config.tall, mass: @config.mass })
+        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+          (emit ACTOR_PARTS { tag: @m.id, tall: @m.tall, mass: @m.mass }))
       ACTOR_READ -> failed when (< (array/len @payload.skins) 1)
-        (emit ACTOR_FAILED { message: "the model has no skin" })
+        (emit ACTOR_FAILED { message: (str/concat @payload.tag ": the model has no skin") })
       ACTOR_SHAPED -> loading
-        (emit ACTOR_PREPARE { tag: @config.actor, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @config.clips, parts: (array/concat @payload.parts @config.hangs), tall: (default (/ @config.tall @config.side) 0) })
+        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+          (emit ACTOR_PREPARE { tag: @m.id, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @m.clips, parts: (array/concat @payload.parts @m.hangs), tall: (default (/ @m.tall @m.side) 0) }))
       ACTOR_NEEDS -> loading
-        (emit ACTOR_BYTES { tag: @config.actor, accessors: @payload.accessors })
+        (emit ACTOR_BYTES { tag: @payload.tag, accessors: @payload.accessors })
       ACTOR_GIVEN -> loading
-        (emit ACTOR_BUILD { tag: @config.actor, accessors: @payload.accessors })
+        (emit ACTOR_BUILD { tag: @payload.tag, accessors: @payload.accessors })
       ACTOR_BUILT -> loading
         (set @entity.bodies @payload.bodies)
         (set @entity.joints @payload.joints)
@@ -79,13 +101,16 @@ orbital PhysicsActorOrbital {
         (set @entity.clips @payload.clips)
         (set @entity.keys @payload.keys)
         (set @entity.binds @payload.binds)
-        (emit ACTOR_FIT { tag: @config.actor, bones: @payload.bones, bodies: @payload.bodies, grips: @config.grips })
-      ACTOR_FITTED -> done
-        (emit ACTOR_LOADED { bodies: (array/concat @entity.bodies @payload.bodies), joints: @entity.joints, skin: { bones: @entity.bones, clips: @entity.clips, keys: @entity.keys, binds: @entity.binds, tall: (default (/ @config.tall @config.side) 0) }, things: @payload.things, clips: (array/map @entity.clips (fn c { name: @c.name, seconds: @c.seconds })) })
+        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+          (emit ACTOR_FIT { tag: @m.id, bones: @payload.bones, bodies: @payload.bodies, grips: @m.grips }))
+      ACTOR_FITTED -> loading
+        (let ((m (default (array/nth @config.models (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
+          (set @entity.done (array/append @entity.done { id: @m.id, bodies: (array/concat @entity.bodies @payload.bodies), joints: @entity.joints, skin: { bones: @entity.bones, clips: @entity.clips, keys: @entity.keys, binds: @entity.binds, tall: (default (/ @m.tall @m.side) 0) }, things: @payload.things })))
+        (emit ACTOR_NEXT { })
       ACTOR_FAULT -> failed
         (emit ACTOR_FAILED { message: @payload.message })
       ACTOR_HTTP_FAULT -> failed
-        (emit ACTOR_FAILED { message: @payload.error })
+        (emit ACTOR_FAILED { message: (str/concat @payload.key ": " @payload.error) })
     }
 
     state done {
@@ -101,8 +126,9 @@ orbital PhysicsActorOrbital {
     }
 
     emits {
-      ACTOR_LOADED -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, skin : PhysSkin!, things : [PhysThing]!, clips : [CueClip]! }
-        @description "The model as the engine takes it: bodies, joints, skin and held things, and the clips with their lengths."
+      ACTOR_NEXT -> internal { }
+      ACTOR_LOADED -> external { models : [PhysModel]! }
+        @description "All models as the engine takes them: bodies, joints, skin with its clips, and held things."
         @tier "primary"
       ACTOR_FAILED -> external { message : string! }
         @description "The model could not be made ready, and why."
@@ -139,37 +165,9 @@ orbital PhysicsActorOrbital {
     }
 
     config {
-      actor : string = "actor"
-        @label "Actor"
-        @description "The id of the film's actor this figure stands in for."
-        @tier "domain"
-      target : string = "/model.glb"
-        @label "Model file"
-        @description "The path of the .glb on the origin the fetching trait is set to."
-        @tier "domain"
-      tall : number = 1.8
-        @label "Height"
-        @description "How tall the actor stands, in metres; the width its sprite is drawn with."
-        @tier "domain"
-      side : number = 1
-        @label "Model size"
-        @description "The model's largest side in its own units."
-        @tier "domain"
-      mass : number = 80
-        @label "Mass"
-        @description "The actor's weight in kilograms, clothes and armour included."
-        @tier "domain"
-      clips : [string] = []
-        @label "Clips"
-        @description "The animation clips the timeline names."
-        @tier "domain"
-      hangs : [FigPart] = []
-        @label "Hanging parts"
-        @description "Bones of the model that no clip moves, such as the skirt of a coat or a plait, one part each with loose: they hang on the body and swing. Sizes in metres and kilograms of this actor, from the body outwards."
-        @tier "domain"
-      grips : [PhysGrip] = []
-        @label "Grips"
-        @description "What the actor holds, in which hand and how, as std-physics-grip reads it; each id is the thing's id in the film."
+      models : [CastModel] = []
+        @label "Models"
+        @description "Every different body of the cast, once each, however many figures wear it. target is the path of the .glb on the origin the fetching trait is set to; tall how tall it stands in metres, the width its sprite is drawn with; side the model's largest side in its own units; mass its weight in kilograms, clothes and armour included; clips the animations its timelines name; hangs the bones no clip moves, such as the skirt of a coat, one part each with loose; grips what it holds, in which hand and how, as std-physics-grip reads it."
         @tier "domain"
     }
   }
@@ -181,9 +179,14 @@ orbital PhysicsActorOrbital {
       INIT -> waiting
       ACTOR_CLOCK -> waiting
         (set @entity.startMs @payload.startMs)
+      ACTOR_DRIVES -> waiting
+        (set @entity.drives @payload.drives)
+      ACTOR_GOALS -> waiting
+        (set @entity.goals @payload.goals)
       ACTOR_LOADED -> starting
-        (emit ACTOR_CUES { cues: @config.cues, hits: @config.hits, clips: @payload.clips })
-        (emit ACTOR_START { bodies: @payload.bodies, joints: @payload.joints, gravity: @config.gravity, skin: @payload.skin, things: @payload.things })
+        (set @entity.told false)
+        (emit ACTOR_CUES { lines: (array/map @config.figures (fn f { of: @f.id, cues: @f.cues, hits: @f.hits, clips: (array/map (array/flatten (array/map (array/filter @payload.models (fn m (= @m.id @f.model))) (fn m @m.skin.clips))) (fn c { name: @c.name, seconds: @c.seconds })) })) })
+        (emit ACTOR_START { models: @payload.models, figures: (array/map @config.figures (fn f { id: @f.id, model: @f.model })), bodies: @config.bodies, joints: @config.joints, drawn: @config.drawn, drives: @config.drives, cars: @config.cars, gravity: @config.gravity, ground: @config.ground })
       ACTOR_FAULT -> failed
         (emit ACTOR_FAILED { message: @payload.message })
     }
@@ -192,8 +195,11 @@ orbital PhysicsActorOrbital {
       INIT -> starting
       ACTOR_CLOCK -> starting
         (set @entity.startMs @payload.startMs)
-      ACTOR_SHOWN -> acting
-        (emit ACTOR_BONES { bones: (array/concat [{ of: @config.actor, buffer: @payload.buffer, offset: 0 }] (array/map @payload.things (fn t { of: @config.actor, thing: @t.id, buffer: @payload.buffer, offset: @t.offset }))) })
+      ACTOR_DRIVES -> starting
+        (set @entity.drives @payload.drives)
+      ACTOR_GOALS -> starting
+        (set @entity.goals @payload.goals)
+      ACTOR_READY -> acting
       ACTOR_FAULT -> failed
         (emit ACTOR_FAILED { message: @payload.message })
     }
@@ -202,12 +208,23 @@ orbital PhysicsActorOrbital {
       INIT -> acting
       ACTOR_CLOCK -> acting
         (set @entity.startMs @payload.startMs)
+      ACTOR_DRIVES -> acting
+        (set @entity.drives @payload.drives)
+      ACTOR_GOALS -> acting
+        (set @entity.goals @payload.goals)
       ACTOR_BEAT -> acting when (> @entity.startMs 0)
         (emit ACTOR_ASK { ms: (- (time/epoch-ms @now) @entity.startMs) })
       ACTOR_BEAT -> acting when (<= @entity.startMs 0)
-      ACTOR_AIM -> acting
-        (emit ACTOR_STEP { aim: (object/merge @payload.aim { y: (+ @payload.aim.y @config.lift) }) })
-      ACTOR_SHOWN -> acting
+      ACTOR_AIMS -> acting when (and (= (array/len @entity.drives) (array/len @config.drives)) (= (array/len @entity.goals) (array/len @config.cars)))
+        (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (object/merge @a { y: (+ @a.y (default (object/get (default (array/find @config.figures (fn f (= @f.id @a.of))) {}) "lift") 0)) }))), drives: @entity.drives, goals: @entity.goals, at: @payload.at })
+      ACTOR_AIMS -> acting when (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (array/len @entity.goals) (array/len @config.cars)))
+      ACTOR_SHOWN -> acting when (not @entity.told)
+        (set @entity.told true)
+        (let ((cast (array/map @config.figures (fn f @f.id))))
+          (do
+            (emit ACTOR_BONES { bones: (array/map (array/filter @payload.slots (fn s (array/includes @cast @s.of))) (fn s { of: @s.of, thing: @s.thing, buffer: @payload.buffer, offset: @s.offset })) })
+            (emit ACTOR_PLACES { driven: (array/map (array/filter @payload.slots (fn s (not (array/includes @cast @s.of)))) (fn s { part: (if (= @s.thing null) @s.of (str/concat @s.of ":" (default @s.thing ""))), buffer: @payload.buffer, offset: @s.offset })) })))
+      ACTOR_SHOWN -> acting when @entity.told
       ACTOR_FAULT -> failed
         (emit ACTOR_BONES { bones: [] })
         (emit ACTOR_FAILED { message: @payload.message })
@@ -226,54 +243,75 @@ orbital PhysicsActorOrbital {
 
     emits {
       ACTOR_BONES -> external { bones : [StageBones]! }
-        @description "The memory that holds the actor's bone matrices and those of its things, once, when the first step is done; an empty list gives the actor back to its clips after a fault."
+        @description "The memory that holds the bone matrices of every figure and the places of their things, once, when the first step is done; an empty list gives the cast back to its clips after a fault."
+        @tier "primary"
+      ACTOR_PLACES -> external { driven : [StageDriven]! }
+        @description "The memory that holds the places of the drawn bodies, each named as declared, and of the wheels, named car:wheel, once, when the first step is done."
         @tier "primary"
       ACTOR_FAILED -> external { message : string! }
         @description "The actor could not be brought into the engine, or fell out of it, and why; the film goes on with its clips."
         @tier "primary"
       ACTOR_BEAT -> internal { }
-      ACTOR_CUES -> external { cues : [PhysCue]!, hits : [PhysHit]!, clips : [CueClip]! }
+      ACTOR_CUES -> external { lines : [CueLine]! }
         @tier "internal"
-      ACTOR_START -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush!, skin : PhysSkin!, things : [PhysThing]! }
+      ACTOR_START -> external { models : [PhysModel]!, figures : [PhysFigure]!, bodies : [PhysBody]!, joints : [PhysJoint]!, drawn : [PhysDrawn]!, drives : [string]!, cars : [PhysCar]!, gravity : PhysPush!, ground : number! }
         @tier "internal"
       ACTOR_ASK -> external { ms : number! }
         @tier "internal"
-      ACTOR_STEP -> external { aim : PhysAim! }
+      ACTOR_STEP -> external { aims : [PhysAim]!, drives : [PhysDrive]!, goals : [PhysGoal]!, at : number! }
         @tier "internal"
     }
 
     listens {
       PhysicsModel.ACTOR_LOADED -> ACTOR_LOADED
-      ACTOR_LOADED { bodies : [PhysBody]!, joints : [PhysJoint]!, skin : PhysSkin!, things : [PhysThing]!, clips : [CueClip]! }
-        @description "The model, ready for the engine, from PhysicsModel."
+      ACTOR_LOADED { models : [PhysModel]! }
+        @description "The models, ready for the engine, from PhysicsModel."
+      ACTOR_READY { }
+        @description "The world takes steps."
+      ACTOR_DRIVES { drives : [PhysDrive]! }
+        @description "Where every driven body is now, from whatever drives it."
+      ACTOR_GOALS { goals : [PhysGoal]! }
+        @description "What the driver of every car tries to do now."
       ACTOR_CLOCK { reel : number!, startMs : number! }
         @description "The film's clock: the epoch ms its first moment counts from."
-      ACTOR_AIM { aim : PhysAim! }
-      ACTOR_SHOWN { buffer : GpuBuffer!, things : [PhysSlot]! }
+      ACTOR_AIMS { aims : [PhysAim]!, at : number! }
+      ACTOR_SHOWN { buffer : GpuBuffer!, slots : [PhysSlot]! }
       ACTOR_FAULT { message : string! }
         @description "Any of the pieces refused its work."
     }
 
     config {
-      actor : string = "actor"
-        @label "Actor"
-        @description "The id of the film's actor this figure stands in for."
+      figures : [CastFigure] = []
+        @label "Figures"
+        @description "Who is in the scene: id is the film's actor this figure stands in for, model one of the models, lift how far the model's origin lies above its soles in metres (the timeline's heights count from the soles), cues the timeline it follows and hits the blows it takes, as std-physics-cues reads them."
         @tier "domain"
-      lift : number = 0.9
-        @label "Lift"
-        @description "How far the model's origin lies above its soles, in metres; the timeline's heights count from the soles."
+      bodies : [PhysBody] = []
+        @label "Bodies"
+        @description "Everything else of the scene that touches: loose, fixed (mass 0) and driven, as std-physics-bodies reads them."
+        @tier "domain"
+      joints : [PhysJoint] = []
+        @label "Joints"
+        @description "What ties those bodies together: hinges, chains, cables."
+        @tier "domain"
+      drawn : [PhysDrawn] = []
+        @label "Drawn bodies"
+        @description "Which of the bodies move a part of the film; the id is the body's and the part's."
+        @tier "domain"
+      drives : [string] = []
+        @label "Driven bodies"
+        @description "The bodies that ACTOR_DRIVES places, such as the platform of a lift."
+        @tier "domain"
+      cars : [PhysCar] = []
+        @label "Cars"
+        @description "Vehicles: a body, its engine, steering and wheels."
         @tier "domain"
       gravity : PhysPush = { x: 0, y: -9.81, z: 0 }
         @label "Gravity"
         @description "The pull on every body, in metres per second squared."
         @tier "domain"
-      cues : [PhysCue] = []
-        @label "Cues"
-        @description "The timeline the body follows, as std-physics-cues reads it."
-        @tier "domain"
-      hits : [PhysHit] = []
-        @label "Hits"
-        @description "The blows the body takes."
+      ground : number = 0
+        @label "Ground"
+        @description "The height of the endless floor, in metres."
         @tier "domain"
     }
   }

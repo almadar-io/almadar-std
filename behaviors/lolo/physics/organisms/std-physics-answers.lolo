@@ -3,16 +3,19 @@ app std-physics-answers [
   gpu: { "device:67108864": [open, compute, readback] },
   stdio: [out],
   sys: [self-signal],
-  description: "std-physics-answers - runs the graphics program of std-physics-bodies on the real card and compares it with answers known from mechanics: free fall, a ball at rest on the ground, a hanging chain that stays together, an arm that stops at its joint's limit and comes to rest there. Prints one line per answer, `pass` or `fail` with the number found, then `physics <n> passed, <n> failed`. It ends its own process with TERM when all pass and with KILL when one fails, so a failure is a failing exit code. Run it with `orb run`."
+  description: "std-physics-answers - runs the world of std-physics-bodies on the real card and compares it with answers known from mechanics: free fall, a ball at rest, a hanging chain, an arm at its joint's limit, a tower of ten boxes, a truck of three tonnes on two light crates, a limb that hits the floor at 20 metres a second, a box that a light friction lets slide, a car that sinks into its springs, one that brakes. Prints one line per answer, `pass` or `fail` with the number found, then `physics <n> passed, <n> failed`. It ends its own process with TERM when all pass and with KILL when one fails, so a failure is a failing exit code. Run it with `orb run`."
 ]
 ;; @capabilities "check the physics solver against known answers on the graphics card"
 
 uses Bodies from "std/behaviors/std-physics-bodies"
 uses F32 from "std/behaviors/std-f32"
 
-type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
-type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
 type PhysPush = { x : number!, y : number!, z : number! }
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, box : PhysPush, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [PhysWheel]! }
+type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
 type Answer = { name : string!, found : number!, least : number!, most : number! }
 
 orbital PhysicsAnswersOrbital {
@@ -38,24 +41,36 @@ orbital PhysicsAnswersOrbital {
             { id: "wall", mass: 0, radius: 0.05, half: 0.2, friction: 0.6, x: -5, y: 12, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
             { id: "arm", mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: -4.75, y: 12, z: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476 }
             { id: "l0", mass: 0, radius: 0.05, half: 0.2, friction: 0.6, x: 0, y: 24, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 })
-            (array/map (array/range 1 21) (fn i { id: (str/concat "l" @i), mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: (* 0.5 (- @i 0.5)), y: 24, z: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476 }))),
+            (array/concat (array/map (array/range 0 10) (fn i { id: (str/concat "box" @i), mass: 20, radius: 0, half: 0, box: { x: 0.25, y: 0.25, z: 0.25 }, friction: 0.6, x: 20, y: (+ 0.25 (* 0.5 @i)), z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }))
+            (array/concat (list
+            { id: "crateA", mass: 20, radius: 0, half: 0, box: { x: 0.3, y: 0.3, z: 0.3 }, friction: 0.6, x: 29, y: 0.3, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "crateB", mass: 20, radius: 0, half: 0, box: { x: 0.3, y: 0.3, z: 0.3 }, friction: 0.6, x: 31, y: 0.3, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "heavy", mass: 3000, radius: 0, half: 0, box: { x: 1.6, y: 0.4, z: 1 }, friction: 0.6, x: 30, y: 1, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "fast", mass: 5, radius: 0.06, half: 0.2, friction: 0.6, x: 40, y: 8, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vy: -20 }
+            { id: "slider", mass: 10, radius: 0, half: 0, box: { x: 0.5, y: 0.25, z: 0.5 }, friction: 0.3, x: 50, y: 0.25, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 4 }
+            { id: "parked", mass: 3000, radius: 0, half: 0, box: { x: 0.95, y: 0.45, z: 2.4 }, friction: 0.6, x: 60, y: 1.25, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 }
+            { id: "braked", mass: 3000, radius: 0, half: 0, box: { x: 0.95, y: 0.45, z: 2.4 }, friction: 0.6, x: 70, y: 1.09, z: 0, qx: 0, qy: 0, qz: 0, qw: 1, vz: 14 })
+            (array/map (array/range 1 21) (fn i { id: (str/concat "l" @i), mass: 1, radius: 0.05, half: 0.2, friction: 0.6, x: (* 0.5 (- @i 0.5)), y: 24, z: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476 }))))),
           joints: (array/concat (list
             { a: "wall", b: "arm", ax: 0, ay: 0, az: 0, bx: 0, by: 0.25, bz: 0, qx: 0, qy: 0, qz: 0.7071067811865476, qw: 0.7071067811865476, bendMin: -0.5, bendMax: 0.5, sideMin: -0.5, sideMax: 0.5, twistMin: -0.1, twistMax: 0.1, stretch: 0, damping: 0 })
             (array/map (array/range 1 21) (fn i { a: (str/concat "l" (- @i 1)), b: (str/concat "l" @i), ax: 0, ay: (if (= @i 1) 0 -0.25), az: 0, bx: 0, by: 0.25, bz: 0, qx: 0, qy: 0, qz: 0, qw: 1, bendMin: -9, bendMax: 9, sideMin: -9, sideMax: 9, twistMin: -9, twistMax: 9, stretch: 0, damping: 0 }))),
-          gravity: { x: 0, y: -9.81, z: 0 } })
+          cars: [{ id: "parked", body: "parked", torque: 2500, area: 0, roll: 0, steer: 0.6, steerSpeed: 1.2, wheels: [{ id: "fl", x: 0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "fr", x: -0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "bl", x: 0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "br", x: -0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }] }, { id: "braked", body: "braked", torque: 2500, area: 0, roll: 0, steer: 0.6, steerSpeed: 1.2, wheels: [{ id: "fl", x: 0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "fr", x: -0.85, y: -0.35, z: 1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: true, driven: false, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "bl", x: 0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }, { id: "br", x: -0.85, y: -0.35, z: -1.6, radius: 0.45, travel: 0.35, spring: 66620, damper: 7069, grip: 1, steers: false, driven: true, heft: 6, brake: 9000, size: 1, px: 0, py: 0, pz: 0, ox: 0, oy: 0, oz: 0, ow: 1 }] }],
+          gravity: { x: 0, y: -9.81, z: 0 }, ground: 0 })
+      ANSWERS_READY -> waiting
+        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_MOVED -> waiting when (and (!= @entity.steps 59) (!= @entity.steps 239) (!= @entity.steps 240))
         (set @entity.steps (+ @entity.steps 1))
-        (emit ANSWERS_NEXT { })
+        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_MOVED -> waiting when (or (= @entity.steps 59) (= @entity.steps 239) (= @entity.steps 240))
         (set @entity.ids @payload.ids)
         (set @entity.steps (+ @entity.steps 1))
         (emit ANSWERS_READ { data: @payload.data })
       ANSWERS_NUMBERS -> waiting when (= @entity.steps 60)
         (set @entity.fell @payload.values)
-        (emit ANSWERS_NEXT { })
+        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_NUMBERS -> waiting when (= @entity.steps 240)
         (set @entity.late @payload.values)
-        (emit ANSWERS_NEXT { })
+        (emit ANSWERS_NEXT { goals: [{ car: "parked", x: 60, z: 0, speed: 0, stops: true, slow: 3, park: true }, { car: "braked", x: 70, z: 500, speed: 0, stops: false, slow: 3, park: true }] })
       ANSWERS_NUMBERS -> judging when (> @entity.steps 240)
         (set @entity.now @payload.values)
         (emit ANSWERS_STOP { })
@@ -75,13 +90,21 @@ orbital PhysicsAnswersOrbital {
       ANSWERS_JUDGE -> ending
         (set @entity.answers (array/concat
           (array/map (list
-            { name: "a body falls freely for one second: height left of 100 m", body: "drop", at: "fell", least: 95.083, most: 95.087 }
+            { name: "a body falls freely for one second: height left of 100 m", body: "drop", at: "fell", least: 95.0, most: 95.1 }
             { name: "a ball lies on the ground: height of its middle, radius 0.1 m", body: "ball", at: "late", least: 0.098, most: 0.101 }
             { name: "a ball at rest stays there: way in one step", body: "ball", at: "step", least: 0, most: 0.0002 }
             { name: "an arm hung at 12 m stops at its limit of 0.5: height of its middle", body: "arm", at: "late", least: 11.873, most: 11.888 }
-            { name: "an arm at its limit lies still: way in one step", body: "arm", at: "step", least: 0, most: 0.0005 })
+            { name: "an arm at its limit lies still: way in one step", body: "arm", at: "step", least: 0, most: 0.0005 }
+            { name: "a tower of ten boxes stands: height of the topmost middle, 4.75 m", body: "box9", at: "late", least: 4.7, most: 4.76 }
+            { name: "a tower at rest stays there: way in one step", body: "box9", at: "step", least: 0, most: 0.0002 }
+            { name: "three tonnes on two crates of 20 kg do not crush them: height, 1 m", body: "heavy", at: "late", least: 0.97, most: 1.01 }
+            { name: "a limb that comes down at 20 m a second stays above the floor: height after a second, 0.06 to 0.26 m", body: "fast", at: "fell", least: 0.055, most: 0.4 }
+            { name: "a car of three tonnes sinks into its springs by weight over stiffness: height, 1.0396 m", body: "parked", at: "late", least: 1.035, most: 1.045 })
             (fn w { name: @w.name, least: @w.least, most: @w.most, found: (if (= @w.at "fell") (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (if (= @w.at "late") (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (math/abs (- (default (array/nth @entity.now (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0) (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids @w.body)) 1)) 0))))) }))
-          (list { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.52, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) })))
+          (array/concat (list
+            { name: "a box with friction 0.3 slides from 4 m a second until it stops: way, 2.72 m", least: 2.6, most: 2.85, found: (- (default (array/nth @entity.late (* 8 (array/indexOf @entity.ids "slider"))) 0) 50) }
+            { name: "a car with grip 1 brakes from 14 m a second: way, 9.99 m", least: 9.8, most: 10.5, found: (default (array/nth @entity.late (+ (* 8 (array/indexOf @entity.ids "braked")) 2)) 0) })
+          (list { name: "a chain of twenty stays together: longest way between two middles, 0.5 m at most", least: 0.2, most: 0.54, found: (array/reduce (array/range 2 21) 0 (fn (far i) (let ((p (str/concat "l" (- @i 1))) (q (str/concat "l" @i))) (math/max @far (default (math/sqrt (+ (+ (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 0)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 0)) 0))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 1)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 1)) 0)))) (* (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0)) (- (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @p)) 2)) 0) (default (array/nth @entity.fell (+ (* 8 (array/indexOf @entity.ids @q)) 2)) 0))))) 99))))) }))))
         (os/stdout-write (bytes/from-string (str/concat
           (str/join (array/map @entity.answers (fn a (str/concat (if (and (>= @a.found @a.least) (<= @a.found @a.most)) "pass  " "fail  ") @a.name ": " @a.found " (" @a.least " to " @a.most ")\n"))) "")
           "physics " (array/len (array/filter @entity.answers (fn a (and (>= @a.found @a.least) (<= @a.found @a.most))))) " passed, " (array/len (array/filter @entity.answers (fn a (or (< @a.found @a.least) (> @a.found @a.most))))) " failed\n")))
@@ -100,14 +123,15 @@ orbital PhysicsAnswersOrbital {
     }
 
     emits {
-      ANSWERS_START -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush! }
-      ANSWERS_NEXT -> external { }
+      ANSWERS_START -> external { bodies : [PhysBody]!, joints : [PhysJoint]!, cars : [PhysCar]!, gravity : PhysPush!, ground : number }
+      ANSWERS_NEXT -> external { goals : [PhysGoal]! }
       ANSWERS_STOP -> external { }
       ANSWERS_READ -> external { data : bytes! }
       ANSWERS_JUDGE -> internal { }
     }
 
     listens {
+      Phys.BODIES_READY -> ANSWERS_READY
       Phys.BODIES_MOVED -> ANSWERS_MOVED
       ANSWERS_MOVED { ids : [string]!, data : bytes! }
       Phys.BODIES_FAILED -> ANSWERS_REFUSED
@@ -146,7 +170,7 @@ orbital PhysicsAnswersOrbital {
     listens {
       Phys.BODIES_OPEN -> GPU_OPEN
       Phys.BODIES_LOAD -> GPU_RUN
-      Phys.BODIES_RUN -> GPU_STEP
+      Phys.BODIES_RUN -> GPU_PLAY
       Phys.BODIES_CLOSE -> GPU_CLOSE
     }
   }

@@ -1,11 +1,12 @@
 app std-physics-bodies [
-  version: "1.0.0",
+  version: "2.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-physics-bodies - the jointed-bodies node of the physics engine: capsules with mass, joints with limits, gravity, flat ground at height 0 with friction, and, given a skin, a figure that follows its animation clips as firmly as each step asks: exactly, softly, or not at all once it falls. A loose joint hangs its part on the figure, a coat or hair: no clip moves it, and it swings also while the rest follows a clip exactly. Solved on the GPU by extended position based dynamics with small steps (Mueller et al. 2020). BODIES_START { bodies, joints, gravity, skin, things } loads one figure and the things in its hands; every BODIES_STEP { aim } advances stepMs. With the graphics program reading back it answers BODIES_MOVED with the place and turn of every body; with readback off it answers BODIES_SHOWN with the memory itself, which holds one 48-byte bone matrix per joint of the skin and one per thing, ready for the bones prop of a 3D sprite. The node keeps no clock: whoever owns the simulation steps it. Units are metres, kilograms, seconds and radians; a body with mass 0 stands still; a capsule lies along its own y axis."
+  description: "std-physics-bodies - the one world of the physics engine: figures that follow their animation clips as firmly as each step asks (exactly, softly, or not at all once they fall), the things in their hands, loose and fixed things, driven platforms, and cars with springs, tyres and a driver, all touching each other and one ground. Bodies are capsules and boxes with mass and friction; joints have limits. Solved on the GPU by augmented vertex block descent (Giles, Diaz, Yuksel 2025): neighbours of one colour never move at once, contacts are found through a grid. BODIES_START loads the world; every BODIES_STEP covers the time its clock moved on, so a late step loses nothing. With the graphics program reading back it answers BODIES_MOVED with the place and turn of every body; with readback off BODIES_SHOWN with the memory itself: 48-byte bone matrices for figures, 64-byte places for everything else that is drawn. The node keeps no clock: whoever owns the simulation steps it. Units are metres, kilograms, seconds, newtons and radians, y is up; a body with mass 0 stands still, a capsule lies along its own y axis, a car looks along its own z axis. A wheel feels what it stands on and moves with it, but does not press a loose thing down; px to ow say where its drawn model sits on the hub."
 ]
-;; @capabilities "rigid body physics, ragdoll, joints with limits, capsule contacts, friction, deterministic simulation on the GPU"
+;; @capabilities "rigid body physics, ragdoll, vehicle suspension and tyres, joints with limits, stacking, friction, simulation on the GPU"
 
-type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
+type PhysPush = { x : number!, y : number!, z : number! }
+type PhysBody = { id : string!, mass : number!, radius : number!, half : number!, box : PhysPush, friction : number!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number!, vx : number, vy : number, vz : number }
 type PhysJoint = { a : string!, b : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, bendMin : number!, bendMax : number!, sideMin : number!, sideMax : number!, twistMin : number!, twistMax : number!, stretch : number!, damping : number!, loose : boolean }
 type FigBone = { name : string!, parent : number!, body : number!, tx : number!, ty : number!, tz : number!, qx : number!, qy : number!, qz : number!, qw : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type FigTrack = { bone : number!, turn : number!, turns : number!, place : number!, places : number! }
@@ -13,9 +14,17 @@ type FigClip = { name : string!, seconds : number!, tracks : [FigTrack]! }
 type PhysSkin = { bones : [FigBone]!, clips : [FigClip]!, keys : bytes!, binds : bytes!, tall : number! }
 type PhysThing = { id : string!, hand : string!, ax : number!, ay : number!, az : number!, bx : number!, by : number!, bz : number!, qx : number!, qy : number!, qz : number!, qw : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
-type PhysAim = { clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, at : number? }
-type PhysSlot = { id : string!, offset : number! }
-type PhysPush = { x : number!, y : number!, z : number! }
+type PhysModel = { id : string!, bodies : [PhysBody]!, joints : [PhysJoint]!, skin : PhysSkin!, things : [PhysThing]! }
+type PhysFigure = { id : string!, model : string! }
+type PhysDrawn = { id : string!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
+type PhysCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [PhysWheel]! }
+type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string? }
+type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
+type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
+type PhysSlot = { of : string!, thing : string, offset : number! }
+type PhysAt = { id : string!, first : int! }
+type PhysHeld = { of : string!, blow : PhysBlow! }
 
 orbital PhysicsBodiesOrbital {
   uses Gpu from "std/behaviors/std-gpu-compute"
@@ -23,21 +32,31 @@ orbital PhysicsBodiesOrbital {
 
   entity BodiesRun [runtime] {
     id : string!
+    models : [PhysModel] = []
+    figures : [PhysFigure] = []
+    bodies : [PhysBody] @description "The bodies that belong to no figure." = []
+    joints : [PhysJoint] = []
+    drawn : [PhysDrawn] = []
+    drives : [string] = []
+    cars : [PhysCar] = []
+    gravity : PhysPush
+    ground : number = 0
+    grounded : boolean @description "Whether there is an endless floor at the height ground." = false
+    starts : [PhysAt] @description "Every figure and the number of its first body." = []
     ids : [string] = []
+    slots : [PhysSlot] @description "What is drawn and where its places lie in the memory." = []
+    boned : int @description "How many bones all figures have together." = 0
+    shown : int @description "How many bytes of the memory lie before the places of the bodies." = 0
+    front : bytes @description "The head of the plan, which no step changes." = ""
     values : [number] = []
-    clips : [string] = []
-    hands : [string] @description "The things that can be held, in the order of their bit." = []
-    joined : int = 0
-    skinned : int @description "How many bones the skin has; 0 for bodies alone." = 0
-    blows : [PhysBlow] @description "Blows not yet given to the solver, which takes two in one step." = []
-    fresh : boolean @description "A fresh start asked for while a step was running." = false
-    lastAt : number @description "The clock of the last aim the solver was given; -1 before the first." = -1
-    aim : [number] @description "The step's 32 whole numbers, millionths where the value is not a count." = []
-    tail : bytes @description "Keys and inverse binds of the skin, as they came." = ""
-    split : int @description "How many of the values describe bodies; the rest is the plan." = 0
     state : bytes = ""
     plan : bytes = ""
     err : string = ""
+    aims : [number] @description "What a step tells the solver, whole numbers, millionths where the value is not a count." = []
+    kept : [PhysHeld] @description "Blows not yet given to the solver, which takes two for a figure in one step." = []
+    fresh : [string] @description "Figures whose fresh start was asked for while a step was running." = []
+    lastAt : number @description "The clock of the last step; -1 before the first." = -1
+    beats : int @description "How many beats of the solver this step covers." = 1
   }
 
   trait PhysicsBodies -> @rebindable BodiesRun [client] {
@@ -46,13 +65,20 @@ orbital PhysicsBodiesOrbital {
     state idle {
       INIT -> idle
       BODIES_START -> encoding
-        (set @entity.ids (array/map @payload.bodies (fn b @b.id)))
-        (set @entity.err (if (< (array/len @payload.bodies) 1) "bodies: none given" (if (> (array/len @payload.bodies) 64) "bodies: at most 64 in one figure" (if (array/some @payload.bodies (fn b (or (< @b.mass 0) (<= @b.radius 0) (< @b.half 0)))) "bodies: mass and half are 0 or more, radius is more than 0" (if (array/some @payload.joints (fn j (or (not (array/includes @entity.ids @j.a)) (not (array/includes @entity.ids @j.b))))) "joints: a joint names a body that is not there" (if (array/some (default @payload.things []) (fn t (or (not (array/includes @entity.ids @t.id)) (not (array/includes @entity.ids @t.hand)) (<= @t.size 0)))) "things: a thing or its hand is not among the bodies, or its size is 0" (if (> (+ (array/len @payload.joints) (array/len (default @payload.things []))) 64) "joints: at most 64 with the things" (if (and (!= @payload.skin null) (> (array/len (default (object/get @payload.skin "bones") [])) 96)) "skin: at most 96 bones" ""))))))))
-        (set @entity.hands (array/map (default @payload.things []) (fn t @t.id)))
-        (set @entity.joined (array/len @payload.joints))
-        (set @entity.blows [])
-        (set @entity.fresh false)
-        (emit BODIES_CHECKED { bodies: @payload.bodies, joints: @payload.joints, gravity: @payload.gravity, skin: (default @payload.skin { bones: [], clips: [], keys: (bytes/from-string ""), binds: (bytes/from-string ""), tall: 1 }), things: (default @payload.things []) })
+        (set @entity.models (default ?models []))
+        (set @entity.figures (default ?figures []))
+        (set @entity.bodies ?bodies)
+        (set @entity.joints ?joints)
+        (set @entity.drawn (default ?drawn []))
+        (set @entity.drives (default ?drives []))
+        (set @entity.cars (default ?cars []))
+        (set @entity.gravity ?gravity)
+        (set @entity.ground (default ?ground 0))
+        (set @entity.grounded (if (= ?ground null) false true))
+        (set @entity.kept [])
+        (set @entity.fresh [])
+        (set @entity.lastAt -1)
+        (emit BODIES_CHECK { })
       BODIES_STEP -> idle
         (emit BODIES_FAILED { message: "start the bodies before stepping them" })
       BODIES_STOP -> idle
@@ -60,77 +86,122 @@ orbital PhysicsBodiesOrbital {
 
     state encoding {
       INIT -> encoding
+      BODIES_CHECK -> encoding
+        (let ((loose (array/map @entity.bodies (fn b @b.id))) (all (array/concat @entity.bodies (array/flatten (array/map @entity.models (fn m @m.bodies)))))
+              (cast (array/flatten (array/map @entity.figures (fn f (array/filter @entity.models (fn m (= @m.id @f.model))))))))
+          (set @entity.err
+            (if (< (+ (array/len @loose) (array/len @entity.figures)) 1) "bodies: none given"
+            (if (!= (array/len @cast) (array/len @entity.figures)) "figures: a figure names a model that is not there"
+            (if (> (array/reduce @cast (array/len @loose) (fn (n m) (+ @n (array/len @m.bodies)))) 2048) "bodies: at most 2048 in one world"
+            (if (> (array/reduce @cast (array/len @entity.joints) (fn (n m) (+ @n (+ (array/len @m.joints) (array/len @m.things))))) 2048) "joints: at most 2048 in one world, with the things"
+            (if (> (array/reduce @cast 0 (fn (n m) (+ @n (array/len @m.skin.bones)))) 6144) "skin: at most 6144 bones in one world"
+            (if (array/some @all (fn b (or (or (< @b.mass 0) (< @b.friction 0)) (if (= @b.box null) (or (<= @b.radius 0) (< @b.half 0)) (or (<= @b.box.x 0) (or (<= @b.box.y 0) (<= @b.box.z 0))))))) "bodies: mass, half and friction are 0 or more, radius and the sides of a box more than 0"
+            (if (array/some @entity.joints (fn j (or (not (array/includes @loose @j.a)) (not (array/includes @loose @j.b))))) "joints: a joint names a body that is not there"
+            (if (array/some @entity.models (fn m (let ((mine (array/map @m.bodies (fn b @b.id)))) (array/some @m.joints (fn j (or (not (array/includes @mine @j.a)) (not (array/includes @mine @j.b)))))))) "joints: a joint of a model names a body that is not there"
+            (if (array/some @entity.models (fn m (let ((mine (array/map @m.bodies (fn b @b.id)))) (array/some @m.things (fn t (or (not (array/includes @mine @t.id)) (or (not (array/includes @mine @t.hand)) (<= @t.size 0)))))))) "things: a thing or its hand is not among the bodies, or its size is 0"
+            (if (array/some @entity.models (fn m (> (array/len @m.things) 31))) "things: at most 31 in one figure"
+            (if (array/some @entity.drawn (fn d (or (not (array/includes @loose @d.id)) (<= @d.size 0)))) "drawn: a body that is not there, or its size is 0"
+            (if (array/some @entity.drives (fn d (not (array/includes @loose @d)))) "drives: a body that is not there"
+            (if (array/some @entity.cars (fn c (or (not (array/includes @loose @c.body)) (or (< (array/len @c.wheels) 2) (> (array/len @c.wheels) 8))))) "cars: the body is not there, or it has not 2 to 8 wheels"
+            (if (array/some @entity.cars (fn c (array/some @c.wheels (fn w (or (<= @w.radius 0) (or (<= @w.travel 0) (or (<= @w.spring 0) (or (<= @w.heft 0) (<= @w.size 0))))))))) "cars: radius, travel, spring, heft and size of a wheel are more than 0"
+            (if (> (array/reduce @entity.cars 0 (fn (n c) (+ @n (array/len @c.wheels)))) 128) "cars: at most 128 wheels in one world"
+            (if (> (array/len @entity.cars) 32) "cars: at most 32 in one world" ""))))))))))))))))))
+        (emit BODIES_CHECKED { })
       BODIES_CHECKED -> idle when (!= @entity.err "")
         (emit BODIES_FAILED { message: @entity.err })
       BODIES_CHECKED -> encoding when (= @entity.err "")
-        (set @entity.clips (array/map @payload.skin.clips (fn c @c.name)))
-        (set @entity.skinned (array/len @payload.skin.bones))
-        (set @entity.tail (bytes/concat [@payload.skin.keys, @payload.skin.binds]))
-        (let ((one (array/flatten (array/map @payload.bodies (fn b (let ((len (* 2 (+ @b.half @b.radius))) (rr (* @b.radius @b.radius)))
-              (let ((side (if (> @b.mass 0) (/ 12 (* @b.mass (+ (* 3 @rr) (* @len @len)))) 0)) (own (if (> @b.mass 0) (/ 2 (* @b.mass @rr)) 0)))
-                (list @b.x @b.y @b.z (if (> @b.mass 0) (/ 1 @b.mass) 0) @b.qx @b.qy @b.qz @b.qw (default @b.vx 0) (default @b.vy 0) (default @b.vz 0) @b.radius 0 0 0 @b.half @side @own @side @b.friction 0 0 0 0 0 0 0 0)))))))
-              (jn (+ (array/len @payload.joints) (array/len @payload.things))) (bn (array/len @payload.skin.bones)) (cn (array/len @payload.skin.clips)) (tn (array/len @payload.things)))
-          (let ((bonesAt (+ 13 (* 6 @jn))))
-          (let ((clipsAt (+ @bonesAt (* 4 @bn))))
-          (let ((thingsAt (+ @clipsAt (* @cn (+ @bn 1)))))
-          (let ((keysAt (* 4 (+ @thingsAt (* 3 @tn)))))
+        (let ((loose (array/map @entity.bodies (fn b @b.id))) (cast (array/flatten (array/map @entity.figures (fn f (array/filter @entity.models (fn m (= @m.id @f.model))))))))
+          (let ((counted (array/reduce @cast { body: 0, joint: 0, bone: 0, thing: 0, rows: [] } (fn (a m) { body: (+ @a.body (array/len @m.bodies)), joint: (+ @a.joint (+ (array/len @m.joints) (array/len @m.things))), bone: (+ @a.bone (array/len @m.skin.bones)), thing: (+ @a.thing (array/len @m.things)), rows: (array/append @a.rows { body: @a.body, joint: @a.joint, bone: @a.bone, thing: @a.thing }) })))
+                (tied (> (array/len @entity.joints) 0)) (fn_ (array/len @cast)))
+          (let ((members (+ @fn_ (if @tied 1 0))) (bodies (+ @counted.body (array/len @loose))) (joints (+ @counted.joint (array/len @entity.joints))) (wheels (array/reduce @entity.cars 0 (fn (n c) (+ @n (array/len @c.wheels))))))
+          (let ((drivesAt (+ 6 (* 8 @members))) (things (+ @counted.thing (+ (array/len @entity.drawn) @wheels))))
+          (let ((goalsAt (+ @drivesAt (* 2 (array/len @entity.drives)))))
+          (let ((carsAt (+ @goalsAt (* 2 (array/len @entity.cars)))))
+          (let ((bodiesAt (+ @carsAt (+ (* 2 (array/len @entity.cars)) (* 3 @wheels)))))
+          (let ((jointsAt (+ @bodiesAt (* 8 @bodies))))
+          (let ((membersAt (+ @jointsAt (* 6 @joints))))
+          (let ((thingsAt (+ @membersAt (* 4 @members))))
+          (let ((tables (array/reduce @entity.models { at: (+ @thingsAt (* 3 @things)), rows: [] } (fn (a m) (let ((rows (+ (* 4 (array/len @m.skin.bones)) (* (array/len @m.skin.clips) (+ (array/len @m.skin.bones) 1))))) { at: (+ @a.at @rows), rows: (array/append @a.rows @a.at) })))))
+          (let ((keysAt (array/reduce @entity.models { at: (* 4 @tables.at), rows: [] } (fn (a m) { at: (+ @a.at (/ (+ (bytes/length @m.skin.keys) (bytes/length @m.skin.binds)) 4)), rows: (array/append @a.rows @a.at) }))))
             (do
-              (set @entity.split (array/len @one))
-              (set @entity.values (array/concat @one (array/concat
-                (list (array/len @entity.ids) @jn @config.smallSteps @bn @payload.gravity.x @payload.gravity.y @payload.gravity.z (/ @config.stepMs 1000) 13 @bonesAt @clipsAt @thingsAt @keysAt (+ @keysAt (/ (bytes/length @payload.skin.keys) 4)) @cn @tn @payload.skin.tall 0 0 0)
-                (array/concat
-                  (array/flatten (array/map @payload.joints (fn j (list (array/indexOf @entity.ids @j.a) (array/indexOf @entity.ids @j.b) @j.stretch @j.damping @j.ax @j.ay @j.az @j.twistMin @j.bx @j.by @j.bz @j.twistMax @j.qx @j.qy @j.qz @j.qw @j.sideMin @j.sideMax @j.bendMin @j.bendMax -1 (if (default @j.loose false) 1 0) 0 0))))
-                  (array/concat
-                    (array/flatten (array/map @payload.things (fn (t i) (list (array/indexOf @entity.ids @t.hand) (array/indexOf @entity.ids @t.id) 0 0 @t.ax @t.ay @t.az 0 @t.bx @t.by @t.bz 0 @t.qx @t.qy @t.qz @t.qw 0 0 0 0 @i 0 0 0))))
-                    (array/concat
-                      (array/flatten (array/map @payload.skin.bones (fn b (list @b.tx @b.ty @b.tz @b.parent @b.qx @b.qy @b.qz @b.qw @b.px @b.py @b.pz @b.body @b.ox @b.oy @b.oz @b.ow))))
-                      (array/concat
-                        (array/flatten (array/map @payload.skin.clips (fn c (array/concat (list @c.seconds 0 0 0) (array/flatten (array/map (array/range 0 @bn) (fn i (let ((t (array/find @c.tracks (fn t (= @t.bone @i))))) (if (= @t null) (list 0 0 0 0) (list @t.turn @t.turns @t.place @t.places))))))))))
-                        (array/flatten (array/map @payload.things (fn t (list (array/indexOf @entity.ids @t.id) @t.size 0 0 @t.px @t.py @t.pz 0 @t.ox @t.oy @t.oz @t.ow)))))))))))
-            )))))
-        )
+              (set @entity.starts (array/map @entity.figures (fn (f i) { id: @f.id, first: (default (object/get (default (array/nth @counted.rows @i) {}) "body") 0) })))
+              (set @entity.ids (array/concat (array/flatten (array/map @cast (fn (m i) (array/map @m.bodies (fn b (str/concat (default (object/get (default (array/nth @entity.figures @i) {}) "id") "") ":" @b.id)))))) @loose))
+              (set @entity.boned @counted.bone)
+              (set @entity.shown (+ (* 48 @counted.bone) (* 64 @things)))
+              (set @entity.slots (array/concat (array/map @entity.figures (fn (f i) { of: @f.id, offset: (* 48 (default (object/get (default (array/nth @counted.rows @i) {}) "bone") 0)) }))
+                (array/concat (array/flatten (array/map @cast (fn (m i) (array/map @m.things (fn (t n) { of: (default (object/get (default (array/nth @entity.figures @i) {}) "id") ""), thing: @t.id, offset: (+ (* 48 @counted.bone) (* 64 (+ @n (default (object/get (default (array/nth @counted.rows @i) {}) "thing") 0)))) })))))
+                (array/concat (array/map @entity.drawn (fn (d i) { of: @d.id, offset: (+ (* 48 @counted.bone) (* 64 (+ @counted.thing @i))) }))
+                  (array/map (array/flatten (array/map @entity.cars (fn c (array/map @c.wheels (fn v { of: @c.id, thing: @v.id }))))) (fn (v i) { of: @v.of, thing: @v.thing, offset: (+ (* 48 @counted.bone) (* 64 (+ (+ @counted.thing (array/len @entity.drawn)) @i))) }))))))
+              (set @entity.values (array/concat (list @bodies @joints @members @things (default @entity.gravity.x 0) (default @entity.gravity.y 0) (default @entity.gravity.z 0) (/ @config.stepMs (* 1000 @config.smallSteps)) @bodiesAt @jointsAt @membersAt @thingsAt @entity.ground (if @entity.grounded 1 0) (array/len @entity.drives) (array/len @entity.cars) 6 @drivesAt (+ (* 3 @counted.bone) (* 4 @things)) @carsAt) (array/concat (array/flatten (array/map @entity.cars (fn (c i) (list (+ @counted.body (array/indexOf @loose @c.body)) (array/reduce (array/take @entity.cars @i) 0 (fn (n k) (+ @n (array/len @k.wheels)))) (array/len @c.wheels) @c.torque @c.area @c.roll @c.steer @c.steerSpeed)))) (array/concat (array/flatten (array/map @entity.cars (fn c (array/flatten (array/map @c.wheels (fn v (list @v.x @v.y @v.z @v.radius @v.travel @v.spring @v.damper @v.grip (if @v.steers 1 0) (if @v.driven 1 0) @v.heft @v.brake))))))) (array/concat (array/flatten (array/map @cast (fn (m i) (let ((mine (array/map @m.things (fn t @t.id))) (tie (array/map @m.joints (fn j @j.b))) (hang (array/map (array/filter @m.joints (fn j (= @j.loose true))) (fn j @j.b))) (at (default (object/get (default (array/nth @counted.rows @i) {}) "joint") 0)))
+              (array/flatten (array/map @m.bodies (fn b (let ((cap (= @b.box null)) (hx (if (= @b.box null) @b.radius (default (object/get @b.box "x") 0))) (hy (if (= @b.box null) @b.half (default (object/get @b.box "y") 0))) (hz (if (= @b.box null) @b.radius (default (object/get @b.box "z") 0))) (bits (+ (if (array/includes @mine @b.id) 4 0) (if (array/includes @hang @b.id) 2 0))))
+              (let ((long (* 2 (+ @hx @hy))) (far (if @cap (+ @hx @hy) (default (math/sqrt (+ (* @hx @hx) (+ (* @hy @hy) (* @hz @hz)))) 0))))
+                (list @b.x @b.y @b.z (if @cap 0 1) @b.qx @b.qy @b.qz @b.qw (default @b.vx 0) (default @b.vy 0) (default @b.vz 0) @i @hx @hy @hz @b.mass
+                  (if @cap (* @b.mass (/ (+ (* 3 (* @hx @hx)) (* @long @long)) 12)) (* @b.mass (/ (+ (* @hy @hy) (* @hz @hz)) 3))) (if @cap (* @b.mass (/ (* @hx @hx) 2)) (* @b.mass (/ (+ (* @hx @hx) (* @hz @hz)) 3))) (if @cap (* @b.mass (/ (+ (* 3 (* @hx @hx)) (* @long @long)) 12)) (* @b.mass (/ (+ (* @hx @hx) (* @hy @hy)) 3))) @b.friction
+                  (+ @bits (if (> @far 0.6) 32 0)) (if (array/includes @mine @b.id) (+ @at (+ (array/len @tie) (array/indexOf @mine @b.id))) (if (array/includes @tie @b.id) (+ @at (array/indexOf @tie @b.id)) -1)) @far 0 @b.x @b.y @b.z 0 @b.qx @b.qy @b.qz @b.qw)))))))))) (array/concat (let ((tie (array/map @entity.joints (fn j @j.b))) (from (array/map @entity.joints (fn j @j.a)))) (array/flatten (array/map @entity.bodies (fn b (let ((cap (= @b.box null)) (hx (if (= @b.box null) @b.radius (default (object/get @b.box "x") 0))) (hy (if (= @b.box null) @b.half (default (object/get @b.box "y") 0))) (hz (if (= @b.box null) @b.radius (default (object/get @b.box "z") 0))) (bits (if (array/includes @entity.drives @b.id) 16 0)))
+              (let ((long (* 2 (+ @hx @hy))) (far (if @cap (+ @hx @hy) (default (math/sqrt (+ (* @hx @hx) (+ (* @hy @hy) (* @hz @hz)))) 0))))
+                (list @b.x @b.y @b.z (if @cap 0 1) @b.qx @b.qy @b.qz @b.qw (default @b.vx 0) (default @b.vy 0) (default @b.vz 0) (if (or (array/includes @tie @b.id) (array/includes @from @b.id)) @fn_ -1) @hx @hy @hz @b.mass
+                  (if @cap (* @b.mass (/ (+ (* 3 (* @hx @hx)) (* @long @long)) 12)) (* @b.mass (/ (+ (* @hy @hy) (* @hz @hz)) 3))) (if @cap (* @b.mass (/ (* @hx @hx) 2)) (* @b.mass (/ (+ (* @hx @hx) (* @hz @hz)) 3))) (if @cap (* @b.mass (/ (+ (* 3 (* @hx @hx)) (* @long @long)) 12)) (* @b.mass (/ (+ (* @hx @hx) (* @hy @hy)) 3))) @b.friction
+                  (+ @bits (if (> @far 0.6) 32 0)) (if (array/includes @tie @b.id) (+ @counted.joint (array/indexOf @tie @b.id)) -1) @far 0 @b.x @b.y @b.z 0 @b.qx @b.qy @b.qz @b.qw))))))) (array/concat (array/flatten (array/map @cast (fn (m i) (let ((mine (array/map @m.bodies (fn b @b.id))) (at (default (object/get (default (array/nth @counted.rows @i) {}) "body") 0))) (array/concat (array/flatten (array/map @m.joints (fn j (list (+ @at (array/indexOf @mine @j.a)) (+ @at (array/indexOf @mine @j.b)) @j.stretch @j.damping @j.ax @j.ay @j.az @j.twistMin @j.bx @j.by @j.bz @j.twistMax @j.qx @j.qy @j.qz @j.qw @j.sideMin @j.sideMax @j.bendMin @j.bendMax -1 (if (= @j.loose true) 1 0) 0 0)))) (array/flatten (array/map @m.things (fn (t n) (list (+ @at (array/indexOf @mine @t.hand)) (+ @at (array/indexOf @mine @t.id)) 0 0 @t.ax @t.ay @t.az 0 @t.bx @t.by @t.bz 0 @t.qx @t.qy @t.qz @t.qw 0 0 0 0 @n 0 0 0))))))))) (array/concat (array/flatten (array/map @entity.joints (fn j (list (+ @counted.body (array/indexOf @loose @j.a)) (+ @counted.body (array/indexOf @loose @j.b)) @j.stretch @j.damping @j.ax @j.ay @j.az @j.twistMin @j.bx @j.by @j.bz @j.twistMax @j.qx @j.qy @j.qz @j.qw @j.sideMin @j.sideMax @j.bendMin @j.bendMax -1 0 0 0)))) (array/concat (array/flatten (array/map @cast (fn (m i) (let ((k (array/indexOf (array/map @entity.models (fn o @o.id)) @m.id)) (r (default (array/nth @counted.rows @i) { body: 0, joint: 0, bone: 0, thing: 0 })) (bn (array/len @m.skin.bones))) (let ((row (default (array/nth @tables.rows @k) 0)) (key (default (array/nth @keysAt.rows @k) 0))) (list @row @bn (+ @row (* 4 @bn)) (array/len @m.skin.clips) @key (+ @key (/ (bytes/length @m.skin.keys) 4)) @m.skin.tall @r.bone @r.body (array/len @m.bodies) @r.joint (+ (array/len @m.joints) (array/len @m.things)) 0 0 0 0)))))) (array/concat (if @tied (list 0 0 0 0 0 0 1 @counted.bone @counted.body (array/len @loose) @counted.joint (array/len @entity.joints) 0 0 0 0) []) (array/concat (array/flatten (array/map @cast (fn (m i) (let ((mine (array/map @m.bodies (fn b @b.id))) (r (default (array/nth @counted.rows @i) { body: 0, thing: 0 }))) (array/flatten (array/map @m.things (fn (t n) (list (+ @r.body (array/indexOf @mine @t.id)) @t.size (+ (* 3 @counted.bone) (* 4 (+ @r.thing @n))) -1 @t.px @t.py @t.pz 0 @t.ox @t.oy @t.oz @t.ow)))))))) (array/concat (array/flatten (array/map @entity.drawn (fn (d i) (list (+ @counted.body (array/indexOf @loose @d.id)) @d.size (+ (* 3 @counted.bone) (* 4 (+ @counted.thing @i))) -1 @d.px @d.py @d.pz 0 @d.ox @d.oy @d.oz @d.ow)))) (array/concat (array/flatten (array/map (array/flatten (array/map @entity.cars (fn c (array/map @c.wheels (fn v { body: @c.body, wheel: @v }))))) (fn (v n) (list (+ @counted.body (array/indexOf @loose @v.body)) @v.wheel.size (+ (* 3 @counted.bone) (* 4 (+ (+ @counted.thing (array/len @entity.drawn)) @n))) @n @v.wheel.px @v.wheel.py @v.wheel.pz 0 @v.wheel.ox @v.wheel.oy @v.wheel.oz @v.wheel.ow)))) (array/flatten (array/map @entity.models (fn m (let ((bn (array/len @m.skin.bones))) (array/concat (array/flatten (array/map @m.skin.bones (fn b (list @b.tx @b.ty @b.tz @b.parent @b.qx @b.qy @b.qz @b.qw @b.px @b.py @b.pz @b.body @b.ox @b.oy @b.oz @b.ow)))) (array/flatten (array/map @m.skin.clips (fn c (array/concat (list @c.seconds 0 0 0) (array/flatten (array/map (array/range 0 @bn) (fn i (let ((t (array/find @c.tracks (fn t (= @t.bone @i))))) (if (= @t null) (list 0 0 0 0) (list @t.turn @t.turns @t.place @t.places))))))))))))))))))))))))))))
+            )))))))))))))
         (emit BODIES_ENCODE { values: @entity.values, tag: "bodies" })
       BODIES_ENCODED -> opening
-        (let ((words (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+        (let ((words (array/map ?bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) (told (* 4 (+ 1 (+ (* 8 (+ (array/len @entity.figures) (if (> (array/len @entity.joints) 0) 1 0))) (+ (* 2 (array/len @entity.drives)) (* 2 (array/len @entity.cars))))))))
           (do
-            (set @entity.state (bytes/concat (array/slice @words 0 @entity.split)))
-            (set @entity.plan (bytes/concat (array/concat (array/slice @words @entity.split (+ @entity.split 20)) (array/map (list -1 0 -1 0 1000000 1000000 1000000 1000000 0 0 0 0 -1 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 0) (fn v (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string "")))) (array/slice @words (+ @entity.split 20) (array/len @words)) [@entity.tail])))))
-        (set @entity.tail (bytes/from-string ""))
+            (set @entity.front (bytes/concat (array/take @words 20)))
+            (set @entity.plan (bytes/concat (array/concat (array/take @words 20) (array/concat (array/map (array/range 0 @told) (fn i (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))) (array/concat (array/drop @words 20) (array/flatten (array/map @entity.models (fn m [@m.skin.keys, @m.skin.binds]))))))))))
         (set @entity.values [])
         (emit BODIES_OPEN { })
       BODIES_REFUSED -> idle
-        (emit BODIES_FAILED { message: (str/concat "a value is too large for the graphics card, at " @payload.index) })
+        (emit BODIES_FAILED { message: (str/concat "a value is too large for the graphics card, at " ?index) })
+      BODIES_STOP -> idle
     }
 
     state opening {
       INIT -> opening
       BODIES_OPENED -> opening
-        (let ((need (* 16 (math/ceil (/ (math/max (bytes/length @entity.state) (bytes/length @entity.plan) (+ (* 48 (+ @entity.skinned (array/len @entity.hands))) (* 32 (array/len @entity.ids)))) 16)))) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
-          (emit BODIES_LOAD {
-            a: (bytes/concat (array/concat [@entity.state] (array/map (array/range (/ (- @need (bytes/length @entity.state)) 4)) (fn i @zero)))),
-            b: (bytes/concat (array/concat [@entity.plan] (array/map (array/range (/ (- @need (bytes/length @entity.plan)) 4)) (fn i @zero)))) }))
-        (set @entity.state (bytes/from-string ""))
+        (let ((k : bytes (bytes/concat (array/map (array/range 0 4096) (fn i (default (bytes/from-base64 "AAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")))))) (short (- (* 16 (math/ceil (/ (bytes/length @entity.plan) 16))) (bytes/length @entity.plan))))
+          (emit BODIES_LOAD { a: (bytes/concat (array/map (array/range 0 255) (fn i @k))), b: (bytes/concat [@entity.plan, (bytes/slice @k 0 @short)]) }))
+        (set @entity.plan (bytes/from-string ""))
       BODIES_RESULT -> ready
-        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice @payload.data (* 48 (+ @entity.skinned (array/len @entity.hands))) (+ (* 48 (+ @entity.skinned (array/len @entity.hands))) (* 32 (array/len @entity.ids)))) })
+        (emit BODIES_READY { })
       BODIES_ON_CARD -> ready
-        (emit BODIES_SHOWN { buffer: @payload.buffer, things: (array/map @entity.hands (fn (t i) { id: @t, offset: (* 48 (+ @entity.skinned @i)) })) })
+        (emit BODIES_READY { })
       BODIES_GPU_FAILED -> idle
-        (emit BODIES_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit BODIES_CLOSE { })
+      BODIES_STEP -> opening
+      BODIES_STOP -> idle
         (emit BODIES_CLOSE { })
     }
 
     state ready {
       INIT -> ready
+      BODIES_READY -> ready
       BODIES_STEP -> aiming
-        (set @entity.err (if (or (= @payload.aim null) (= @payload.aim.clip "") (array/includes @entity.clips @payload.aim.clip)) (if (or (= @payload.aim null) (= @payload.aim.before "") (array/includes @entity.clips @payload.aim.before)) (if (array/some (default @payload.aim.held []) (fn t (not (array/includes @entity.hands @t)))) "aim: held names a thing that is not there" (if (array/some (default @payload.aim.blows []) (fn b (not (array/includes @entity.ids @b.body)))) "aim: a blow names a body that is not there" "")) (str/concat "aim: no such clip: " @payload.aim.before)) (str/concat "aim: no such clip: " @payload.aim.clip)))
-        (set @entity.blows (array/concat @entity.blows (default @payload.aim.blows [])))
-        (let ((a (default @payload.aim { clip: "", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 0, muscle: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [], blows: [] })) (still { body: "", px: 0, py: 0, pz: 0, x: 0, y: 0, z: 0 }))
-          (let ((one (default (array/nth @entity.blows 0) @still)) (two (default (array/nth @entity.blows 1) @still)))
-            (set @entity.aim (array/map (list (array/indexOf @entity.clips @a.clip) (* 1000000 @a.seconds) (array/indexOf @entity.clips @a.before) (* 1000000 @a.beforeSeconds) (* 1000000 @a.share) (* 1000000 @a.hold) (* 1000000 @a.muscle) (if (or @a.fresh @entity.fresh) 1000000 0) (* 1000000 @a.x) (* 1000000 @a.y) (* 1000000 @a.z) (* 1000000 @a.yaw)
-              (array/indexOf @entity.ids @one.body) (* 1000000 @one.px) (* 1000000 @one.py) (* 1000000 @one.pz) (* 1000000 @one.x) (* 1000000 @one.y) (* 1000000 @one.z) 0
-              (array/indexOf @entity.ids @two.body) (* 1000000 @two.px) (* 1000000 @two.py) (* 1000000 @two.pz) (* 1000000 @two.x) (* 1000000 @two.y) (* 1000000 @two.z) 0
-              (array/reduce @entity.hands 0 (fn (sum t) (if (array/includes @a.held @t) (+ @sum (default (math/pow 2 (array/indexOf @entity.hands @t)) 0)) @sum))) (if (or (= @payload.aim.at null) (< @entity.lastAt 0)) 0 (* 1000 (math/max 0 (- (default @payload.aim.at 0) @entity.lastAt)))) 0 0) (fn v (math/round @v))))))
-        (set @entity.lastAt (default @payload.aim.at -1))
+        (let ((aims (default ?aims [])) (drives (default ?drives [])) (goals (default ?goals [])) (cast (array/map @entity.figures (fn f @f.id))) (still { body: "", px: 0, py: 0, pz: 0, x: 0, y: 0, z: 0 }))
+          (do
+            (set @entity.err (if (array/some @aims (fn a (not (array/includes @cast @a.of)))) "aim: names a figure that is not there"
+              (if (array/some @aims (fn a (let ((m (array/find @entity.models (fn m (= @m.id (default (object/get (default (array/find @entity.figures (fn f (= @f.id @a.of))) {}) "model") "")))))) (let ((clips (if (= @m null) [] (array/map @m.skin.clips (fn c @c.name))))) (or (and (!= @a.clip "") (not (array/includes @clips @a.clip))) (and (!= @a.before "") (not (array/includes @clips @a.before)))))))) (str/concat "aim: no such clip among those loaded: " (str/join (array/flatten (array/map @aims (fn a [@a.of, @a.clip, @a.before]))) " "))
+              (if (array/some @aims (fn a (let ((m (array/find @entity.models (fn m (= @m.id (default (object/get (default (array/find @entity.figures (fn f (= @f.id @a.of))) {}) "model") "")))))) (let ((hands (if (= @m null) [] (array/map @m.things (fn t @t.id))))) (array/some @a.held (fn t (not (array/includes @hands @t)))))))) "aim: held names a thing that is not there"
+              (if (array/some @aims (fn a (array/some @a.blows (fn b (not (array/includes @entity.ids (str/concat @a.of ":" @b.body))))))) "aim: a blow names a body that is not there"
+              (if (array/some @aims (fn a (and (!= @a.on null) (not (array/includes @entity.ids (default @a.on "")))))) "aim: stands on a body that is not there"
+              (if (array/some @entity.drives (fn d (not (array/some @drives (fn v (= @v.id @d)))))) "drives: a driven body has no place in this step"
+              (if (array/some @drives (fn v (not (array/includes @entity.drives @v.id)))) "drives: a body that is not driven"
+              (if (array/some @entity.cars (fn c (not (array/some @goals (fn g (= @g.car @c.id)))))) "goals: a car has no goal in this step" "")))))))))
+            (set @entity.kept (array/concat @entity.kept (array/flatten (array/map @aims (fn a (array/map @a.blows (fn b { of: @a.of, blow: @b })))))))
+            (set @entity.beats (if (or (= ?at null) (or (< @entity.lastAt 0) (< (default ?at 0) @entity.lastAt))) 1 (math/max 1 (math/min (math/floor (/ 8 @config.smallSteps)) (math/round (default (/ (- (default ?at 0) @entity.lastAt) @config.stepMs) 1))))))
+            (set @entity.lastAt (default ?at -1))
+            (set @entity.aims (array/concat (list (* @entity.beats @config.smallSteps) (+ 6 (+ (* 8 (+ (array/len @cast) (if (> (array/len @entity.joints) 0) 1 0))) (* 2 (array/len @entity.drives)))) 0 0)
+              (array/map (array/concat
+                (array/flatten (array/map @entity.figures (fn (f i) (let ((a (default (array/find @aims (fn a (= @a.of @f.id))) { of: "", clip: "", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 0, muscle: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [], blows: [] })) (m (default (array/find @entity.models (fn m (= @m.id @f.model))) { id: "", bodies: [], joints: [], things: [], skin: { bones: [], clips: [], keys: (bytes/from-string ""), binds: (bytes/from-string ""), tall: 1 } })) (mine (array/filter @entity.kept (fn b (= @b.of @f.id)))) (first (default (object/get (default (array/nth @entity.starts @i) {}) "first") 0)))
+                  (let ((one (if (> (array/len @mine) 0) (default (object/get (default (array/nth @mine 0) {}) "blow") @still) @still)) (two (if (> (array/len @mine) 1) (default (object/get (default (array/nth @mine 1) {}) "blow") @still) @still)) (clips (array/map @m.skin.clips (fn c @c.name))) (parts (array/map @m.bodies (fn b @b.id))) (hands (array/map @m.things (fn t @t.id))))
+                    (list (array/indexOf @clips @a.clip) (* 1000000 @a.seconds) (array/indexOf @clips @a.before) (* 1000000 @a.beforeSeconds) (* 1000000 @a.share) (* 1000000 @a.hold) (* 1000000 @a.muscle) (if (or @a.fresh (array/includes @entity.fresh @f.id)) 1000000 0) (* 1000000 @a.x) (* 1000000 @a.y) (* 1000000 @a.z) (* 1000000 @a.yaw)
+                      (if (= @one.body "") -1 (+ @first (array/indexOf @parts @one.body))) (* 1000000 @one.px) (* 1000000 @one.py) (* 1000000 @one.pz) (* 1000000 @one.x) (* 1000000 @one.y) (* 1000000 @one.z) 0
+                      (if (= @two.body "") -1 (+ @first (array/indexOf @parts @two.body))) (* 1000000 @two.px) (* 1000000 @two.py) (* 1000000 @two.pz) (* 1000000 @two.x) (* 1000000 @two.y) (* 1000000 @two.z) 0
+                      (array/reduce @hands 0 (fn (sum t) (if (array/includes @a.held @t) (+ @sum (default (math/pow 2 (array/indexOf @hands @t)) 0)) @sum))) 0 (if (= @a.stand true) 1 0) (if (= @a.on null) 0 (+ 1 (array/indexOf @entity.ids (default @a.on ""))))))))))
+                (array/concat (if (> (array/len @entity.joints) 0) (list -1 0 -1 0 1000000 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 0) [])
+                (array/concat (array/flatten (array/map @drives (fn v (list (array/indexOf @entity.ids @v.id) (* 1000000 @v.x) (* 1000000 @v.y) (* 1000000 @v.z) (* 1000000 @v.qx) (* 1000000 @v.qy) (* 1000000 @v.qz) (* 1000000 @v.qw)))))
+                  (array/flatten (array/map @entity.cars (fn c (array/flatten (array/map (array/take (array/filter @goals (fn g (= @g.car @c.id))) 1) (fn g (list (* 1000000 @g.x) (* 1000000 @g.z) (* 1000000 @g.speed) (if @g.stops 1000000 0) (* 1000000 @g.slow) (if @g.park 1000000 0) 0 0)))))))))) (fn v (math/round @v)))))))
         (emit BODIES_AIMED { })
       BODIES_START -> ready
         (emit BODIES_FAILED { message: "stop the bodies before starting others" })
@@ -141,15 +212,18 @@ orbital PhysicsBodiesOrbital {
     state aiming {
       INIT -> aiming
       BODIES_AIMED -> ready when (!= @entity.err "")
-        (set @entity.blows [])
+        (set @entity.kept [])
         (emit BODIES_FAILED { message: @entity.err })
-      BODIES_AIMED -> ready when (and (= @entity.err "") (array/some @entity.aim (fn v (>= (math/abs @v) 2147483648))))
-        (set @entity.blows [])
-        (emit BODIES_FAILED { message: "aim: a number is 2147 or more" })
-      BODIES_AIMED -> stepping when (and (= @entity.err "") (not (array/some @entity.aim (fn v (>= (math/abs @v) 2147483648)))))
-        (set @entity.blows (array/slice @entity.blows 2 (math/max 2 (array/len @entity.blows))))
-        (set @entity.fresh false)
-        (emit BODIES_RUN { params: [(bytes/concat (array/concat [(bytes/slice @entity.plan 0 80)] (array/map @entity.aim (fn v (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string ""))))))] })
+      BODIES_AIMED -> ready when (and (= @entity.err "") (array/some @entity.aims (fn v (>= (math/abs @v) 2147483648))))
+        (set @entity.kept [])
+        (emit BODIES_FAILED { message: "a number of this step is 2147 or more" })
+      BODIES_AIMED -> stepping when (and (= @entity.err "") (not (array/some @entity.aims (fn v (>= (math/abs @v) 2147483648)))))
+        (set @entity.kept (array/flatten (array/map @entity.figures (fn f (array/drop (array/filter @entity.kept (fn b (= @b.of @f.id))) 2)))))
+        (set @entity.fresh [])
+        (emit BODIES_RUN { data: (bytes/concat (array/concat [@entity.front] (array/map @entity.aims (fn v (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string "")))))),
+          order: (array/concat [2, 3] (array/concat (array/flatten (array/map (array/range 0 (* @entity.beats @config.smallSteps)) (fn e
+            (array/concat (array/concat (array/concat [1, 4, 5, 6, 8, 7, 8] (if (> (array/len @entity.cars) 0) [9] [])) (array/take (array/drop [10, 11, 12, 13, 14, 15, 16, 17] @e) 1)) (array/append (array/flatten (array/map (array/range 0 @config.passes) (fn i [18, 19, 20, 21, 22, 23, 24, 25, 26]))) 27))))) [28])) })
+      BODIES_STEP -> aiming
       BODIES_STOP -> idle
         (emit BODIES_CLOSE { })
     }
@@ -157,49 +231,53 @@ orbital PhysicsBodiesOrbital {
     state stepping {
       INIT -> stepping
       BODIES_STEP -> stepping
-        (set @entity.blows (array/concat @entity.blows (default @payload.aim.blows [])))
-        (set @entity.fresh (or @entity.fresh (default @payload.aim.fresh false)))
+        (set @entity.kept (array/concat @entity.kept (array/flatten (array/map (default ?aims []) (fn a (array/map @a.blows (fn b { of: @a.of, blow: @b })))))))
+        (set @entity.fresh (array/concat @entity.fresh (array/map (array/filter (default ?aims []) (fn a @a.fresh)) (fn a @a.of))))
       BODIES_RESULT -> ready
-        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice @payload.data (* 48 (+ @entity.skinned (array/len @entity.hands))) (+ (* 48 (+ @entity.skinned (array/len @entity.hands))) (* 32 (array/len @entity.ids)))) })
+        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice ?data @entity.shown (+ @entity.shown (* 32 (array/len @entity.ids)))) })
       BODIES_ON_CARD -> ready
-        (emit BODIES_SHOWN { buffer: @payload.buffer, things: (array/map @entity.hands (fn (t i) { id: @t, offset: (* 48 (+ @entity.skinned @i)) })) })
+        (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
       BODIES_GPU_FAILED -> idle
-        (emit BODIES_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit BODIES_CLOSE { })
       BODIES_STOP -> idle
         (emit BODIES_CLOSE { })
     }
 
     emits {
-      BODIES_MOVED -> external { ids : [string]!, data : bytes! }
-        @description "After a step: per figure and body, in the order of ids, eight little-endian 32-bit floats: place x y z, how hard the ground pushes, turn x y z w. The first answer after BODIES_START already holds one step."
+      BODIES_READY -> external { }
+        @description "The world lies on the graphics card and takes steps."
         @tier "primary"
-      BODIES_SHOWN -> external { buffer : GpuBuffer!, things : [PhysSlot]! }
-        @description "After a step with the graphics program's readback off: the memory the solver filled. From byte 0 it holds the figure's bone matrices, 48 bytes each in the order of the skin's joints; every thing's own matrix lies at its offset."
+      BODIES_MOVED -> external { ids : [string]!, data : bytes! }
+        @description "After a step: per body, in the order of ids, eight little-endian 32-bit floats: place x y z, how hard what it touches pushes back in newtons, turn x y z w. A body of a figure is named figure:body."
+        @tier "primary"
+      BODIES_SHOWN -> external { buffer : GpuBuffer!, slots : [PhysSlot]! }
+        @description "After a step with the graphics program's readback off: the memory the solver filled, and where everything drawn lies in it. A row with a figure alone is its bone matrices, 48 bytes each in the order of the skin's joints; any other row is one place of 64 bytes: a thing a figure holds or dropped, a drawn body, a wheel of a car."
         @tier "primary"
       BODIES_AIMED -> internal { }
+      BODIES_CHECK -> internal { }
+      BODIES_CHECKED -> internal { }
       BODIES_FAILED -> external { message : string! }
-        @description "The bodies could not be started or stepped, and why."
+        @description "The world could not be started or stepped, and why."
         @tier "primary"
-      BODIES_CHECKED -> internal { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush!, skin : PhysSkin!, things : [PhysThing]! }
       BODIES_ENCODE -> external { values : [number]!, tag : string }
         @tier "internal"
       BODIES_OPEN -> external { }
         @tier "internal"
       BODIES_LOAD -> external { a : bytes!, b : bytes! }
         @tier "internal"
-      BODIES_RUN -> external { params : [bytes]! }
+      BODIES_RUN -> external { data : bytes!, order : [int]! }
         @tier "internal"
       BODIES_CLOSE -> external { }
         @tier "internal"
     }
 
     listens {
-      BODIES_START { bodies : [PhysBody]!, joints : [PhysJoint]!, gravity : PhysPush!, skin : PhysSkin?, things : [PhysThing]? }
-        @description "Load one figure. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. skin (std-physics-figure makes it) lets the figure follow clips and answers bone matrices; things (std-physics-grip makes them) are bodies a hand holds until a step no longer names them in held."
-        @synonyms "ragdoll, rigid bodies, physics world, jointed figure"
-      BODIES_STEP { aim : PhysAim? }
-        @description "Advance by stepMs. aim says what the figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; at is the clock of the aim in milliseconds, so that after a late frame the way since the last aim is not taken for speed. Without aim the bodies are left to themselves. A step asked for while one is still running is dropped, but its blows and its fresh start are kept for the next."
+      BODIES_START { models : [PhysModel], figures : [PhysFigure], bodies : [PhysBody]!, joints : [PhysJoint]!, drawn : [PhysDrawn], drives : [string], cars : [PhysCar], gravity : PhysPush!, ground : number }
+        @description "Load the world. A model is a figure's bodies, joints, skin (std-physics-figure makes them) and the things it can hold (std-physics-grip); several figures may share one. bodies are everything else: a box has half sides, anything without one is a capsule; mass 0 is fixed. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. drawn says which bodies are drawn, how large the model is and where it sits on its body. drives names the bodies that every step places. A car is a body with wheels: a wheel hangs at x y z, travel metres at most, on a spring (newtons a metre) with a damper (newton seconds a metre); grip is its friction, heft its turning weight. ground is the height of an endless floor; without it there is none."
+        @synonyms "ragdoll, rigid bodies, physics world, jointed figure, vehicle"
+      BODIES_STEP { aims : [PhysAim], drives : [PhysDrive], goals : [PhysGoal], at : number }
+        @description "Advance the world to the time at, in milliseconds, or by stepMs without it; more than the solver may cover in one step, eight small steps, is lost. An aim says what a figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; stand puts its place on whatever fixed or driven thing lies under it; on sees its place from that body. A figure without an aim is left to itself. drives places every driven body. A goal tells a car's driver where to go, how fast, whether to stop there, how hard to slow down (metres per second squared), or to park. A step asked for while one is running is dropped, but its blows and fresh starts are kept for the next."
       BODIES_STOP { }
         @description "Release the memory and the device."
       F32.F32_ENCODED -> BODIES_ENCODED
@@ -218,9 +296,11 @@ orbital PhysicsBodiesOrbital {
 
     config {
       stepMs : number = 16.666666666666668
-        @description "How much time one BODIES_STEP covers, in milliseconds."
-      smallSteps : int = 8
-        @description "Into how many small steps the solver cuts one step; more makes joints stiffer."
+        @description "How much time one beat of the solver covers, in milliseconds."
+      smallSteps : int = 1
+        @description "Into how many small steps the solver cuts one beat, at most 4; more makes joints stiffer."
+      passes : int = 5
+        @description "How often every small step goes over all bodies; more makes joints and piles stiffer."
     }
   }
 
@@ -233,202 +313,264 @@ orbital PhysicsBodiesOrbital {
   trait Gpu = Gpu.traits.GpuCompute [client] {
     config {
       entry: "main"
-      workgroups: [1, 1, 1]
+      workgroups: [32, 1, 1]
       readback: true
-      wgsl: "// Jointed bodies, extended position based dynamics with small steps (Mueller et al. 2020, Detailed Rigid Body Simulation).
-// One invocation solves the whole figure: joints in the order given and back, contacts after them, small steps in a row.
-struct Body { x : vec4<f32>, q : vec4<f32>, v : vec4<f32>, w : vec4<f32>, i : vec4<f32>, px : vec4<f32>, pq : vec4<f32> };
-// px.xyz the way moved in this small step, kept apart from the place so that speed stays exact far from the origin
-// x.w inverse mass | v.w capsule radius | w.w half length along the body's own y | i.xyz inverse inertia, i.w friction
-struct Joint { a : u32, b : u32, stretch : f32, damp : f32, ra : vec3<f32>, rb : vec3<f32>, rest : vec4<f32>, low : vec3<f32>, high : vec3<f32>, thing : i32, loose : bool };
-// plan, in words of four; the counts up to row 4 and in the tables are whole f32: 0 bodies joints small-steps bones | 1 gravity xyz, step in seconds (f32) | 2 where joints, bones, clips, things start | 3 word where the keys start, word where the inverse binds start, clips, things | 4 metres per model unit (f32)
-// written anew for every step, millionths: 5 clip, seconds, clip before, its seconds | 6 share of the first clip, hold, muscle, 1 to start from the clip | 7 place x y z, turn about y | 8, 10 body struck (-1 none), push x y z | 9, 11 where on the body x y z | 12 bits of the things still held
-@group(0) @binding(0) var<storage, read_write> bodies : array<Body>;
+      outBytes: 851968
+      commands: [(default (bytes/from-base64 "AAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AQAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AgAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AwAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BQAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BgAAAAAAAAAIAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BgAAAAEAAAAIAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BwAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "DQAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAEAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAIAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAMAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAQAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAUAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAYAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CAAAAAcAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAEAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAIAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAMAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAQAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAUAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAYAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CQAAAAcAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CgAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "CwAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "DAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string ""))]
+      wgsl: "// One world of rigid bodies: figures that follow clips, loose things, driven and fixed parts. Augmented vertex block descent
+// (Giles, Diaz, Yuksel 2025): every pass moves each body to where its own forces rest, neighbours of one colour never at once.
+struct Body { x : vec4<f32>, q : vec4<f32>, v : vec4<f32>, w : vec4<f32>, h : vec4<f32>, i : vec4<f32>, xt : vec4<f32>, qt : vec4<f32>, y : vec4<f32>, yq : vec4<f32>, o : vec4<f32>, ax : vec4<f32>, aq : vec4<f32>, sx : vec4<f32>, sq : vec4<f32>, u : vec4<i32> }
+// x.w inverse mass, 0 while the body is led, driven or fixed | h half sizes, h.w mass | i inertia, i.w friction | xt qt where the step began | y yq where it would fly | o speed before | ax aq where its clip or drive wants it, ax.w bounding radius | sx sq place in its member at rest
+// u.x shape 0 capsule 1 box | u.y member | u.z bits: 1 led now, 2 hangs, 4 a thing a hand can hold, 8 held now, 16 driven, 32 reaches over a cell | u.w its joint, -1 none
+struct Tie { ra : vec4<f32>, rest : vec4<f32>, low : vec4<f32>, high : vec4<f32> }
+struct Row { a : i32, b : i32, kind : i32, tie : i32, ra : vec4<f32>, rb : vec4<f32>, n : vec4<f32>, c0 : vec4<f32>, lam : vec4<f32>, k : vec4<f32> }
+struct Old { id : vec4<i32>, ra : vec4<f32>, lam : vec4<f32>, k : vec4<f32> }
+const MOST = 2048u; const SL = 40u; const CELLS = 16384u; const ADJ = 64u; const BIG = 256u; const BONES = 6144u;
+struct World { body : array<Body, 2048>, tie : array<Tie, 2048>, pose : array<array<vec4<f32>, 2>, 6144>, row : array<Row, 81920>, old : array<Old, 81920>, head : array<atomic<i32>, 16384>, next : array<i32, 2048>, many : array<atomic<u32>, 2048>, adj : array<u32, 131072>, hue : array<u32, 2048>, hue2 : array<u32, 2048>, lost : array<u32, 2048>, big : array<i32, 256>, bigs : i32, car : array<array<vec4<f32>, 2>, 32>, wheel : array<array<vec4<f32>, 2>, 128> }
+@group(0) @binding(0) var<storage, read_write> s : World;
+// car: where the wheels point now, speed forwards | wheel: 0 turned by, turning speed, hub below its mount, load in newtons ; 1 where it touches, how fast it slides there
+// plan, rows of four words, whole numbers written as f32: 0 bodies joints members things | 1 gravity xyz, one small step in seconds | 2 rows where bodies joints members things start | 3 height of the endless ground, 1 if there is one, drives, cars | 4 row of the first member's aim, row of the first drive, where bodies start in out, row of the cars
+// written anew for every play, whole numbers: 5 small steps in this play, row of the first car's goal | then aims, drives, goals in millionths
 @group(0) @binding(1) var<storage, read> plan : array<vec4<u32>>;
 @group(0) @binding(2) var<storage, read_write> out : array<vec4<f32>>;
-var<private> press : array<vec2<f32>, 64>;
-var<private> h : f32;
-var<private> pose : array<array<vec4<f32>, 2>, 96>;
-var<private> aim : array<array<vec4<f32>, 2>, 64>;
-var<private> aimed : array<u32, 64>;
-var<private> came : array<array<vec4<f32>, 2>, 64>;
-var<private> heft : array<array<f32, 4>, 64>;
+@group(0) @binding(3) var<uniform> job : vec4<u32>;
+const GRIP = 0.95; const FADE = 0.99; const GROW = 10.0; const CAP = 100.0; const NEAR = 0.01; const CELL = 1.2;
 fn at4(i : u32) -> vec4<u32> { return vec4<u32>(vec4<i32>(bitcast<vec4<f32>>(plan[i]))); }
 fn f4(i : u32) -> vec4<f32> { return bitcast<vec4<f32>>(plan[i]); }
 fn fine(i : u32) -> vec4<f32> { return vec4<f32>(bitcast<vec4<i32>>(plan[i])) * 1e-6; }
 fn word(w : u32) -> f32 { return bitcast<f32>(plan[w / 4u][w % 4u]); }
 fn key4(w : u32) -> vec4<f32> { return vec4(word(w), word(w + 1u), word(w + 2u), word(w + 3u)); }
 fn key3(w : u32) -> vec3<f32> { return vec3(word(w), word(w + 1u), word(w + 2u)); }
-fn between(a : vec4<f32>, bb : vec4<f32>, t : f32) -> vec4<f32> {
-  var b = bb; var d = dot(a, b); if (d < 0.0) { b = -b; d = -d; } if (d > 0.9995) { return normalize(mix(a, b, t)); }
-  let o = acos(d); return (a * sin((1.0 - t) * o) + b * sin(t * o)) / sin(o);
-}
-// a bone's own place and turn in a clip; a clip that does not move it leaves it at rest
-fn local(bone : u32, clip : i32, seconds : f32) -> array<vec4<f32>, 2> {
-  let at = at4(2u).y + bone * 4u; var t = vec4(f4(at + 0u).xyz, 0.0); var q = f4(at + 1u); if (clip < 0) { return array(t, q); }
-  let start = at4(2u).z + u32(clip) * (at4(0u).w + 1u); let share = clamp(seconds / f4(start).x, 0.0, 1.0); let k = at4(start + 1u + bone); let keys = at4(3u).x;
-  if (k.y > 0u) { let s = share * f32(k.y - 1u); let i = min(u32(s), k.y - 1u); let n = min(i + 1u, k.y - 1u); q = between(key4(keys + k.x + 4u * i), key4(keys + k.x + 4u * n), s - f32(i)); }
-  if (k.w > 0u) { let s = share * f32(k.w - 1u); let i = min(u32(s), k.w - 1u); let n = min(i + 1u, k.w - 1u); t = vec4(mix(key3(keys + k.z + 3u * i), key3(keys + k.z + 3u * n), s - f32(i)) * f4(4u).x, 0.0); }
-  return array(t, q);
-}
-fn mixed(bone : u32) -> array<vec4<f32>, 2> {
-  let when = bitcast<vec4<i32>>(plan[5]); let one = local(bone, when.x, f32(when.y) * 1e-6); let share = fine(6u).x; if (when.z < 0 || share >= 1.0) { return one; }
-  let two = local(bone, when.z, f32(when.w) * 1e-6); return array(mix(two[0], one[0], share), between(two[1], one[1], share));
-}
-fn under(p : array<vec4<f32>, 2>, l : array<vec4<f32>, 2>) -> array<vec4<f32>, 2> { return array(vec4(p[0].xyz + turn(p[1], l[0].xyz), 0.0), mul(p[1], l[1])); }
-fn ground() -> array<vec4<f32>, 2> { let b = fine(7u); return array(vec4(b.xyz, 0.0), vec4(0.0, sin(b.w * 0.5), 0.0, cos(b.w * 0.5))); }
-fn row(i : u32) -> Joint {
-  let at = at4(2u).x + i * 6u; let l = f4(at); let a = f4(at + 1u); let b = f4(at + 2u); let s = f4(at + 4u); let e = f4(at + 5u);
-  return Joint(u32(l.x), u32(l.y), l.z, l.w, a.xyz, b.xyz, f4(at + 3u), vec3(s.z, a.w, s.x), vec3(s.w, b.w, s.y), i32(e.x), e.y > 0.0);
-}
-var<private> tied : array<Joint, 64>;
-// what hangs on the figure and no clip moves: a coat, hair. It swings also while the rest follows its clip exactly
-var<private> hangs : array<bool, 64>;
-fn firm(j : Joint, muscle : f32) -> f32 { return select(muscle, 0.0, j.loose); }
-var<private> tie : u32;
 fn mul(a : vec4<f32>, b : vec4<f32>) -> vec4<f32> { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
 fn inv(q : vec4<f32>) -> vec4<f32> { return vec4(-q.xyz, q.w); }
 fn turn(q : vec4<f32>, v : vec3<f32>) -> vec3<f32> { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-fn ease(k : u32, t : vec3<f32>) -> vec3<f32> { let b = bodies[k]; return turn(b.q, b.i.xyz * turn(inv(b.q), t)); }
-fn spin(k : u32, r : vec3<f32>) { let q = bodies[k].q; bodies[k].q = normalize(q + 0.5 * mul(vec4(r, 0.0), q)); }
-fn weight(k : u32, r : vec3<f32>, n : vec3<f32>) -> f32 { let c = cross(r, n); return bodies[k].x.w + dot(c, ease(k, c)); }
-fn still(k : u32, r : vec3<f32>) { spin(k, r); let p = bodies[k].pq; bodies[k].pq = normalize(p + 0.5 * mul(vec4(r, 0.0), p)); }
-fn push(k : u32, r : vec3<f32>, p : vec3<f32>) { let b = bodies[k].x; bodies[k].x = vec4(b.xyz + p * b.w, b.w); bodies[k].px += vec4(p * b.w, 0.0); spin(k, ease(k, cross(r, p))); }
-fn twist(a : u32, b : u32, by : vec3<f32>, soft : f32) {
-  let angle = length(by); if (angle < 1e-7) { return; } let n = by / angle;
-  let w = dot(n, ease(a, n)) + dot(n, ease(b, n)) + soft / (h * h); if (w <= 0.0) { return; }
-  let p = n * angle / w; spin(b, ease(b, p)); spin(a, -ease(a, p));
+fn spin(q : vec4<f32>, r : vec3<f32>) -> vec4<f32> { return normalize(q + 0.5 * mul(vec4(r, 0.0), q)); }
+fn differ(q : vec4<f32>, f : vec4<f32>) -> vec3<f32> { let d = mul(q, inv(f)); return 2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0); }
+fn arc(d_ : vec4<f32>) -> vec3<f32> { let d = select(d_, -d_, d_.w < 0.0); let l = length(d.xyz); if (l < 1e-6) { return 2.0 * d.xyz; } return d.xyz * (2.0 * atan2(l, d.w) / l); }
+fn under(p : array<vec4<f32>, 2>, l : array<vec4<f32>, 2>) -> array<vec4<f32>, 2> { return array(vec4(p[0].xyz + turn(p[1], l[0].xyz), 0.0), mul(p[1], l[1])); }
+fn between(a : vec4<f32>, bb : vec4<f32>, t : f32) -> vec4<f32> { var b = bb; var d = dot(a, b); if (d < 0.0) { b = -b; d = -d; } if (d > 0.9995) { return normalize(mix(a, b, t)); } let o = acos(d); return (a * sin((1.0 - t) * o) + b * sin(t * o)) / sin(o); }
+
+// ---- members: four rows each: 0 bones row, bones, clips row, clips | 1 word of the keys, word of the inverse binds, metres per model unit (f32), first bone in out | 2 first body, bodies, first joint, joints | 3 first thing, things
+fn local(m0 : vec4<u32>, m1 : vec4<f32>, bone : u32, clip : i32, seconds : f32) -> array<vec4<f32>, 2> {
+  let at = m0.x + bone * 4u; var t = vec4(f4(at).xyz, 0.0); var q = f4(at + 1u); if (clip < 0) { return array(t, q); }
+  let start = m0.z + u32(clip) * (m0.y + 1u); let share = clamp(seconds / f4(start).x, 0.0, 1.0); let k = at4(start + 1u + bone); let keys = u32(m1.x);
+  if (k.y > 0u) { let e = share * f32(k.y - 1u); let i = min(u32(e), k.y - 1u); let n = min(i + 1u, k.y - 1u); q = between(key4(keys + k.x + 4u * i), key4(keys + k.x + 4u * n), e - f32(i)); }
+  if (k.w > 0u) { let e = share * f32(k.w - 1u); let i = min(u32(e), k.w - 1u); let n = min(i + 1u, k.w - 1u); t = vec4(mix(key3(keys + k.z + 3u * i), key3(keys + k.z + 3u * n), e - f32(i)) * m1.z, 0.0); }
+  return array(t, q);
+}
+fn mixed(m0 : vec4<u32>, m1 : vec4<f32>, aim : u32, bone : u32) -> array<vec4<f32>, 2> {
+  let when = bitcast<vec4<i32>>(plan[aim]); let one = local(m0, m1, bone, when.x, f32(when.y) * 1e-6); let share = fine(aim + 1u).x; if (when.z < 0 || share >= 1.0) { return one; }
+  let two = local(m0, m1, bone, when.z, f32(when.w) * 1e-6); return array(mix(two[0], one[0], share), between(two[1], one[1], share));
 }
 // the turn away from rest, split into the turn about the part's own length (y) and the lean (x, z), the lean as a turn vector
-fn away(e : vec4<f32>) -> vec3<f32> {
-  let d = select(e, -e, e.w < 0.0); let own = normalize(vec4(0.0, d.y, 0.0, max(d.w, 1e-6))); let lean = mul(d, inv(own)); let l = length(lean.xz); let k = select(2.0, 2.0 * atan2(l, lean.w) / l, l > 1e-6);
-  return vec3(lean.x * k, 2.0 * atan2(own.y, own.w), lean.z * k);
+fn away(e : vec4<f32>) -> vec3<f32> { let d = select(e, -e, e.w < 0.0); let own = normalize(vec4(0.0, d.y, 0.0, max(d.w, 1e-6))); let lean = mul(d, inv(own)); let l = length(lean.xz); let k = select(2.0, 2.0 * atan2(l, lean.w) / l, l > 1e-6); return vec3(lean.x * k, 2.0 * atan2(own.y, own.w), lean.z * k); }
+fn made(v : vec3<f32>) -> vec4<f32> { let l = length(v.xz); let k = select(0.5, sin(0.5 * l) / l, l > 1e-6); return mul(vec4(v.x * k, 0.0, v.z * k, cos(0.5 * l)), vec4(0.0, sin(0.5 * v.y), 0.0, cos(0.5 * v.y))); }
+// what lies under a point: the highest upper face of the fixed and driven parts there, or the endless ground; y of it and the body, -1 for the ground, -2 for nothing
+fn floor_(p : vec3<f32>, reachUp : f32) -> vec2<f32> { var best = vec2(-1e9, -2.0); if (f4(3u).y > 0.0 && f4(3u).x <= p.y + reachUp) { best = vec2(f4(3u).x, -1.0); }
+  for (var g = 0; g < s.bigs; g++) { let k = s.big[g]; let b = s.body[k]; if (b.x.w > 0.0 || b.u.x != 1) { continue; } let q = b.aq; let o = turn(inv(q), vec3(p.x, p.y + reachUp, p.z) - b.ax.xyz); let d = turn(inv(q), vec3(0.0, -1.0, 0.0)); var near_ = -1e9; var far = 1e9; var hit = true;
+    for (var i = 0u; i < 3u; i++) { if (abs(d[i]) < 1e-6) { if (abs(o[i]) > b.h[i]) { hit = false; } continue; } let t1 = (-b.h[i] - o[i]) / d[i]; let t2 = (b.h[i] - o[i]) / d[i]; near_ = max(near_, min(t1, t2)); far = min(far, max(t1, t2)); }
+    if (hit && near_ <= far && near_ >= 0.0) { let y = p.y + reachUp - near_; if (y > best.x) { best = vec2(y, f32(k)); } } }
+  return best; }
+fn pose_(m : u32) {
+  let at = at4(2u).z + m * 4u; let m0 = at4(at); let m1 = f4(at + 1u); let m2 = at4(at + 2u); let m3 = at4(at + 3u); let aim = at4(4u).x + 8u * m; let bones = m0.y; let first = u32(m1.w);
+  if (bones == 0u) { return; }
+  let tune = fine(aim + 1u); let b = fine(aim + 2u); let last = bitcast<vec4<i32>>(plan[aim + 7u]); let held = plan[aim + 7u].x; let led = tune.y >= 1.0 && tune.z >= 1.0; let fresh = tune.w > 0.0; let muscle = tune.z;
+  var base = array(vec4(b.xyz, 0.0), vec4(0.0, sin(b.w * 0.5), 0.0, cos(b.w * 0.5)));
+  // told to stand: its place is seen from what lies under it at rest, so that a platform carries it and nobody types a height
+  if (last.z > 0) { let f = floor_(b.xyz, 0.5); if (f.y > -2.0) { base[0].y = f.x; } }
+  if (last.w > 0) { let k = last.w - 1; let c = s.body[k]; base = under(array(c.ax, c.aq), base); }
+  for (var i = 0u; i < bones; i++) { let row = m0.x + i * 4u; let up = i32(f4(row).w); let l = mixed(m0, m1, aim, i); if (up < 0) { s.pose[first + i] = under(base, l); } else { s.pose[first + i] = under(s.pose[first + u32(up)], l); }
+    var k = i32(f4(row + 2u).w); if (k >= 0) { k += i32(m2.x); let p = s.pose[first + i]; let turned = mul(p[1], inv(f4(row + 3u))); s.body[k].ax = vec4(p[0].xyz - turn(turned, f4(row + 2u).xyz), s.body[k].ax.w); s.body[k].aq = turned; s.next[k] = i32(i) + 1; } }
+  for (var j = m2.z; j < m2.z + m2.w; j++) { let r = at4(2u).y + j * 6u; let ab = f4(r); let a = u32(ab.x); let c = u32(ab.y); let e5 = f4(r + 5u); var t = bind(j); let rb = f4(r + 2u).xyz;
+    var bits = s.body[c].u.z & ~9; if (e5.x >= 0.0) { let mine = (held & (1u << u32(e5.x))) != 0u; let q = mul(s.body[a].aq, t.rest); if (mine) { bits |= 8; s.body[c].ax = vec4(s.body[a].ax.xyz + turn(s.body[a].aq, t.ra.xyz) - turn(q, rb), s.body[c].ax.w); s.body[c].aq = q; if (led) { bits |= 1; } } }
+    else if ((bits & 2) == 0) { if (led) { bits |= 1; }
+      // the clip moves shoulders and hips a little, a limp body keeps them where the model has them; a clip may pass a joint's limits, they open that far
+      let point = s.pose[first + u32(s.next[c] - 1)][0].xyz; let was = t.rest; t.ra = vec4(mix(t.ra.xyz, turn(inv(s.body[a].aq), point - s.body[a].ax.xyz), muscle), t.ra.w); let rest = mul(inv(s.body[a].aq), s.body[c].aq); let shown = away(mul(inv(was), rest)); t.low = vec4(min(t.low.xyz, shown), t.low.w); t.high = vec4(max(t.high.xyz, shown), t.high.w); t.rest = rest; }
+    else { let q = mul(s.body[a].aq, t.rest); s.body[c].ax = vec4(s.body[a].ax.xyz + turn(s.body[a].aq, t.ra.xyz) - turn(q, rb), s.body[c].ax.w); s.body[c].aq = q; }
+    s.body[c].u.z = bits; s.tie[j] = t; }
+  let root = m2.x; s.body[root].u.z = select(s.body[root].u.z & ~1, s.body[root].u.z | 1, led);
+  if (fresh) { for (var k = root; k < root + m2.y; k++) { if ((s.body[k].u.z & 12) == 4) { continue; } s.body[k].x = vec4(s.body[k].ax.xyz, s.body[k].x.w); s.body[k].q = s.body[k].aq; s.body[k].v = vec4(0.0); s.body[k].w = vec4(0.0); s.body[k].o = vec4(0.0); } }
+  for (var e = 3u; e < 7u; e += 2u) { let k = bitcast<i32>(plan[aim + e].x); if (k < 0) { continue; } let c = s.body[k]; let p = fine(aim + e).yzw; let r = turn(c.q, fine(aim + e + 1u).xyz); s.body[k].v += vec4(p / c.h.w, 0.0); let l = turn(inv(c.q), cross(r, p)); s.body[k].w += vec4(turn(c.q, l / max(c.i.xyz, vec3(1e-9))), 0.0); }
 }
-// like twist, but the bodies only end up elsewhere: turning back into a limit is not motion and leaves no speed behind
-fn settle(a : u32, b : u32, by : vec3<f32>) {
-  let angle = length(by); if (angle < 1e-7) { return; } let n = by / angle; let w = dot(n, ease(a, n)) + dot(n, ease(b, n)); if (w <= 0.0) { return; }
-  let p = n * angle / w; still(b, ease(b, p)); still(a, -ease(a, p));
+
+// ---- contacts
+fn light(k : i32) -> f32 { if (k < 0) { return 0.0; } return s.body[k].x.w; }
+fn axis(k : i32, i : u32) -> vec3<f32> { var e = vec3(0.0); e[i] = 1.0; return turn(s.body[k].q, e); }
+fn place(k : i32, r : vec3<f32>) -> vec3<f32> { if (k < 0) { return r; } return s.body[k].x.xyz + turn(s.body[k].q, r); }
+fn local_(k : i32, w : vec3<f32>) -> vec3<f32> { if (k < 0) { return w; } return turn(inv(s.body[k].q), w - s.body[k].x.xyz); }
+fn box(k : i32) -> bool { return s.body[k].u.x == 1; }
+fn reach(k : i32, n : vec3<f32>) -> f32 { return abs(dot(axis(k, 0u), n)) * s.body[k].h.x + abs(dot(axis(k, 1u), n)) * s.body[k].h.y + abs(dot(axis(k, 2u), n)) * s.body[k].h.z; }
+fn corner(k : i32, c : u32) -> vec3<f32> { return s.body[k].h.xyz * vec3(select(-1.0, 1.0, (c & 1u) > 0u), select(-1.0, 1.0, (c & 2u) > 0u), select(-1.0, 1.0, (c & 4u) > 0u)); }
+fn cell(x : vec3<i32>) -> u32 { return (u32(x.x * 73856093) ^ u32(x.y * 19349663) ^ u32(x.z * 83492791)) % CELLS; }
+fn cellOf(k : u32) -> vec3<i32> { return vec3<i32>(floor(s.body[k].x.xyz / CELL)); }
+fn side(n : vec3<f32>) -> mat3x3<f32> { let t = normalize(select(cross(n, vec3(1.0, 0.0, 0.0)), cross(n, vec3(0.0, 0.0, 1.0)), abs(n.x) > 0.7)); return mat3x3(n, t, cross(n, t)); }
+var<private> used : u32 = 0u;
+var<private> room : f32 = 0.0;
+fn put(r_ : Row) { var r = r_; if (used >= SL) { s.lost[r.a]++; return; } let j = u32(r.a) * SL + used; used++; s.row[j] = r;
+  let m = atomicAdd(&s.many[r.a], 1u); if (m < ADJ) { s.adj[u32(r.a) * ADJ + m] = j; } if (r.b >= 0 && s.body[r.b].x.w > 0.0) { let l = atomicAdd(&s.many[r.b], 1u); if (l < ADJ) { s.adj[u32(r.b) * ADJ + l] = j; } } }
+// what this row pushed with in the step before, found by the pair and the nearest point
+fn recall(r_ : Row, stiff : f32) -> Row { var r = r_; r.k = vec4(stiff); var best = select(1e9, 0.0025, r.kind == 0); let own = u32(r.a) * SL; for (var i = own; i < own + SL; i++) { let o = s.old[i]; if (o.id.z == 0) { break; } if (o.id.x != r.b || o.id.y != r.kind) { continue; } let d = o.ra.xyz - r.ra.xyz; let l = dot(d, d); if (l < best) { best = l; r.lam = o.lam * (GRIP * FADE); r.k = vec4(clamp(o.k.xyz * FADE, vec3(stiff), vec3(CAP * stiff)), stiff); } } return r; }
+fn touch(a : i32, b : i32, ra : vec3<f32>, rb : vec3<f32>, n : vec3<f32>) { var r = Row(); r.a = a; r.b = b; r.kind = 0; r.ra = vec4(ra, 0.0); r.rb = vec4(rb, 0.0); r.n = vec4(n, 0.0); var mu = s.body[a].i.w; if (b >= 0) { mu = min(mu, s.body[b].i.w); } r.n.w = mu;
+  r = recall(r, 1.0 / (light(a) + light(b)) / (f4(1u).w * f4(1u).w)); var c = place(a, ra) - place(b, rb); r.c0 = vec4(transpose(side(n)) * c, 0.0); r.c0.x += room; put(r); }
+fn near(a : i32, b : i32) -> f32 { var v = s.body[a].v.xyz; var most = length(s.body[a].w.xyz) * s.body[a].ax.w; if (b >= 0) { v -= s.body[b].v.xyz; most += length(s.body[b].w.xyz) * s.body[b].ax.w; } return NEAR + min((length(v) + most) * f4(1u).w, 0.4); }
+fn tips(k : i32, e : u32) -> vec3<f32> { return vec3(0.0, select(-s.body[k].h.y, s.body[k].h.y, e == 1u), 0.0); }
+fn pin(a : i32, b : i32, c : i32, k : i32, l : vec3<f32>, tight : f32) { let H = s.body[k].h.xyz; let q = clamp(l, -H, H); var n = l - q; let d = length(n); var on = q; let R = s.body[c].h.x; if (d - R > tight) { return; }
+  if (d > 1e-6) { n /= d; } else { let o = H - abs(l); var i = 0u; if (o.y < o.x) { i = 1u; } if (o.z < o[i]) { i = 2u; } n = vec3(0.0); n[i] = select(-1.0, 1.0, l[i] > 0.0); on[i] = n[i] * H[i]; }
+  let nw = turn(s.body[k].q, n); let pc = local_(c, place(k, l) - nw * R); if (c == a) { touch(a, b, pc, on, nw); } else { touch(a, b, on, pc, -nw); } }
+// a capsule against a box: both round ends, and the point between them that comes nearest, for a limb across an edge
+fn round_(a : i32, b : i32, c : i32, k : i32, tight : f32) { let p0 = local_(k, place(c, tips(c, 0u))); let p1 = local_(k, place(c, tips(c, 1u))); pin(a, b, c, k, p0, tight); if (s.body[c].h.y < 1e-4) { return; } pin(a, b, c, k, p1, tight); let H = s.body[k].h.xyz; let d = p1 - p0; var t = 0.5; for (var i = 0; i < 6; i++) { t = clamp(dot(clamp(p0 + d * t, -H, H) - p0, d) / dot(d, d), 0.0, 1.0); } if (t > 0.05 && t < 0.95) { pin(a, b, c, k, p0 + d * t, tight); } }
+fn boxes(a : i32, b : i32, d : vec3<f32>, tight : f32) {
+  var least = 1e9; var n = vec3(0.0); var which = 0u;
+  for (var i = 0u; i < 6u; i++) { var e = axis(select(b, a, i < 3u), i % 3u); if (dot(e, d) < 0.0) { e = -e; } let o = reach(a, e) + reach(b, e) - dot(e, d); if (o < least - 1e-4) { least = o; n = e; which = i; } } if (least < -tight) { return; }
+  for (var i = 0u; i < 9u; i++) { var e = cross(axis(a, i / 3u), axis(b, i % 3u)); let l = length(e); if (l < 0.05) { continue; } e /= l; if (dot(e, d) < 0.0) { e = -e; } let o = reach(a, e) + reach(b, e) - dot(e, d); if (o < -tight) { return; } if (o < 0.9 * least - 0.002) { least = o; n = e; which = 6u + i; } }
+  if (which >= 6u) { let ia = (which - 6u) / 3u; let ib = (which - 6u) % 3u; let u = axis(a, ia); let v = axis(b, ib); var pa = s.body[a].x.xyz; var pb = s.body[b].x.xyz; for (var i = 0u; i < 3u; i++) { let ea = axis(a, i); let eb = axis(b, i); if (i != ia) { pa -= ea * s.body[a].h[i] * sign(dot(ea, n)); } if (i != ib) { pb += eb * s.body[b].h[i] * sign(dot(eb, n)); } }
+    let r = pa - pb; let c = dot(u, v); let m = 1.0 - c * c; let t = (c * dot(v, r) - dot(u, r)) / m; let w = (dot(v, r) - c * dot(u, r)) / m; touch(a, b, local_(a, pa + u * t), local_(b, pb + v * w), n); return; }
+  // the face that stands across, cut to the size of the face it lies on
+  let ref_ = select(b, a, which < 3u); let inc = select(a, b, which < 3u); let out_ = select(n, -n, which < 3u); let ax_ = which % 3u; let H = s.body[ref_].h.xyz; let G = s.body[inc].h.xyz; var f = 0u; var deep = 1e9; for (var i = 0u; i < 3u; i++) { let e = dot(axis(inc, i), out_); if (-abs(e) < deep) { deep = -abs(e); f = i; } }
+  let fs = -sign(dot(axis(inc, f), out_)); let g = (f + 1u) % 3u; let h = (f + 2u) % 3u; var poly = array<vec3<f32>, 8>(); var count = 4u; for (var i = 0u; i < 4u; i++) { var l = vec3(0.0); l[f] = fs * G[f]; l[g] = select(-G[g], G[g], i == 1u || i == 2u); l[h] = select(-G[h], G[h], i >= 2u); poly[i] = local_(ref_, place(inc, l)); }
+  let t1 = (ax_ + 1u) % 3u; let t2 = (ax_ + 2u) % 3u;
+  for (var e = 0u; e < 4u; e++) { let c = select(t2, t1, e < 2u); let sg = select(-1.0, 1.0, (e & 1u) == 0u); let lim = H[c]; var next = array<vec3<f32>, 8>(); var m = 0u; for (var i = 0u; i < count; i++) { let p = poly[i]; let q = poly[(i + 1u) % count]; let dp = sg * p[c] - lim; let dq = sg * q[c] - lim; if (dp <= 0.0 && m < 8u) { next[m] = p; m++; } if (dp * dq < 0.0 && m < 8u) { next[m] = p + (q - p) * (dp / (dp - dq)); m++; } } poly = next; count = m; if (count == 0u) { return; } }
+  let sn = select(-1.0, 1.0, dot(axis(ref_, ax_), out_) > 0.0);
+  for (var i = 0u; i < count; i++) { let gap = sn * poly[i][ax_] - H[ax_]; if (gap > tight) { continue; } var on = poly[i]; on[ax_] = sn * H[ax_]; let li = local_(inc, place(ref_, poly[i])); if (which < 3u) { touch(a, b, on, li, n); } else { touch(a, b, li, on, n); } }
 }
-// the turn a lean (x, z) and a turn about the part's own length (y) make together: away() backwards
-fn made(v : vec3<f32>) -> vec4<f32> {
-  let l = length(v.xz); let k = select(0.5, sin(0.5 * l) / l, l > 1e-6); return mul(vec4(v.x * k, 0.0, v.z * k, cos(0.5 * l)), vec4(0.0, sin(0.5 * v.y), 0.0, cos(0.5 * v.y)));
+fn nearest(xa : vec3<f32>, qa : vec4<f32>, la : f32, xb : vec3<f32>, qb : vec4<f32>, lb : f32) -> f32 { let u = turn(qa, vec3(0.0, 1.0, 0.0)); let v = turn(qb, vec3(0.0, 1.0, 0.0)); let d = xa - xb; let c = dot(u, v); let e = dot(u, d); let f = dot(v, d); let m = 1.0 - c * c; var p = 0.0; if (m > 1e-6) { p = clamp((c * f - e) / m, -la, la); } let t = clamp(f + p * c, -lb, lb); p = clamp(t * c - e, -la, la); meet = vec2(p, t); return length(d + u * p - v * t); }
+var<private> meet : vec2<f32>;
+fn pair(a : i32, b : i32) {
+  let A = s.body[a]; let B = s.body[b]; if (A.x.w == 0.0 && B.x.w == 0.0) { return; } let d = A.x.xyz - B.x.xyz; let tight = near(a, b); let far = A.ax.w + B.ax.w + tight; if (dot(d, d) > far * far) { return; } room = 0.0;
+  if (A.u.y == B.u.y && A.u.y >= 0) { if (((A.u.z | B.u.z) & 8) != 0) { return; }
+    if (A.u.w >= 0 && (A.u.z & 4) == 0 && i32(f4(at4(2u).y + u32(A.u.w) * 6u).x) == b) { return; } if (B.u.w >= 0 && (B.u.z & 4) == 0 && i32(f4(at4(2u).y + u32(B.u.w) * 6u).x) == a) { return; }
+    // where the model itself, or its clip, holds two parts closer than their sizes, they may stay that close
+    if (A.u.x == 0 && B.u.x == 0 && ((A.u.z | B.u.z) & 4) == 0) { let sum = A.h.x + B.h.x; var may = min(sum, nearest(A.sx.xyz, A.sq, A.h.y, B.sx.xyz, B.sq, B.h.y)); if (((A.u.z | B.u.z) & 2) == 0) { may = min(may, nearest(A.ax.xyz, A.aq, A.h.y, B.ax.xyz, B.aq, B.h.y)); } room = sum - may; if (may < 0.25 * sum) { return; } } }
+  if (A.u.x == 0 && B.u.x == 0) { let l = nearest(A.x.xyz, A.q, A.h.y, B.x.xyz, B.q, B.h.y); if (l - A.h.x - B.h.x + room > tight || l < 1e-6) { return; } let pa = vec3(0.0, meet.x, 0.0); let pb = vec3(0.0, meet.y, 0.0); let n = (place(a, pa) - place(b, pb)) / l; touch(a, b, pa - turn(inv(A.q), n) * A.h.x, pb + turn(inv(B.q), n) * B.h.x, n); return; }
+  if (A.u.x == 0) { round_(a, b, a, b, tight); return; } if (B.u.x == 0) { round_(a, b, b, a, tight); return; } boxes(a, b, d, tight);
 }
-// how far a joint lies past its limits: the one turn, in the world, from the nearest pose they allow to the pose it has. Lean and turn are taken back together, since at a deep bend each alone would undo the other.
-fn past(j : Joint, i : u32) -> vec3<f32> {
-  let rest = mul(bodies[j.a].q, f4(at4(2u).x + 6u * i + 3u)); let is = mul(inv(rest), bodies[j.b].q); let now = away(is); let may = clamp(now, j.low, j.high);
-  if (all(may == now)) { return vec3(0.0); } var e = mul(is, inv(made(may))); if (e.w < 0.0) { e = -e; } let l = length(e.xyz); if (l < 1e-7) { return vec3(0.0); }
-  return turn(rest, e.xyz * (2.0 * atan2(l, e.w) / l));
+fn rows(k : u32) { let i = i32(k); let B = s.body[k]; if (B.x.w == 0.0) { return; } let dt = f4(1u).w; let still = 1.0 / (dt * dt);
+  if (B.u.w >= 0) { let j = u32(B.u.w); let r_ = at4(2u).y + j * 6u; let ab = f4(r_); let a = i32(ab.x); let thing = (B.u.z & 4) != 0; if (!thing || (B.u.z & 8) != 0) { let t = s.tie[j]; let A = s.body[a]; let m = 1.0 / (light(i) + light(a)); let aim = at4(4u).x + 8u * u32(max(B.u.y, 0)); let muscle = select(fine(aim + 1u).z, 0.0, (B.u.z & 2) != 0 || f4(at4(2u).z + 4u * u32(max(B.u.y, 0))).y == 0.0); let mine = max(max(B.i.x, B.i.y), B.i.z); var heft = mine; if (A.x.w > 0.0) { let his = max(max(A.i.x, A.i.y), A.i.z); heft = mine * his / (mine + his); }
+      var r = Row(); r.a = i; r.b = a; r.tie = i32(j); r.kind = 1; r.ra = vec4(f4(r_ + 2u).xyz, 0.0); r.rb = vec4(t.ra.xyz, 0.0); r = recall(r, m * still); r.ra.w = select(CAP * m * still, 1.0 / max(ab.z, 1e-12), ab.z > 0.0); r.k = vec4(min(r.k.xyz, vec3(r.ra.w)), r.k.w); r.c0 = vec4(place(i, r.ra.xyz) - place(a, r.rb.xyz), 0.0); put(r);
+      if (thing || muscle > 0.0) { var d = Row(); d.a = i; d.b = a; d.tie = i32(j); d.kind = 2; d.n = t.rest; d.k = vec4(select(min(5000.0 / max(1.0 / (muscle * muscle) - 1.0, 1e-3), 50.0 * heft * still), 50.0 * heft * still, thing)); put(d); }
+      if (!thing) { var l = Row(); l.a = i; l.b = a; l.tie = i32(j); l.kind = 3; l.n = vec4(0.0, 0.0, 0.0, ab.w * heft / dt); l.k = vec4(10.0 * heft * still); l.c0 = vec4(past(i, a, i32(j)), 0.0); put(l); } } }
+  else if (B.u.y >= 0) { let aim = at4(4u).x + 8u * u32(B.u.y); let hold = fine(aim + 1u).y; let bones = f4(at4(2u).z + 4u * u32(B.u.y)).y; if (hold > 0.0 && bones > 0.0) { let soft = 1e-6 * max(1.0 / (hold * hold) - 1.0, 1e-4); var r = Row(); r.a = i; r.b = -1; r.kind = 4; r.rb = vec4(B.ax.xyz, 0.0); r.k = vec4(min(1.0 / soft, 500.0 * B.h.w * still)); put(r); r.kind = 5; r.n = B.aq; r.k = vec4(min(1.0 / soft, 500.0 * max(B.i.x, B.i.y) * still)); put(r); } }
+  if (f4(3u).y > 0.0) { let y = f4(3u).x; let tight = near(i, -1); room = 0.0; let up = vec3(0.0, 1.0, 0.0); if (B.u.x == 1) { for (var c = 0u; c < 8u; c++) { let w = place(i, corner(i, c)); if (w.y - y < tight) { touch(i, -1, corner(i, c), vec3(w.x, y, w.z), up); } } } else { for (var e = 0u; e < 2u; e++) { let w = place(i, tips(i, e)) - vec3(0.0, B.h.x, 0.0); if (w.y - y < tight) { touch(i, -1, local_(i, w), vec3(w.x, y, w.z), up); } if (B.h.y < 1e-4) { break; } } } }
+  for (var g = 0; g < s.bigs; g++) { let o = s.big[g]; if (o == i || ((B.u.z & 32) != 0 && s.body[o].x.w > 0.0 && o > i)) { continue; } pair(i, o); }
+  if ((B.u.z & 32) != 0) { return; }
+  let at = cellOf(k); for (var z = 0; z < 27; z++) { let c = at + vec3(z % 3 - 1, (z / 3) % 3 - 1, z / 9 - 1); var o = atomicLoad(&s.head[cell(c)]); for (var t = 0; t < 128 && o >= 0; t++) { if (o != i && (o < i || s.body[o].x.w == 0.0) && all(cellOf(u32(o)) == c)) { pair(i, o); } o = s.next[o]; } }
 }
-fn joint(j : Joint, muscle : f32) {
-  let a = j.a; let b = j.b;
-  if (muscle > 0.0) { let e = mul(mul(bodies[a].q, j.rest), inv(bodies[b].q)); twist(a, b, 2.0 * e.xyz * select(-1.0, 1.0, e.w >= 0.0), 2e-4 * (1.0 / (muscle * muscle) - 1.0)); }
-  // a limit gives a limb back gently, a share of what it is past; what would carry it further out is stopped in the speed pass
-  if (muscle < 0.999 && j.thing < 0) { let over = past(j, tie); if (dot(over, over) > 1e-10) { settle(a, b, -over * min(150.0 * h, 1.0)); } }
-  let ra = turn(bodies[a].q, j.ra); let rb = turn(bodies[b].q, j.rb); let d = bodies[b].x.xyz + rb - bodies[a].x.xyz - ra; let l = length(d);
-  if (l < 1e-8) { return; } let m = d / l; let s = weight(a, ra, m) + weight(b, rb, m) + j.stretch / (h * h); if (s <= 0.0) { return; }
-  let p = m * l / s; push(a, ra, p); push(b, rb, -p);
+
+// ---- forces
+fn past(b : i32, a : i32, j : i32) -> vec3<f32> { let t = s.tie[j]; let rest = mul(s.body[a].q, t.rest); let now = mul(inv(rest), s.body[b].q); let base = f4(at4(2u).y + 6u * u32(j) + 3u); let from_ = mul(inv(mul(s.body[a].q, base)), s.body[b].q); let is = away(from_); let may = clamp(is, t.low.xyz, t.high.xyz); if (all(may == is)) { return vec3(0.0); } return turn(mul(s.body[a].q, base), arc(mul(from_, inv(made(may))))); }
+fn asks(r : Row) -> vec3<f32> {
+  if (r.kind == 0) { let m = side(r.n.xyz); let A = s.body[r.a]; var c = r.c0.xyz * (1.0 - GRIP); if (r.c0.x > 0.0) { c.x = r.c0.x; } let da = A.x.xyz - A.xt.xyz + cross(differ(A.q, A.qt), turn(A.qt, r.ra.xyz)); var db = vec3(0.0); if (r.b >= 0) { let B = s.body[r.b]; db = B.x.xyz - B.xt.xyz + cross(differ(B.q, B.qt), turn(B.qt, r.rb.xyz)); } return c + transpose(m) * (da - db); }
+  if (r.kind == 1) { return place(r.a, r.ra.xyz) - place(r.b, r.rb.xyz) - GRIP * r.c0.xyz; }
+  if (r.kind == 2) { return arc(mul(s.body[r.a].q, inv(mul(s.body[r.b].q, r.n)))); }
+  if (r.kind == 3) { return past(r.a, r.b, r.tie); }
+  if (r.kind == 4) { return s.body[r.a].x.xyz - r.rb.xyz; }
+  return arc(mul(s.body[r.a].q, inv(r.n)));
 }
-// how near two bodies may come: the sum of their radii, or less where the model itself holds them closer; 0 = they never touch
-var<private> near : array<f32, 4096>;
-var<private> meet : array<vec3<f32>, 2>;
-// the two nearest points of two capsules' middle lines, from their centres
-fn nearest(a : array<vec4<f32>, 2>, la : f32, b : array<vec4<f32>, 2>, lb : f32) -> f32 {
-  let u = turn(a[1], vec3(0.0, 1.0, 0.0)); let v = turn(b[1], vec3(0.0, 1.0, 0.0)); let d = a[0].xyz - b[0].xyz; let c = dot(u, v); let e = dot(u, d); let f = dot(v, d); let m = 1.0 - c * c;
-  var s = 0.0; if (m > 1e-6) { s = clamp((c * f - e) / m, -la, la); } let t = clamp(f + s * c, -lb, lb); s = clamp(t * c - e, -la, la);
-  meet = array(u * s, v * t); return length(d + meet[0] - meet[1]);
-}
-fn placed(k : u32) -> array<vec4<f32>, 2> { return array(vec4(bodies[k].x.xyz, 0.0), bodies[k].q); }
-fn tip(k : u32, e : u32) -> vec3<f32> { let b = bodies[k]; return turn(b.q, vec3(0.0, b.w.w * select(-1.0, 1.0, e == 1u), 0.0)) - vec3(0.0, b.v.w, 0.0); }
-@compute @workgroup_size(1)
-fn main(@builtin(global_invocation_id) id : vec3<u32>) {
-  if (id.x > 0u) { return; }
-  let n = at4(0u).x; let at = 0u; let jn = at4(0u).y; let steps = at4(0u).z; let bones = at4(0u).w; let dt = f4(1u).w; h = dt / f32(steps); let g = f4(1u).xyz; let up = vec3(0.0, 1.0, 0.0);
-  let tune = fine(6u); let hold = tune.y; let muscle = tune.z; let held = plan[12].x; let base = ground();
-  // where the clip has every bone, and through them every body
-  for (var i = 0u; i < bones; i++) { let row = at4(2u).y + i * 4u; let up = i32(f4(row).w); let l = mixed(i); if (up < 0) { pose[i] = under(base, l); } else { pose[i] = under(pose[up], l); }
-    let k = i32(f4(row + 2u).w); if (k >= 0) { let turned = mul(pose[i][1], inv(f4(row + 3u))); aim[k] = array(vec4(pose[i][0].xyz - turn(turned, f4(row + 2u).xyz), 0.0), turned); aimed[k] = i + 1u; } }
-  var hanging = false;
-  for (var j = 0u; j < jn; j++) { var t = row(j); if (t.loose) { hangs[t.b] = true; hanging = true; } else if (aimed[t.b] > 0u) { let point = pose[aimed[t.b] - 1u][0].xyz; 
-      // the clip moves shoulders and hips a little; a limp body keeps them where the model has them, or each frame would jolt it
-      t.ra = mix(t.ra, turn(inv(aim[t.a][1]), point - aim[t.a][0].xyz), muscle); let rest = mul(inv(aim[t.a][1]), aim[t.b][1]);
-      // a clip may pass a joint's limits; the limits open that far, so that letting go of the clip never throws the limb back
-      let shown = away(mul(inv(t.rest), rest)); t.low = min(t.low, shown); t.high = max(t.high, shown); t.rest = rest; }
-    else if (t.thing >= 0) { let q = mul(aim[t.a][1], t.rest); aim[t.b] = array(vec4(aim[t.a][0].xyz + turn(aim[t.a][1], t.ra) - turn(q, t.rb), 0.0), q); } tied[j] = t; }
-  let took = max(dt, fine(12u).y); let led = bones > 0u && ((hold >= 1.0 && muscle >= 1.0) || tune.w > 0.0); let carried = led && hanging && tune.w <= 0.0;
-  // carried: the led bodies are moved along their way in the small steps and give way to nothing, what hangs on them is solved
-  if (carried) { h = min(took, 0.05) / f32(steps); for (var k = 0u; k < n; k++) { came[k] = placed(k); heft[k] = array(bodies[k].x.w, bodies[k].i.x, bodies[k].i.y, bodies[k].i.z); } }
-  if (led) { for (var k = 0u; k < n; k++) { var b = bodies[k]; if (carried && hangs[k]) { continue; } if (tune.w > 0.0) { b.v = vec4(0.0, 0.0, 0.0, b.v.w); b.w = vec4(0.0, 0.0, 0.0, b.w.w); } else { let d = mul(aim[k][1], inv(b.q)); b.v = vec4((aim[k][0].xyz - b.x.xyz) / took, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / took, b.w.w); }
-      b.x = vec4(aim[k][0].xyz, b.x.w); b.q = aim[k][1]; bodies[k] = b; press[k] = vec2(0.0); } }
-  for (var e = 8u; e < 12u; e += 2u) { let k = bitcast<i32>(plan[e].x); if (k < 0) { continue; } let p = fine(e).yzw; let r = turn(bodies[k].q, fine(e + 1u).xyz); bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(u32(k), cross(r, p)), 0.0); }
-  if (carried) { for (var k = 0u; k < n; k++) { if (hangs[k]) { continue; } bodies[k].x.w = 0.0; bodies[k].i = vec4(0.0, 0.0, 0.0, bodies[k].i.w); } }
-  if ((!led || carried) && bones > 0u) {
-    var stand : array<array<vec4<f32>, 2>, 64>; stand[0] = array(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0));
-    for (var j = 0u; j < jn; j++) { let t = row(j); let q = mul(stand[t.a][1], t.rest); stand[t.b] = array(vec4(stand[t.a][0].xyz + turn(stand[t.a][1], t.ra) - turn(q, t.rb), 0.0), q); }
-    for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let sum = bodies[a].v.w + bodies[b].v.w; var d = min(sum, nearest(stand[a], bodies[a].w.w, stand[b], bodies[b].w.w));
-      if (muscle > 0.0 && !hangs[a] && !hangs[b]) { d = min(d, mix(sum, nearest(aim[a], bodies[a].w.w, aim[b], bodies[b].w.w), muscle)); } near[64u * a + b] = d; } }
-    for (var j = 0u; j < jn; j++) { let t = tied[j]; if (t.thing < 0) { near[64u * min(t.a, t.b) + max(t.a, t.b)] = 0.0; continue; }
-      for (var k = 0u; k < n; k++) { if (k != t.b) { near[64u * min(k, t.b) + max(k, t.b)] = select(bodies[k].v.w + bodies[t.b].v.w, 0.0, (held & (1u << u32(t.thing))) != 0u); } } } }
-  for (var s = 0u; s < steps && (!led || carried); s++) {
-    for (var i = 0u; i < n; i++) {
-      let k = at + i; var b = bodies[k]; b.px = vec4(0.0); b.pq = b.q; press[i] = vec2(0.0);
-      if (b.x.w > 0.0) {
-        b.v = vec4(b.v.xyz + g * h, b.v.w); b.px = vec4(b.v.xyz * h, 0.0); b.x = vec4(b.x.xyz + b.px.xyz, b.x.w); bodies[k] = b;
-        let w = turn(inv(b.q), b.w.xyz); let m = w / max(b.i.xyz, vec3(1e-9)); let own = w - h * b.i.xyz * cross(w, m);
-        bodies[k].w = vec4(turn(b.q, own), b.w.w); spin(k, bodies[k].w.xyz * h);
-      } else if (carried) { let share = f32(s + 1u) / f32(steps); b.pq = between(came[k][1], aim[k][1], f32(s) / f32(steps)); b.x = vec4(mix(came[k][0].xyz, aim[k][0].xyz, share), 0.0); b.px = vec4((aim[k][0].xyz - came[k][0].xyz) / f32(steps), 0.0); b.q = between(came[k][1], aim[k][1], share); bodies[k] = b;
-      } else { bodies[k] = b; }
-    }
-    if (bones > 0u && hold > 0.0 && !led) { let soft = 1e-6 * (1.0 / (hold * hold) - 1.0) / (h * h); let gap = aim[0][0].xyz - bodies[0].x.xyz; let l = length(gap); if (l > 1e-7) { push(0u, vec3(0.0), gap / (bodies[0].x.w + soft)); }
-      let e = mul(aim[0][1], inv(bodies[0].q)); let v = 2.0 * e.xyz * select(-1.0, 1.0, e.w >= 0.0); let a = length(v); if (a > 1e-7) { let i = dot(v / a, ease(0u, v / a)); spin(0u, ease(0u, v / (i + soft))); } }
-    for (var o = 0u; o < 2u * jn; o++) { tie = select(2u * jn - 1u - o, o, o < jn); let t = tied[tie]; if (t.thing < 0) { joint(t, firm(t, muscle) * f32(bones > 0u)); } else if ((held & (1u << u32(t.thing))) != 0u) { joint(t, 1.0); } }
-    for (var i = 0u; i < n; i++) { let k = at + i; if (bodies[k].x.w == 0.0) { continue; }
-      for (var e = 0u; e < 2u; e++) {
-        var r = tip(k, e); let deep = -(bodies[k].x.y + r.y); if (deep <= 0.0) { continue; }
-        let ln = deep / weight(k, r, up); push(k, r, up * ln); press[i][e] = ln;
-        r = tip(k, e); var slip = bodies[k].px.xyz + r - turn(bodies[k].pq, turn(inv(bodies[k].q), r)); slip.y = 0.0; let l = length(slip);
-        if (l > 1e-9) { let m = slip / l; let lt = l / weight(k, r, m); if (lt < bodies[k].i.w * ln) { push(k, r, -m * lt); } }
-      } }
-    // bodies that reach into each other are set apart, a share of it at a time and without speed; what drives them together is stopped in the speed pass
-    if (bones > 0u) { for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let room = near[64u * a + b]; if (room <= 0.0) { continue; }
-      let d = nearest(placed(a), bodies[a].w.w, placed(b), bodies[b].w.w); if (d >= room || d < 1e-6) { continue; } let ra = meet[0]; let rb = meet[1]; let m = (bodies[a].x.xyz + ra - bodies[b].x.xyz - rb) / d;
-      let w = weight(a, ra, m) + weight(b, rb, m); if (w <= 0.0) { continue; } let p = m * ((room - d) * min(150.0 * h, 1.0) / w);
-      bodies[a].x += vec4(p * bodies[a].x.w, 0.0); still(a, ease(a, cross(ra, p))); bodies[b].x -= vec4(p * bodies[b].x.w, 0.0); still(b, -ease(b, cross(rb, p))); } } }
-    for (var i = 0u; i < n; i++) { let k = at + i; var b = bodies[k]; if (b.x.w == 0.0) { continue; }
-      let d = mul(b.q, inv(b.pq)); b.v = vec4(b.px.xyz / h, b.v.w); b.w = vec4(2.0 * d.xyz * select(-1.0, 1.0, d.w >= 0.0) / h, b.w.w); bodies[k] = b; }
-    for (var i = 0u; i < n; i++) { let k = at + i; for (var e = 0u; e < 2u; e++) { let ln = press[i][e]; if (ln <= 0.0) { continue; }
-        let r = tip(k, e); let v = bodies[k].v.xyz + cross(bodies[k].w.xyz, r); let vt = vec3(v.x, 0.0, v.z); let l = length(vt); var dv = vec3(0.0, -v.y, 0.0);
-        if (l > 1e-9) { dv -= vt / l * min(bodies[k].i.w * ln / h * weight(k, r, vt / l), l); }
-        let m = length(dv); if (m > 1e-9) { let p = dv / weight(k, r, dv / m); bodies[k].v += vec4(p * bodies[k].x.w, 0.0); bodies[k].w += vec4(ease(k, cross(r, p)), 0.0); }
-        // nothing here is truly round: the ground resists rolling with as much as friction times the radius
-        let w = bodies[k].w.xyz; let turning = length(w); if (turning > 1e-6) { let e = w / turning; bodies[k].w -= vec4(ease(k, e * min(turning / dot(e, ease(k, e)), bodies[k].i.w * bodies[k].v.w * ln / h)), 0.0); } } }
-    if (bones > 0u) { for (var a = 0u; a < n; a++) { for (var b = a + 1u; b < n; b++) { let room = near[64u * a + b]; if (room <= 0.0) { continue; }
-      let d = nearest(placed(a), bodies[a].w.w, placed(b), bodies[b].w.w); if (d >= room || d < 1e-6) { continue; } let ra = meet[0]; let rb = meet[1]; let m = (bodies[a].x.xyz + ra - bodies[b].x.xyz - rb) / d;
-      let v = bodies[a].v.xyz + cross(bodies[a].w.xyz, ra) - bodies[b].v.xyz - cross(bodies[b].w.xyz, rb); let vn = dot(v, m); if (vn >= 0.0) { continue; } let ln = -vn / (weight(a, ra, m) + weight(b, rb, m)); var p = m * ln;
-      let vt = v - m * vn; let l = length(vt); if (l > 1e-6) { let e = vt / l; p -= e * min(l / (weight(a, ra, e) + weight(b, rb, e)), min(bodies[a].i.w, bodies[b].i.w) * ln); }
-      bodies[a].v += vec4(p * bodies[a].x.w, 0.0); bodies[a].w += vec4(ease(a, cross(ra, p)), 0.0); bodies[b].v -= vec4(p * bodies[b].x.w, 0.0); bodies[b].w -= vec4(ease(b, cross(rb, p)), 0.0); } } }
-    if (muscle < 0.999 || bones == 0u || hanging) { for (var j = 0u; j < jn; j++) { let q = tied[j]; if (q.thing >= 0 || (firm(q, muscle) >= 0.999 && bones > 0u)) { continue; } let over = past(q, j); let l = length(over); if (l < 1e-5) { continue; }
-      let e = over / l; let gone = dot(bodies[q.b].w.xyz - bodies[q.a].w.xyz, e); let w = dot(e, ease(q.a, e)) + dot(e, ease(q.b, e)); if (gone <= 0.0 || w <= 0.0) { continue; }
-      let p = e * gone / w; bodies[q.a].w += vec4(ease(q.a, p), 0.0); bodies[q.b].w -= vec4(ease(q.b, p), 0.0); } }
-    for (var j = 0u; j < jn; j++) { let q = tied[j]; if (q.thing >= 0) { continue; } let a = q.a; let b = q.b; let dw = (bodies[b].w.xyz - bodies[a].w.xyz) * min(q.damp * h, 1.0); let m = length(dw);
-      if (m > 1e-9) { let e = dw / m; let w = dot(e, ease(a, e)) + dot(e, ease(b, e)); if (w > 0.0) { let p = dw / w; bodies[a].w += vec4(ease(a, p), 0.0); bodies[b].w -= vec4(ease(b, p), 0.0); } } }
+fn pull(r : Row, c : vec3<f32>) -> vec3<f32> { var f = r.k.xyz * c + r.lam.xyz;
+  if (r.kind == 0) { f.x = min(f.x, 0.0); let l = length(f.yz); let most = r.n.w * abs(f.x); if (l > most) { f = vec3(f.x, f.yz * (most / l)); } }
+  if (r.kind == 3) { let was = dot(r.c0.xyz, c); f = vec3(0.0); if (dot(c, c) > 1e-10) { let l = length(c); let keep = 0.9 * length(r.c0.xyz) * f32(was > 0.0); f = c / l * max(l - keep, 0.0) * r.k.x; } let A = s.body[r.a]; let B = s.body[r.b]; f += r.n.w * (differ(A.q, A.qt) - differ(B.q, B.qt)); }
+  return f; }
+fn flip(m : mat3x3<f32>) -> mat3x3<f32> { let a = cross(m[1], m[2]); let b = cross(m[2], m[0]); let c = cross(m[0], m[1]); return transpose(mat3x3(a, b, c)) * (1.0 / dot(m[0], a)); }
+fn arrow(r : vec3<f32>) -> mat3x3<f32> { return mat3x3(vec3(0.0, r.z, -r.y), vec3(-r.z, 0.0, r.x), vec3(r.y, -r.x, 0.0)); }
+fn solve(k : i32) { let x = s.body[k].x; if (x.w == 0.0) { return; } let q = s.body[k].q; let qt = s.body[k].qt; let dt = f4(1u).w; let h = s.body[k].h.w / (dt * dt); let R = mat3x3(axis(k, 0u), axis(k, 1u), axis(k, 2u)); let i = s.body[k].i.xyz / (dt * dt);
+  let I = mat3x3(R[0] * i.x, R[1] * i.y, R[2] * i.z) * transpose(R); var L = mat3x3(vec3(h, 0.0, 0.0), vec3(0.0, h, 0.0), vec3(0.0, 0.0, h)); var X = mat3x3(vec3(0.0), vec3(0.0), vec3(0.0)); var C = I; var f = -h * (x.xyz - s.body[k].y.xyz); var t = -(I * differ(q, s.body[k].yq));
+  let all_ = min(atomicLoad(&s.many[k]), ADJ); var open = 0u;
+  for (var g = 0u; g < all_; g++) { let r = s.row[s.adj[u32(k) * ADJ + g]]; let first = r.a == k; let sg = select(-1.0, 1.0, first); let c = asks(r); let f3 = pull(r, c);
+    if (r.kind == 2 || r.kind == 3 || r.kind == 5) { t -= sg * f3; var z = r.k.x; if (r.kind == 3) { z = select(0.0, r.k.x, dot(c, c) > 1e-10) + r.n.w; } C[0].x += z; C[1].y += z; C[2].z += z; continue; }
+    if (r.kind == 4) { f -= f3; L[0].x += r.k.x; L[1].y += r.k.x; L[2].z += r.k.x; continue; }
+    let arm = turn(select(qt, q, r.kind == 1), select(r.rb.xyz, r.ra.xyz, first)); var F = f3; var K = mat3x3(vec3(r.k.x, 0.0, 0.0), vec3(0.0, r.k.y, 0.0), vec3(0.0, 0.0, r.k.z));
+    if (r.kind == 0) { if (f3.x == 0.0) { open++; continue; } let M = side(r.n.xyz); F = M * f3;
+      // a contact that slides pulls with what friction allows, however far it slides: only as stiff as that force over the way
+      var ky = r.k.y; var kz = r.k.z; if (length(f3.yz) >= 0.999 * r.n.w * abs(f3.x)) { let loose = r.n.w * abs(f3.x) / max(length(c.yz), 1e-6); ky = min(ky, loose); kz = min(kz, loose); }
+      K = mat3x3(M[0] * r.k.x, M[1] * ky, M[2] * kz) * transpose(M); }
+    F *= sg; f -= F; t -= cross(arm, F); let A = arrow(arm); let AK = A * K; L += K; X += AK; C += AK * transpose(A); if (r.kind == 1) { let z = length(f3) * length(arm); C[0].x += z; C[1].y += z; C[2].z += z; } }
+  let Li = flip(L); let XL = X * Li; var dr = flip(C - XL * transpose(X)) * (t - XL * f); var dx = Li * (f - transpose(X) * dr);
+  // a contact that is open now but would be crossed by this very move takes part, otherwise the body jumps through it
+  if (open > 0u) { var met = false; for (var g = 0u; g < all_; g++) { let r = s.row[s.adj[u32(k) * ADJ + g]]; if (r.kind != 0) { continue; } let c = asks(r).x; let p_ = r.k.x * c + r.lam.x; if (p_ < 0.0) { continue; } let first = r.a == k; let sg = select(-1.0, 1.0, first); let arm = turn(qt, select(r.rb.xyz, r.ra.xyz, first)); let n = r.n.xyz * sg; let a = cross(arm, n); if (r.k.x * (c + dot(n, dx) + dot(a, dr)) + r.lam.x >= 0.0) { continue; }
+      met = true; f -= n * p_; t -= a * p_; L += mat3x3(n * n.x, n * n.y, n * n.z) * r.k.x; X += mat3x3(a * n.x, a * n.y, a * n.z) * r.k.x; C += mat3x3(a * a.x, a * a.y, a * a.z) * r.k.x; }
+    if (met) { let Lj = flip(L); let XM = X * Lj; dr = flip(C - XM * transpose(X)) * (t - XM * f); dx = Lj * (f - transpose(X) * dr); } }
+  let big = length(dr); if (big > 0.5) { dr *= 0.5 / big; }
+  s.body[k].x = vec4(x.xyz + dx, x.w); s.body[k].q = spin(q, dr); }
+
+// ---- cars: rows of a car: body, first wheel, wheels, most torque | drag area, rolling drag, most steer, steer speed | then three rows a wheel: mount xyz, radius | travel, spring, damper, grip | steers, driven, its turning weight, brake torque
+fn ray(k : i32, o_ : vec3<f32>, d_ : vec3<f32>) -> vec4<f32> { let b = s.body[k]; if (b.u.x != 1) { return vec4(1e9); } let o = turn(inv(b.q), o_ - b.x.xyz); let d = turn(inv(b.q), d_); var near_ = -1e9; var far = 1e9; var n = vec3(0.0);
+  for (var i = 0u; i < 3u; i++) { if (abs(d[i]) < 1e-6) { if (abs(o[i]) > b.h[i]) { return vec4(1e9); } continue; } let a = (-b.h[i] - o[i]) / d[i]; let c = (b.h[i] - o[i]) / d[i]; let t = min(a, c); if (t > near_) { near_ = t; n = vec3(0.0); n[i] = -sign(d[i]); } far = min(far, max(a, c)); }
+  if (near_ > far || near_ < 0.0) { return vec4(1e9); } return vec4(turn(b.q, n), near_); }
+// the first thing a line meets, but for the car itself: its face, the way there and which body, -1 the ground, -2 nothing
+fn meets(own : i32, o : vec3<f32>, d : vec3<f32>, long : f32) -> array<vec4<f32>, 2> { var best = vec4(0.0, 1.0, 0.0, long); var who = -2.0;
+  if (f4(3u).y > 0.0 && d.y < -1e-3) { let t = (f4(3u).x - o.y) / d.y; if (t >= 0.0 && t < best.w) { best = vec4(0.0, 1.0, 0.0, t); who = -1.0; } }
+  for (var g = 0; g < s.bigs; g++) { let k = s.big[g]; if (k == own) { continue; } let h = ray(k, o, d); if (h.w < best.w) { best = h; who = f32(k); } }
+  let at = vec3<i32>(floor((o + d * long * 0.7) / CELL)); for (var z = 0; z < 27; z++) { let c = at + vec3(z % 3 - 1, (z / 3) % 3 - 1, z / 9 - 1); var k = atomicLoad(&s.head[cell(c)]); for (var t = 0; t < 128 && k >= 0; t++) { if (k != own && all(cellOf(u32(k)) == c)) { let h = ray(k, o, d); if (h.w < best.w) { best = h; who = f32(k); } } k = s.next[k]; } }
+  return array(best, vec4(who)); }
+fn speed(k : i32, p : vec3<f32>) -> vec3<f32> { if (k < 0) { return vec3(0.0); } let b = s.body[k]; return b.v.xyz + cross(b.w.xyz, p - b.x.xyz); }
+fn give(k : i32, n : vec3<f32>, r : vec3<f32>) -> f32 { let c = turn(inv(s.body[k].q), cross(r, n)); return s.body[k].x.w + dot(c * c, 1.0 / max(s.body[k].i.xyz, vec3(1e-9))); }
+fn knock(k : i32, p : vec3<f32>, r : vec3<f32>) { s.body[k].v += vec4(p * s.body[k].x.w, 0.0); s.body[k].w += vec4(turn(s.body[k].q, turn(inv(s.body[k].q), cross(r, p)) / max(s.body[k].i.xyz, vec3(1e-9))), 0.0); }
+fn drive_(c : u32) { let row = at4(4u).w + 2u * c; let a = f4(row); let e = f4(row + 1u); let k = i32(a.x); let w0 = u32(a.y); let n = min(u32(a.z), 8u); let first = at4(4u).w + 2u * at4(3u).w; let dt = f4(1u).w; let B = s.body[k]; let ahead = turn(B.q, vec3(0.0, 0.0, 1.0)); let up = turn(B.q, vec3(0.0, 1.0, 0.0)); let left = cross(up, ahead);
+  // the driver: looks at the point he was given, turns towards it, keeps his speed and stops there when told to
+  let goal = fine(plan[5].y + 2u * c); let rule = fine(plan[5].y + 2u * c + 1u); let to = vec3(goal.x, B.x.y, goal.y) - B.x.xyz; let far = length(to.xz); let now = dot(B.v.xyz, ahead); var base = 0.0; for (var i = 0u; i < n; i++) { for (var j = 0u; j < n; j++) { base = max(base, abs(f4(first + 3u * (w0 + i)).z - f4(first + 3u * (w0 + j)).z)); } }
+  let along = dot(to, ahead); let aside = dot(to, left); var want = goal.z; if (goal.w > 0.0) { want = min(want, sqrt(2.0 * rule.x * max(along, 0.0))); } if (rule.y > 0.0) { want = 0.0; }
+  var steer = 0.0; if (far > 0.5 && along > 0.0) { steer = clamp(atan2(2.0 * base * aside / far, far), -e.z, e.z); } let was = s.car[c][0].x; steer = clamp(steer, was - e.w * dt, was + e.w * dt); let hold_ = want < 0.05 && abs(now) < 0.6; let gain = want - now;
+  s.car[c][0] = vec4(steer, now, want, f32(hold_));
+  var hit : array<vec4<f32>, 8>; var face : array<vec4<f32>, 8>; var tip : array<vec3<f32>, 8>; var push = vec2(0.0); var sum : array<vec2<f32>, 8>; var load_ : array<f32, 8>; var turned : array<f32, 8>;
+  for (var i = 0u; i < n; i++) { let r = first + 3u * (w0 + i); let m = f4(r); let u = f4(r + 1u); let z = f4(r + 2u); let top = B.x.xyz + turn(B.q, m.xyz); let sw = select(0.0, steer, z.x > 0.0); let f = ahead * cos(sw) + left * sin(sw); var hub = u.x; var on = array(vec4(0.0, 1.0, 0.0, 0.0), vec4(-2.0)); var at = vec3(0.0);
+    // a wheel is round: the ground is felt at five places along it, whichever holds the hub highest counts
+    for (var j = -2; j <= 2; j++) { let d = f32(j) * 0.36 * m.w; let sag = sqrt(m.w * m.w - d * d); let o = top + f * d + up * 0.6; let h = meets(k, o, -up, u.x + sag + 0.6); let t = h[0].w - 0.6 - sag; if (h[1].x > -2.0 && t < hub - 1e-5) { hub = t; on = h; at = o - up * h[0].w; } }
+    let squeezed = u.x - hub; let r_ = at - B.x.xyz; var force = 0.0; sum[i] = vec2(0.0); face[i] = on[0]; hit[i] = vec4(f, on[1].x); tip[i] = at; turned[i] = s.wheel[w0 + i][0].y;
+    if (on[1].x > -2.0) { let v = dot(speed(k, at) - speed(i32(on[1].x), at), up); force = max(u.y * squeezed - u.z * v, 0.0); if (hub < 0.0) { force += 20.0 * u.y * -hub; } knock(k, up * force * dt, r_); }
+    load_[i] = force; s.wheel[w0 + i][0].z = max(hub, 0.0); s.wheel[w0 + i][0].w = force;
+    if (z.y > 0.0) { turned[i] += clamp(gain * B.h.w * 0.5 * m.w / 1.0, -a.w * 0.3, a.w) * f32(want > 0.05 && gain > -0.2) * dt / z.z; }
+    let lose = select(0.0, z.w, hold_ || gain < -0.3) + e.y * force * m.w; let less = lose * dt / z.z; turned[i] -= clamp(turned[i], -less, less); }
+  for (var turn_ = 0; turn_ < 6; turn_++) { for (var i = 0u; i < n; i++) { if (load_[i] <= 0.0) { continue; } let r = first + 3u * (w0 + i); let m = f4(r); let u = f4(r + 1u); let z = f4(r + 2u); let nrm = face[i].xyz; let f = normalize(hit[i].xyz - nrm * dot(hit[i].xyz, nrm)); let l = cross(nrm, f); let r_ = tip[i] - B.x.xyz; let on = i32(hit[i].w);
+      // what the pull of the earth will add in this step is held too, so that a braked car stands on a slope
+      let v = speed(k, tip[i]) - speed(on, tip[i]) + f4(1u).xyz * dt; let locked = z.w > 0.0 && (hold_ || gain < -0.3) && abs(turned[i]) < 1e-3; let soft = select(m.w * m.w / z.z, 0.0, locked);
+      let jf = (turned[i] * m.w - dot(v, f)) / (give(k, f, r_) + soft); let js = -dot(v, l) / give(k, l, r_); let old = sum[i]; var next = old + vec2(jf, js); let most = u.w * load_[i] * dt; let big = length(next); if (big > most) { next *= most / big; } sum[i] = next; let p = next - old; knock(k, f * p.x + l * p.y, r_); if (!locked) { turned[i] -= p.x * m.w / z.z; } } }
+  for (var i = 0u; i < n; i++) { let r = first + 3u * (w0 + i); let m = f4(r); s.wheel[w0 + i][0].y = turned[i]; s.wheel[w0 + i][0].x = fract((s.wheel[w0 + i][0].x + turned[i] * dt) / 6.2831853) * 6.2831853; s.wheel[w0 + i][1] = vec4(tip[i], select(0.0, length(speed(k, tip[i]) - hit[i].xyz * turned[i] * m.w), load_[i] > 0.0)); }
+  let v = s.body[k].v.xyz; s.body[k].v -= vec4(v * min(0.5 * 1.2 * e.x * length(v) * dt * B.x.w, 0.5), 0.0); }
+
+// ---- the jobs
+fn mix_(k : u32) -> u32 { var h = k * 2654435769u; h ^= h >> 15u; h *= 2246822519u; return h ^ (h >> 13u); }
+fn first_(a : u32, b : u32) -> bool { let x = mix_(a); let y = mix_(b); return x < y || (x == y && a < b); }
+// a body in eight rows: place, shape | turn | speed, member | half sizes, mass | inertia, friction | bits, its joint, bounding radius | place at rest inside its member | turn there
+fn bind(j : u32) -> Tie { let r = at4(2u).y + j * 6u; let sw = f4(r + 4u); return Tie(vec4(f4(r + 1u).xyz, f4(r).z), f4(r + 3u), vec4(sw.z, f4(r + 1u).w, sw.x, f4(r).w), vec4(sw.w, f4(r + 2u).w, sw.y, 0.0)); }
+fn load(k : u32) { let r = at4(2u).x + 8u * k; var b = Body(); let p = f4(r); let e = f4(r + 5u); b.x = vec4(p.xyz, 0.0); b.q = f4(r + 1u); let v = f4(r + 2u); b.v = vec4(v.xyz, 0.0); b.o = b.v; b.h = f4(r + 3u); b.i = f4(r + 4u); if (b.h.w > 0.0) { b.x.w = 1.0 / b.h.w; } b.xt = b.x; b.qt = b.q; b.ax = vec4(p.xyz, e.z); b.aq = b.q; b.sx = f4(r + 6u); b.sq = f4(r + 7u); b.u = vec4(i32(p.w), i32(v.w), i32(e.x), i32(e.y)); s.body[k] = b; s.hue[k] = k % 4u; }
+fn show(n : u32) { let m = n; let mn = at4(0u).z; if (m < mn) { let at = at4(2u).z + m * 4u; let m0 = at4(at); let m1 = f4(at + 1u); let aim = at4(4u).x + 8u * m; let first = u32(m1.w);
+    for (var i = 0u; i < m0.y; i++) { let row = m0.x + i * 4u; let up = i32(f4(row).w); var k = i32(f4(row + 2u).w); var w = s.pose[first + i]; if (k >= 0) { k += i32(at4(at + 2u).x); w = under(array(s.body[k].x, s.body[k].q), array(f4(row + 2u), f4(row + 3u))); } else if (up >= 0) { w = under(s.pose[first + u32(up)], mixed(m0, m1, aim, i)); } s.pose[first + i] = w;
+      let bind = u32(m1.y) + 16u * i; let x = turn(w[1], key3(bind)); let y = turn(w[1], key3(bind + 4u)); let z = turn(w[1], key3(bind + 8u)); let t = turn(w[1], key3(bind + 12u)) + w[0].xyz / m1.z; for (var e = 0u; e < 3u; e++) { out[3u * (first + i) + e] = vec4(x[e], y[e], z[e], t[e]); } } }
+  // things: the drawn model on its body, sixteen numbers, the last four its tint
+  if (n < at4(0u).w) { let at = at4(2u).w + 3u * n; let t = f4(at); let b = s.body[u32(t.x)]; var w = under(array(b.x, b.q), array(f4(at + 1u), f4(at + 2u))); if (t.w >= 0.0) { let i = u32(t.w); let r = at4(4u).w + 2u * at4(3u).w + 3u * i; let m = f4(r); let e = s.wheel[i][0]; var c = 0u; for (var k = 1u; k < at4(3u).w; k++) { if (i >= u32(f4(at4(4u).w + 2u * k).y)) { c = k; } } let sw = select(0.0, s.car[c][0].x, f4(r + 2u).x > 0.0); w = under(under(array(b.x, b.q), array(vec4(m.xyz - vec3(0.0, e.z, 0.0), 0.0), mul(vec4(0.0, sin(sw * 0.5), 0.0, cos(sw * 0.5)), vec4(sin(e.x * 0.5), 0.0, 0.0, cos(e.x * 0.5))))), array(vec4(f4(at + 1u).xyz, 0.0), f4(at + 2u))); } let x = turn(w[1], vec3(1.0, 0.0, 0.0)); let y = turn(w[1], vec3(0.0, 1.0, 0.0)); let z = turn(w[1], vec3(0.0, 0.0, 1.0)); let o = u32(t.z); for (var e = 0u; e < 3u; e++) { out[o + e] = vec4(x[e], y[e], z[e], w[0][e] / t.y); } out[o + 3u] = vec4(1.0); }
+  if (n < at4(0u).x) { let o = at4(4u).z + 2u * n; var press = 0.0; let all_ = min(atomicLoad(&s.many[n]), ADJ); for (var g = 0u; g < all_; g++) { let r = s.row[s.adj[n * ADJ + g]]; if (r.kind == 0) { press -= r.lam.x; } } out[o] = vec4(s.body[n].x.xyz, press); out[o + 1u] = s.body[n].q; } }
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) g : vec3<u32>) { let k = g.x; let n = at4(0u).x; let i = i32(k); let dt = f4(1u).w;
+  switch job.x {
+    case 0u: { if (k < n) { load(k); } if (k < at4(0u).y) { s.tie[k] = bind(k); } if (k == 0u) { var c = 0; for (var j = 0u; j < n; j++) { if ((at4(at4(2u).x + 8u * j + 5u).x & 32u) != 0u && c < i32(BIG)) { s.big[c] = i32(j); c++; } } s.bigs = c; } }
+    case 1u: { for (var c = k; c < CELLS; c += MOST) { atomicStore(&s.head[c], -1); } if (k >= n) { return; } atomicStore(&s.many[k], 0u); s.lost[k] = 0u; for (var j = k * SL; j < (k + 1u) * SL; j++) { let r = s.row[j]; if (r.k.w == 0.0) { s.old[j].id.z = 0; break; } s.old[j] = Old(vec4(r.b, r.kind, 1, 0), r.ra, r.lam, r.k); s.row[j].k.w = 0.0; } }
+    case 2u: { let d = at4(4u).y + 2u * k; if (f32(k) < f4(3u).z) { let b = u32(bitcast<i32>(plan[d].x)); let p = fine(d); s.body[b].ax = vec4(p.yzw, s.body[b].ax.w); s.body[b].aq = normalize(fine(d + 1u)); } }
+    case 3u: { if (k < at4(0u).z) { pose_(k); } }
+    // led and driven bodies weigh nothing to the solver: they go where they are told, the rest gives way
+    case 4u: { if (k >= n) { return; } let led = (s.body[k].u.z & 17) != 0 || s.body[k].h.w == 0.0; s.body[k].x.w = select(1.0 / max(s.body[k].h.w, 1e-9), 0.0, led); if ((s.body[k].u.z & 32) == 0) { let c = cell(cellOf(k)); s.next[k] = atomicExchange(&s.head[c], i); } }
+    case 5u: { if (k < n) { rows(k); } }
+    case 6u: { if (k >= n || s.body[k].x.w == 0.0) { return; } var taken = 0u; var clash = false; let all_ = min(atomicLoad(&s.many[k]), ADJ); for (var j = 0u; j < all_; j++) { let r = s.row[s.adj[k * ADJ + j]]; let o = select(r.a, r.b, r.a == i); if (o < 0 || s.body[o].x.w == 0.0) { continue; } let c = s.hue[o]; taken |= 1u << c; if (c == s.hue[k] && first_(u32(o), k)) { clash = true; } }
+      s.hue2[k] = s.hue[k]; let may = (1u << job.z) - 1u; if (clash || s.hue[k] >= job.z) { let free = ~taken & may; if (free != 0u) { var skip = mix_(k + 7u * job.y) % min(countOneBits(free), 3u); var z = free; for (; skip > 0u; skip--) { z &= z - 1u; } s.hue2[k] = firstTrailingBit(z); } } }
+    case 7u: { if (k < n) { s.hue[k] = s.hue2[k]; } }
+    case 8u: { if (k >= n) { return; } var b = s.body[k]; b.xt = b.x; b.qt = b.q; if (b.x.w == 0.0) { let left = 1.0 / (f32(plan[5].x) - f32(job.y)); if ((b.u.z & 17) != 0) { b.x = vec4(mix(b.x.xyz, b.ax.xyz, left), 0.0); b.q = between(b.q, b.aq, left); } s.body[k] = b; return; }
+      let G = f4(1u).xyz; let gl = dot(G, G); var was = 0.0; if (gl > 0.0) { was = clamp(dot(b.v.xyz - b.o.xyz, G) / dt / gl, 0.0, 1.0); } b.y = vec4(b.x.xyz + b.v.xyz * dt + G * dt * dt, 0.0); b.yq = spin(b.q, b.w.xyz * dt); b.x += vec4(b.v.xyz * dt + G * was * dt * dt, 0.0); b.q = b.yq; s.body[k] = b; }
+    case 9u: { if (k < n && s.hue[k] == job.y) { solve(i); } }
+    case 10u: { if (k >= n) { return; } for (var j = k * SL; j < (k + 1u) * SL; j++) { let r = s.row[j]; if (r.k.w == 0.0) { break; } if (r.kind > 1) { continue; } let c = asks(r); let f = pull(r, c); s.row[j].lam = vec4(f, 0.0); var m = r.k; let top = select(CAP * m.w, r.ra.w, r.kind == 1); if (r.kind == 1 || f.x < 0.0) { m.x = min(m.x + GROW * m.w * abs(c.x), top); } if (r.kind == 1 || length(f.yz) < r.n.w * abs(f.x) * 0.999) { m.y = min(m.y + GROW * m.w * abs(c.y), top); m.z = min(m.z + GROW * m.w * abs(c.z), top); } if (r.kind == 1 && r.ra.w < CAP * m.w) { s.row[j].lam = vec4(0.0); m = vec4(vec3(r.ra.w), m.w); } s.row[j].k = m; } }
+    case 11u: { if (k >= n) { return; } var b = s.body[k]; b.o = b.v; b.v = vec4((b.x.xyz - b.xt.xyz) / dt, 0.0); b.w = vec4(differ(b.q, b.qt) / dt, 0.0);
+      // nothing here is truly round: what it lies on resists rolling with as much as friction times the radius
+      if (b.u.x == 0 && b.x.w > 0.0) { var press = 0.0; let all_ = min(atomicLoad(&s.many[k]), ADJ); for (var j = 0u; j < all_; j++) { let r = s.row[s.adj[k * ADJ + j]]; if (r.kind == 0) { press -= r.lam.x * r.n.w; } } let turning = length(b.w.xyz); if (turning > 1e-6) { let e = turn(inv(b.q), b.w.xyz / turning); let own = 1.0 / dot(e * e, 1.0 / max(b.i.xyz, vec3(1e-9))); b.w *= 1.0 - min(press * b.h.x * dt / (own * turning), 1.0); } }
+      s.body[k] = b; }
+    case 12u: { show(k); }
+    case 13u: { if (k < at4(3u).w) { drive_(k); } }
+    default: { }
   }
-  if (carried) { for (var k = 0u; k < n; k++) { if (hangs[k]) { continue; } bodies[k].x.w = heft[k][0]; bodies[k].i = vec4(heft[k][1], heft[k][2], heft[k][3], bodies[k].i.w); } }
-  // bones first (three rows each, bind pose to model space), then things the same way, then every body
-  let unit = f4(4u).x;
-  for (var i = 0u; i < bones; i++) { let row = at4(2u).y + i * 4u; let up = i32(f4(row).w); let k = i32(f4(row + 2u).w); var w = array(vec4(0.0), vec4(0.0, 0.0, 0.0, 1.0));
-    if (k >= 0) { w = under(array(bodies[k].x, bodies[k].q), array(f4(row + 2u), f4(row + 3u))); } else if (up < 0) { w = pose[i]; } else { w = under(pose[up], mixed(i)); } pose[i] = w;
-    let bind = at4(3u).y + 16u * i; let x = turn(w[1], key3(bind)); let y = turn(w[1], key3(bind + 4u)); let z = turn(w[1], key3(bind + 8u)); let t = turn(w[1], key3(bind + 12u)) + w[0].xyz / unit;
-    for (var e = 0u; e < 3u; e++) { out[3u * i + e] = vec4(x[e], y[e], z[e], t[e]); } }
-  let things = at4(3u).w; for (var i = 0u; i < things; i++) { let at = at4(2u).w + 3u * i; let b = bodies[at4(at).x]; let size = f4(at).y; let w = under(array(b.x, b.q), array(f4(at + 1u), f4(at + 2u)));
-    let x = turn(w[1], vec3(1.0, 0.0, 0.0)); let y = turn(w[1], vec3(0.0, 1.0, 0.0)); let z = turn(w[1], vec3(0.0, 0.0, 1.0)); for (var e = 0u; e < 3u; e++) { out[3u * (bones + i) + e] = vec4(x[e], y[e], z[e], w[0][e] / size); } }
-  for (var k = 0u; k < n; k++) { out[3u * (bones + things) + 2u * k] = vec4(bodies[k].x.xyz, press[k].x + press[k].y); out[3u * (bones + things) + 2u * k + 1u] = bodies[k].q; }
 }
 "
     }
     listens {
       PhysicsBodies.BODIES_OPEN -> GPU_OPEN
       PhysicsBodies.BODIES_LOAD -> GPU_RUN
-      PhysicsBodies.BODIES_RUN -> GPU_STEP
+      PhysicsBodies.BODIES_RUN -> GPU_PLAY
       PhysicsBodies.BODIES_CLOSE -> GPU_CLOSE
     }
   }

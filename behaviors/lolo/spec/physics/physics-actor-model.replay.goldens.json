@@ -1,587 +1,1020 @@
 {
-  "atom": "physics/atoms/std-physics-actor.lolo",
-  "trait": "PhysicsModel",
-  "cases": [
+ "atom": "physics/atoms/std-physics-actor.lolo",
+ "trait": "PhysicsModel",
+ "cases": [
+  {
+   "id": "the start asks for the first model file",
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   },
+   "steps": [
     {
-      "id": "the start asks for the model file",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "INIT",
-          "payload": {},
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "ACTOR_FETCH",
-                "payload": {
-                  "key": "actor",
-                  "method": "GET",
-                  "target": "/model.glb",
-                  "headers": [],
-                  "stream": "none"
-                }
-              }
-            ]
-          }
+     "from": "loading",
+     "event": "ACTOR_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "ACTOR_FETCH",
+        "payload": {
+         "key": "a",
+         "method": "GET",
+         "target": "/a.glb",
+         "headers": [],
+         "stream": "none"
         }
+       }
       ]
-    },
-    {
-      "id": "a file that came goes to the reader",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_FILE",
-          "payload": {
-            "key": "actor",
-            "status": 200,
-            "body": "AAAA"
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "loading",
-            "emits": [
-              {
-                "event": "ACTOR_TAKE",
-                "payload": {
-                  "tag": "actor",
-                  "data": "AAAA"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a file that is not there is told",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_FILE",
-          "payload": {
-            "key": "actor",
-            "status": 404,
-            "body": ""
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "failed",
-            "emits": [
-              {
-                "event": "ACTOR_FAILED",
-                "payload": {
-                  "message": "the model file answered 404"
-                }
-              }
-            ],
-            "neverEmits": [
-              "ACTOR_TAKE"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "no connection is told",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_HTTP_FAULT",
-          "payload": {
-            "key": "actor",
-            "error": "timeout"
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "failed",
-            "emits": [
-              {
-                "event": "ACTOR_FAILED",
-                "payload": {
-                  "message": "timeout"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a model without a skin is refused",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_READ",
-          "payload": {
-            "tag": "actor",
-            "nodes": [],
-            "skins": [],
-            "animations": [],
-            "accessorCount": 0
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "failed",
-            "emits": [
-              {
-                "event": "ACTOR_FAILED",
-                "payload": {
-                  "message": "the model has no skin"
-                }
-              }
-            ],
-            "neverEmits": [
-              "ACTOR_PARTS"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a model with a skin asks for its parts",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_READ",
-          "payload": {
-            "tag": "actor",
-            "nodes": [],
-            "skins": [
-              {
-                "joints": [
-                  0
-                ]
-              }
-            ],
-            "animations": [],
-            "accessorCount": 0
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "loading",
-            "emits": [
-              {
-                "event": "ACTOR_PARTS",
-                "payload": {
-                  "tag": "actor",
-                  "tall": 1.8,
-                  "mass": 80
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the held things join the bodies and the model is ready",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_FITTED",
-          "payload": {
-            "tag": "actor",
-            "bodies": [
-              {
-                "id": "sword",
-                "mass": 10,
-                "radius": 0.125,
-                "half": 0.25,
-                "friction": 0.5,
-                "x": 0,
-                "y": 1,
-                "z": 0,
-                "qx": 0,
-                "qy": 0,
-                "qz": 0,
-                "qw": 1
-              }
-            ],
-            "things": [
-              {
-                "id": "sword",
-                "hand": "hip",
-                "ax": 0,
-                "ay": 0,
-                "az": 0,
-                "bx": 0,
-                "by": 0,
-                "bz": 0,
-                "qx": 0,
-                "qy": 0,
-                "qz": 0,
-                "qw": 1,
-                "size": 1,
-                "px": 0,
-                "py": 0,
-                "pz": 0,
-                "ox": 0,
-                "oy": 0,
-                "oz": 0,
-                "ow": 1
-              }
-            ]
-          },
-          "entity": {
-            "id": "g",
-            "bodies": [
-              {
-                "id": "hip",
-                "mass": 10,
-                "radius": 0.125,
-                "half": 0.25,
-                "friction": 0.5,
-                "x": 0,
-                "y": 1,
-                "z": 0,
-                "qx": 0,
-                "qy": 0,
-                "qz": 0,
-                "qw": 1
-              }
-            ]
-          },
-          "expect": {
-            "fired": true,
-            "state": "done",
-            "emits": [
-              {
-                "event": "ACTOR_LOADED",
-                "payload": {
-                  "bodies": [
-                    {
-                      "id": "hip",
-                      "mass": 10,
-                      "radius": 0.125,
-                      "half": 0.25,
-                      "friction": 0.5,
-                      "x": 0,
-                      "y": 1,
-                      "z": 0,
-                      "qx": 0,
-                      "qy": 0,
-                      "qz": 0,
-                      "qw": 1
-                    },
-                    {
-                      "id": "sword",
-                      "mass": 10,
-                      "radius": 0.125,
-                      "half": 0.25,
-                      "friction": 0.5,
-                      "x": 0,
-                      "y": 1,
-                      "z": 0,
-                      "qx": 0,
-                      "qy": 0,
-                      "qz": 0,
-                      "qw": 1
-                    }
-                  ],
-                  "things": [
-                    {
-                      "id": "sword",
-                      "hand": "hip",
-                      "ax": 0,
-                      "ay": 0,
-                      "az": 0,
-                      "bx": 0,
-                      "by": 0,
-                      "bz": 0,
-                      "qx": 0,
-                      "qy": 0,
-                      "qz": 0,
-                      "qw": 1,
-                      "size": 1,
-                      "px": 0,
-                      "py": 0,
-                      "pz": 0,
-                      "ox": 0,
-                      "oy": 0,
-                      "oz": 0,
-                      "ow": 1
-                    }
-                  ],
-                  "clips": []
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a piece that refuses its work ends it",
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_FAULT",
-          "payload": {
-            "message": "hip: no such bone"
-          },
-          "entity": {
-            "id": "g"
-          },
-          "expect": {
-            "fired": true,
-            "state": "failed",
-            "emits": [
-              {
-                "event": "ACTOR_FAILED",
-                "payload": {
-                  "message": "hip: no such bone"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "what hangs on the actor goes along after the parts of its body",
-      "config": {
-        "actor": "a",
-        "tall": 2,
-        "side": 1,
-        "clips": [
-          "walk"
-        ],
-        "hangs": [
-          {
-            "bone": "coat",
-            "length": 0.2,
-            "across": "x",
-            "radius": 0.03,
-            "mass": 0.25,
-            "friction": 0.4,
-            "bendMin": -1,
-            "bendMax": 1,
-            "sideMin": -0.5,
-            "sideMax": 0.5,
-            "twistMin": -0.2,
-            "twistMax": 0.2,
-            "damping": 4,
-            "loose": true
-          }
-        ]
-      },
-      "entity": {
-        "id": "m",
-        "nodes": [
-          {
-            "name": "Hips"
-          }
-        ],
-        "skins": [
-          {
-            "joints": [
-              0
-            ]
-          }
-        ],
-        "animations": []
-      },
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_SHAPED",
-          "payload": {
-            "tag": "a",
-            "parts": [
-              {
-                "bone": "Hips",
-                "length": 0.2,
-                "across": "x",
-                "radius": 0.03,
-                "mass": 0.25,
-                "friction": 0.4,
-                "bendMin": -1,
-                "bendMax": 1,
-                "sideMin": -0.5,
-                "sideMax": 0.5,
-                "twistMin": -0.2,
-                "twistMax": 0.2,
-                "damping": 4
-              }
-            ]
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "ACTOR_PREPARE",
-                "payload": {
-                  "tag": "a",
-                  "nodes": [
-                    {
-                      "name": "Hips"
-                    }
-                  ],
-                  "skin": {
-                    "joints": [
-                      0
-                    ]
-                  },
-                  "animations": [],
-                  "clips": [
-                    "walk"
-                  ],
-                  "parts": [
-                    {
-                      "bone": "Hips",
-                      "length": 0.2,
-                      "across": "x",
-                      "radius": 0.03,
-                      "mass": 0.25,
-                      "friction": 0.4,
-                      "bendMin": -1,
-                      "bendMax": 1,
-                      "sideMin": -0.5,
-                      "sideMax": 0.5,
-                      "twistMin": -0.2,
-                      "twistMax": 0.2,
-                      "damping": 4
-                    },
-                    {
-                      "bone": "coat",
-                      "length": 0.2,
-                      "across": "x",
-                      "radius": 0.03,
-                      "mass": 0.25,
-                      "friction": 0.4,
-                      "bendMin": -1,
-                      "bendMax": 1,
-                      "sideMin": -0.5,
-                      "sideMax": 0.5,
-                      "twistMin": -0.2,
-                      "twistMax": 0.2,
-                      "damping": 4,
-                      "loose": true
-                    }
-                  ],
-                  "tall": 2
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: an actor on whom nothing hangs sends the parts of its body only",
-      "config": {
-        "actor": "a",
-        "tall": 2,
-        "side": 1,
-        "clips": [
-          "walk"
-        ]
-      },
-      "entity": {
-        "id": "m",
-        "nodes": [
-          {
-            "name": "Hips"
-          }
-        ],
-        "skins": [
-          {
-            "joints": [
-              0
-            ]
-          }
-        ],
-        "animations": []
-      },
-      "steps": [
-        {
-          "from": "loading",
-          "event": "ACTOR_SHAPED",
-          "payload": {
-            "tag": "a",
-            "parts": [
-              {
-                "bone": "Hips",
-                "length": 0.2,
-                "across": "x",
-                "radius": 0.03,
-                "mass": 0.25,
-                "friction": 0.4,
-                "bendMin": -1,
-                "bendMax": 1,
-                "sideMin": -0.5,
-                "sideMax": 0.5,
-                "twistMin": -0.2,
-                "twistMax": 0.2,
-                "damping": 4
-              }
-            ]
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "ACTOR_PREPARE",
-                "payload": {
-                  "tag": "a",
-                  "nodes": [
-                    {
-                      "name": "Hips"
-                    }
-                  ],
-                  "skin": {
-                    "joints": [
-                      0
-                    ]
-                  },
-                  "animations": [],
-                  "clips": [
-                    "walk"
-                  ],
-                  "parts": [
-                    {
-                      "bone": "Hips",
-                      "length": 0.2,
-                      "across": "x",
-                      "radius": 0.03,
-                      "mass": 0.25,
-                      "friction": 0.4,
-                      "bendMin": -1,
-                      "bendMax": 1,
-                      "sideMin": -0.5,
-                      "sideMax": 0.5,
-                      "twistMin": -0.2,
-                      "twistMax": 0.2,
-                      "damping": 4
-                    }
-                  ],
-                  "tall": 2
-                }
-              }
-            ]
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "a file that came goes to the reader",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_FILE",
+     "payload": {
+      "key": "a",
+      "status": 200,
+      "body": "AAAA"
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "ACTOR_TAKE",
+        "payload": {
+         "tag": "a",
+         "data": "AAAA"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a file that is not there is told",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_FILE",
+     "payload": {
+      "key": "a",
+      "status": 404,
+      "body": ""
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "ACTOR_FAILED",
+        "payload": {
+         "message": "a: the model file answered 404"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ACTOR_TAKE"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "no connection is told",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_HTTP_FAULT",
+     "payload": {
+      "key": "a",
+      "error": "timeout"
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "ACTOR_FAILED",
+        "payload": {
+         "message": "a: timeout"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a model without a skin is refused",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_READ",
+     "payload": {
+      "tag": "a",
+      "nodes": [],
+      "skins": [],
+      "animations": [],
+      "accessorCount": 0
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "ACTOR_FAILED",
+        "payload": {
+         "message": "a: the model has no skin"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ACTOR_PARTS"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "a model with a skin asks for its parts",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_READ",
+     "payload": {
+      "tag": "a",
+      "nodes": [],
+      "skins": [
+       {
+        "joints": [
+         0
+        ]
+       }
+      ],
+      "animations": [],
+      "accessorCount": 0
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "ACTOR_PARTS",
+        "payload": {
+         "tag": "a",
+         "tall": 2,
+         "mass": 80
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "the held things join the bodies, the model is kept and the next one is fetched",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_FITTED",
+     "payload": {
+      "tag": "a",
+      "bodies": [
+       {
+        "id": "sword",
+        "mass": 10,
+        "radius": 0.125,
+        "half": 0.25,
+        "friction": 0.5,
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "qx": 0,
+        "qy": 0,
+        "qz": 0,
+        "qw": 1
+       }
+      ],
+      "things": [
+       {
+        "id": "sword",
+        "hand": "hip",
+        "ax": 0,
+        "ay": 0,
+        "az": 0,
+        "bx": 0,
+        "by": 0,
+        "bz": 0,
+        "qx": 0,
+        "qy": 0,
+        "qz": 0,
+        "qw": 1,
+        "size": 1,
+        "px": 0,
+        "py": 0,
+        "pz": 0,
+        "ox": 0,
+        "oy": 0,
+        "oz": 0,
+        "ow": 1
+       }
+      ]
+     },
+     "entity": {
+      "id": "g",
+      "bodies": [
+       {
+        "id": "hip",
+        "mass": 10,
+        "radius": 0.125,
+        "half": 0.25,
+        "friction": 0.5,
+        "x": 0,
+        "y": 1,
+        "z": 0,
+        "qx": 0,
+        "qy": 0,
+        "qz": 0,
+        "qw": 1
+       }
+      ],
+      "joints": [],
+      "bones": [],
+      "clips": [],
+      "keys": "",
+      "binds": "",
+      "done": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "ACTOR_FETCH",
+        "payload": {
+         "key": "b",
+         "target": "/b.glb"
+        }
+       }
+      ],
+      "entity": {
+       "done": [
+        {
+         "id": "a",
+         "bodies": [
+          {
+           "id": "hip",
+           "mass": 10,
+           "radius": 0.125,
+           "half": 0.25,
+           "friction": 0.5,
+           "x": 0,
+           "y": 1,
+           "z": 0,
+           "qx": 0,
+           "qy": 0,
+           "qz": 0,
+           "qw": 1
+          },
+          {
+           "id": "sword",
+           "mass": 10,
+           "radius": 0.125,
+           "half": 0.25,
+           "friction": 0.5,
+           "x": 0,
+           "y": 1,
+           "z": 0,
+           "qx": 0,
+           "qy": 0,
+           "qz": 0,
+           "qw": 1
+          }
+         ],
+         "joints": [],
+         "skin": {
+          "bones": [],
+          "clips": [],
+          "keys": "",
+          "binds": "",
+          "tall": 2
+         },
+         "things": [
+          {
+           "id": "sword",
+           "hand": "hip",
+           "ax": 0,
+           "ay": 0,
+           "az": 0,
+           "bx": 0,
+           "by": 0,
+           "bz": 0,
+           "qx": 0,
+           "qy": 0,
+           "qz": 0,
+           "qw": 1,
+           "size": 1,
+           "px": 0,
+           "py": 0,
+           "pz": 0,
+           "ox": 0,
+           "oy": 0,
+           "oz": 0,
+           "ow": 1
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "when the last model is ready all of them go out in the declared order",
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "g",
+      "done": [
+       {
+        "id": "a",
+        "bodies": [
+         {
+          "id": "sword",
+          "mass": 10,
+          "radius": 0.125,
+          "half": 0.25,
+          "friction": 0.5,
+          "x": 0,
+          "y": 1,
+          "z": 0,
+          "qx": 0,
+          "qy": 0,
+          "qz": 0,
+          "qw": 1
+         }
+        ],
+        "joints": [],
+        "skin": {
+         "bones": [],
+         "clips": [],
+         "keys": "",
+         "binds": "",
+         "tall": 2
+        },
+        "things": []
+       },
+       {
+        "id": "b",
+        "bodies": [
+         {
+          "id": "sword",
+          "mass": 10,
+          "radius": 0.125,
+          "half": 0.25,
+          "friction": 0.5,
+          "x": 0,
+          "y": 1,
+          "z": 0,
+          "qx": 0,
+          "qy": 0,
+          "qz": 0,
+          "qw": 1
+         }
+        ],
+        "joints": [],
+        "skin": {
+         "bones": [],
+         "clips": [],
+         "keys": "",
+         "binds": "",
+         "tall": 2
+        },
+        "things": []
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "done",
+      "emits": [
+       {
+        "event": "ACTOR_LOADED",
+        "payload": {
+         "models": [
+          {
+           "id": "a",
+           "bodies": [
+            {
+             "id": "sword",
+             "mass": 10,
+             "radius": 0.125,
+             "half": 0.25,
+             "friction": 0.5,
+             "x": 0,
+             "y": 1,
+             "z": 0,
+             "qx": 0,
+             "qy": 0,
+             "qz": 0,
+             "qw": 1
+            }
+           ],
+           "joints": [],
+           "skin": {
+            "bones": [],
+            "clips": [],
+            "keys": "",
+            "binds": "",
+            "tall": 2
+           },
+           "things": []
+          },
+          {
+           "id": "b",
+           "bodies": [
+            {
+             "id": "sword",
+             "mass": 10,
+             "radius": 0.125,
+             "half": 0.25,
+             "friction": 0.5,
+             "x": 0,
+             "y": 1,
+             "z": 0,
+             "qx": 0,
+             "qy": 0,
+             "qz": 0,
+             "qw": 1
+            }
+           ],
+           "joints": [],
+           "skin": {
+            "bones": [],
+            "clips": [],
+            "keys": "",
+            "binds": "",
+            "tall": 2
+           },
+           "things": []
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "ACTOR_FETCH"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a piece that refuses its work ends it",
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_FAULT",
+     "payload": {
+      "message": "hip: no such bone"
+     },
+     "entity": {
+      "id": "g"
+     },
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "ACTOR_FAILED",
+        "payload": {
+         "message": "hip: no such bone"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     },
+     {
+      "id": "b",
+      "target": "/b.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   }
+  },
+  {
+   "id": "what hangs on the actor goes along after the parts of its body",
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [
+       {
+        "bone": "coat",
+        "length": 0.2,
+        "across": "x",
+        "radius": 0.03,
+        "mass": 0.25,
+        "friction": 0.4,
+        "bendMin": -1,
+        "bendMax": 1,
+        "sideMin": -0.5,
+        "sideMax": 0.5,
+        "twistMin": -0.2,
+        "twistMax": 0.2,
+        "damping": 4,
+        "loose": true
+       }
+      ],
+      "grips": []
+     }
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "nodes": [
+     {
+      "name": "Hips"
+     }
+    ],
+    "skins": [
+     {
+      "joints": [
+       0
+      ]
+     }
+    ],
+    "animations": []
+   },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_SHAPED",
+     "payload": {
+      "tag": "a",
+      "parts": [
+       {
+        "bone": "Hips",
+        "length": 0.2,
+        "across": "x",
+        "radius": 0.03,
+        "mass": 0.25,
+        "friction": 0.4,
+        "bendMin": -1,
+        "bendMax": 1,
+        "sideMin": -0.5,
+        "sideMax": 0.5,
+        "twistMin": -0.2,
+        "twistMax": 0.2,
+        "damping": 4
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ACTOR_PREPARE",
+        "payload": {
+         "tag": "a",
+         "nodes": [
+          {
+           "name": "Hips"
+          }
+         ],
+         "skin": {
+          "joints": [
+           0
+          ]
+         },
+         "animations": [],
+         "clips": [
+          "walk"
+         ],
+         "parts": [
+          {
+           "bone": "Hips",
+           "length": 0.2,
+           "across": "x",
+           "radius": 0.03,
+           "mass": 0.25,
+           "friction": 0.4,
+           "bendMin": -1,
+           "bendMax": 1,
+           "sideMin": -0.5,
+           "sideMax": 0.5,
+           "twistMin": -0.2,
+           "twistMax": 0.2,
+           "damping": 4
+          },
+          {
+           "bone": "coat",
+           "length": 0.2,
+           "across": "x",
+           "radius": 0.03,
+           "mass": 0.25,
+           "friction": 0.4,
+           "bendMin": -1,
+           "bendMax": 1,
+           "sideMin": -0.5,
+           "sideMax": 0.5,
+           "twistMin": -0.2,
+           "twistMax": 0.2,
+           "damping": 4,
+           "loose": true
+          }
+         ],
+         "tall": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an actor on whom nothing hangs sends the parts of its body only",
+   "config": {
+    "models": [
+     {
+      "id": "a",
+      "target": "/a.glb",
+      "tall": 2,
+      "side": 1,
+      "mass": 80,
+      "clips": [
+       "walk"
+      ],
+      "hangs": [],
+      "grips": []
+     }
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "nodes": [
+     {
+      "name": "Hips"
+     }
+    ],
+    "skins": [
+     {
+      "joints": [
+       0
+      ]
+     }
+    ],
+    "animations": []
+   },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ACTOR_SHAPED",
+     "payload": {
+      "tag": "a",
+      "parts": [
+       {
+        "bone": "Hips",
+        "length": 0.2,
+        "across": "x",
+        "radius": 0.03,
+        "mass": 0.25,
+        "friction": 0.4,
+        "bendMin": -1,
+        "bendMax": 1,
+        "sideMin": -0.5,
+        "sideMax": 0.5,
+        "twistMin": -0.2,
+        "twistMax": 0.2,
+        "damping": 4
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ACTOR_PREPARE",
+        "payload": {
+         "tag": "a",
+         "nodes": [
+          {
+           "name": "Hips"
+          }
+         ],
+         "skin": {
+          "joints": [
+           0
+          ]
+         },
+         "animations": [],
+         "clips": [
+          "walk"
+         ],
+         "parts": [
+          {
+           "bone": "Hips",
+           "length": 0.2,
+           "across": "x",
+           "radius": 0.03,
+           "mass": 0.25,
+           "friction": 0.4,
+           "bendMin": -1,
+           "bendMax": 1,
+           "sideMin": -0.5,
+           "sideMax": 0.5,
+           "twistMin": -0.2,
+           "twistMax": 0.2,
+           "damping": 4
+          }
+         ],
+         "tall": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }
