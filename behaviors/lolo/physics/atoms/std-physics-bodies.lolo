@@ -104,7 +104,7 @@ orbital PhysicsBodiesOrbital {
     state opening {
       INIT -> opening
       BODIES_OPENED -> opening
-        (let ((need (math/max (bytes/length @entity.state) (bytes/length @entity.plan) (+ (* 48 (+ @entity.skinned (array/len @entity.hands))) (* 32 (array/len @entity.ids))))) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
+        (let ((need (* 16 (math/ceil (/ (math/max (bytes/length @entity.state) (bytes/length @entity.plan) (+ (* 48 (+ @entity.skinned (array/len @entity.hands))) (* 32 (array/len @entity.ids)))) 16)))) (zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
           (emit BODIES_LOAD {
             a: (bytes/concat (array/concat [@entity.state] (array/map (array/range (/ (- @need (bytes/length @entity.state)) 4)) (fn i @zero)))),
             b: (bytes/concat (array/concat [@entity.plan] (array/map (array/range (/ (- @need (bytes/length @entity.plan)) 4)) (fn i @zero)))) }))

@@ -1,0 +1,412 @@
+app std-physics-grains [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-physics-grains - the loose-matter node of the physics engine: water, sand, rubble, sparks and smoke as up to 16,384 grains of one world, solved on the GPU with position based dynamics in small steps (Macklin et al. 2013 and 2014). sources says where matter lies or pours out, solids are boxes, balls and posts it meets, which may move, appear and vanish. The world runs by the film's clock: GRAINS_CLOCK starts it, a tick keeps it in step, and GRAINS_SHOWN names once the memory a drawing takes its copies from."
+]
+;; @capabilities "fluid simulation, water, sand, rubble, sparks, smoke, particles, granular matter on the GPU"
+
+type GrainSource = { kind : "water" | "sand" | "rubble" | "spark" | "smoke"!, count : int!, from : number!, over : number!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, vx : number!, vy : number!, vz : number!, spread : number!, size : number!, life : number!, grow : number!, weight : number!, hold : number!, color : [number]!, late : [number]! }
+type GrainSolid = { shape : "box" | "ball" | "post"!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, yaw : number!, vx : number!, vy : number!, vz : number!, from : number!, until : number! }
+type GrainSkin = { part : string!, kind : "water" | "sand" | "rubble"!, x : number!, z : number!, w : number!, d : number!, side : int!, color : [number]!, late : [number]! }
+type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
+type GrainPush = { x : number!, y : number!, z : number! }
+
+orbital PhysicsGrainsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+  uses F32 from "std/behaviors/std-f32"
+
+  entity GrainsRun [runtime] {
+    id : string!
+    startMs : number @description "The epoch ms the world's time counts from; 0 before the clock is known." = 0
+    count : int @description "How many grains the sources hold together." = 0
+    done : int @description "Small steps solved since the start." = 0
+    plan : bytes = ""
+    err : string = ""
+  }
+
+  trait PhysicsGrains -> @rebindable GrainsRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> encoding
+        (set @entity.count (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))))
+        (set @entity.done 0)
+        (set @entity.err (if (< (array/len @config.sources) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" ""))))))))
+        (emit GRAINS_CHECKED { })
+      GRAINS_CLOCK -> idle
+        (set @entity.startMs @payload.startMs)
+    }
+
+    state encoding {
+      INIT -> encoding
+      GRAINS_CLOCK -> encoding
+        (set @entity.startMs @payload.startMs)
+      GRAINS_CHECKED -> failed when (!= @entity.err "")
+        (emit GRAINS_FAILED { message: @entity.err })
+      GRAINS_CHECKED -> encoding when (= @entity.err "")
+        (emit GRAINS_ENCODE { tag: "grains", values: (array/concat
+          (list 0 @entity.count (* 2 @entity.count) (array/len @config.sources)
+            @config.gravity.x @config.gravity.y @config.gravity.z (/ (/ @config.stepMs 1000) @config.smallSteps)
+            @config.radius @config.friction @config.bounce 0
+            @config.wind.x @config.wind.y @config.wind.z @config.drag
+            (array/len @config.solids) @config.ground (if (= @config.skin null) -1 (array/indexOf ["water", "sand", "rubble"] @config.skin.kind)) (if (= @config.skin null) 0 @config.skin.side)
+            (if (= @config.skin null) 0 @config.skin.x) (if (= @config.skin null) 0 @config.skin.z) (if (= @config.skin null) 1 @config.skin.w) (if (= @config.skin null) 1 @config.skin.d))
+          (array/concat
+            (if (= @config.skin null) (list 1 1 1 1 1 1 1 1) (array/concat @config.skin.color @config.skin.late))
+          (array/concat
+            (array/flatten (array/map @config.sources (fn (s i) (array/concat
+              (list (array/reduce (array/take @config.sources @i) 0 (fn (sum o) (+ @sum @o.count))) @s.count (array/indexOf ["water", "sand", "rubble", "spark", "smoke"] @s.kind) @s.hold
+                @s.x @s.y @s.z @s.from
+                (/ @s.w 2) (/ @s.h 2) (/ @s.d 2) @s.over
+                @s.vx @s.vy @s.vz @s.spread
+                @s.size @s.life @s.grow @s.weight)
+              (array/concat @s.color @s.late)))))
+            (array/flatten (array/map @config.solids (fn q (list (array/indexOf ["box", "ball", "post"] @q.shape) @q.from @q.until 0
+              @q.x @q.y @q.z 0
+              (/ @q.w 2) (/ @q.h 2) (/ @q.d 2) @q.yaw
+              @q.vx @q.vy @q.vz 0))))))) })
+      GRAINS_ENCODED -> opening
+        (set @entity.plan (bytes/concat (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+        (emit GRAINS_OPEN { })
+      GRAINS_REFUSED -> failed
+        (emit GRAINS_FAILED { message: (str/concat "a value is too large for the graphics card, at " @payload.index) })
+    }
+
+    state opening {
+      INIT -> opening
+      GRAINS_CLOCK -> opening
+        (set @entity.startMs @payload.startMs)
+      GRAINS_OPENED -> opening
+        ;; The largest buffer holds 76 bytes per grain and 44 per corner of the skin; all are as large, in whole blocks of 1024.
+        (let ((zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (blocks (math/ceil (/ (math/max (+ (* 76 @entity.count) (if (= @config.skin null) 0 (* 44 (* @config.skin.side @config.skin.side)))) (bytes/length @entity.plan)) 1024))))
+          (let ((block (bytes/concat (array/map (array/range 0 256) (fn i @zero)))))
+            (let ((blank (bytes/concat (array/map (array/range 0 @blocks) (fn i @block)))))
+              (emit GRAINS_LOAD { a: @blank, b: (bytes/concat [@entity.plan, (bytes/slice @blank (bytes/length @entity.plan) (bytes/length @blank))]) }))))
+      GRAINS_ON_CARD -> flowing
+        (emit GRAINS_SHOWN { driven: (array/concat [{ part: @config.part, buffer: @payload.buffer, offset: 0, count: @entity.count }] (if (= @config.skin null) [] [{ part: @config.skin.part, buffer: @payload.buffer, offset: (* 76 @entity.count) }])) })
+      GRAINS_FAULT -> failed
+        (emit GRAINS_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit GRAINS_CLOSE { })
+    }
+
+    state flowing {
+      INIT -> flowing
+      GRAINS_CLOCK -> flowing when (>= @payload.startMs @entity.startMs)
+        (set @entity.startMs @payload.startMs)
+      GRAINS_CLOCK -> flowing when (< @payload.startMs @entity.startMs)
+      GRAINS_BEAT -> flowing when (or (<= @entity.startMs 0) (< (- (time/epoch-ms @now) @entity.startMs) (+ (/ (* @entity.done @config.stepMs) @config.smallSteps) @config.stepMs)))
+      GRAINS_BEAT -> solving when (and (> @entity.startMs 0) (>= (- (time/epoch-ms @now) @entity.startMs) (+ (/ (* @entity.done @config.stepMs) @config.smallSteps) @config.stepMs)))
+        ;; As many whole steps as the clock is ahead, three at most, so that a late start catches up without stopping the picture.
+        (let ((steps (math/min 3 (math/floor (/ (- (- (time/epoch-ms @now) @entity.startMs) (/ (* @entity.done @config.stepMs) @config.smallSteps)) @config.stepMs)))))
+          (let ((small (* @steps @config.smallSteps)))
+            (do
+              (emit GRAINS_RUN { params: (array/concat
+                (array/flatten (array/map (array/range 0 @small) (fn k (array/map [1, 2, 3, 4, 5] (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
+                (array/map (if (= @config.skin null) [6] [6, 7, 8, 9, 10, 9, 10, 11]) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @small) 4 "le") (bytes/from-string ""))])))) })
+              (set @entity.done (+ @entity.done @small)))))
+    }
+
+    state solving {
+      INIT -> solving
+      GRAINS_CLOCK -> solving when (>= @payload.startMs @entity.startMs)
+        (set @entity.startMs @payload.startMs)
+      GRAINS_CLOCK -> solving when (< @payload.startMs @entity.startMs)
+      GRAINS_BEAT -> solving
+      GRAINS_ON_CARD -> flowing
+      GRAINS_FAULT -> failed
+        (emit GRAINS_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit GRAINS_CLOSE { })
+    }
+
+    state failed {
+      INIT -> failed
+      GRAINS_CLOCK -> failed
+      GRAINS_FAULT -> failed
+    }
+
+    ticks {
+      grainsTick every 16ms in flowing
+        (emit GRAINS_BEAT { })
+    }
+
+    emits {
+      GRAINS_SHOWN -> external { driven : [StageDriven]! }
+        @description "The memory that holds every grain as a drawing's copy (three rows of its matrix, its colour: 64 bytes), once, when the world is loaded, and the skin's corners (place and facing: 32 bytes) if there is one. It stays the same memory while the grains move."
+        @tier "primary"
+      GRAINS_FAILED -> external { message : string! }
+        @description "The world could not be made or solved, and why."
+        @tier "primary"
+      GRAINS_CHECKED -> internal { }
+      GRAINS_BEAT -> internal { }
+      GRAINS_ENCODE -> external { values : [number]!, tag : string }
+        @tier "internal"
+      GRAINS_OPEN -> external { }
+        @tier "internal"
+      GRAINS_LOAD -> external { a : bytes!, b : bytes! }
+        @tier "internal"
+      GRAINS_RUN -> external { params : [bytes]! }
+        @tier "internal"
+      GRAINS_CLOSE -> external { }
+        @description "The graphics card is given back after a fault."
+        @tier "internal"
+    }
+
+    listens {
+      GRAINS_CLOCK { reel : number, startMs : number! }
+        @description "The film's clock: the epoch ms the world's first moment counts from."
+      F32.F32_ENCODED -> GRAINS_ENCODED
+      GRAINS_ENCODED { bits : [number]! }
+      F32.F32_REFUSED -> GRAINS_REFUSED
+      GRAINS_REFUSED { index : number! }
+      Gpu.GPU_OPENED -> GRAINS_OPENED
+      GRAINS_OPENED { }
+      Gpu.GPU_STEPPED -> GRAINS_ON_CARD
+      GRAINS_ON_CARD { buffer : GpuBuffer! }
+      Gpu.GPU_ERROR -> GRAINS_FAULT
+      GRAINS_FAULT { error : string!, kind : string! }
+    }
+
+    config {
+      part : string = "grains"
+        @label "Part"
+        @description "The id of the film's part whose shape is drawn once per grain."
+        @tier "domain"
+      sources : [GrainSource] = []
+        @label "Sources"
+        @description "Where matter comes from. Lengths in metres, y up, times in seconds. The box w h d around x y z is filled at from when over is 0, in rows for water, sand and rubble; otherwise count grains pour out of it during over seconds with the speed vx vy vz, each off by up to spread. size is the drawn half width, life the seconds until a grain is gone (0 never; a pouring source gives it out again), grow how much wider it gets per second, weight how hard it pushes others aside. With hold above 0 the grains are set in mortar: each stays where it is, squarely, until something pushes it further than hold radii or the grain under it is gone. color and late are red, green, blue and cover from 0 to 1: at birth and at the end of life, for water at rest and in fast flow. For smoke, spread is how strongly it swirls."
+        @tier "domain"
+      solids : [GrainSolid] = []
+        @label "Solids"
+        @description "What the grains meet: a box w h d, a ball or an upright post w wide, its middle at x y z, turned by yaw about the upright axis, there between the seconds from and until, moving with vx vy vz since from."
+        @tier "domain"
+      skin : GrainSkin? = null
+        @label "Skin"
+        @description "A cloth laid over one kind of grain from above, which makes water a surface and sand a dune: side x side corners over the rectangle w d around x z, for a plane with as many segments less one, coloured color at rest and late in fast flow. Grains under it are not drawn by themselves; lonely ones stay drops."
+        @tier "domain"
+      radius : number = 0.05
+        @label "Radius"
+        @description "Half the distance at which water, sand and rubble grains touch, in metres. A grain never moves further than this in one small step."
+        @tier "domain"
+      ground : number = 0
+        @label "Ground"
+        @description "The height of the flat ground under everything."
+        @tier "domain"
+      gravity : GrainPush = { x: 0, y: -9.81, z: 0 }
+        @label "Gravity"
+        @description "The pull on every grain but smoke, in metres per second squared."
+        @tier "domain"
+      wind : GrainPush = { x: 0, y: 0, z: 0 }
+        @label "Wind"
+        @description "The air's speed, which carries smoke, and the rest as strongly as drag says."
+        @tier "domain"
+      drag : number = 0
+        @label "Drag"
+        @description "How quickly a grain takes on the wind's speed, per second."
+        @tier "domain"
+      friction : number = 0.6
+        @label "Friction"
+        @description "How much sand and rubble hold on to each other and to solids."
+        @tier "domain"
+      bounce : number = 0.2
+        @label "Bounce"
+        @description "The share of its speed rubble keeps when it hits something."
+        @tier "domain"
+      stepMs : number = 16.666666666666668
+        @description "How much time one step covers, in milliseconds."
+      smallSteps : int = 3
+        @description "Into how many small steps the solver cuts one step."
+    }
+  }
+
+  trait F32 = F32.traits.F32Encode {
+    listens {
+      PhysicsGrains.GRAINS_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute [client] {
+    config {
+      entry: "main"
+      workgroups: [256, 1, 1]
+      readback: false
+      outputUsage: ["storage", "copy-src", "vertex"]
+      wgsl: "// Grains: water, sand, rubble, sparks and smoke as points of one world, position based with small steps (Macklin 2013, 2014).
+// memory: per grain state[i] place, turned angle (-1 while mortar holds it) | state[n+i] speed, age | state[2n+i] place before | state[3n+i] shift, pressure
+// out: 16 words per grain (three rows of its matrix, its colour), then the grid: first grain per cell, next grain per grain, then the skin: 8 words per corner (place, facing) two heights and the flow per corner to work with
+@group(0) @binding(0) var<storage, read_write> state : array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read> plan : array<vec4<u32>>;
+@group(0) @binding(2) var<storage, read_write> out : array<atomic<u32>>;
+// plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow
+// source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
+// solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second | centre | half size, turn about y | speed
+const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u;
+const PI = 3.14159265; const COMPANY = 0.5;
+const GRIP = 20.0; const STILL = 0.01; const NEAR = 0.06; const THICK = 0.1; const EASE = 0.5;
+struct Source { first : u32, count : u32, kind : u32, at : f32, over : f32, spread : f32, size : f32, life : f32, grow : f32, weight : f32, hold : f32, centre : vec3<f32>, half : vec3<f32>, speed : vec3<f32>, colour : vec4<f32>, late : vec4<f32> };
+fn f4(i : u32) -> vec4<f32> { return bitcast<vec4<f32>>(plan[i]); }
+fn many(i : u32) -> vec4<u32> { return vec4<u32>(f4(i)); }
+fn clock() -> f32 { return f32(plan[2].w) * f4(1u).w; }
+fn side() -> u32 { return many(4u).w; }
+fn work(which : u32) -> u32 { let n = many(0u).y; return 17u * n + many(0u).z + (8u + which) * side() * side(); }
+// a height as a whole number, 0 where nothing lies
+fn whole(h : f32) -> u32 { return u32((h + 500.0) * 1e5); }
+fn high(which : u32, c : vec2<i32>) -> f32 { let m = i32(side()) - 1; let q = vec2<u32>(clamp(c, vec2(0), vec2(m))); let v = atomicLoad(&out[work(which) + q.y * side() + q.x]); return select(f32(v) * 1e-5 - 500.0, -1000.0, v == 0u); }
+fn source(k : u32) -> Source {
+  let a = 8u + 7u * k; let c = f4(a + 1u); let h = f4(a + 2u); let v = f4(a + 3u); let s = f4(a + 4u);
+  let q = many(a); return Source(q.x, q.y, q.z, c.w, h.w, v.w, s.x, s.y, s.z, s.w, f4(a).w, c.xyz, h.xyz, v.xyz, f4(a + 5u), f4(a + 6u));
+}
+fn sourceOf(i : u32) -> u32 { var k = 0u; loop { if (k + 1u >= many(0u).w || i < many(8u + 7u * (k + 1u)).x) { break; } k = k + 1u; } return k; }
+fn mixBits(x : u32) -> u32 { var h = x; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
+fn dice(i : u32, k : u32) -> f32 { return f32(mixBits(i * 16u + k + 1u) >> 8u) / 16777216.0; }
+fn dice3(i : u32, k : u32) -> vec3<f32> { return vec3(dice(i, k), dice(i, k + 1u), dice(i, k + 2u)) * 2.0 - 1.0; }
+fn cellOf(p : vec3<f32>, h : f32) -> vec3<i32> { return vec3<i32>(floor(p / h)); }
+fn slot(c : vec3<i32>) -> u32 { let k = bitcast<vec3<u32>>(c); return ((k.x * 73856093u) ^ (k.y * 19349663u) ^ (k.z * 83492791u)) % many(0u).z; }
+// soft kernel and the slope of the sharp one, both of reach h and sum 1
+fn soft(r2 : f32, h : f32) -> f32 { let d = h * h - r2; return select(0.0, 315.0 / (64.0 * PI * pow(h, 9.0)) * d * d * d, d > 0.0); }
+fn slope(d : vec3<f32>, h : f32) -> vec3<f32> { let r = length(d); if (r < 1e-6 || r >= h) { return vec3(0.0); } return d / r * (-45.0 / (PI * pow(h, 6.0)) * (h - r) * (h - r)); }
+// a flow without wells or drains, for smoke and dust
+fn swirl(p : vec3<f32>, t : f32) -> vec3<f32> {
+  let a = p * 1.7 + vec3(0.0, -0.6 * t, 0.2 * t); let b = p * 3.9 + vec3(1.3, 0.5 * t, 4.1);
+  return vec3(cos(a.y) - sin(a.z), cos(a.z) - sin(a.x), cos(a.x) - sin(a.y)) * 0.6 + vec3(cos(b.y) - sin(b.z), cos(b.z) - sin(b.x), cos(b.x) - sin(b.y)) * 0.3;
+}
+fn meets(kind : u32) -> bool { return kind <= RUBBLE; }
+// how far out of a solid a point must go; the way out in xyz, how deep in w
+fn outOf(k : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
+  let a = 8u + 7u * many(0u).w + 4u * k; let head = f4(a); let t = clock(); if (t < head.y || t >= head.z) { return vec4(0.0); }
+  let centre = f4(a + 1u).xyz + f4(a + 3u).xyz * (t - head.y); let h = f4(a + 2u); let c = cos(h.w); let s = sin(h.w); let g = p - centre;
+  if (head.x == 1.0) { let l = length(g); return select(vec4(0.0), vec4(g / max(l, 1e-6), h.x + r - l), l < h.x + r); }
+  if (head.x == 2.0) {
+    let l = length(g.xz); let side = h.x + r - l; let up = h.y + r - abs(g.y); if (side <= 0.0 || up <= 0.0) { return vec4(0.0); }
+    if (side < up) { return vec4(g.x / max(l, 1e-6), 0.0, g.z / max(l, 1e-6), side); } return vec4(0.0, sign(g.y), 0.0, up);
+  }
+  let q = vec3(c * g.x - s * g.z, g.y, s * g.x + c * g.z); let e = h.xyz + r - abs(q); if (e.x <= 0.0 || e.y <= 0.0 || e.z <= 0.0) { return vec4(0.0); }
+  var n = vec3(sign(q.x), 0.0, 0.0); var d = e.x; if (e.y < d) { n = vec3(0.0, sign(q.y), 0.0); d = e.y; } if (e.z < d) { n = vec3(0.0, 0.0, sign(q.z)); d = e.z; }
+  return vec4(c * n.x + s * n.z, n.y, -s * n.x + c * n.z, d);
+}
+fn solidSpeed(k : u32) -> vec3<f32> { return f4(8u + 7u * many(0u).w + 4u * k + 3u).xyz; }
+fn born(i : u32, s : Source, round : u32) -> array<vec4<f32>, 2> {
+  let r = f4(2u).x; let k = i - s.first; var p = dice3(i + round * 7919u, 0u) * s.half;
+  // what fills a space from the start stands in rows
+  if (meets(s.kind) && s.over <= 0.0) { let d = 2.0 * r; let m = max(vec3<u32>(floor(2.0 * s.half / d + 0.001)), vec3(1u)); p = (vec3(f32(k % m.x), f32(k / (m.x * m.z)), f32((k / m.x) % m.z)) + 0.5) * d - s.half + select(0.02, 0.0, s.hold > 0.0) * d * dice3(i, 3u); }
+  return array(vec4(s.centre + p, select(6.283 * dice(i, 6u), -1.0, s.hold > 0.0)), vec4(s.speed + s.spread * dice3(i + round * 104729u, 7u), 0.0));
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id : vec3<u32>) {
+  let n = many(0u).y; let cells = many(0u).z; let i = id.x; let phase = plan[0].x; if (i >= n && phase < 7u) { return; }
+  let r = f4(2u).x; let h = 4.0 * r; let dt = f4(1u).w; if (phase >= 7u) { skin(i, phase); return; } let now = clock(); let floor0 = f4(4u).y; let heads = 16u * n; let nexts = heads + cells;
+  let s = source(sourceOf(i)); let me = state[i]; let v = state[n + i];
+  let birth = s.at + max(s.over, 0.0) * f32(i - s.first) / f32(max(s.count, 1u));
+  if (phase == 0u) { state[i] = vec4(0.0, -1000.0, 0.0, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, -1.0); return; }
+  if (phase == 1u) {
+    for (var c = i; c < cells; c = c + n) { atomicStore(&out[heads + c], 0u); }
+    var p = me; var w = v;
+    if (w.w < 0.0) { if (now < birth) { return; } let b = born(i, s, 0u); p = b[0]; w = b[1]; }
+    else if (s.life > 0.0 && w.w >= s.life) { if (s.over <= 0.0) { state[i] = vec4(0.0, -1000.0, 0.0, 0.0); return; } let b = born(i, s, u32(now / s.life) + 1u); p = b[0]; w = b[1]; }
+    if (p.w < 0.0) { state[2u * n + i] = p; state[i] = p; state[n + i] = vec4(0.0, 0.0, 0.0, w.w + dt); return; }
+    var u = w.xyz; let wind = f4(3u);
+    if (s.kind == SMOKE) { let flow = wind.xyz + s.speed * exp(-w.w) + swirl(p.xyz, now) * s.spread; u = mix(u, flow, 1.0 - exp(-3.0 * dt)); }
+    else { u = u + f4(1u).xyz * dt; let air = wind.w * select(1.0, 0.25, s.kind == RUBBLE); u = mix(u, wind.xyz, 1.0 - exp(-air * dt)); }
+    let l = length(u); if (l > r / dt && meets(s.kind)) { u = u * (r / dt / l); }
+    state[2u * n + i] = p; state[i] = vec4(p.xyz + u * dt, p.w); state[n + i] = vec4(u, w.w + dt); return;
+  }
+  if (v.w < 0.0 || me.y < -900.0) { if (phase == 6u) { for (var k = 0u; k < 16u; k = k + 1u) { atomicStore(&out[16u * i + k], 0u); } } return; }
+  if (phase == 2u) { if (meets(s.kind)) { let c = slot(cellOf(me.xyz, h)); atomicStore(&out[nexts + i], atomicExchange(&out[heads + c], i + 1u)); } return; }
+  if (phase == 3u) {
+    if (s.kind != WATER) { return; }
+    let rest = 1.0 / (8.0 * r * r * r); var thick = vec3(0.0); var sum = 0.0; var own = vec3(0.0); var all = 0.0; let c = cellOf(me.xyz, h);
+    for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
+      let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
+      while (j > 0u) { let o = state[j - 1u].xyz; if (all3(cellOf(o, h), at)) { let d = me.xyz - o; let w = soft(dot(d, d), h); sum = sum + w; if (sourceOf(j - 1u) == sourceOf(i)) { thick = thick + (state[n + j - 1u].xyz - v.xyz) * w; } if (j - 1u != i) { let g = slope(d, h) / rest; own = own + g; all = all + dot(g, g); } } j = atomicLoad(&out[nexts + j - 1u]); }
+    } } }
+    let over = max(sum / rest - 1.0, 0.0); state[3u * n + i] = vec4(THICK * thick / rest * dt, -EASE * over / (all + dot(own, own) + 0.02 / (r * r))); return;
+  }
+  if (phase == 4u) {
+    var shift = vec3(0.0); var stands = me.w >= 0.0 || me.y < floor0 + 2.0 * r; if (meets(s.kind)) { if (s.kind == WATER) { shift = state[3u * n + i].xyz; }
+    let rest = 1.0 / (8.0 * r * r * r); let mine = state[3u * n + i].w; let c = cellOf(me.xyz, h); var touch = 0.0; var push = vec3(0.0); let was = state[2u * n + i].xyz;
+    for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
+      let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
+      while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at)) {
+        let t = source(sourceOf(k)); let d = me.xyz - o; let l = length(d); stands = stands || (state[k].w < 0.0 && d.y > r && d.y < 2.5 * r && length(d.xz) < 0.5 * r);
+        if (s.kind == WATER && t.kind == WATER) { let q = soft(l * l, h) / soft(0.09 * h * h, h); shift = shift + (mine + state[3u * n + k].w - 0.0001 * h * h * q * q * q * q) * slope(d, h) / rest; }
+        else if (l < 2.0 * r * (1.0 + NEAR) && l > 1e-6) {
+          let part = t.weight / (s.weight + t.weight); let deep = max(2.0 * r - l, 0.0); let nn = d / l; push = push + nn * deep * part; touch = touch + 1.0;
+          if (s.kind != WATER && t.kind != WATER) { let rel = (me.xyz - was) - (o - state[2u * n + k].xyz); let along = rel - nn * dot(rel, nn); let a = length(along); let grip = GRIP * f4(2u).y * (deep + NEAR * r); push = push - along * part * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); }
+        } }
+        j = atomicLoad(&out[nexts + j - 1u]); }
+    } } }
+    shift = shift + push * select(1.0, 1.4 / touch, touch > 1.4); let l = length(shift); if (l > r) { shift = shift * (r / l); } }
+    if (me.w < 0.0) { shift = select(vec3(0.0, -1.0, 0.0), shift, stands); } state[3u * n + i] = vec4(shift, state[3u * n + i].w); return;
+  }
+  if (phase == 5u) {
+    var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, r, meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
+    for (var k = 0u; k < many(4u).x; k = k + 1u) { let e = outOf(k, p, size); if (e.w > 0.0) { p = p + e.xyz * e.w; normal = e.xyz; solid = solidSpeed(k); let rel = (p - was) - solid * dt; let along = rel - e.xyz * dot(rel, e.xyz); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * e.w; p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip) * select(1.0, 0.0, s.kind == SMOKE || s.kind == SPARK); } }
+    if (p.y < floor0 + size) { let deep = floor0 + size - p.y; p.y = floor0 + size; normal = vec3(0.0, 1.0, 0.0); solid = vec3(0.0); let along = vec3(p.x - was.x, 0.0, p.z - was.z); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * deep; if (s.kind <= RUBBLE) { p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); } }
+    // a grain that hardly moves stays where it lies, as sand does
+    if (s.kind == SAND && length(p - was) < STILL * r && touching) { p = was; }
+    if (me.w < 0.0) { if (length(p - was) < s.hold * r) { return; } state[i] = vec4(was, 0.001); state[n + i] = vec4(normal * dot(solid, normal) + (p - was) * 0.2 / dt * r, v.w); return; }
+    var u = (p - was) / dt; let had = length(v.xyz); let has = length(u);
+    // being pushed apart moves a grain but never makes it faster than it came
+    if ((s.kind == SAND || s.kind == RUBBLE) && has > had) { u = u * (had / has); }
+    let before = v.xyz - solid; let into = dot(before, normal);
+    if ((s.kind == SPARK || s.kind == RUBBLE) && into < -0.4) { let bounce = select(f4(2u).z, 0.45, s.kind == SPARK); let along = before - normal * into; u = solid + along * select(0.8, 0.7, s.kind == SPARK) - normal * into * bounce; }
+    state[i] = vec4(p, me.w + length(u.xz) / size * dt * 0.7); state[n + i] = vec4(u, v.w); return;
+  }
+  // pass 6: what is seen; a grain with enough company lies under the skin, a lonely one is a drop
+  var show = 1.0;
+  if (f4(4u).z == f32(s.kind)) { var sum = 0.0; let c = cellOf(me.xyz, h);
+    for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
+      let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
+      while (j > 0u) { let o = state[j - 1u].xyz; if (all3(cellOf(o, h), at) && source(sourceOf(j - 1u)).kind == s.kind) { let d = me.xyz - o; sum = sum + soft(dot(d, d), h); } j = atomicLoad(&out[nexts + j - 1u]); }
+    } } }
+    let under = sum * 8.0 * r * r * r > COMPANY; state[3u * n + i].x = select(0.0, 1.0, under); show = select(1.0, 0.0, under);
+  }
+  let age = v.w; let late = select(clamp(age / 4.0, 0.0, 1.0), clamp(age / s.life, 0.0, 1.0), s.life > 0.0); let big = s.size * (1.0 + s.grow * age) * select(1.0, 0.7 + 0.6 * dice(i, 11u), s.kind != WATER && s.hold <= 0.0) * select(1.0, min(1.0, 8.0 * (1.0 - late)), s.life > 0.0);
+  var x = vec3(1.0, 0.0, 0.0); var y = vec3(0.0, 1.0, 0.0); var z = vec3(0.0, 0.0, 1.0); let speed = length(v.xyz);
+  if (s.kind == SPARK && speed > 0.01) { y = v.xyz / speed; x = normalize(cross(y, select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(y.y) > 0.9))); z = cross(x, y); y = y * (1.0 + speed * 1.6); }
+  if (s.kind == RUBBLE || s.kind == SAND) { let a = normalize(dice3(i, 12u) + vec3(0.001)); let q = max(me.w, 0.0); let c = cos(q); let o = sin(q); x = x * c + cross(a, x) * o + a * dot(a, x) * (1.0 - c); y = y * c + cross(a, y) * o + a * dot(a, y) * (1.0 - c); z = z * c + cross(a, z) * o + a * dot(a, z) * (1.0 - c); if (s.kind == RUBBLE && s.hold <= 0.0) { x = x * (0.7 + 0.7 * dice(i, 13u)); y = y * (0.6 + 0.6 * dice(i, 14u)); } }
+  var tint = mix(s.colour, s.late, late); if (s.kind == WATER) { tint = mix(s.colour, s.late, clamp((speed - 1.0) / 4.0, 0.0, 1.0)); } if (s.kind == SAND || s.kind == RUBBLE) { tint = vec4(tint.rgb * (0.75 + 0.5 * dice(i, 15u)), tint.a); }
+  let rows = array(x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0); let place = array(me.x, me.y, me.z);
+  for (var k = 0u; k < 12u; k = k + 1u) { atomicStore(&out[16u * i + k], bitcast<u32>(select(rows[k] * big * show, place[k / 4u], k % 4u == 3u))); }
+  for (var k = 0u; k < 4u; k = k + 1u) { atomicStore(&out[16u * i + 12u + k], bitcast<u32>(tint[k])); }
+}
+fn all3(a : vec3<i32>, b : vec3<i32>) -> bool { return a.x == b.x && a.y == b.y && a.z == b.z; }
+// passes 7 to 11: an empty cloth, laid over the grains, smoothed to and fro, then its corners
+fn skin(i : u32, phase : u32) {
+  let m = side(); let g = m * m; let n = many(0u).y; let r = f4(2u).x; let sheet = f4(5u); let step = sheet.zw / f32(max(m, 2u) - 1u); let c = vec2(i32(i % max(m, 1u)), i32(i / max(m, 1u)));
+  if (phase == 7u) { if (i < g) { atomicStore(&out[work(0u) + i], 0u); atomicStore(&out[work(2u) + i], 0u); } return; }
+  if (phase == 8u) {
+    if (i >= n || state[n + i].w < 0.0 || state[3u * n + i].x < 0.5 || f32(source(sourceOf(i)).kind) != f4(4u).z) { return; }
+    let p = state[i].xyz; let at = (p.xz - sheet.xy + 0.5 * sheet.zw) / step; let wide = 3.2 * r; let lo = max(vec2<i32>(ceil(at - wide / step)), vec2(0)); let hi = min(vec2<i32>(floor(at + wide / step)), vec2(i32(m) - 1));
+    let flow = clamp((length(state[n + i].xyz) - 1.8) / 3.5, 0.0, 1.0);
+    for (var z = lo.y; z <= hi.y; z = z + 1) { for (var x = lo.x; x <= hi.x; x = x + 1) { let d = (vec2(f32(x), f32(z)) - at) * step; let l = dot(d, d) / (wide * wide);
+      if (l < 1.0) { atomicMax(&out[work(0u) + u32(z) * m + u32(x)], whole(p.y + r * (1.0 - 1.5 * l))); atomicMax(&out[work(2u) + u32(z) * m + u32(x)], u32(flow * (1.0 - l) * 1000.0)); } } }
+    return;
+  }
+  if (i >= g) { return; }
+  if (phase < 11u) {
+    let by = phase - 9u; let own = high(by, c); var sum = 0.0; var all = 0.0; var wet = 0;
+    for (var z = -1; z <= 1; z = z + 1) { for (var x = -1; x <= 1; x = x + 1) { let v = high(by, c + vec2(x, z)); if (v > -900.0) { let w = 1.0 / f32(1 + abs(x) + abs(z)); sum = sum + v * w; all = all + w; wet = wet + 1; } } }
+    atomicStore(&out[work(1u - by) + i], select(0u, whole(sum / max(all, 1e-6)), own > -900.0 || wet >= 6)); return;
+  }
+  let own = high(0u, c); let floor0 = f4(4u).y; var y = own; var n3 = vec3(0.0, 1.0, 0.0);
+  if (own < -900.0) { y = floor0 - 0.1; } else {
+    let e = high(0u, c + vec2(1, 0)); let w = high(0u, c - vec2(1, 0)); let s = high(0u, c + vec2(0, 1)); let o = high(0u, c - vec2(0, 1));
+    n3 = normalize(vec3((select(w, own, w < -900.0) - select(e, own, e < -900.0)) / (2.0 * step.x), 1.0, (select(o, own, o < -900.0) - select(s, own, s < -900.0)) / (2.0 * step.y)));
+  }
+  var flow = 0.0; for (var z = -1; z <= 1; z = z + 1) { for (var x = -1; x <= 1; x = x + 1) { let o = vec2<u32>(clamp(c + vec2(x, z), vec2(0), vec2(i32(m) - 1))); flow = flow + f32(atomicLoad(&out[work(2u) + o.y * m + o.x])) / 9000.0; } }
+  let tint = vec3<u32>(clamp(mix(f4(6u).xyz, f4(7u).xyz, flow), vec3(0.0), vec3(1.0)) * 255.0); let packed = f32(1u + tint.x + 256u * tint.y + 65536u * tint.z);
+  let q = sheet.xy - 0.5 * sheet.zw + vec2<f32>(c) * step; let words = array(q.x, y, q.y, 0.0, n3.x, n3.y, n3.z, packed);
+  for (var k = 0u; k < 8u; k = k + 1u) { atomicStore(&out[17u * n + many(0u).z + 8u * i + k], bitcast<u32>(words[k])); }
+}
+"
+    }
+    listens {
+      PhysicsGrains.GRAINS_OPEN -> GPU_OPEN
+      PhysicsGrains.GRAINS_LOAD -> GPU_RUN
+      PhysicsGrains.GRAINS_RUN -> GPU_STEP
+      PhysicsGrains.GRAINS_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PhysicsGrainsPage -> PhysicsGrains, F32, Gpu
+}

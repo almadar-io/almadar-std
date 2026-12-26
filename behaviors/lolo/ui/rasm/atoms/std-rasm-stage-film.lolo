@@ -19,7 +19,7 @@ type StageCarry = { id : string!, url : string!, bone : string!, w : number!, x 
 type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]?, carries : [StageCarry]? }
 type StageStand = { id : string!, x : number!, y : number!, z : number!, yaw : number! }
 type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, map : string?, wgsl : string?, opacity : number? }
-type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]? }
+type StagePart = { id : string!, shape : "box" | "cylinder" | "sphere" | "cone" | "torus" | "plane" | "model"!, role : string!, x : number!, y : number!, z : number!, w : number, d : number, h : number, r : number, tube : number, rx : number, ry : number, rz : number, url : string?, marks : [StageMark]?, seen : [StageSpan]?, driven : boolean?, segments : number? }
 type StageLevel = { at : number!, ms : number!, to : number! }
 type StageShade = { color : string!, intensity : number! }
 type StageSky = { color : string!, groundColor : string!, intensity : number! }
@@ -39,6 +39,7 @@ type StageSpray = { template : [node]!, lifetime : number!, speed : [number]!, r
 type StageCue = { id : string!, effect : string!, at : number!, until : number?, x : number!, y : number!, z : number!, from : string? }
 type StageCard = { at : number!, ms : number!, name : string!, nick : string!, nameKey : MessageKey?, nickKey : MessageKey?, x : number!, y : number!, align : string! }
 type StageBones = { of : string!, thing : string?, buffer : GpuBuffer!, offset : number! }
+type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
 
 orbital RasmStageFilmOrbital {
   entity RasmStageFilmRun [runtime] {
@@ -50,6 +51,7 @@ orbital RasmStageFilmOrbital {
     left : boolean @description "Whether the film has already gone home." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
+    driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
   }
 
   trait RasmStageFilm -> RasmStageFilmRun [client] {
@@ -122,6 +124,13 @@ orbital RasmStageFilmOrbital {
                 (when @over (do
                   (set @entity.paints (+ @entity.paints 1))
                   (emit STAGE_PAINT { n: @entity.paints })))))))
+      STAGE_DRIVEN -> playing
+        (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
+          (let ((parts : [StagePart] (array/concat (array/flatten (array/map (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))) (fn s @s.parts))) (array/flatten (array/map @reels (fn r (default @r.parts [])))))))
+            (let ((bad : StageDriven? (array/find ?driven (fn d (not (array/some @parts (fn p (and (= @p.id @d.part) (= @p.driven true)))))))))
+              (if (= @bad null)
+                (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven))
+                (emit STAGE_BONES_REFUSED { of: @bad.part })))))
       STAGE_PAINT -> playing when (> @entity.w 0)
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
               (left (/ (- @entity.w (* @config.width @k)) 2))
@@ -134,20 +143,22 @@ orbital RasmStageFilmOrbital {
               (t (- @film @stood))
               (sets : [StageSet] (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))))
               (stands : [StageStand] (array/flatten (array/map @reels (fn r (array/map @r.cast (fn c (let ((m : StageMark (array/reduce (array/filter @c.marks (fn q (<= @q.at @t))) (as (default (array/nth @c.marks 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))) (as { id: @c.id, x: @m.x, y: @m.y, z: @m.z, yaw: @m.yaw } StageStand))))))))
-              (still : [node] (array/flatten (array/map @sets (fn s (array/map (array/filter (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts []))))) (fn p (or (= @p.seen null) (array/some (default @p.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn p
+              (still : [node] (array/flatten (array/map @sets (fn s (array/map (array/filter (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts []))))) (fn p (and (or (!= @p.driven true) (array/some @entity.driven (fn d (= @d.part @p.id)))) (or (= @p.seen null) (array/some (default @p.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to)))))))) (fn p
                 (let ((m : StageMark (array/reduce (array/filter (default @p.marks []) (fn q (<= @q.at @t))) (as (default (array/nth (default @p.marks []) 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))
                       (mt : StageMatter (default (object/get @s.matter @p.role null) { color: "#808080", rough: 0.8, metal: 0, glow: 0 }))
                       (at { x: (+ @p.x @m.x), y: (+ @p.y @m.y), z: (+ @p.z @m.z) })
                       (rot [(default @p.rx 0), (+ (default @p.ry 0) (* @m.yaw 0.0174533)), (default @p.rz 0)])
+                      (from : StageDriven? (if (= @p.driven true) (array/find @entity.driven (fn d (= @d.part @p.id))) null))
                       (name (str/concat @config.id ":part:" @p.id))
                       (stuff (if (!= @mt.wgsl null) { kind: "shader", wgsl: @mt.wgsl, color: @mt.color, uniforms: { a: [(default @p.w 1), (default @p.h 1), @t, @mt.glow], b: [0, 0, 0, 0] }, blend: "opaque" }
                         (object/merge (object/merge (if (> @mt.glow 0) { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal, emissive: @mt.color, emissiveIntensity: @mt.glow } { kind: "standard", color: @mt.color, roughness: @mt.rough, metalness: @mt.metal }) (if (= @mt.map null) {} { map: @mt.map })) (if (= @mt.opacity null) {} { opacity: @mt.opacity, side: "double" })))))
-                  (if (= @p.shape "model") { type: draw-sprite, id: @name, position: @at, anchor: "ground", asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (+ (* 57.29578 (default @p.ry 0)) @m.yaw) }
+                  (object/merge (object/merge (if (= @p.shape "model") { type: draw-sprite, id: @name, position: @at, anchor: "ground", asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (+ (* 57.29578 (default @p.ry 0)) @m.yaw) }
                     (if (= @p.shape "box") { type: draw-mesh, id: @name, shape: "box", position: @at, width: (default @p.w 1), height: (default @p.h 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                       (if (= @p.shape "plane") { type: draw-mesh, id: @name, shape: "plane", position: @at, width: (default @p.w 1), depth: (default @p.d 1), rotation: @rot, material: @stuff }
                         (if (= @p.shape "sphere") { type: draw-mesh, id: @name, shape: "sphere", position: @at, radius: (default @p.r 0.5), rotation: @rot, material: @stuff }
                           (if (= @p.shape "torus") { type: draw-mesh, id: @name, shape: "torus", position: @at, radius: (default @p.r 0.5), tube: (default @p.tube 0.1), segments: 64, pivot: "center", rotation: @rot, material: @stuff }
-                            { type: draw-mesh, id: @name, shape: @p.shape, position: @at, radius: (default @p.r 0.5), height: (default @p.h 1), segments: 32, rotation: @rot, material: @stuff }))))))))))))
+                            { type: draw-mesh, id: @name, shape: @p.shape, position: @at, radius: (default @p.r 0.5), height: (default @p.h 1), segments: 32, rotation: @rot, material: @stuff })))))
+                    (if (= @p.segments null) {} { segments: @p.segments })) (if (= @from null) {} (if (!= @from.count null) { pivot: "center", copies: { buffer: @from.buffer, offset: @from.offset, count: @from.count } } { pivot: "center", points: { buffer: @from.buffer, offset: @from.offset } }))))))))))
               (acting : [node] (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.cast(fn c (or (= @c.seen null) (array/some (default @c.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))) (fn c
                 (let ((st : StageStand (default (array/find @stands (fn q (= @q.id @c.id))) { id: "", x: 0, y: 0, z: 0, yaw: 0 }))
                       (past : [StageAct] (array/filter @c.acts (fn q (<= @q.at @t))))
@@ -246,13 +257,15 @@ orbital RasmStageFilmOrbital {
         @description "The film started, was wound, or went on to its next reel: the reel in the list, and the epoch ms its first moment counts from, for whoever moves things in step with it."
         @tier "primary"
       STAGE_BONES_REFUSED -> external { of : string!  thing : string }
-        @description "A row of STAGE_BONES names an actor, or a thing it carries, that the reel playing does not have. The first such row is told."
+        @description "A row of STAGE_BONES names an actor, or a thing it carries, that the reel playing does not have, or a STAGE_DRIVEN a part that it does not have or that is not driven. The first such row is told."
         @tier "primary"
     }
 
     listens {
       STAGE_BONES { bones : [StageBones]! }
         @description "Draw these actors and things from their bone matrices instead of clips and hands, from the next beat on; the list replaces the one before, and an empty list gives everyone back."
+      STAGE_DRIVEN { driven : [StageDriven]! }
+        @description "Move these parts, which the film declares driven, from a program's memory: a shape drawn count times where the copies stand, or, without a count, its corners at the points. A part is not drawn before; new memory replaces its old one, and parts not named keep theirs."
       RASM_RESIZE { width : number!  height : number! }
         @description "Fit the page to the canvas; the first size starts the film."
       RASM_HOTKEY { code : string! }
