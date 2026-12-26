@@ -1,7 +1,7 @@
 app row-store-postgres-max-open-fixture [
   version: "1.0.0",
   net: { "postgres.example.test:5432": [tcp] },
-  description: "Replay fixture for std-row-store-postgres with at most 2 sessions open at once (maxOpen 2, no pool) and the OpenGate trait composed beside the driver: the twin fixture with only that knob set (G-CROSS-975)."
+  description: "Replay fixture for std-row-store-postgres with at most 2 sessions open at once (maxOpen 2, no pool), the bound held by the kernel: the twin fixture with only that knob set (G-CROSS-975)."
 ]
 
 orbital RowStorePostgresMaxOpenFixtureOrbital {
@@ -68,7 +68,6 @@ orbital RowStorePostgresMaxOpenFixtureOrbital {
   type StoredColumn = { name : string!, type : string!, many : boolean?, references : StoredReference? }
   type RowsEnsureIndexesVerb = { key : string!, entityType : string!, indexes : [IndexPath]! }
 
-  type SlotWait = { key : string!, limit : number! }
   type SqlColumn = { name : string!, typeOid : number! }
   type PgNullParam = { kind : "null" }
   type PgTextParam = { kind : "text", text : string! }
@@ -150,12 +149,6 @@ orbital RowStorePostgresMaxOpenFixtureOrbital {
     countBinds : [PgBind] @description "The binds of the count statement" = []
   }
 
-  entity RowStoreGate [runtime, shared] {
-    id : string!
-    holders : [string] @description "The keys of the asks holding an open-session slot" = []
-    waiting : [SlotWait] @description "The asks waiting for a slot, oldest first" = []
-  }
-
   trait FixtureAsks -> RowStoreFlight {
     initial: idle
     state idle {
@@ -206,9 +199,6 @@ orbital RowStorePostgresMaxOpenFixtureOrbital {
   trait ReplyTimer = Pg.traits.ReplyTimer {
   }
 
-  trait OpenGate = Pg.traits.OpenGate -> RowStoreGate {
-  }
-
   trait RowStoreDriver = Pg.traits.RowStoreDriver -> RowStoreFlight {
     config {
       sslmode: "prefer"
@@ -217,7 +207,6 @@ orbital RowStorePostgresMaxOpenFixtureOrbital {
     }
     listens {
       ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
-      OpenGate.SLOT_GRANTED -> PG_SLOT_GRANTED
       FixtureAsks.READ_ASKED -> ROW_READ
       FixtureAsks.LIST_ASKED -> ROW_LIST
       FixtureAsks.SQL_ASKED -> ROWS_SQL
@@ -227,5 +216,5 @@ orbital RowStorePostgresMaxOpenFixtureOrbital {
     }
   }
 
-  page boot as RowStorePostgresMaxOpenFixtureStart -> FixtureAsks, RowStoreDriver, ReplyTimer, OpenGate
+  page boot as RowStorePostgresMaxOpenFixtureStart -> FixtureAsks, RowStoreDriver, ReplyTimer
 }
