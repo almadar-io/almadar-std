@@ -279,7 +279,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-700** [mechanical] — Two std-row-store-postgres asks used one socket at once: on the native inspectorate run (2026-12-16, `orb serve` of release 65 with `STORE_ADDRESS`, a 20-user ramp with streams) the kernel refused `os/send` and `os/close` on sock 123 from one driver row while row store-168 held a parked `os/send` on it (`socket refused: another owner has an operation in flight on it ... holder=RowsRowStoreDriver row store-168 ... (os/send key send-store-168-1, parked)`). The kernel's socket guard keeps the bytes apart, but the second ask's statement fails. Likely the pool put or take racing a finishing ask's terminate send; not yet traced. Owner: std-row-store-postgres. Reproduce: the run above, then read the serve log for `socket refused`. Prevention rung: (3) verifiers, a goldens case where a session is pooled while its own send is in flight. Pillar: 1. Severity: high. Root cause: one-off. Evidence: observed. Validate-preventable: no.
   2026-12-23 severity re-judged by one rubric, medium to high: Under concurrent load users' database statements fail when two asks share a socket.
 
-- **G-STD-701** [mechanical] — A pooled read on a session Postgres already closed waits the whole `replyTimeoutMs` before failing: reads, lists and queries take a pooled session unprobed (`PG_POOL_TAKEN -> running` with `unprobed true`), so a session the server ended (`idle_session_timeout`, 60 s by `poolIdleMs`) is found dead only when its reply never comes. Seen on the native run (2026-12-16) through a local socat forwarder to the erlang Postgres: `Fetch effect failed entity_type="ApiStreamTicket" error=the server did not reply within 5000 ms`, one ramp's p95 23.9 s. Not yet seen on the box's direct connection, where the close may arrive as EOF at once. Owner: std-row-store-postgres. Prevention rung: (3) verifiers, a goldens case where a pooled read meets a closed session. Pillar: none. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
+- **G-STD-701** [mechanical] — A pooled session Postgres already closed cost a read, list or query the whole `replyTimeoutMs` and failed it, because reads ran on a borrowed session unchecked. Fixed in std 97d35d7d8 (every pooled ask sends Sync first and runs only on `ReadyForQuery I`, else it connects fresh; 8 goldens files pass), but never run on a real Postgres, so the entry stays open. Left: a silently dead session still waits `replyTimeoutMs` before the reconnect; a session that dies after the check now fails a read instead of retrying it; every pooled read pays one more round trip; no golden takes a reconnected read through to its one statement send, fires the reply timer in `probing`, or runs list or query through it. Seen on the native run (2026-12-16) through a local socat forwarder to the erlang Postgres: `Fetch effect failed entity_type="ApiStreamTicket" error=the server did not reply within 5000 ms`, one ramp's p95 23.9 s. Not yet seen on the box's direct connection, where the close may arrive as EOF at once. Owner: std-row-store-postgres. Prevention rung: (3) verifiers, a goldens case where a pooled read meets a closed session. Pillar: none. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
 - **G-STD-702** [mechanical] — A `.lolo` run program driving std-load-ramp never ends after `LOAD_DONE`: it prints `stress: done` and stays up, so every ramp run on 2026-12-16 was killed by hand. The ramp stops its users before it finishes, so something it or std-load-user started stays live (a stream key, a think timer or a keyed HTTP client row). Owner: std-load-ramp and std-load-user. Reproduce: `orb run ~/.almadar/stress/stress-run-erlang-anon.lolo` and wait past the done line. Prevention rung: (3) verifiers, a goldens case that a finished ramp leaves no open key or timer. Pillar: none. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
@@ -599,6 +599,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Validate-preventable: no.
 
 - **G-STD-895** [owner-decision] — (16, seed; replaces GL5's "G-STD-874" draft.) Parity drops a golden step's `entity` seed (`cli/atoms/std-orb-goldens.lolo:242-246`), so the seeded keys are lost, both kernels refuse "keys-unavailable" and sign-in is never exercised under parity. Owner: almadar-std with orbital-core: std alone cannot fix it, since a persistent guest's `program/dispatch` has no way to seed an entity (ruled 2026-12-25: one optional seed, own guest only, under the open-with-rows grant; not yet built as of the plan). The parity script also drops held, config, credentials, identity and answers. Reproduction: `orb goldens --parity` on `auth/dev-personas-identity`. Prevention rung: (3) a parity case whose outcome depends on the seed.
+  - 2026-12-26: the drop is also silent. The parity script sends no `entity` (`std-orb-goldens.lolo`), so a seeded case reports `pass` when the two unseeded runs agree, and nothing says the seed was left out. Proposal: report such a case as `not comparable: seeded <id>`, counted apart from passed and failed, until a commit takes the seed (G-ORBITAL-CORE-734).
   Pillar: none. Severity: medium.
   Root cause: one-off.
   Evidence: finding.
@@ -646,7 +647,49 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-908** [mechanical] — A golden cannot send an event that carries a `GpuBuffer`: the runner refuses the payload (`driven[0].buffer (wrong-type, expected GpuBuffer)`), so the arms `STAGE_BONES` and `STAGE_DRIVEN` of `std-rasm-stage-film` with a real row, and `GRAINS_ON_CARD`, are proven only in films. Root cause: one-off. Owner: orbital-cli goldens runner. Observed 2026-12-26 while writing the goldens for driven parts; the state after the event can be set directly and is tested. Severity: low. Pillar: none. Fix: the runner takes `{ id, device, size }` as a handle, as it does in an entity.
 
-Next code: `G-STD-920`
+Next code: `G-STD-928`
+
+- **G-STD-921** [mechanical] — The held filter (a candidate `validate/required` on the start field in std-calendar-sync's push filters, not committed) is not pushed down to the store, so every push run would read the whole table (compiler's reason: "validate/required is a null check only on a field ordered against a number or a text constant"). Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`, filters at :148, :207, :340). The committed filters name `externalEventId` only; a row with no start is refused after the fetch (:161, :218) and with `limit: 1` would be fetched again next run (by reading). The held filter would also release the whole unexported backlog, past and cancelled rows included, in one chain; an empty title still blocks the queue. Possible fix: state the null check as `(!= (object/get @entity @config.startField) null)` (not run). Prevention rung: (1) validate reports a filter that cannot be pushed down.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding (by reading).
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-922** [architectural] — std-reminder-scheduler stamps the mark with a fetch then an unconditional persist update (`flow/atoms/std-reminder-scheduler.lolo:134`), so two servers can both stamp and announce, and a restart between stamp and notify loses the reminder. Owner: almadar-std. No lease check in the kernel was found (inferred).
+  Pillar: 1. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding (by reading).
+  Validate-preventable: no.
+- **G-STD-923** [mechanical] — The reminder mark (`remindedAt`) is never cleared when the reminded date changes, so a rescheduled appointment or renewed contract is never reminded again, though the field docs say "for the current date". Owner: almadar-std (`flow/atoms/std-reminder-scheduler.lolo`); only winning-11 (:1709 of its organism) resets it.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding (by reading).
+  Validate-preventable: no.
+- **G-STD-924** [mechanical] — A client INIT on a route page reaches the program-wide reminder scheduler; in `scanning`, `INIT -> idle` (`flow/atoms/std-reminder-scheduler.lolo:151`) drops the pending announcement after the mark was written. Owner: almadar-std. That the mount delivers INIT to the shared instance is inferred.
+  Pillar: 1. Severity: low.
+  Root cause: one-off.
+  Evidence: latent (by reading).
+  Validate-preventable: no.
+- **G-STD-925** [mechanical] — One row whose stamp fails stops the reminder scan at that row on every tick (`limit 1`), so no later row is reminded. Owner: almadar-std (`flow/atoms/std-reminder-scheduler.lolo`).
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding (by reading).
+  Validate-preventable: no.
+- **G-STD-926** [architectural] — A list whose first load fails shows nothing unless its composer has a view or a `failed` arm: std-browse's first-load failure only emits BROWSE_SCENE "failed" (`ui/core/atoms/std-browse.lolo:179-180`; only a refetch failure toasts, :274-275). 179 of 882 `BrowseItemModel` instances in 33 files have no view (127 listen only to "loaded", 42 read `[]` as "no rows", e.g. restaurant-pos-rasm :129/:348/:501); counts are from a line-based scan. Owner: almadar-std, composers in almadar-behaviors. A sweep with a notice view (`BrowseItemLoadNotice`) is in progress. Prevention rung: (1) a validate rule that a model able to emit `failed` has a listener with a `failed` arm.
+  Pillar: 3. Severity: high.
+  Root cause: one-off.
+  Evidence: finding (by reading).
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-927** [mechanical] — Background-tick lints: the two findings are drafted but not mounted, and the existing check is dead. `cli/atoms/std-orb-lint-tick-requires-runtime.lolo` reads tick key `background` while the IR serialises `runsInBackground` (orbital-core `state_machine.rs:365-370`), so ORB_TICK_BACKGROUND_UNKEYED_PERSISTENT never fired (its goldens use the wrong key too). A text sweep, not the lint, gives 175 sites of ORB_TICK_BACKGROUND_UNOWNED (route-page tick, no stepOwner), 14 of ORB_TICK_NEVER_FIRES (persistent entity never created) and 23 of the unkeyed-persistent warning. Mounting needs `OrbLintInput.LINT_OWNERS` lines in `std-orb-lint-engine.lolo:936` and `std-orb-lint-worker-d.lolo:167`. Related: G-BEHAVIORS-495. Owner: almadar-std.
+  Pillar: 1. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding (by reading; nothing run).
+  Validate-preventable: yes (`orb validate` rule).
+
+- **G-STD-920** [architectural] — std-reminder-scheduler's "find what is due" scan runs once per row of the entity its trait is bound to, so one firing does the same work N times. Owner: almadar-std (`flow/atoms/std-reminder-scheduler.lolo`, trait `-> @rebindable ReminderRunLog`, persistent; consumers rebind it at each `->`, so the fix reaches almadar-behaviors call sites). The kernel does what EXEC-TICK-5 says (`kernel/ticks.rs`, `tick_rows`). Each run fetches the same `limit: 1` head; when the mark write is refused every run retries it. Symptom: five passes of `scanCycle` in one quarter hour (the five bound rows are inferred, not counted). A bound persistent entity with no rows never scans. Reproduction: bind the scheduler over five rows, refuse the mark write, run one tick pass, count write attempts. Fix direction (owner call): tick on a `[runtime]` entity that ticks once. Related: G-CROSS-1077, G-CROSS-812. Prevention rung: (3) verifiers: a golden expecting one write attempt.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-919** [owner-decision] — `OAuthGrant` rows are readable by any signed-in viewer. Owner: almadar-std (the atom declaring `OAuthGrant`). Source: nextlist.md B24 side item, p-secrets.md; the policy was not re-read here. Prevention rung: (2) `orb validate` (owner-scope lint).
   Pillar: none. Severity: critical.
