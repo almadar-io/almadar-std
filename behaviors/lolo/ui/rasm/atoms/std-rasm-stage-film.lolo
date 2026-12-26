@@ -14,8 +14,8 @@ type StageFaceKey = { at : number!, ms : number!, shapes : Map string number, lo
 type StageHabit = { every : number!, keys : [StageFaceKey]! }
 type StageFace = { keys : [StageFaceKey]?, habit : string?, during : [StageSpan]? }
 type StageShift = { name : string!, by : number! }
-type StageRole = { url : string!, tall : number!, tint : string? }
 type StageCarry = { id : string!, url : string!, bone : string!, w : number!, x : number!, y : number!, z : number!, rx : number!, ry : number!, rz : number!, seen : [StageSpan]? }
+type StageRole = { url : string!, tall : number!, tint : string?, carries : [StageCarry]? }
 type StageActor = { id : string!, role : string?, url : string?, tall : number?, marks : [StageMark]!, acts : [StageAct]!, tint : string?, seen : [StageSpan]?, faces : [StageFace]?, carries : [StageCarry]? }
 type StageStand = { id : string!, x : number!, y : number!, z : number!, yaw : number! }
 type StageMatter = { color : string!, rough : number!, metal : number!, glow : number!, surface : string?, tile : number?, over : StageCover?, mirrors : number?, map : string?, wgsl : string?, program : string?, opacity : number? }
@@ -133,7 +133,7 @@ orbital RasmStageFilmOrbital {
         (set @entity.bones ?bones)
         (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
           (let ((cast : [StageActor] (array/flatten (array/map @reels (fn r @r.cast)))))
-            (let ((bad : StageBones? (array/find ?bones (fn b (not (array/some @cast (fn c (and (= @c.id @b.of) (or (= @b.thing null) (array/some (default @c.carries []) (fn q (= @q.id @b.thing)))))))))))
+            (let ((bad : StageBones? (array/find ?bones (fn b (not (array/some @cast (fn c (and (= @c.id @b.of) (or (= @b.thing null) (let ((ro : StageRole? (object/get @config.roles (default @c.role "") null))) (array/some (default @c.carries (if (= @ro null) [] (default @ro.carries []))) (fn q (= @q.id @b.thing))))))))))))
                   (over (>= (- (time/epoch-ms @now) @entity.startMs) (+ 1000 (array/reduce @reels 0 (fn (a r) @r.ms))))))
               (do
                 (when (!= @bad null) (emit STAGE_BONES_REFUSED { of: @bad.of, thing: @bad.thing }))
@@ -222,8 +222,9 @@ orbital RasmStageFilmOrbital {
                         (shaped (if (= @c.faces null) {} { shapes: (array/reduce @shifts @rest (fn (acc q) (object/set @acc @q.name (math/max 0 (math/min 1 (+ (default (object/get @acc @q.name) 0) @q.by)))))) }))
                         (mine : [StageBones] (array/filter @entity.bones (fn b (= @b.of @c.id))))
                         (own : StageBones? (array/find @entity.bones (fn b (and (= @b.of @c.id) (= @b.thing null)))))
-                        (carried : [StageCarry] (array/filter (default @c.carries []) (fn q (or (= @q.seen null) (array/some (default @q.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))))
-                        (inHand (if (= @c.carries null) {} { carries: (array/map (array/filter @carried (fn q (not (array/some @entity.bones (fn b (and (= @b.of @c.id) (= @b.thing @q.id))))))) (fn q { bone:@q.bone, items: [{ type: draw-group, id: (str/concat @config.id ":held:" @c.id ":" @q.id), position: { x: @q.x, y: @q.y, z: @q.z }, rotation: [@q.rx, @q.ry, @q.rz], items: [{ type: draw-sprite, id: (str/concat @config.id ":thing:" @c.id ":" @q.id), position: { x: 0, y: 0, z: 0 }, asset: { url: @q.url, dimension: "3d" }, width: @q.w }] }] })) }))
+                        (holds : [StageCarry]? (if (or (!= @c.carries null) (= @role null)) @c.carries @role.carries))
+                        (carried : [StageCarry] (array/filter (default @holds []) (fn q (or (= @q.seen null) (array/some (default @q.seen []) (fn sp (and (>= @t @sp.from) (< @t @sp.to))))))))
+                        (inHand (if (= @holds null) {} { carries: (array/map (array/filter @carried (fn q (not (array/some @entity.bones (fn b (and (= @b.of @c.id) (= @b.thing @q.id))))))) (fn q { bone:@q.bone, items: [{ type: draw-group, id: (str/concat @config.id ":held:" @c.id ":" @q.id), position: { x: @q.x, y: @q.y, z: @q.z }, rotation: [@q.rx, @q.ry, @q.rz], items: [{ type: draw-sprite, id: (str/concat @config.id ":thing:" @c.id ":" @q.id), position: { x: 0, y: 0, z: 0 }, asset: { url: @q.url, dimension: "3d" }, width: @q.w }] }] })) }))
                         (body : [node] [(object/merge (object/merge (object/merge (object/merge { type: draw-sprite, id: (str/concat @config.id ":body:" @c.id), position: { x: 0, y: 0, z: 0 }, asset: { url: (default @c.url (if (= @role null) "" @role.url)), dimension: "3d" }, width: (default @c.tall (if (= @role null) 1 @role.tall)), animation: @act.clip, play: @playing } (if (= @own null) { anchor: "ground" } { rotation: 0, bones: { buffer: @own.buffer, offset: @own.offset } })) @tinted) @shaped) @inHand)])
                         (loose : [node] (array/flatten (array/map @mine (fn b (array/map (array/filter @carried (fn q (= @q.id @b.thing))) (fn q { type: draw-sprite, id: (str/concat @config.id ":loose:" @c.id ":" @q.id), position: { x: 0, y: 0, z: 0 }, rotation: 0, asset: { url: @q.url, dimension: "3d" }, width: @q.w, bones: { buffer: @b.buffer, offset: @b.offset } })))))))
                     ;; Bones already place the body in the stage, so it stands outside the actor's placed and gliding group.
@@ -439,7 +440,7 @@ fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<
         @tier "policy"
       roles : Map string StageRole = {}
         @label "Cast table"
-        @description "Who can act: each role's model, how tall it stands and its tint. An actor names its role; a height or a tint of its own goes before the role's."
+        @description "Who can act: each role's model, how tall it stands, its tint and the things it holds. An actor names its role; a height, a tint or a list of things of its own goes before the role's, and an empty list puts everything down."
         @tier "domain"
       habits : Map string StageHabit = {}
         @label "Habits of a face"

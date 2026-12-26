@@ -188,7 +188,7 @@ orbital PhysicsGrainsOrbital {
         @tier "domain"
       sheets : [GrainSheet] = []
         @label "Sheets"
-        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners or at all four as an awning. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 or 1 stripe is color alone. It hangs from the second from on, blows in the wind and lies on the solids and the ground."
+        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners or at all four as an awning. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 is color alone, 1 is color with a hem of late along its sides and foot. It hangs from the second from on, blows in the wind and lies on the solids and the ground."
         @tier "domain"
       solids : [GrainSolid] = []
         @label "Solids"
@@ -449,7 +449,7 @@ fn cloth(i : u32, phase : u32) {
     }
     state[i] = vec4(p, 0.0); return;
   }
-  let face = state[3u * n + i].xyz; let q = spot(k, s); let other = s.colour.w > 1.0 && u32(min(q.x, 0.9999) * s.colour.w) % 2u == 1u;
+  let face = state[3u * n + i].xyz; let q = spot(k, s); let hem = s.colour.w == 1.0 && (min(q.x, 1.0 - q.x) < 0.07 || q.y > 0.96); let other = hem || (s.colour.w > 1.0 && u32(min(q.x, 0.9999) * s.colour.w) % 2u == 1u);
   let tint = vec3<u32>(clamp(select(s.colour.xyz, s.late.xyz, other), vec3(0.0), vec3(1.0)) * 255.0); let words = array(me.x, me.y, me.z, 0.0, face.x, face.y, face.z, f32(1u + tint.x + 256u * tint.y + 65536u * tint.z));
   for (var w = 0u; w < 8u; w = w + 1u) { atomicStore(&out[16u * s.first + 8u * k + w], bitcast<u32>(words[w])); }
 }
