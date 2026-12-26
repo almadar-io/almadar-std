@@ -610,7 +610,48 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: no.
 
-Next code: `G-STD-896`
+- **G-STD-896** [mechanical] — The Traces page shows "No behavior is traced" for up to a figure window after a launchpad restart. Owner: almadar-std (launchpad Traces page). Symptom: the page reads as if tracing were off. Reproduction: restart the launchpad and open Traces at once. Prevention rung: none in validate; a golden for the state before the first figure window.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-897** [architectural] — Two launchpads on one machine share `~/.almadar/launchpad/traces/` and can overwrite each other's rows. Owner: almadar-std (`std-row-store-file`, `std-perf-report`). Symptom (by reading): the file driver reads the whole file then renames a new one over it with no lock, so concurrent updates are lost; fixed slot ids also collide, so one launchpad overwrites the other's rows even without a race. Reproduction: none run. Prevention rung: none in validate; a test with two writers on one folder.
+  Pillar: 1. Severity: low.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+- **G-STD-898** [mechanical] — The mock dataset sampler text is written six times inside `std-mock-seed.lolo`, so a fix must be made six times. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`). Reproduction: search the file for `array/range 400`. Prevention rung: none in validate.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-899** [mechanical] — Traces page: two edge labels overlap on the second row of the Home kernel-path graph, and per-minute labels are one hour behind the machine clock. Owner: almadar-std (launchpad Traces page). Reproduction: open Traces on the launchpad with traffic. Prevention rung: none in validate; a screenshot check.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-900** [mechanical] — The launchpad's self-trace is still off (`SelfTrace.traceSelf` defaults false): turn it on only after the recorder's write cost is fixed and watched live. Owner: almadar-std (`dev/organisms/std-launchpad.lolo`). Symptom: the launchpad's own work does not appear on the Traces page. Reproduction: open Traces on a default launchpad. Prevention rung: none in validate.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-901** [mechanical] — `std-rasm-range` draws no label, silently, when its look names no text colour or font. Owner: almadar-std (`ui/rasm/atoms/std-rasm-range.lolo:103`, and the same test at :168, :235, :302). Symptom: the label is missing and nothing says why. Reproduction: give a range a `track` look without `textColor` and open it. Prevention rung: (2) `orb validate` should refuse it.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-902** [mechanical] — `std-guest-session` hashes the whole program on every open (`guestOpenKey`, `dev/atoms/std-guest-session.lolo:402`, :504, :724), about 1 s for a 20 MB program; live opens never read the key. Owner: almadar-std. Moving the hash to the mock arm saves it for live opens only; a mock open needs a content digest that travels with the program value, which no operator answers today. Reproduction: open a large program; the 1 s figure was not re-measured by the code read. Prevention rung: none in validate.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-903** [mechanical] — `std-mock-seed` silently drops everything past 400 frames: the sampler walks a row with `(array/reduce (array/range 400) ...)` and ends with frames still on its stack without a word. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`). Symptom: a large declared shape is seeded partly empty. Reproduction: by reading; a row needing more than 400 sampler frames. Prevention rung: (3) a golden that expects a named failure past the limit.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+
+Next code: `G-STD-904`
 
 - **G-STD-882** [architectural] — A page connection whose reader has stopped is not closed: its `ServerSse` row stays alive and refuses every message once its mailbox is full. Owner: almadar-std (`behaviors/lolo/net/organisms/std-http-server.lolo` `ServerSse`, `ServerLiveFeed`). Observed 2026-12-25 on `orb-dev serve` of `narration-fishing.lolo` after 9 hours with browser windows left open: `an owner's mailbox is full: the message is refused owner=ServerSse#sse-33 message:deliver:ServerSse:SSE_SEND bound=65536`, many times a second, while the server used about 60% of a core. That page gets no further updates and nothing tells it to reconnect. Not proven: whether the reader was asleep, closed or only slow; the volume may come from G-ORBITAL-CORE-628. Reproduce: serve a page with a live feed, stop reading its event stream without closing the socket, and keep the feed sending. Prevention rung: (3) the verifiers (a server golden with a stalled reader).
   Pillar: none. Severity: medium. Root cause: one-off.
@@ -967,9 +1008,6 @@ Next code: `G-STD-896`
 - **G-STD-517** [mechanical] — `browser/beacon` was retired with the other http effects on 2026-10-29 (no kernel runner, no web shell answer), but `canonical-operators.json` still lists it, so `orb validate` accepted a program calling it. std-analytics kept calling it, every pageview failed silently, and orb.almadar.io, almadar.io and osama.almadar.io stopped reporting. std-analytics now posts through `os/fetch` (2026-12-01, goldens `spec/ops/analytics.replay.goldens.json`). Left: drop `browser/beacon` from the operator table and from the lint atoms that still check its arguments (std-orb-lint-oauth, -browser-effects, -input, -keyed-call-keys, with their goldens), so validate refuses the call. Prevention rung: (2) `orb validate` (a retired operator is not in the table). Pillar: none. Severity: medium. Root cause: OS1.
 
 - **G-STD-515** [mechanical] — In Clay Print's Arabic pages, body text draws common symbols (✓ U+2713, ○ U+25CB, ◐ U+25D0) as empty boxes: the Arabic body face has no glyph for them and the canvas font stack names no fallback, while the display face used by buttons draws ○ and the Latin body face draws all three. Seen on orb.almadar.io/ar in the build chapter's demo rows (2026-12-01); the Arabic copy now spells those states in words instead. Owner: almadar-std (`ui/rasm/organisms/std-rasm-system-clay-print.lolo` font stacks, and any system with an Arabic body face). Fix: a symbol-capable fallback in each body font stack. Reproduce: an Arabic catalog line holding ✓ in a Clay Print body text. Prevention rung: (3) the verifiers (a render probe that every catalog string's glyphs resolve in its face). Pillar: none. Severity: low. Root cause: OS14.
-
-- **G-STD-512** [mechanical] — `std-rasm-image-cycle`, `std-rasm-wizard` and `std-rasm-theme-cycle` send `RASM_TEXT_KEY` without the count `n` that `std-rasm-text` takes since 2026-12-01, so a caption or label key that comes back in one dispatch (A, B, A) is collapsed as a repeat (EXEC-QUEUE-4) and the text stays on B. Found on the Orb home's tips balloon (std-rasm-tips), which showed chapter 12's line on load until it stamped each line with a count. Owner: almadar-std (`ui/rasm/atoms`). Fix: each emitter keeps a said-count in its entity and sends it as `n`. Reproduce: a probe whose driver emits three steps A, B, A in one transition into one of these atoms and a sink on `RASM_TEXT_KEY`; the sink ends on B. Prevention rung: (3) the verifiers (`orb verify-walk` reports `VERIFY_REPEATED_ASK_COLLAPSED`). Pillar: none. Severity: low. Root cause: OS15.
-  2026-12-23 sweep: stale suspect, to confirm before work: image-cycle, wizard, theme-cycle now send n: @entity.said.
 
 - **G-STD-511** [mechanical] — `std-rasm-image-cycle`'s generated tests fail 6 of 8: its `empty` knob has no default, so every `GALLERY_SHOW` with no caption at that position emits `RASM_TEXT_KEY` with a null key (`key (null, expected messagekey)`). Owner: almadar-std (`ui/rasm/atoms/std-rasm-image-cycle.lolo`). Fix: a catalog default for `empty`, as std-rasm-tips has. Reproduce: `orb-dev test behaviors/lolo/ui/rasm/atoms/std-rasm-image-cycle.lolo`. Prevention rung: (2) `orb validate` (a `MessageKey` knob read into a required payload field without a default). Pillar: none. Severity: medium. Root cause: OS15.
   2026-12-23 sweep: stale suspect, to confirm before work: empty knob now defaults to "image-cycle.empty".
@@ -1520,6 +1558,7 @@ Next code: `G-STD-896`
   Root cause: one-off.
   Evidence: observed.
   Validate-preventable: no.
+  Occurrence 2026-12-25: it hid two unproven cases.
 - **G-STD-851** [mechanical] — std-mock-seed asks an access check with an empty entity name for a skipped `[runtime]` store. Owner: almadar-std (`dev/atoms/std-mock-seed.lolo`, the `access-check` at :466). Symptom: the trace of `mock-seed-restamp` case `restamp-a-runtime-store-is-skipped-and-a-keyed-store-still-restamps` shows `AC_FAILED "access-check: `` is not an entity of this program"`; the run continues and the golden does not check it. Cause not investigated (atom defect is probable, not proven). Reproduction: replay that case and read the trace. Prevention rung: (3) the golden asserting no AC_FAILED.
   Pillar: none. Severity: low.
   Root cause: one-off.
