@@ -459,6 +459,20 @@
         "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 2 }, { "label": "won", "value": 1 }], "series": [{ "name": "x", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 1 }] }, { "name": "y", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 0 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
     },
     {
+      "id": "split-by-a-number-field-names-each-series-by-the-value-text",
+      "config": { "categoryField": "status", "splitBy": "code" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "code": 200 }, { "id": "b", "status": "open", "code": 500 }, { "id": "c", "status": "won", "code": 200 }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 2 }, { "label": "won", "value": 1 }], "series": [{ "name": "200", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 1 }] }, { "name": "500", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 0 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "control-unset-split-by-draws-no-series",
+      "config": { "categoryField": "status" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "code": 200 }, { "id": "c", "status": "won", "code": 500 }], "totalCount": 2 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 1 }, { "label": "won", "value": 1 }], "series": [], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
       "id": "hour-period-buckets-by-the-hour",
       "config": { "timeAxis": true, "timeField": "date", "period": "hour" },
       "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
