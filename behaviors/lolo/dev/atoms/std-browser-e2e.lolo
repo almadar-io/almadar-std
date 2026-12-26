@@ -684,7 +684,9 @@ orbital BrowserE2eOrbital {
       PAGE_LOADED -> running when (= @entity.stage "sweep-back")
         (emit E2E_SWEEP_NEXT {})
 
-      PAGE_FAILED -> running when (or (= @entity.stage "sweep-click") (= @entity.stage "sweep-mark") (= @entity.stage "sweep-before") (= @entity.stage "sweep-after") (= @entity.stage "sweep-esc") (= @entity.stage "sweep-state") (= @entity.stage "sweep-back"))
+      PAGE_FAILED -> running when (= @entity.stage "sweep-back")
+        (emit E2E_FAIL { message: (str/concat "the sweep could not reload " @entity.sweepUrl ": " ?error " (" ?code ")") })
+      PAGE_FAILED -> running when (or (= @entity.stage "sweep-click") (= @entity.stage "sweep-mark") (= @entity.stage "sweep-before") (= @entity.stage "sweep-after") (= @entity.stage "sweep-esc") (= @entity.stage "sweep-state"))
         (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: \"" @entity.label "\" on " @entity.sweepUrl ": " ?error)))
         (set @entity.sweepAt (+ @entity.sweepAt 1))
         (set @entity.stage "sweep-back")
