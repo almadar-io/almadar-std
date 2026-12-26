@@ -36,10 +36,10 @@ orbital AnswerCacheOrbital {
       CLEAR -> idle
         (kv/scan @config.store "" { emit: { success: CACHE_LISTED, failure: CACHE_MISSED } })
       CACHE_LISTED -> idle when (> (array/len ?value.entries) 0)
-        (kv/batch @config.store (array/map ?value.entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
+        (kv/batch @config.store (array/map ?value.entries (fn e { kind: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
       CACHE_LISTED -> idle when (= (array/len ?value.entries) 0)
       CACHE_OTHERS_LISTED -> idle when (array/some ?value.entries (fn e (not (str/startsWith (object/get @e key "") (str/concat "v2:" @entity.swept ":")))))
-        (kv/batch @config.store (array/map (array/filter ?value.entries (fn e (not (str/startsWith (object/get @e key "") (str/concat "v2:" @entity.swept ":"))))) (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
+        (kv/batch @config.store (array/map (array/filter ?value.entries (fn e (not (str/startsWith (object/get @e key "") (str/concat "v2:" @entity.swept ":"))))) (fn e { kind: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
       CACHE_OTHERS_LISTED -> idle when (not (array/some ?value.entries (fn e (not (str/startsWith (object/get @e key "") (str/concat "v2:" @entity.swept ":"))))))
     }
 
