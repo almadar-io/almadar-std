@@ -63,6 +63,37 @@
         }
       ],
       "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}
+    },
+    {
+      "id": "a record needing more than 400 walk steps is sampled whole",
+      "steps": [
+        {
+          "event": "SAMPLE_BATCH",
+          "payload": {"jobs": [{"name": "Board", "count": 1, "runtime": false, "identity": false, "fields": [{"name": "grid", "type": "array", "required": true, "nullable": false, "items": {"type": "array", "nullable": false, "items": {"type": "array", "nullable": false, "items": {"type": "object", "required": true, "nullable": false, "properties": {
+            "v": {"name": "v", "type": "string", "required": true, "mock": "V, V"},
+            "o01": {"name": "o01", "type": "string", "mock": "", "nullable": false}, "o02": {"name": "o02", "type": "string", "mock": "", "nullable": false}, "o03": {"name": "o03", "type": "string", "mock": "", "nullable": false}, "o04": {"name": "o04", "type": "string", "mock": "", "nullable": false}, "o05": {"name": "o05", "type": "string", "mock": "", "nullable": false}, "o06": {"name": "o06", "type": "string", "mock": "", "nullable": false}, "o07": {"name": "o07", "type": "string", "mock": "", "nullable": false}, "o08": {"name": "o08", "type": "string", "mock": "", "nullable": false}, "o09": {"name": "o09", "type": "string", "mock": "", "nullable": false}, "o10": {"name": "o10", "type": "string", "mock": "", "nullable": false}, "o11": {"name": "o11", "type": "string", "mock": "", "nullable": false}, "o12": {"name": "o12", "type": "string", "mock": "", "nullable": false}, "o13": {"name": "o13", "type": "string", "mock": "", "nullable": false}}}}}}]}]},
+          "expect": {"fired": true, "emits": [{"event": "ROWS_BATCH_DONE", "payload": {"rows": [[{"id": "Board-1", "grid": [
+            [[{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}]],
+            [[{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}]],
+            [[{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}], [{"v": "V"}, {"v": "V"}, {"v": "V"}]]]}]]}}]}
+        }
+      ],
+      "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed"}
+    },
+    {
+      "id": "a record past the walk step bound leaves its entity out and lists it as skipped",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {"orbitals": [{"entity": {"name": "Board", "persistence": "persistent", "browser": false, "fields": [{"name": "id", "type": "string", "required": true}, {"name": "grid", "type": "array", "required": true, "items": {"type": "array", "nullable": false, "items": {"type": "array", "nullable": false, "items": {"type": "object", "required": true, "nullable": false, "properties": {"a": {"name": "a", "type": "string", "required": true}, "b": {"name": "b", "type": "string", "required": true}}}}}}], "collection": "boards"}}]},
+            "count": 1, "seed": 42, "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {"fired": true, "emits": [{"event": "DATASET_PLANNED", "payload": {"skipped": [{"entity": "Board", "reason": "its record needs more than 20 walk steps, so no row of it was made"}], "rows": [{"entity": "Board", "rows": []}]}}], "neverEmits": ["DATASET_FAILED"]}
+        }
+      ],
+      "config": {"seedOrbital": "SeedOrbital", "seedTrait": "MockSeed", "walkSteps": 20},
+      "defaults": ["MockStream"]
     }
   ]
 }
