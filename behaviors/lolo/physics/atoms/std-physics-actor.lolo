@@ -67,7 +67,7 @@ orbital PhysicsActorOrbital {
       ACTOR_READ -> failed when (< (array/len @payload.skins) 1)
         (emit ACTOR_FAILED { message: "the model has no skin" })
       ACTOR_SHAPED -> loading
-        (emit ACTOR_PREPARE { tag: @config.actor, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @config.clips, parts: @payload.parts, tall: (default (/ @config.tall @config.side) 0) })
+        (emit ACTOR_PREPARE { tag: @config.actor, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @config.clips, parts: (array/concat @payload.parts @config.hangs), tall: (default (/ @config.tall @config.side) 0) })
       ACTOR_NEEDS -> loading
         (emit ACTOR_BYTES { tag: @config.actor, accessors: @payload.accessors })
       ACTOR_GIVEN -> loading
@@ -162,6 +162,10 @@ orbital PhysicsActorOrbital {
       clips : [string] = []
         @label "Clips"
         @description "The animation clips the timeline names."
+        @tier "domain"
+      hangs : [FigPart] = []
+        @label "Hanging parts"
+        @description "Bones of the model that no clip moves, such as the skirt of a coat or a plait, one part each with loose: they hang on the body and swing. Sizes in metres and kilograms of this actor, from the body outwards."
         @tier "domain"
       grips : [PhysGrip] = []
         @label "Grips"
