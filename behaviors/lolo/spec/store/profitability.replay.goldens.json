@@ -6,7 +6,9 @@
     {
       "id": "groups-revenue-labour-and-costs-into-per-group-and-total-p-and-l",
       "now": 1700000000000,
-      "defaults": ["ProfitCostReader"],
+      "defaults": [
+        "ProfitCostReader"
+      ],
       "config": {
         "revenueGroupField": "group",
         "laborGroupField": "group",
@@ -414,41 +416,289 @@
       ]
     },
     {
-      "id": "a-second-request-while-one-runs-is-refused-busy",
+      "id": "a-second-request-while-one-runs-waits-its-turn",
       "now": 1700000000000,
       "steps": [
         {
           "event": "COMPUTE_PROFITABILITY",
-          "payload": {
+          "from": "closing",
+          "entity": {
+            "id": "r",
             "key": "k1",
             "scope": "c1",
-            "periodStart": "2026-01-01",
-            "periodEnd": "2026-01-31"
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": []
           },
-          "expect": {
-            "fired": true,
-            "state": "revenue"
-          }
-        },
-        {
-          "event": "COMPUTE_PROFITABILITY",
-          "from": "revenue",
           "payload": {
             "key": "k2",
-            "scope": "",
+            "scope": "c2",
             "periodStart": "",
             "periodEnd": ""
           },
           "expect": {
-            "fired": true,
+            "state": "closing",
+            "entity": {
+              "key": "k1",
+              "waiting": [
+                {
+                  "key": "k2",
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-same-request-waits-once",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "COMPUTE_PROFITABILITY",
+          "from": "labor",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "payload": {
+            "key": "k2",
+            "scope": "c2",
+            "periodStart": "",
+            "periodEnd": ""
+          },
+          "expect": {
+            "state": "labor",
+            "entity": {
+              "waiting": [
+                {
+                  "key": "k2",
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-start-does-not-drop-a-run-revenue",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "revenue",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "expect": {
             "state": "revenue",
+            "entity": {
+              "key": "k1",
+              "waiting": [
+                {
+                  "key": "k2",
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-start-does-not-drop-a-run-labor",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "labor",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "labor",
+            "entity": {
+              "key": "k1",
+              "waiting": [
+                {
+                  "key": "k2",
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-start-does-not-drop-a-run-closing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "INIT",
+          "from": "closing",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "closing",
+            "entity": {
+              "key": "k1",
+              "waiting": [
+                {
+                  "key": "k2",
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-run-serves-the-next",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "ProfitReadFailed",
+          "from": "labor",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "payload": {
+            "error": "gone",
+            "code": "read"
+          },
+          "expect": {
+            "state": "idle",
             "emits": [
               {
                 "event": "PROFITABILITY_FAILED",
                 "payload": {
+                  "key": "k1",
+                  "code": "read",
+                  "error": "gone"
+                }
+              },
+              {
+                "event": "PROFITABILITY_NEXT"
+              }
+            ]
+          }
+        },
+        {
+          "event": "PROFITABILITY_NEXT",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "key": "k1",
+            "scope": "c1",
+            "periodStart": "",
+            "periodEnd": "",
+            "rows": [],
+            "waiting": [
+              {
+                "key": "k2",
+                "scope": "c2",
+                "periodStart": "",
+                "periodEnd": ""
+              }
+            ]
+          },
+          "expect": {
+            "entity": {
+              "waiting": []
+            },
+            "emits": [
+              {
+                "event": "COMPUTE_PROFITABILITY",
+                "payload": {
                   "key": "k2",
-                  "code": "busy",
-                  "error": "A profitability computation is already running"
+                  "scope": "c2",
+                  "periodStart": "",
+                  "periodEnd": ""
                 }
               }
             ]
@@ -631,20 +881,59 @@
         "revenueGroupField": "group"
       },
       "steps": [
-        { "event": "COMPUTE_PROFITABILITY", "payload": { "key": "k1", "scope": "", "periodStart": "", "periodEnd": "" }, "expect": { "fired": true, "state": "revenue" } },
+        {
+          "event": "COMPUTE_PROFITABILITY",
+          "payload": {
+            "key": "k1",
+            "scope": "",
+            "periodStart": "",
+            "periodEnd": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "revenue"
+          }
+        },
         {
           "event": "ProfitRevenueRead",
           "from": "revenue",
           "payload": {
             "data": [
-              { "id": "i1", "amount": 600, "status": "paid", "group": "a", "scope": "", "date": "2026-01-05" },
-              { "id": "i2", "amount": 400, "status": "paid", "scope": "", "date": "2026-01-06" }
+              {
+                "id": "i1",
+                "amount": 600,
+                "status": "paid",
+                "group": "a",
+                "scope": "",
+                "date": "2026-01-05"
+              },
+              {
+                "id": "i2",
+                "amount": 400,
+                "status": "paid",
+                "scope": "",
+                "date": "2026-01-06"
+              }
             ],
             "totalCount": 2
           },
-          "expect": { "fired": true, "state": "labor" }
+          "expect": {
+            "fired": true,
+            "state": "labor"
+          }
         },
-        { "event": "ProfitLaborRead", "from": "labor", "payload": { "data": [], "totalCount": 0 }, "expect": { "fired": true, "state": "closing" } },
+        {
+          "event": "ProfitLaborRead",
+          "from": "labor",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "closing"
+          }
+        },
         {
           "event": "PROFITABILITY_LABOR_STAGED",
           "from": "closing",
@@ -657,8 +946,32 @@
                 "event": "PROFITABILITY_SETTLE",
                 "payload": {
                   "rows": [
-                    { "group": "", "revenue": 400, "laborCost": 0, "otherCost": 0, "profit": 0, "marginPercent": 0, "workedHours": 0, "billableHours": 0, "standardValue": 0, "realizationRate": 0, "utilization": 0 },
-                    { "group": "a", "revenue": 600, "laborCost": 0, "otherCost": 0, "profit": 0, "marginPercent": 0, "workedHours": 0, "billableHours": 0, "standardValue": 0, "realizationRate": 0, "utilization": 0 }
+                    {
+                      "group": "",
+                      "revenue": 400,
+                      "laborCost": 0,
+                      "otherCost": 0,
+                      "profit": 0,
+                      "marginPercent": 0,
+                      "workedHours": 0,
+                      "billableHours": 0,
+                      "standardValue": 0,
+                      "realizationRate": 0,
+                      "utilization": 0
+                    },
+                    {
+                      "group": "a",
+                      "revenue": 600,
+                      "laborCost": 0,
+                      "otherCost": 0,
+                      "profit": 0,
+                      "marginPercent": 0,
+                      "workedHours": 0,
+                      "billableHours": 0,
+                      "standardValue": 0,
+                      "realizationRate": 0,
+                      "utilization": 0
+                    }
                   ]
                 }
               }
@@ -671,24 +984,74 @@
       "id": "counts-every-status-the-revenue-status-values-knob-lists",
       "now": 1700000000000,
       "config": {
-        "revenueStatusValues": ["sent", "paid"]
+        "revenueStatusValues": [
+          "sent",
+          "paid"
+        ]
       },
       "steps": [
-        { "event": "COMPUTE_PROFITABILITY", "payload": { "key": "k1", "scope": "", "periodStart": "", "periodEnd": "" }, "expect": { "fired": true, "state": "revenue" } },
+        {
+          "event": "COMPUTE_PROFITABILITY",
+          "payload": {
+            "key": "k1",
+            "scope": "",
+            "periodStart": "",
+            "periodEnd": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "revenue"
+          }
+        },
         {
           "event": "ProfitRevenueRead",
           "from": "revenue",
           "payload": {
             "data": [
-              { "id": "i1", "amount": 600, "status": "paid", "group": "", "scope": "", "date": "2026-01-05" },
-              { "id": "i2", "amount": 400, "status": "sent", "group": "", "scope": "", "date": "2026-01-06" },
-              { "id": "i3", "amount": 900, "status": "draft", "group": "", "scope": "", "date": "2026-01-07" }
+              {
+                "id": "i1",
+                "amount": 600,
+                "status": "paid",
+                "group": "",
+                "scope": "",
+                "date": "2026-01-05"
+              },
+              {
+                "id": "i2",
+                "amount": 400,
+                "status": "sent",
+                "group": "",
+                "scope": "",
+                "date": "2026-01-06"
+              },
+              {
+                "id": "i3",
+                "amount": 900,
+                "status": "draft",
+                "group": "",
+                "scope": "",
+                "date": "2026-01-07"
+              }
             ],
             "totalCount": 3
           },
-          "expect": { "fired": true, "state": "labor" }
+          "expect": {
+            "fired": true,
+            "state": "labor"
+          }
         },
-        { "event": "ProfitLaborRead", "from": "labor", "payload": { "data": [], "totalCount": 0 }, "expect": { "fired": true, "state": "closing" } },
+        {
+          "event": "ProfitLaborRead",
+          "from": "labor",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "closing"
+          }
+        },
         {
           "event": "PROFITABILITY_LABOR_STAGED",
           "from": "closing",
@@ -701,7 +1064,19 @@
                 "event": "PROFITABILITY_SETTLE",
                 "payload": {
                   "rows": [
-                    { "group": "", "revenue": 1000, "laborCost": 0, "otherCost": 0, "profit": 0, "marginPercent": 0, "workedHours": 0, "billableHours": 0, "standardValue": 0, "realizationRate": 0, "utilization": 0 }
+                    {
+                      "group": "",
+                      "revenue": 1000,
+                      "laborCost": 0,
+                      "otherCost": 0,
+                      "profit": 0,
+                      "marginPercent": 0,
+                      "workedHours": 0,
+                      "billableHours": 0,
+                      "standardValue": 0,
+                      "realizationRate": 0,
+                      "utilization": 0
+                    }
                   ]
                 }
               }
@@ -714,23 +1089,65 @@
       "id": "control-a-status-outside-the-revenue-status-values-list-is-not-counted",
       "now": 1700000000000,
       "config": {
-        "revenueStatusValues": ["paid"]
+        "revenueStatusValues": [
+          "paid"
+        ]
       },
       "steps": [
-        { "event": "COMPUTE_PROFITABILITY", "payload": { "key": "k1", "scope": "", "periodStart": "", "periodEnd": "" }, "expect": { "fired": true, "state": "revenue" } },
+        {
+          "event": "COMPUTE_PROFITABILITY",
+          "payload": {
+            "key": "k1",
+            "scope": "",
+            "periodStart": "",
+            "periodEnd": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "revenue"
+          }
+        },
         {
           "event": "ProfitRevenueRead",
           "from": "revenue",
           "payload": {
             "data": [
-              { "id": "i1", "amount": 600, "status": "paid", "group": "", "scope": "", "date": "2026-01-05" },
-              { "id": "i2", "amount": 400, "status": "sent", "group": "", "scope": "", "date": "2026-01-06" }
+              {
+                "id": "i1",
+                "amount": 600,
+                "status": "paid",
+                "group": "",
+                "scope": "",
+                "date": "2026-01-05"
+              },
+              {
+                "id": "i2",
+                "amount": 400,
+                "status": "sent",
+                "group": "",
+                "scope": "",
+                "date": "2026-01-06"
+              }
             ],
             "totalCount": 2
           },
-          "expect": { "fired": true, "state": "labor" }
+          "expect": {
+            "fired": true,
+            "state": "labor"
+          }
         },
-        { "event": "ProfitLaborRead", "from": "labor", "payload": { "data": [], "totalCount": 0 }, "expect": { "fired": true, "state": "closing" } },
+        {
+          "event": "ProfitLaborRead",
+          "from": "labor",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "closing"
+          }
+        },
         {
           "event": "PROFITABILITY_LABOR_STAGED",
           "from": "closing",
@@ -743,7 +1160,19 @@
                 "event": "PROFITABILITY_SETTLE",
                 "payload": {
                   "rows": [
-                    { "group": "", "revenue": 600, "laborCost": 0, "otherCost": 0, "profit": 0, "marginPercent": 0, "workedHours": 0, "billableHours": 0, "standardValue": 0, "realizationRate": 0, "utilization": 0 }
+                    {
+                      "group": "",
+                      "revenue": 600,
+                      "laborCost": 0,
+                      "otherCost": 0,
+                      "profit": 0,
+                      "marginPercent": 0,
+                      "workedHours": 0,
+                      "billableHours": 0,
+                      "standardValue": 0,
+                      "realizationRate": 0,
+                      "utilization": 0
+                    }
                   ]
                 }
               }
