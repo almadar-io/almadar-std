@@ -15,6 +15,7 @@ orbital ProfitabilityOrbital {
     periodEnd : string @description "Last date the request counts; blank = open." = ""
     periodEndBound : string @description "The last instant of periodEnd, so a date and an instant on that day both count." = ""
     rows : [ProfitRow] @description "The groups computed so far." = []
+    waiting : [ProfitCostWant] @description "Computations asked for while another ran, served in the order they came." = []
   }
 
   entity ProfitRevenueRecord [persistent: profit_revenue_records] {
@@ -73,6 +74,12 @@ orbital ProfitabilityOrbital {
 
     state idle {
       INIT -> idle
+      PROFITABILITY_NEXT -> idle when (> (array/len @entity.waiting) 0)
+        (let ((w (array/first @entity.waiting)))
+          (do
+            (set @entity.waiting (array/drop @entity.waiting 1))
+            (emit COMPUTE_PROFITABILITY { key: @w.key, scope: @w.scope, periodStart: @w.periodStart, periodEnd: @w.periodEnd })))
+      PROFITABILITY_NEXT -> idle
       COMPUTE_PROFITABILITY -> revenue
         (set @entity.key (default ?key ""))
         (set @entity.scope (default ?scope ""))
@@ -88,11 +95,12 @@ orbital ProfitabilityOrbital {
     }
 
     state revenue {
-      INIT -> idle
+      INIT -> revenue
       COMPUTE_PROFITABILITY -> revenue
-        (emit PROFITABILITY_FAILED { key: (default ?key ""), code: "busy", error: "A profitability computation is already running" })
+        (set @entity.waiting (let ((w { key: (default ?key ""), scope: (default ?scope ""), periodStart: (default ?periodStart ""), periodEnd: (default ?periodEnd "") })) (if (array/includes @entity.waiting @w) @entity.waiting (array/append @entity.waiting @w))))
       ProfitRevenueRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The revenue read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+        (emit PROFITABILITY_NEXT {})
       ProfitRevenueRead -> labor
         (set @entity.rows (array/map
           (array/sort (array/unique (array/map (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (if (= @config.revenueGroupField null) "" (str/concat "" (default (object/get @r @config.revenueGroupField) "")))))))
@@ -116,14 +124,16 @@ orbital ProfitabilityOrbital {
         })
       ProfitReadFailed -> idle
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+        (emit PROFITABILITY_NEXT {})
     }
 
     state labor {
-      INIT -> idle
+      INIT -> labor
       COMPUTE_PROFITABILITY -> labor
-        (emit PROFITABILITY_FAILED { key: (default ?key ""), code: "busy", error: "A profitability computation is already running" })
+        (set @entity.waiting (let ((w { key: (default ?key ""), scope: (default ?scope ""), periodStart: (default ?periodStart ""), periodEnd: (default ?periodEnd "") })) (if (array/includes @entity.waiting @w) @entity.waiting (array/append @entity.waiting @w))))
       ProfitLaborRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The labour read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+        (emit PROFITABILITY_NEXT {})
       ProfitLaborRead -> closing
         (set @entity.rows (array/map
             (array/sort (array/unique (array/concat (array/map @entity.rows (fn x @x.group)) (array/map ?data (fn r (if (= @config.laborGroupField null) "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))))))))
@@ -145,12 +155,13 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_LABOR_STAGED {})
       ProfitReadFailed -> idle
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+        (emit PROFITABILITY_NEXT {})
     }
 
     state closing {
-      INIT -> idle
+      INIT -> closing
       COMPUTE_PROFITABILITY -> closing
-        (emit PROFITABILITY_FAILED { key: (default ?key ""), code: "busy", error: "A profitability computation is already running" })
+        (set @entity.waiting (let ((w { key: (default ?key ""), scope: (default ?scope ""), periodStart: (default ?periodStart ""), periodEnd: (default ?periodEnd "") })) (if (array/includes @entity.waiting @w) @entity.waiting (array/append @entity.waiting @w))))
       PROFITABILITY_LABOR_STAGED -> closing when @config.includeOtherCosts
         (emit PROFITABILITY_COSTS_WANTED { key: @entity.key, scope: @entity.scope, periodStart: @entity.periodStart, periodEnd: @entity.periodEnd })
       PROFITABILITY_LABOR_STAGED -> closing
@@ -174,6 +185,7 @@ orbital ProfitabilityOrbital {
               }))) })
       PROFITABILITY_COSTS_FAILED -> idle when (= ?key @entity.key)
         (emit PROFITABILITY_FAILED { key: @entity.key, code: ?code, error: ?error })
+        (emit PROFITABILITY_NEXT {})
       PROFITABILITY_SETTLE -> idle
         (emit PROFITABILITY_COMPUTED {
           key: @entity.key
@@ -204,8 +216,10 @@ orbital ProfitabilityOrbital {
               utilization: (if (> (array/sum ?rows "workedHours") 0) (/ (array/sum ?rows "billableHours") (array/sum ?rows "workedHours")) 0)
             }
         })
+        (emit PROFITABILITY_NEXT {})
       ProfitReadFailed -> idle
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+        (emit PROFITABILITY_NEXT {})
     }
 
     emits {
@@ -219,11 +233,22 @@ orbital ProfitabilityOrbital {
         @tier "primary"
       PROFITABILITY_FAILED -> external {
         key : string!
-        code : "busy" | "over-cap" | "read"
+        code : "over-cap" | "read"
         error : string!
       }
-        @description "No profit and loss was computed: another computation is running (busy), a read had more rows than the cap (over-cap), or a read failed (read)."
+        @description "No profit and loss was computed: a read had more rows than the cap (over-cap), or a read failed (read)."
         @tier "primary"
+      PROFITABILITY_NEXT {}
+        @description "Internal: start the next waiting computation, if any."
+        @tier "internal"
+      COMPUTE_PROFITABILITY {
+        key : string
+        scope : string
+        periodStart : string
+        periodEnd : string
+      }
+        @description "Internal: a waiting computation is started."
+        @tier "internal"
       PROFITABILITY_LABOR_STAGED {}
         @tier "internal"
       PROFITABILITY_SETTLE {
@@ -400,7 +425,7 @@ orbital ProfitabilityOrbital {
     }
 
     state reading {
-      INIT -> idle
+      INIT -> reading
       COSTS_WANTED -> reading
         (set @entity.waiting (array/append @entity.waiting { key: ?key, scope: ?scope, periodStart: ?periodStart, periodEnd: ?periodEnd }))
       ProfitCostRead -> idle when (> ?totalCount (array/len ?data))
@@ -422,7 +447,7 @@ orbital ProfitabilityOrbital {
     }
 
     state readingExtra {
-      INIT -> idle
+      INIT -> readingExtra
       COSTS_WANTED -> readingExtra
         (set @entity.waiting (array/append @entity.waiting { key: ?key, scope: ?scope, periodStart: ?periodStart, periodEnd: ?periodEnd }))
       ProfitExtraCostRead -> idle when (> ?totalCount (array/len ?data))
