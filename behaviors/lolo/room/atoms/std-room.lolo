@@ -20,6 +20,8 @@ orbital RoomOrbital {
     next : number @description "The seat that holds the turn after the move being saved." = 1
     over : boolean @description "Whether the move being saved ended the room." = false
     setup : boolean @description "Whether the ask in flight is the host's setup ask, accepted only while the room is open." = false
+    changedAt : instant? @description "When a saved change still has to be announced to every window." = null
+    changedRoom : string @description "The room whose saved change is still to be announced." = ""
   }
 
   entity RoomTicket [persistent: room_tickets] {
@@ -245,6 +247,8 @@ orbital RoomOrbital {
       ROOM_FETCHED -> working when (= @entity.purpose "enter-save")
         (persist update Room { id: ?data.id, seats: (array/append ?data.seats { seat: @entity.seatNo, name: @entity.name, member: (default (hash/sha 256 @entity.token "hex") ""), userId: @entity.userId, online: true }), rev: (+ ?data.rev 1), status: (if (>= @entity.seatNo ?data.seatCount) "playing" "open") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
       ROOM_SAVED -> idle when (= @entity.purpose "enter-save")
+        (set @entity.changedRoom (default ?id ""))
+        (set @entity.changedAt @now)
         (emit ROOM_JOINED { room: (default ?id ""), seat: @entity.seatNo, token: @entity.token, invite: "" })
         (set @entity.token "")
       ROOM_FETCHED -> working when (= @entity.purpose "resume")
@@ -252,6 +256,8 @@ orbital RoomOrbital {
         (set @entity.purpose "resume-save")
         (persist update Room { id: ?data.id, seats: (array/map ?data.seats (fn s (if (= @s.member @entity.token) (object/merge @s { userId: (if (validate/required @entity.userId) @entity.userId (default @s.userId "")), online: true }) @s))), rev: (+ ?data.rev 1) } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
       ROOM_SAVED -> idle when (= @entity.purpose "resume-save")
+        (set @entity.changedRoom (default ?id ""))
+        (set @entity.changedAt @now)
         (emit ROOM_JOINED { room: (default ?id ""), seat: @entity.seatNo, token: "", invite: "" })
       ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") @entity.setup (= ?data.status "open") (= (array/len (array/filter ?data.seats (fn s (and (= @s.member @entity.token) (= @s.seat 1))))) 1))
         (emit ROOM_AUTHED { room: ?data.id, seat: 1, rev: ?data.rev })
@@ -267,11 +273,22 @@ orbital RoomOrbital {
         (set @entity.purpose "rules-save")
         (persist update Room { id: ?data.id, turn: @entity.next, rev: (+ ?data.rev 1), status: (if @entity.over "over" "playing") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
       ROOM_SAVED -> idle when (= @entity.purpose "rules-save")
+        (set @entity.changedRoom (default ?id ""))
+        (set @entity.changedAt @now)
       ROOM_FAILED -> idle
         (emit ROOM_DENIED { room: "", code: "store", message: (default ?error "the room could not be read or written") })
     }
 
+    ticks {
+      changed at @entity.changedAt [background]
+        (set @entity.changedAt null)
+        (emit ROOM_CHANGED { room: @entity.changedRoom })
+    }
+
     emits {
+      ROOM_CHANGED -> external { room : string! }
+        @description "The room changed: every window in it reads it again."
+        @tier "internal"
       ROOM_MINT -> external { key : string! fields : [RoomField]! ttlMs : number }
         @description "Internal: asks RoomMint for a ticket, for the row of the room."
         @tier "internal"
@@ -426,6 +443,8 @@ orbital RoomOrbital {
       INIT -> out
       ROOM_SAVED -> in when (= ?id @entity.room)
         (emit ROOM_READ { room: @entity.room })
+      ROOM_CHANGED -> in when (= ?room @entity.room)
+        (emit ROOM_READ { room: @entity.room })
       ROOM_STATE -> in when (and (= ?room @entity.room) (> ?rev @entity.rev))
         (set @entity.seats ?seats)
         (set @entity.turn ?turn)
@@ -466,6 +485,8 @@ orbital RoomOrbital {
       RoomLine.ROOM_STATE -> ROOM_STATE
       ROOM_SAVED { id : string }
       RoomLine.ROOM_SAVED -> ROOM_SAVED
+      ROOM_CHANGED { room : string! }
+      RoomLine.ROOM_CHANGED -> ROOM_CHANGED
       RoomPresence.ROOM_SAVED -> ROOM_SAVED
     }
   }
