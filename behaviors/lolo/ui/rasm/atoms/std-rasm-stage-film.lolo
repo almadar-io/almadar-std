@@ -79,6 +79,7 @@ orbital RasmStageFilmOrbital {
     driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
     told : number @description "The reel whose parts were handed to the physics." = -1
     stood : number @description "The reel whose physics stands, for a reel that waits for it." = -1
+    waited : number @description "The reel whose waiting was told." = -1
     laidFor : number @description "The reel whose fixed parts are laid." = -1
     laid : [node] @description "The drawn parts of the set that never change while the reel plays, laid once." = []
     movers : [StagePart] @description "The parts of the set that move, come and go, or are painted by a program with the film's clock." = []
@@ -129,6 +130,11 @@ orbital RasmStageFilmOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
       STAGE_TICK -> playing when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true))
+        (when (!= @entity.waited @entity.reel) (emit STAGE_WAITS { id: @config.id, scene: (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") "") }))
+        (when (!= @entity.waited @entity.reel) (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
+          (let ((parts : [StagePart] (array/concat (array/flatten (array/map (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))) (fn s @s.parts))) (array/flatten (array/map @reels (fn r (default @r.parts [])))))) (cast : [StageActor] (array/flatten (array/map @reels (fn r @r.cast)))))
+            (emit STAGE_LOADING { id: (str/concat @config.id ":models"), urls: [], models: (array/unique (array/filter (array/concat (array/map @parts (fn p (if (= @p.shape "model") (default @p.url "") ""))) (array/map @cast (fn c (default @c.url (default (object/get (default (object/get @config.roles (default @c.role "") null) {}) "url") ""))))) (fn u (!= @u "")))) }))))
+        (set @entity.waited @entity.reel)
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
@@ -169,11 +175,13 @@ orbital RasmStageFilmOrbital {
                   (when (and (and (!= @entity.stood @entity.reel) (or (= (array/len ?driven) 0) (array/some ?driven (fn d (array/some @parts (fn p (and (= @p.id @d.part) (!= @p.solid null)))))))) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)) (do
                     (set @entity.stood @entity.reel)
                     (set @entity.startMs (time/epoch-ms @now))
+                    (emit STAGE_LOADED { id: @config.id, scene: (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") ""), failed: 0 })
                     (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs }))))
                 (emit STAGE_BONES_REFUSED { of: @bad.part })))))
       STAGE_ALONE -> playing when (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true))
         (set @entity.stood @entity.reel)
         (set @entity.startMs (time/epoch-ms @now))
+        (emit STAGE_LOADED { id: @config.id, scene: (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") ""), failed: 1 })
         (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
       STAGE_ALONE -> playing when (not (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)))
       STAGE_PAINT -> playing when (> @entity.w 0)
@@ -345,6 +353,15 @@ fn shade(px: Pixel) -> vec4<f32> {
         @tier "primary"
       STAGE_CLOCK -> external { reel : number!  startMs : number! }
         @description "The film started, was wound, or went on to its next reel: the reel in the list, and the epoch ms its first moment counts from, for whoever moves things in step with it."
+        @tier "primary"
+      STAGE_WAITS -> external { id : string!  scene : string! }
+        @description "The reel scene waits for its physics; told once, for a loading gate, which STAGE_LOADED closes."
+        @tier "primary"
+      STAGE_LOADING -> external { id : string!  urls : [string]!  models : [string]! }
+        @description "The reel that plays waits for its physics; told once, with the models it shows, under the film's id and :models, for std-rasm-preload to count them for a loading screen."
+        @tier "primary"
+      STAGE_LOADED -> external { id : string!  failed : number!  scene : string! }
+        @description "The waiting of the reel scene is over: its physics stands, or, with failed 1, will not come and the film plays without it."
         @tier "primary"
       STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]!  moments : [StageMoment]!  lifts : [StageLift]!  drivers : [StageDriver]!  cars : [StageCar]! }
         @description "A reel starts in which some part is solid: everything on the stage as declared, and the deeds of the reel (when somebody lets go of a clip or is struck, when lifts run, where cars drive), for std-physics-scenery, so that the physics never needs it told again."

@@ -63,6 +63,7 @@ orbital PhysicsActorOrbital {
     clips : [FigClip] = []
     keys : bytes = ""
     binds : bytes = ""
+    why : string @description "Why the loading failed, for whoever asks later." = ""
   }
 
   entity ActorStage [runtime] {
@@ -97,9 +98,11 @@ orbital PhysicsActorOrbital {
         (set @entity.cast (array/flatten (array/map ?models (fn w (array/map (array/filter @config.models (fn m (= @m.id @w.id))) (fn m (object/merge @m { clips: @w.clips })))))))
         (emit ACTOR_NEXT { })
       ACTOR_WANTED -> failed when (and @config.asked (and (= (array/len @entity.cast) 0) (array/some ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id))))))))
-        (emit ACTOR_FAILED { message: (str/concat "no such model: " (default (object/get (default (array/find ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))) {}) "id") "")) })
+        (set @entity.why (str/concat "no such model: " (default (object/get (default (array/find ?models (fn w (not (array/some @config.models (fn m (= @m.id @w.id)))))) {}) "id") "")))
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_WANTED -> failed when (and @config.asked (> (array/len @entity.cast) 0))
-        (emit ACTOR_FAILED { message: "asked for other models while some were loading" })
+        (set @entity.why "asked for other models while some were loading")
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_NEXT -> loading when (< (array/len @entity.done) (array/len @entity.cast))
         (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_FETCH { key: @m.id, method: "GET", target: @m.target, headers: [], body: (bytes/from-string ""), stream: "none" }))
@@ -108,7 +111,8 @@ orbital PhysicsActorOrbital {
       ACTOR_FILE -> loading when (= @payload.status 200)
         (emit ACTOR_TAKE { tag: @payload.key, data: @payload.body })
       ACTOR_FILE -> failed when (!= @payload.status 200)
-        (emit ACTOR_FAILED { message: (str/concat @payload.key ": the model file answered " @payload.status) })
+        (set @entity.why (str/concat @payload.key ": the model file answered " @payload.status))
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_READ -> loading when (>= (array/len @payload.skins) 1)
         (set @entity.nodes @payload.nodes)
         (set @entity.skins @payload.skins)
@@ -116,7 +120,8 @@ orbital PhysicsActorOrbital {
         (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_PARTS { tag: @m.id, tall: @m.tall, mass: @m.mass }))
       ACTOR_READ -> failed when (< (array/len @payload.skins) 1)
-        (emit ACTOR_FAILED { message: (str/concat @payload.tag ": the model has no skin") })
+        (set @entity.why (str/concat @payload.tag ": the model has no skin"))
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_SHAPED -> loading
         (let ((m (default (array/nth @entity.cast (array/len @entity.done)) { id: "", target: "", tall: 1, side: 1, mass: 1, clips: [], hangs: [], grips: [] })))
           (emit ACTOR_PREPARE { tag: @m.id, nodes: @entity.nodes, skin: (default (array/first @entity.skins) { joints: [] }), animations: @entity.animations, clips: @m.clips, parts: (array/concat @payload.parts @m.hangs), tall: (default (/ @m.tall @m.side) 0) }))
@@ -138,9 +143,11 @@ orbital PhysicsActorOrbital {
           (set @entity.done (array/append @entity.done { id: @m.id, bodies: (array/concat @entity.bodies @payload.bodies), joints: @entity.joints, skin: { bones: @entity.bones, clips: @entity.clips, keys: @entity.keys, binds: @entity.binds, tall: (default (/ @m.tall @m.side) 0) }, things: @payload.things })))
         (emit ACTOR_NEXT { })
       ACTOR_FAULT -> failed
-        (emit ACTOR_FAILED { message: @payload.message })
+        (set @entity.why @payload.message)
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_HTTP_FAULT -> failed
-        (emit ACTOR_FAILED { message: (str/concat @payload.key ": " @payload.error) })
+        (set @entity.why (str/concat @payload.key ": " @payload.error))
+        (emit ACTOR_FAILED { message: @entity.why })
     }
 
     state done {
@@ -153,6 +160,8 @@ orbital PhysicsActorOrbital {
 
     state failed {
       INIT -> failed
+      ACTOR_WANTED -> failed
+        (emit ACTOR_FAILED { message: @entity.why })
       ACTOR_FAULT -> failed
       ACTOR_HTTP_FAULT -> failed
     }
@@ -267,10 +276,24 @@ orbital PhysicsActorOrbital {
         (set @entity.drives @payload.drives)
       ACTOR_GOALS -> acting
         (set @entity.goals @payload.goals)
-      ACTOR_BEAT -> acting when (> @entity.startMs 0)
+      ACTOR_BEAT -> stepping when (> @entity.startMs 0)
         (let ((film (- (time/epoch-ms @now) @entity.startMs))) (emit ACTOR_ASK { ms: (- @film (array/reduce @entity.holds 0 (fn (sum q) (+ @sum (math/max 0 (- (math/min @film @q.to) @q.from)))))) }))
       ACTOR_BEAT -> acting when (<= @entity.startMs 0)
-      ACTOR_AIMS -> acting when (and (= (array/len (default @payload.drives [])) (array/len @entity.driven)) (and (= (array/len @entity.drives) (array/len @config.drives)) (= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
+      ACTOR_FAULT -> failed
+        (emit ACTOR_BONES { bones: [] })
+        (emit ACTOR_FAILED { message: @payload.message })
+    }
+
+    ;; One step at a time: what is asked while the world still solves the last one would be thrown away.
+    state stepping {
+      INIT -> stepping
+      ACTOR_CLOCK -> stepping
+        (set @entity.startMs @payload.startMs)
+      ACTOR_DRIVES -> stepping
+        (set @entity.drives @payload.drives)
+      ACTOR_GOALS -> stepping
+        (set @entity.goals @payload.goals)
+      ACTOR_AIMS -> stepping when (and (= (array/len (default @payload.drives [])) (array/len @entity.driven)) (and (= (array/len @entity.drives) (array/len @config.drives)) (= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
         (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (let ((lift (default (object/get (default (array/find (array/concat @config.figures @entity.figures) (fn f (= @f.id @a.of))) {}) "lift") 0))) (object/merge @a { y: (+ @a.y @lift), lift: @lift })))), drives: (array/concat @entity.drives (default @payload.drives [])), goals: (array/concat @entity.goals (default @payload.goals [])), at: @payload.at })
       ACTOR_AIMS -> acting when (or (!= (array/len (default @payload.drives [])) (array/len @entity.driven)) (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
       ACTOR_SHOWN -> acting when (not @entity.told)
