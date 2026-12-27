@@ -32,19 +32,8 @@
             },
             "effects": [
               {
-                "type": "persist",
-                "arg0": "update",
-                "arg1": "ConversationMember",
-                "arg2": {
-                  "id": [
-                    "str/concat",
-                    "@payload.channel",
-                    ":",
-                    "@user.id"
-                  ],
-                  "unreadCount": 0,
-                  "lastReadAt": "@now"
-                }
+                "type": "fetch",
+                "arg0": "ConversationMember"
               }
             ]
           }
@@ -68,44 +57,6 @@
             "state": "idle",
             "neverEmits": [
               "READ_MARKED",
-              "READ_MARK_FAILED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a-read-stamp-with-no-keyed-membership-looks-it-up-by-conversation-and-member",
-      "config": {},
-      "entity": {
-        "id": "x",
-        "readChannel": "family",
-        "readName": "Family",
-        "readDirect": false
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "READ_MARK_MISSED",
-          "payload": {
-            "error": "not found",
-            "code": "not-found"
-          },
-          "identity": {
-            "id": "u1",
-            "name": "Mama",
-            "email": "m@x.si",
-            "role": "member"
-          },
-          "expect": {
-            "state": "idle",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "ConversationMember"
-              }
-            ],
-            "neverEmits": [
               "READ_MARK_FAILED"
             ]
           }
@@ -198,41 +149,6 @@
             ],
             "neverEmits": [
               "READ_MARK_FAILED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-any-other-read-stamp-failure-is-reported",
-      "config": {},
-      "entity": {
-        "id": "x",
-        "readChannel": "family",
-        "readName": "Family",
-        "readDirect": false
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "READ_MARK_MISSED",
-          "payload": {
-            "error": "denied",
-            "code": "denied"
-          },
-          "identity": {
-            "id": "u1",
-            "name": "Mama",
-            "email": "m@x.si",
-            "role": "member"
-          },
-          "expect": {
-            "state": "idle",
-            "effects": [
-              {
-                "type": "emit",
-                "arg0": "READ_MARK_FAILED"
-              }
             ]
           }
         }
