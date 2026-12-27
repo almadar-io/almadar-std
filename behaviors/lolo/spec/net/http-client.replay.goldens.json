@@ -8805,6 +8805,7 @@
                   {
                     "key": "http://api.example.test:80/9",
                     "value": {
+                      "at": 4102444800000,
                       "sock": 9,
                       "uses": 2
                     }
@@ -8913,6 +8914,7 @@
                   {
                     "key": "http://api.example.test:80/9",
                     "value": {
+                      "at": 4102444800000,
                       "sock": 9,
                       "uses": 2
                     }
@@ -8988,6 +8990,7 @@
                   {
                     "key": "http://api.example.test:80/9",
                     "value": {
+                      "at": 4102444800000,
                       "sock": 9,
                       "uses": 2
                     }
@@ -9084,6 +9087,7 @@
                   {
                     "key": "http://api.example.test:80/9",
                     "value": {
+                      "at": 4102444800000,
                       "sock": 9,
                       "uses": 1
                     }
@@ -9188,6 +9192,7 @@
                   {
                     "key": "http://api.example.test:80/9",
                     "value": {
+                      "at": 4102444800000,
                       "sock": 9,
                       "uses": 2
                     }
@@ -9302,6 +9307,115 @@
       "config": {
         "pool": "http-pool"
       }
+    },
+    {
+      "id": "a-pooled-entry-past-the-idle-limit-is-removed-and-never-lent",
+      "steps": [
+        {
+          "event": "HTTP_SEND",
+          "payload": { "key": "k1", "method": "GET", "target": "/x", "headers": [], "body": "", "stream": "none" },
+          "answers": [
+            { "operator": "kv/scan", "ok": { "entries": [ { "key": "http://api.example.test:80/9", "value": { "sock": 9, "uses": 2, "at": 1000 } } ] } },
+            { "operator": "kv/delete", "ok": { "existed": true } },
+            { "operator": "kv/scan", "ok": { "entries": [] } }
+          ],
+          "expect": { "state": "connecting", "emitCounts": { "HC_POOL_STALE_TAKEN": 1, "HC_POOL_TAKEN": 0 }, "neverEmits": [ "HTTP_FAILED" ] }
+        },
+        {
+          "event": "HC_CONNECTED",
+          "payload": { "value": { "sock": 5 }, "key": "connect" },
+          "expect": { "state": "sending", "effects": [ { "type": "os/send" } ] }
+        }
+      ],
+      "config": { "pool": "http-pool" }
+    },
+    {
+      "id": "a-pooled-entry-with-no-instant-is-removed-and-never-lent",
+      "steps": [
+        {
+          "event": "HTTP_SEND",
+          "payload": { "key": "k1", "method": "GET", "target": "/x", "headers": [], "body": "", "stream": "none" },
+          "answers": [
+            { "operator": "kv/scan", "ok": { "entries": [ { "key": "http://api.example.test:80/9", "value": { "sock": 9, "uses": 2 } } ] } },
+            { "operator": "kv/delete", "ok": { "existed": true } },
+            { "operator": "kv/scan", "ok": { "entries": [] } }
+          ],
+          "expect": { "state": "connecting", "emitCounts": { "HC_POOL_STALE_TAKEN": 1, "HC_POOL_TAKEN": 0 }, "neverEmits": [ "HTTP_FAILED" ] }
+        }
+      ],
+      "config": { "pool": "http-pool" }
+    },
+    {
+      "id": "a-stale-entry-behind-a-fresh-one-is-removed-before-the-fresh-one-is-lent",
+      "steps": [
+        {
+          "event": "HTTP_SEND",
+          "payload": { "key": "k1", "method": "GET", "target": "/x", "headers": [], "body": "", "stream": "none" },
+          "answers": [
+            { "operator": "kv/scan", "ok": { "entries": [ { "key": "http://api.example.test:80/5", "value": { "sock": 5, "uses": 1, "at": 4102444800000 } }, { "key": "http://api.example.test:80/9", "value": { "sock": 9, "uses": 2, "at": 1000 } } ] } },
+            { "operator": "kv/delete", "ok": { "existed": true } },
+            { "operator": "kv/scan", "ok": { "entries": [ { "key": "http://api.example.test:80/5", "value": { "sock": 5, "uses": 1, "at": 4102444800000 } } ] } },
+            { "operator": "kv/delete", "ok": { "existed": true } }
+          ],
+          "expect": { "state": "connecting", "emitCounts": { "HC_POOL_STALE_TAKEN": 1, "HC_POOL_TAKEN": 1 }, "neverEmits": [ "HTTP_FAILED" ] }
+        }
+      ],
+      "config": { "pool": "http-pool" }
+    },
+    {
+      "id": "control-no-idle-limit-lends-an-entry-with-no-instant",
+      "steps": [
+        {
+          "event": "HTTP_SEND",
+          "payload": { "key": "k1", "method": "GET", "target": "/x", "headers": [], "body": "", "stream": "none" },
+          "answers": [
+            { "operator": "kv/scan", "ok": { "entries": [ { "key": "http://api.example.test:80/9", "value": { "sock": 9, "uses": 2 } } ] } },
+            { "operator": "kv/delete", "ok": { "existed": true } }
+          ],
+          "expect": { "state": "connecting", "emitCounts": { "HC_POOL_STALE_TAKEN": 0, "HC_POOL_TAKEN": 1 } }
+        }
+      ],
+      "config": { "pool": "http-pool", "poolIdleMs": 0 }
+    },
+    {
+      "id": "the-call-that-removed-a-stale-entry-closes-its-socket",
+      "steps": [
+        {
+          "event": "HC_POOL_STALE_TAKEN",
+          "payload": { "value": { "existed": true } },
+          "from": "connecting",
+          "entity": { "key": "k1", "lease": 7, "portNum": 80 },
+          "answers": [ { "operator": "kv/scan", "ok": { "entries": [] } } ],
+          "expect": { "state": "connecting", "effects": [ { "type": "when" }, { "type": "kv/scan" } ], "neverEmits": [ "HTTP_FAILED" ] }
+        }
+      ],
+      "config": { "pool": "http-pool" }
+    },
+    {
+      "id": "a-stale-socket-removed-after-its-call-was-cancelled-is-closed",
+      "steps": [
+        {
+          "event": "HC_POOL_STALE_TAKEN",
+          "payload": { "value": { "existed": true } },
+          "from": "ready",
+          "entity": { "lease": 9 },
+          "expect": { "state": "ready", "effects": [ { "type": "os/close" } ], "entity": { "lease": -1 } }
+        }
+      ],
+      "config": { "pool": "http-pool" }
+    },
+    {
+      "id": "control-a-stale-delete-another-call-won-closes-nothing",
+      "steps": [
+        {
+          "event": "HC_POOL_STALE_TAKEN",
+          "payload": { "value": { "existed": false } },
+          "from": "ready",
+          "entity": { "lease": 9 },
+          "expect": { "state": "ready", "effects": [] }
+        }
+      ],
+      "config": { "pool": "http-pool" }
     },
     {
       "id": "a-pool-store-that-cannot-be-read-fails-the-call-as-io",

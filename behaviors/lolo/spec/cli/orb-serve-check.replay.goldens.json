@@ -1,0 +1,54 @@
+{
+  "atom": "cli/atoms/std-orb-serve-check.lolo",
+  "trait": "OrbServeCheck",
+  "cases": [
+    {
+      "id": "the server is started with only flags orb serve takes",
+      "entity": { "workDir": "/w", "orbBin": "orb", "program": "a.lolo", "port": "4100" },
+      "steps": [
+        {
+          "trait": "OrbServeCheck",
+          "from": "starting",
+          "event": "SC_START",
+          "payload": {},
+          "expect": {
+            "state": "starting",
+            "emits": [
+              {
+                "event": "SC_SH_RUN",
+                "payload": {
+                  "stage": "start",
+                  "argv": [
+                    "-c",
+                    "W=$(mktemp -d); cd \"$1\" || exit 1; ORB_NO_AUTO_SETUP=1 NODE_ENV=development nohup \"$2\" serve \"$3\" --port \"$4\" >\"$W/serve.log\" 2>&1 </dev/null & echo \"$! $W\"",
+                    "sh",
+                    "/w",
+                    "orb",
+                    "a.lolo",
+                    "4100"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a given port starts without asking for a free one",
+      "entity": { "port": "4100" },
+      "steps": [
+        {
+          "trait": "OrbServeCheck",
+          "from": "starting",
+          "event": "SC_ORBBIN",
+          "payload": { "value": { "value": "/x/orb" } },
+          "expect": {
+            "state": "starting",
+            "emits": [ { "event": "SC_START", "payload": {} } ]
+          }
+        }
+      ]
+    }
+  ]
+}

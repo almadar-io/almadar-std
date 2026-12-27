@@ -1,6 +1,6 @@
 app std-orb-produced-events [
   version: "1.0.0",
-  description: "std-orb-produced-events - the one place a lint run decides which event names an effect tree produces, the port of the compiler's collect_effect_produced_events. For every inline trait of the offered program it walks the transition effects and the tick effects (not the config defaults) and answers PRODUCED_EVENTS { scope, byControl, byEffect }, each a map from trait name to its event names. byEffect holds the string slots of every operator call's `emit` map that the operator table names (PRODUCED_SLOTS_HEARD, from std-orb-lint-input's LINT_OPERATOR_SEMANTICS emitSlots) and the string `emit: \"X\"` form. byControl holds, for each rendered pattern, the leaves of its own event props and the eventField of its own event-list props (PRODUCED_PATTERNS_HEARD, from LINT_EVENT_PROPS byPattern); leaves are read through the operators' value-source slots (LINT_OPERATOR_WALK) with every branch counted. `(emit X)` is not an effect tree's production, no bus-excluded event is dropped, and an empty name or a binding is never credited. It is not std-orb-fired-events with a flag: a program that composes both needs two distinct traits, because the composed address of a trait is its source trait's name."
+  description: "std-orb-produced-events - the one place a lint run decides which event names an effect tree produces, the port of the compiler's collect_effect_produced_events. For every inline trait of the offered program it walks the transition effects and the tick effects (not the config defaults) and answers PRODUCED_EVENTS { scope, byControl, byEffect }, each a map from trait name to its event names. byEffect holds the string slots of every operator call's `emit` map that the operator table names (PRODUCED_SLOTS_HEARD, from std-orb-lint-input's LINT_OPERATOR_SEMANTICS emitSlots) and the string `emit: \"X\"` form. byControl holds, for each rendered pattern, the leaves of its own event props and the eventField of its own event-list props (PRODUCED_PATTERNS_HEARD, from LINT_EVENT_PROPS byPattern); leaves are read through the operators' value-source slots (LINT_OPERATOR_WALK) with every branch counted. `(emit X)` is not an effect tree's production, no bus-excluded event is dropped, and an empty name or a binding is never credited. An event prop that reads a field of the `array/map` item (`action: @a.event`) credits that field of every record written in the mapped list. It is not std-orb-fired-events with a flag: a program that composes both needs two distinct traits, because the composed address of a trait is its source trait's name."
 ]
 uses Spec from "almadar-std/produced-events"
 type FiredNode = string | number | boolean | [FiredNode?] | Map string FiredNode?
@@ -50,7 +50,37 @@ orbital OrbProducedEventsOrbital {
                                    (array/flatten (array/map (object/get @t "ticks" []) (fn x (array/map (array/filter (object/get @x "effects" []) (fn r (not (validate/object @r)))) (fn r { w: @r }))))))))
                       (let ((fr (tree/fold @effs (fn (n k)
   (if (validate/array @n)
-    (array/flatten (array/map @k (fn r (if (= @r null) @nr @r))))
+    (let ((base : [FiredItem] (array/flatten (array/map @k (fn r (if (= @r null) @nr @r))))))
+      (if (and (= (array/len @n) 3) (= (array/nth @n 0) "array/map") (validate/array (array/nth @n 2)))
+        (let ((fx : FiredNodes (default (as (array/nth @n 2) FiredNodes) [])) (noS : FiredNames []))
+          (if (and (= (array/len @fx) 3) (= (array/nth @fx 0) "fn") (validate/string (array/nth @fx 1)))
+            (let ((pre (str/concat (quote "@") (default (as (array/nth @fx 1) string) "") ".")))
+              (let ((fields : FiredNames (default (tree/fold (array/nth @fx 2) (fn (m q)
+                      (if (validate/array @m)
+                        (array/flatten (array/map @q (fn x (if (= @x null) @noS @x))))
+                        (if (validate/object @m)
+                          (let ((t0 (object/get @m "type" "")))
+                            (array/concat
+                              (array/flatten (array/map (object/values @q) (fn x (if (= @x null) @noS @x))))
+                              (array/flatten (array/map (if (validate/string @t0) (object/get @rowsBy (default (as @t0 string) "") []) []) (fn row
+                                (let ((pv (object/get @m (object/get @row "prop") null)))
+                                  (if (and (= (object/get @row "field") "") (validate/string @pv) (str/startsWith (default (as @pv string) "") @pre))
+                                    [(default (array/nth (str/split (default (as @pv string) "") ".") 1) "")]
+                                    @noS)))))))
+                          @noS))) "FiredNode") @noS)))
+                (let ((evs : FiredNames (default (tree/fold (array/nth @n 1) (fn (m q)
+                        (if (validate/array @m)
+                          (if (and (> (array/len @m) 0) (= (array/nth @m 0) "fn"))
+                            @noS
+                            (array/flatten (array/map @q (fn x (if (= @x null) @noS @x)))))
+                          (if (validate/object @m)
+                            (array/concat
+                              (array/flatten (array/map @fields (fn f (let ((sv (object/get @m @f null))) (if (validate/string @sv) [(default (as @sv string) "")] @noS)))))
+                              (array/flatten (array/map (object/values @q) (fn x (if (= @x null) @noS @x)))))
+                            @noS))) "FiredNode") @noS)))
+                  (array/concat @base (array/map @evs (fn e ["c", @e]))))))
+            @base))
+        @base))
     (if (validate/object @n)
       (let ((kv (object/keys @k)))
         (let ((kids0 (array/flatten (array/map (object/values @k) (fn r (if (= @r null) @nr @r)))))

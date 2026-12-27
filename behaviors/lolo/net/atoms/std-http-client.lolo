@@ -10,7 +10,7 @@ type HttpHostText = string
 type HttpHostPart = string | HttpEnvPart
 type HttpPortPart = number | HttpEnvPart
 type HttpTlsPart = boolean | HttpEnvPart
-type HttpPooled = { sock : number!, uses : number! }
+type HttpPooled = { sock : number!, uses : number!, at : number? }
 
 orbital HttpClientOrbital {
   entity HttpFlight [runtime] {
@@ -82,6 +82,10 @@ orbital HttpClientOrbital {
       poolUses : number = 32
         @label "Calls per pooled socket"
         @description "A pooled socket that has answered this many calls is closed instead of put back, which bounds what one long-lived TLS session holds."
+        @tier "infra"
+      poolIdleMs : number = 60000
+        @label "Pooled socket idle limit (ms)"
+        @description "With a pool, how long a kept socket may sit idle before it is no longer used: each pooled entry states the instant it was put back, one that old or older, or one that states none, is never lent, and the next call that takes removes it and closes its socket. A server closes idle connections on its own and the pool cannot see it; 60000 because servers and load balancers commonly drop an idle connection after about a minute, and one that closes sooner is covered by the retry on a fresh connection. 0 sets no age limit."
         @tier "infra"
       dynamicHost : boolean = false
         @label "Dynamic host"
@@ -226,6 +230,10 @@ orbital HttpClientOrbital {
         (os/close @entity.lease { key: "close" emit: { success: HC_CLOSED, failure: HC_CLOSED } })
         (set @entity.lease -1)
       HC_POOL_TAKEN -> ready when (not (and @payload.value.existed (>= @entity.lease 0)))
+      HC_POOL_STALE_TAKEN -> ready when (and @payload.value.existed (>= @entity.lease 0))
+        (os/close @entity.lease { key: (str/concat "close:" @entity.lease) emit: { success: HC_CLOSED, failure: HC_CLOSED } })
+        (set @entity.lease -1)
+      HC_POOL_STALE_TAKEN -> ready when (not (and @payload.value.existed (>= @entity.lease 0)))
       HC_POOLED -> ready
         (set @entity.parked -1)
         (set @entity.key "")
@@ -390,7 +398,7 @@ orbital HttpClientOrbital {
         (set @entity.reused false)
         (set @entity.uses 0)
         (set @entity.lease -1)
-        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
+        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1000 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
       HTTP_SEND -> connecting when (and (and @config.dynamicHost (!= (default @payload.host "") "")) (< @entity.idle 0) (!= @config.pool "") (and (and (if @config.dynamicHost (!= (default @payload.host "") "") (or (validate/string @config.host) (!= (default @payload.host "") ""))) (or (validate/number @config.port) (and (> (default @payload.port 0) 0) (< (default @payload.port 0) 65536))) (or (validate/boolean @config.tls) (validate/boolean @payload.tls)) (validate/pattern @payload.method @config.tokenPattern) (validate/pattern @payload.target @config.targetPattern) (array/includes @config.streams @payload.stream) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))) (or (not (array/includes @config.credentialHeaders (str/lower @h.name))) (array/includes @config.signatureHeaders (str/lower @h.name))))))) (or (and (= @config.credentialIn "header") (= @config.credentialName "") (or (!= @config.credentialHeader "") (= @config.credentialEncode "none"))) (and (!= @config.credentialIn "header") (!= @config.credentialName "") (= @config.credentialEncode "none") (= @config.credentialHeader "") (or (= @config.credentialIn "query") (array/some @payload.headers (fn h (and (= (str/lower @h.name) "content-type") (= (str/lower (str/trim @h.value)) "application/x-www-form-urlencoded")))))))))
         (set @entity.key @payload.key)
         (set @entity.stream @payload.stream)
@@ -435,7 +443,7 @@ orbital HttpClientOrbital {
         (set @entity.reused false)
         (set @entity.uses 0)
         (set @entity.lease -1)
-        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
+        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1000 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
       HTTP_SEND -> connecting when (and (not (and @config.dynamicHost (!= (default @payload.host "") ""))) (and (not (if (validate/boolean @config.tls) (default (as @config.tls boolean) false) (= @payload.tls true))) (and (and (< @entity.idle 0) (= @config.pool "")) (and (and (if @config.dynamicHost (!= (default @payload.host "") "") (or (validate/string @config.host) (!= (default @payload.host "") ""))) (or (validate/number @config.port) (and (> (default @payload.port 0) 0) (< (default @payload.port 0) 65536))) (or (validate/boolean @config.tls) (validate/boolean @payload.tls)) (validate/pattern @payload.method @config.tokenPattern) (validate/pattern @payload.target @config.targetPattern) (array/includes @config.streams @payload.stream) (array/every @payload.headers (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.framingHeaders (str/lower @h.name))) (or (not (array/includes @config.credentialHeaders (str/lower @h.name))) (array/includes @config.signatureHeaders (str/lower @h.name))))))) (or (and (= @config.credentialIn "header") (= @config.credentialName "") (or (!= @config.credentialHeader "") (= @config.credentialEncode "none"))) (and (!= @config.credentialIn "header") (!= @config.credentialName "") (= @config.credentialEncode "none") (= @config.credentialHeader "") (or (= @config.credentialIn "query") (array/some @payload.headers (fn h (and (= (str/lower @h.name) "content-type") (= (str/lower (str/trim @h.value)) "application/x-www-form-urlencoded")))))))))))
         (set @entity.key @payload.key)
         (set @entity.stream @payload.stream)
@@ -794,7 +802,14 @@ orbital HttpClientOrbital {
         (set @entity.keep false)
         (set @entity.headOnly false)
         (set @entity.uses 0)
-      HC_POOL_LISTED -> connecting when (> (array/len @payload.value.entries) 0)
+      HC_POOL_LISTED -> connecting when (> (array/len (array/filter @payload.value.entries (fn e (and (> @config.poolIdleMs 0) (>= (- (time/epoch-ms @now) (default (object/get (default (as (object/get @e "value") HttpPooled) { sock: -1, uses: 0 }) "at") 0)) @config.poolIdleMs))))) 0)
+        (set @entity.lease (object/get (default (as (object/get (array/first (array/filter @payload.value.entries (fn e (and (> @config.poolIdleMs 0) (>= (- (time/epoch-ms @now) (default (object/get (default (as (object/get @e "value") HttpPooled) { sock: -1, uses: 0 }) "at") 0)) @config.poolIdleMs))))) "value") HttpPooled) { sock: -1, uses: 0 }) "sock"))
+        (kv/delete @config.pool (default (object/get (array/first (array/filter @payload.value.entries (fn e (and (> @config.poolIdleMs 0) (>= (- (time/epoch-ms @now) (default (object/get (default (as (object/get @e "value") HttpPooled) { sock: -1, uses: 0 }) "at") 0)) @config.poolIdleMs))))) "key") "") { emit: { success: HC_POOL_STALE_TAKEN, failure: HC_POOL_FAILED } })
+      HC_POOL_STALE_TAKEN -> connecting
+        (when @payload.value.existed (os/close @entity.lease { key: (str/concat "close:" @entity.lease) emit: { success: HC_CLOSED, failure: HC_CLOSED } }))
+        (set @entity.lease -1)
+        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1000 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
+      HC_POOL_LISTED -> connecting when (and (> (array/len @payload.value.entries) 0) (= (array/len (array/filter @payload.value.entries (fn e (and (> @config.poolIdleMs 0) (>= (- (time/epoch-ms @now) (default (object/get (default (as (object/get @e "value") HttpPooled) { sock: -1, uses: 0 }) "at") 0)) @config.poolIdleMs))))) 0))
         (set @entity.lease (object/get (default (as (object/get (array/first @payload.value.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "sock"))
         (set @entity.uses (object/get (default (as (object/get (array/first @payload.value.entries) "value") HttpPooled) { sock: -1, uses: 0 }) "uses"))
         (kv/delete @config.pool (default (object/get (array/first @payload.value.entries) "key") "") { emit: { success: HC_POOL_TAKEN, failure: HC_POOL_FAILED } })
@@ -818,7 +833,7 @@ orbital HttpClientOrbital {
       HC_POOL_TAKEN -> connecting when (not @payload.value.existed)
         (set @entity.lease -1)
         (set @entity.uses 0)
-        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
+        (kv/scan @config.pool (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") 1000 { emit: { success: HC_POOL_LISTED, failure: HC_POOL_FAILED } })
       HC_POOL_FAILED -> ready
         (set @entity.lease -1)
         (emit HTTP_FAILED { key: @entity.key, error: (str/concat "the connection pool cannot be read: " (default @payload.error "")), kind: "io" })
@@ -1177,7 +1192,7 @@ orbital HttpClientOrbital {
         (set @entity.uses 0)
       HC_ADVANCE -> ready when (and (or (= @entity.stage "final") (and (= @entity.stage "done") (or (= @entity.stream "none") (= (bytes/length @entity.dec) 0)))) @entity.keep (not @entity.eof) (= (bytes/length @entity.buf) 0) (!= @config.pool "") (< (+ @entity.uses 1) @config.poolUses))
         (set @entity.parked @entity.sock)
-        (kv/put @config.pool (str/concat (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") @entity.sock) { sock: @entity.sock, uses: (+ @entity.uses 1) } { emit: { success: HC_POOLED, failure: HC_POOL_PUT_FAILED } })
+        (kv/put @config.pool (str/concat (str/concat (if @entity.tlsOn "https://" "http://") (if (and @config.dynamicHost (!= @entity.hostText "")) @entity.hostText (default (as @config.host HttpHostText) @entity.hostText)) ":" @entity.portNum "/") @entity.sock) { sock: @entity.sock, uses: (+ @entity.uses 1), at: (time/epoch-ms @now) } { emit: { success: HC_POOLED, failure: HC_POOL_PUT_FAILED } })
         (set @entity.sock -1)
         (emit HTTP_REPLIED { key: @entity.key, status: @entity.status, headers: (default (object/fromEntries (array/map @entity.headers (fn h [@h.name, (str/join (array/map (array/filter @entity.headers (fn g (= @g.name @h.name))) (fn g @g.value)) ", ")]))) {}), body: (bytes/concat @entity.parts) })
       HC_ADVANCE -> ready when (and (or (= @entity.stage "final") (and (= @entity.stage "done") (or (= @entity.stream "none") (= (bytes/length @entity.dec) 0)))) @entity.keep (not @entity.eof) (= (bytes/length @entity.buf) 0) (!= @config.pool "") (>= (+ @entity.uses 1) @config.poolUses))
@@ -1283,6 +1298,11 @@ orbital HttpClientOrbital {
       }
         @description "Internal: the socket was closed."
         @tier "internal"
+      HC_POOL_STALE_TAKEN {
+        value : { existed : boolean! }!
+      }
+        @description "Internal: the kv/delete answer for an entry past its age; existed means this call owns its socket and closes it."
+        @tier "internal"
       HC_POOL_TAKEN {
         value : { existed : boolean! }!
       }
@@ -1341,6 +1361,9 @@ orbital HttpClientOrbital {
       }
       HC_POOL_LISTED {
         value : { entries : [{ key : string!, value : a }]! }!
+      }
+      HC_POOL_STALE_TAKEN {
+        value : { existed : boolean! }!
       }
       HC_POOL_TAKEN {
         value : { existed : boolean! }!

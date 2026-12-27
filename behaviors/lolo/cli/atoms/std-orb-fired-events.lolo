@@ -1,6 +1,6 @@
 app std-orb-fired-events [
   version: "1.0.0",
-  description: "std-orb-fired-events — the one place a lint run decides which event names a composition produces, the port of the compiler's collect_schema_fired_events. For every inline trait of the lowered program it walks the transition effects, the tick effects and the config defaults and answers FIRED_EVENTS { scope, byControl, byEffect }, each a map from trait name to its event names. byEffect holds the event of an `(emit EVENT)` effect and every string under an `emit` config of an operator call, and DELIVERY_REJECTED for a trait that is the source of a `listens` edge carrying a `per` clause (the kernel produces it, EXEC-STEP-1a); byControl holds the string leaves of the event-bearing props of a rendered pattern (LINT_EVENT_PROPS names, the leaves read through the operators' value-source slots) and the leaves of the values of an event-map prop, never a binding. A branch (of `if` or `when`) whose condition is provably false, folding the trait's literal config knobs (strings, numbers, booleans and the length of a list knob, with and/or/not, equality and number comparisons) into the condition, contributes nothing, and so do the non-render effects of a transition whose guard is (they are read under the guard; a rendered control keeps its own liveness rule); the walk of a value's leaves skips a provably false branch without the knobs. The rules that ask whether something is fired compose this trait and read FIRED_EVENTS; they never walk effects themselves."
+  description: "std-orb-fired-events — the one place a lint run decides which event names a composition produces, the port of the compiler's collect_schema_fired_events. For every inline trait of the lowered program it walks the transition effects, the tick effects and the config defaults and answers FIRED_EVENTS { scope, byControl, byEffect }, each a map from trait name to its event names. byEffect holds the event of an `(emit EVENT)` effect and every string under an `emit` config of an operator call, and DELIVERY_REJECTED for a trait that is the source of a `listens` edge carrying a `per` clause (the kernel produces it, EXEC-STEP-1a); byControl holds the string leaves of the event-bearing props of a rendered pattern (LINT_EVENT_PROPS names, the leaves read through the operators' value-source slots) and the leaves of the values of an event-map prop, never a binding. An event prop that reads a field of the `array/map` item (`action: @a.event`) yields that field of every record written in the mapped list (a literal knob as the resolved program holds it after call-site overrides), as a rendered control at that pattern.prop site. A branch (of `if` or `when`) whose condition is provably false, folding the trait's literal config knobs (strings, numbers, booleans and the length of a list knob, with and/or/not, equality and number comparisons) into the condition, contributes nothing, and so do the non-render effects of a transition whose guard is (they are read under the guard; a rendered control keeps its own liveness rule); the walk of a value's leaves skips a provably false branch without the knobs. The rules that ask whether something is fired compose this trait and read FIRED_EVENTS; they never walk effects themselves."
 ]
 uses Spec from "almadar-std/fired-events"
 type FiredItem = { k : string!, h : string!, site : string!, kind : string!, src : string! }
@@ -17,6 +17,7 @@ type FiredBool = boolean
 type FiredNode = string | number | boolean | [FiredNode?] | Map string FiredNode?
 type FiredField = { default : FiredNode? }
 type FiredFrom = string | [string]
+type FiredRef = { site : string!, kind : string!, field : string! }
 type FiredTransition = { event : string, from : FiredFrom, to : string, guard : FiredNode?, effects : [FiredNode?] }
 type FiredTick = { guard : FiredNode?, effects : [FiredNode?] }
 type FiredState = { name : string, isInitial : boolean }
@@ -83,7 +84,7 @@ orbital OrbFiredEventsOrbital {
             (let ((cond (and (array/includes ["if", "when"] @op) (>= @len 3)))
                   (its (array/map @k (fn r (object/get (if (= @r null) @nr @r) "it")))))
               (let ((flat (array/flatten @its)))
-                (if (and (not @cond) (= (array/len @flat) 0) (!= @op "emit") (!= @op "program/dispatch")) @nr
+                (if (and (not @cond) (= (array/len @flat) 0) (!= @op "emit") (!= @op "program/dispatch") (!= @op "array/map")) @nr
                   (let ((dk (if @cond (let ((c1 (array/nth @n 1))) (if (= @c1 null) "a" (if (or (and (validate/array @c1) (> (array/len @c1) 0) (let ((e0 (array/nth @c1 0))) (and (validate/string @e0) (or (not (array/includes ["and", "or", "not", "=", "==", "!=", ">", "<", ">=", "<="] @e0)) (and (array/includes ["=", "==", "!=", ">", "<", ">=", "<="] @e0) (not (and (= (array/len @c1) 3) (let ((x1 (array/nth @c1 1)) (x2 (array/nth @c1 2))) (and (or (= @x1 null) (validate/number @x1) (validate/boolean @x1) (and (validate/string @x1) (or (not (str/startsWith @x1 (quote "@"))) (str/startsWith @x1 (quote "@config.")))) (let ((xlx1 : FiredList (default (as @x1 FiredList) []))) (and (= (array/len @xlx1) 2) (= (array/nth @xlx1 0) "array/len") (str/startsWith (default (as (array/nth @xlx1 1) FiredStr) "") (quote "@config."))))) (or (= @x2 null) (validate/number @x2) (validate/boolean @x2) (and (validate/string @x2) (or (not (str/startsWith @x2 (quote "@"))) (str/startsWith @x2 (quote "@config.")))) (let ((xlx2 : FiredList (default (as @x2 FiredList) []))) (and (= (array/len @xlx2) 2) (= (array/nth @xlx2 0) "array/len") (str/startsWith (default (as (array/nth @xlx2 1) FiredStr) "") (quote "@config.")))))))))))))) (and (validate/string @c1) (str/startsWith @c1 (quote "@")) (not (str/startsWith @c1 (quote "@config."))))) "" (let ((fo (let ((jj 1)) (tree/fold @c1 (fn (m q)
   (if (validate/array @m)
     (let ((len2 (array/len @m)))
@@ -119,7 +120,39 @@ orbital OrbFiredEventsOrbital {
                                            [])
                                          []))
                                      [])
-                                   (if (and (>= @len 2) (= @op "emit")) (let ((r1 (let ((q1 (array/nth @k 1))) (if (= @q1 null) @nr @q1)))) (if (object/get @r1 "ok") [{ k: "e", h: (object/get @r1 "h"), site: "", kind: "", src: "" }] [])) []))))
+                                   (if (and (>= @len 2) (= @op "emit")) (let ((r1 (let ((q1 (array/nth @k 1))) (if (= @q1 null) @nr @q1)))) (if (object/get @r1 "ok") [{ k: "e", h: (object/get @r1 "h"), site: "", kind: "", src: "" }] [])) [])
+(if (and (= @op "array/map") (= @len 3) (validate/array (array/nth @n 2)))
+  (let ((fx : FiredList (default (as (array/nth @n 2) FiredList) [])) (noRef : [FiredRef] []) (noEv : [string] []))
+    (if (and (= (array/len @fx) 3) (= (array/nth @fx 0) "fn") (validate/string (array/nth @fx 1)))
+      (let ((pre (str/concat (quote "@") (default (as (array/nth @fx 1) FiredStr) "") ".")))
+        (let ((refs : [FiredRef] (default (tree/fold (array/nth @fx 2) (fn (m q)
+          (if (validate/array @m)
+            (array/flatten (array/map @q (fn x (if (= @x null) @noRef @x))))
+            (if (validate/object @m)
+              (let ((oty (let ((t0 (object/get @m "type" ""))) (if (validate/string @t0) @t0 ""))))
+                (array/concat
+                  (array/flatten (array/map (object/values @q) (fn x (if (= @x null) @noRef @x))))
+                  (array/flatten (array/map (array/filter (object/keys @m) (fn key (and (array/includes @names @key) (not (str/includes @key "."))))) (fn key
+                    (let ((pv (object/get @m @key null)))
+                      (if (validate/string @pv)
+                        (let ((sp : string (default (as @pv FiredStr) "")))
+                          (if (str/startsWith @sp @pre) [{ site: (str/concat @oty "." @key), kind: (object/get @ctl (str/concat @oty "|" @key) ""), field: (default (array/nth (str/split @sp ".") 1) "") }] @noRef))
+                        @noRef)))))))
+              @noRef))) "FiredNode") @noRef)))
+          (array/flatten (array/map @refs (fn ref
+            (let ((evs : [string] (default (tree/fold (array/nth @n 1) (fn (m q)
+              (if (validate/array @m)
+                (let ((hd (if (> (array/len @m) 0) (array/nth @m 0) null)))
+                  (if (= @hd "fn") @noEv
+                    (array/flatten (array/map @q (fn x (if (= @x null) @noEv @x))))))
+                (if (validate/object @m)
+                  (array/concat
+                    (let ((so (object/get @m (object/get @ref "field") null))) (if (validate/string @so) [(default (as @so FiredStr) "")] @noEv))
+                    (array/flatten (array/map (object/values @q) (fn x (if (= @x null) @noEv @x)))))
+                  @noEv))) "FiredNode") @noEv)))
+              (array/map (array/filter @evs (fn e (and (!= @e "") (not (str/startsWith @e (quote "@"))) (not (object/has @busSet @e))))) (fn e { k: "c", h: @e, site: (object/get @ref "site"), kind: (object/get @ref "kind"), src: "" }))))))))
+      []))
+  []))))
                       (let ((all (array/flatten (array/concat (array/concat [@local] (if @cond [(array/flatten (array/filter (if (= @op "when") (array/concat [(array/nth @its 1)] (if @dead [] (array/drop @its 2))) (array/concat (array/concat [(array/nth @its 1)] (if @dead [] [(array/nth @its 2)])) (if (>= @len 4) [(array/nth @its 3)] []))) (fn ir (validate/array @ir))))] [@flat]))
                                                               (array/concat (if @cond [(array/filter @flat (fn x (= (object/get @x "k") "o")))] []) (if (and @cond @dead) [(array/map (array/filter (array/flatten (if (= @op "when") (array/drop @its 2) [(array/nth @its 2)])) (fn x (= (object/get @x "k") "e"))) (fn x { k: (if (= @dk "a") "da" "d"), h: (object/get @x "h"), site: "", kind: "", src: "" }))] []))))))
                         (if (= (array/len @all) 0) @nr
