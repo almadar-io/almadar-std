@@ -166,6 +166,7 @@ orbital AgentMcpOrbital {
   }
 
   entity AgentDeskRun [runtime, shared] {
+    movedAt : instant? @description "When a change of presence still has to be announced to every open page." = null
     id : string!
     callId : string @description "The tool call the loop waits on." = ""
     requests : [DeskRequest] @description "Work waiting for an agent, oldest first." = []
@@ -569,7 +570,7 @@ orbital AgentMcpOrbital {
           (do
             (set @entity.seen (array/append (array/filter @entity.seen (fn s (!= @s.personId @pid))) { personId: @pid, agent: @agent, at: (time/now), present: true }))
             (emit AGENT_CONNECTED { personId: @pid, agent: @agent })
-            (emit PRESENCE_MOVED { })))
+            (set @entity.movedAt (time/now))))
 
       NEXT_REQUEST -> serving when (= @user.role "anonymous")
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
@@ -654,6 +655,9 @@ orbital AgentMcpOrbital {
     }
 
     ticks {
+      moved at @entity.movedAt in serving [background]
+        (set @entity.movedAt null)
+        (emit PRESENCE_MOVED { })
       presence at (array/first (array/sort (array/map (array/filter @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId)))) (fn s (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) (time/add (array/first (array/sort (array/map (array/filter @entity.taken (fn t (= @t.personId @s.personId))) (fn t @t.at)))) @config.takenGoneAfterMs "ms") (time/add @s.at @config.goneAfterMs "ms")))))) in serving [background]
         (emit PRESENCE_TICK { })
     }
