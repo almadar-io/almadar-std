@@ -3,6 +3,8 @@
   "trait": "MessageFeed",
   "note": "arm coverage: INIT, failed read of the open conversation",
   "cases": [
+    {"id":"a-failed-refresh-leaves-the-loaded-messages","entity":{"id":"x","activeChannel":"c1","feedDrawn":false,"feedModerator":false},"steps":[{"from":"idle","event":"FEED_SET","payload":{"channel":"c1","rows":[{"id":"m1","channel":"c1","content":"hi","sender":"u1","senderName":"Ana","timestamp":"2026-12-07T10:00:00.000Z"}]},"expect":{"state":"idle","effects":[{"type":"render-ui","arg0":"main"}]}},{"from":"idle","event":"FEED_FAILED","payload":{"channel":"c1","error":"offline"},"expect":{"state":"idle","neverEffects":["render-ui"]}},{"from":"idle","event":"FEED_RETRY","payload":{},"expect":{"state":"idle","neverEffects":["render-ui"],"emits":[{"event":"REFRESH","payload":{"channel":"c1","threadRootId":""}}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
+    {"id":"control-a-failed-first-read-removes-the-skeleton","entity":{"id":"x","activeChannel":"c1","feedDrawn":false,"feedModerator":false},"steps":[{"from":"idle","event":"FEED_FAILED","payload":{"channel":"c1","error":"offline"},"expect":{"state":"idle","effects":[{"type":"render-ui","arg0":"main"}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
     {
       "id": "init-draws-nothing-until-a-conversation-shows",
       "entity": {
@@ -37,7 +39,7 @@
       ]
     },
     {
-      "id": "a-failed-read-of-the-open-conversation-shows-the-error",
+      "id": "a-failed-read-of-the-open-conversation-removes-the-skeleton",
       "entity": {
         "id": "x",
         "activeChannel": "c1"
@@ -57,6 +59,89 @@
                 "type": "render-ui",
                 "arg0": "main"
               }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "try-again-reads-the-open-conversation-again",
+      "entity": {
+        "id": "x",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "emits": [
+              {
+                "event": "REFRESH",
+                "payload": {
+                  "channel": "c1",
+                  "threadRootId": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-try-again-with-no-conversation-reads-nothing",
+      "entity": {
+        "id": "x",
+        "activeChannel": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "REFRESH"
+            ],
+            "neverEffects": [
+              "render-ui"
             ]
           }
         }

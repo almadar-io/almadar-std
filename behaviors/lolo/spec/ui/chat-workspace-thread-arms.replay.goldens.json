@@ -158,6 +158,10 @@
         "SearchPanel"
       ]
     },
+    {"id":"thread-a-failed-refresh-leaves-the-loaded-replies","entity":{"id":"x","activeChannel":"c1","threadRoot":"m1","threadDraft":"","panelDrawn":false},"steps":[{"from":"thread","event":"THREAD_FED","payload":{"rows":[{"id":"m1","channel":"c1","content":"hi","sender":"u1","senderName":"Ana","timestamp":"2026-12-07T10:00:00.000Z"}]},"expect":{"state":"thread","effects":[{"type":"render-ui","arg0":"main"}]}},{"from":"thread","event":"PANEL_FAILED","payload":{"error":"offline"},"expect":{"state":"thread","neverEffects":["render-ui"]}},{"from":"thread","event":"PANEL_RETRY","payload":{},"expect":{"state":"thread","neverEffects":["render-ui"],"emits":[{"event":"THREAD_REQUESTED","payload":{"id":"m1"}}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
+    {"id":"control-thread-a-failed-first-read-removes-the-skeleton","entity":{"id":"x","activeChannel":"c1","threadRoot":"m1","threadDraft":"","panelDrawn":false},"steps":[{"from":"thread","event":"PANEL_FAILED","payload":{"error":"offline"},"expect":{"state":"thread","effects":[{"type":"render-ui","arg0":"main"}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
+    {"id":"pinned-a-failed-refresh-leaves-the-loaded-pins","entity":{"id":"x","activeChannel":"c1","threadRoot":"m1","threadDraft":"","panelDrawn":false},"steps":[{"from":"pinned","event":"PINNED_FED","payload":{"rows":[{"id":"m1","channel":"c1","content":"hi","sender":"u1","senderName":"Ana","timestamp":"2026-12-07T10:00:00.000Z"}]},"expect":{"state":"pinned","effects":[{"type":"render-ui","arg0":"main"}]}},{"from":"pinned","event":"PANEL_FAILED","payload":{"error":"offline"},"expect":{"state":"pinned","neverEffects":["render-ui"]}},{"from":"pinned","event":"PANEL_RETRY","payload":{},"expect":{"state":"pinned","neverEffects":["render-ui"],"emits":[{"event":"PINNED_REQUESTED","payload":{"channel":"c1"}}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
+    {"id":"control-pinned-a-failed-first-read-removes-the-skeleton","entity":{"id":"x","activeChannel":"c1","threadRoot":"m1","threadDraft":"","panelDrawn":false},"steps":[{"from":"pinned","event":"PANEL_FAILED","payload":{"error":"offline"},"expect":{"state":"pinned","effects":[{"type":"render-ui","arg0":"main"}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
     {
       "id": "thread-init-changes-nothing",
       "entity": {
@@ -642,10 +646,11 @@
       ]
     },
     {
-      "id": "thread-a-failed-read-notifies-and-stays",
+      "id": "thread-a-failed-first-read-clears-and-a-retry-reads-again",
       "entity": {
         "id": "x",
-        "threadRoot": "m1"
+        "threadRoot": "m1",
+        "threadDraft": "half typed"
       },
       "steps": [
         {
@@ -659,7 +664,26 @@
             "effects": [
               {
                 "type": "render-ui",
-                "arg0": "toast"
+                "arg0": "main"
+              }
+            ]
+          }
+        },
+        {
+          "from": "thread",
+          "event": "PANEL_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": "half typed"
+            },
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m1"
+                }
               }
             ]
           }
@@ -915,9 +939,10 @@
       ]
     },
     {
-      "id": "pinned-a-failed-read-notifies-and-stays",
+      "id": "pinned-a-failed-first-read-clears-and-a-retry-reads-again",
       "entity": {
-        "id": "x"
+        "id": "x",
+        "activeChannel": "c1"
       },
       "steps": [
         {
@@ -931,7 +956,23 @@
             "effects": [
               {
                 "type": "render-ui",
-                "arg0": "toast"
+                "arg0": "main"
+              }
+            ]
+          }
+        },
+        {
+          "from": "pinned",
+          "event": "PANEL_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "pinned",
+            "emits": [
+              {
+                "event": "PINNED_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
               }
             ]
           }

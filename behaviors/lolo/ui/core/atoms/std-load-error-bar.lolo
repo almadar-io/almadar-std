@@ -1,0 +1,78 @@
+app std-load-error-bar [
+  version: "0.1.0",
+  locales: [en, ar, sl],
+  description: "std-load-error-bar — the error of a failed read with a retry button, drawn above a list; it draws nothing while there is no error. The composer's listens state which event is the failure (LOAD_FAILED), which clears it (LOAD_OK for a successful read, LOAD_SCOPE when something else is opened) and hear LOAD_RETRY from the button."
+]
+;; @capabilities "load error bar, retry after a failed read"
+
+orbital LoadErrorBarOrbital {
+  entity LoadErrorRun [runtime] {
+    id : string!
+    barScope : string @intrinsic @description "What is open above this bar; a failure or success naming something else is ignored." = ""
+    barTitle : string @intrinsic @description "The title the last opening gave; blank uses the configured title." = ""
+  }
+
+  trait LoadErrorBar -> @rebindable LoadErrorRun [client] {
+    initial: clear
+
+    state clear {
+      INIT -> clear
+        (render-ui main null)
+      LOAD_SCOPE -> clear
+        (set @entity.barScope (default ?scope ""))
+        (set @entity.barTitle (default ?title ""))
+      LOAD_FAILED -> failed when (= (default ?scope "") @entity.barScope)
+        (render-ui main { type: stack, direction: vertical, gap: sm, className: "p-4", children: [{ type: alert, variant: error, title: (if (= @entity.barTitle "") @config.title @entity.barTitle), message: ?error }, { type: button, variant: secondary, size: sm, label: @config.retryLabel, action: RETRY_PRESSED }] })
+    }
+
+    state failed {
+      INIT -> failed
+      LOAD_FAILED -> failed when (= (default ?scope "") @entity.barScope)
+        (render-ui main { type: stack, direction: vertical, gap: sm, className: "p-4", children: [{ type: alert, variant: error, title: (if (= @entity.barTitle "") @config.title @entity.barTitle), message: ?error }, { type: button, variant: secondary, size: sm, label: @config.retryLabel, action: RETRY_PRESSED }] })
+      LOAD_OK -> clear when (= (default ?scope "") @entity.barScope)
+        (render-ui main null)
+      LOAD_SCOPE -> clear
+        (set @entity.barScope (default ?scope ""))
+        (set @entity.barTitle (default ?title ""))
+        (render-ui main null)
+      RETRY_PRESSED -> failed
+        (emit LOAD_RETRY { })
+    }
+
+    emits {
+      LOAD_RETRY -> external { }
+        @description "Try again was pressed: the list reads again."
+        @tier "presentation"
+    }
+
+    listens {
+      LOAD_SCOPE {
+        scope : string
+        title : string
+      }
+        @tier "presentation"
+      LOAD_FAILED {
+        scope : string
+        error : string
+      }
+        @tier "presentation"
+      LOAD_OK {
+        scope : string
+      }
+        @tier "presentation"
+      RETRY_PRESSED {
+      }
+        @tier "presentation"
+    }
+
+    config {
+      title : string = ""
+        @label "Title of the error"
+        @tier "presentation"
+      retryLabel : string = (i18n/t "tryAgain")
+        @tier "presentation"
+    }
+  }
+
+  page "/load-error-bar" as LoadErrorBarPage -> LoadErrorBar [access: public]
+}

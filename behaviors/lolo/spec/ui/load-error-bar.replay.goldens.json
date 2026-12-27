@@ -1,0 +1,127 @@
+{
+  "atom": "ui/core/atoms/std-load-error-bar.lolo",
+  "trait": "LoadErrorBar",
+  "note": "the error of a failed read with its retry button, drawn above a list",
+  "cases": [
+    {
+      "id": "a-failure-of-what-is-open-is-shown-and-try-again-is-heard",
+      "entity": {
+        "id": "x",
+        "barScope": "c1",
+        "barTitle": ""
+      },
+      "steps": [
+        {
+          "from": "clear",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "scope": "c1",
+            "error": "offline"
+          },
+          "expect": {
+            "state": "failed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        },
+        {
+          "from": "failed",
+          "event": "RETRY_PRESSED",
+          "payload": {},
+          "expect": {
+            "state": "failed",
+            "emits": [
+              {
+                "event": "LOAD_RETRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "failed",
+          "event": "LOAD_OK",
+          "payload": {
+            "scope": "c1"
+          },
+          "expect": {
+            "state": "clear",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "LoadErrorBar"
+      ]
+    },
+    {
+      "id": "control-a-failure-of-something-else-draws-nothing",
+      "entity": {
+        "id": "x",
+        "barScope": "c1",
+        "barTitle": ""
+      },
+      "steps": [
+        {
+          "from": "clear",
+          "event": "LOAD_FAILED",
+          "payload": {
+            "scope": "c2",
+            "error": "offline"
+          },
+          "expect": {
+            "state": "clear",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "LoadErrorBar"
+      ]
+    },
+    {
+      "id": "opening-something-else-removes-the-error",
+      "entity": {
+        "id": "x",
+        "barScope": "c1",
+        "barTitle": ""
+      },
+      "steps": [
+        {
+          "from": "failed",
+          "event": "LOAD_SCOPE",
+          "payload": {
+            "scope": "c2",
+            "title": ""
+          },
+          "expect": {
+            "state": "clear",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "entity": {
+              "barScope": "c2"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "LoadErrorBar"
+      ]
+    }
+  ]
+}

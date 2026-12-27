@@ -3,6 +3,8 @@
   "trait": "ChannelRail",
   "note": "arm coverage: INIT skeleton, New channel button",
   "cases": [
+    {"id":"a-failed-reload-leaves-the-loaded-channels","entity":{"id":"x","railDrawn":false,"channelRows":[],"openChannel":"","entryOpened":true},"steps":[{"from":"listing","event":"RAIL_SET","payload":{"rows":[{"id":"c1:u1","channel":"c1","channelName":"design","member":"u1"}]},"expect":{"state":"listing","effects":[{"type":"render-ui","arg0":"main"}]}},{"from":"listing","event":"RAIL_FAILED","payload":{"error":"offline"},"expect":{"state":"listing","neverEffects":["render-ui"]}},{"from":"listing","event":"RAIL_RETRY","payload":{},"expect":{"state":"listing","neverEffects":["render-ui"],"emits":[{"event":"RELOAD","payload":{}}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
+    {"id":"control-a-failed-first-load-removes-the-skeleton","entity":{"id":"x","railDrawn":false,"channelRows":[],"openChannel":"","entryOpened":true},"steps":[{"from":"listing","event":"RAIL_FAILED","payload":{"error":"offline"},"expect":{"state":"listing","effects":[{"type":"render-ui","arg0":"main"}]}}],"defaults":["WorkspaceShell","ChannelRailErrorBar","MessageFeedErrorBar","ThreadPanelErrorBar","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"]},
     {
       "id": "init-paints-the-skeleton-before-the-rows-arrive",
       "entity": {
@@ -24,6 +26,64 @@
             "neverEmits": [
               "NEW_CHANNEL_REQUESTED",
               "CHANNEL_PICKED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-first-load-clears-and-a-retry-reloads",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "RAIL_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        },
+        {
+          "from": "listing",
+          "event": "RAIL_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "emits": [
+              {
+                "event": "RELOAD",
+                "payload": {}
+              }
             ]
           }
         }

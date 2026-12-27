@@ -19,6 +19,7 @@ type RasmFormField = { name : string!, control : string!, kind : "text" | "numbe
 
 orbital ChatWorkspaceOrbital {
   uses AnswerCache from "std/behaviors/std-answer-cache"
+  uses ErrorBar from "std/behaviors/std-load-error-bar"
 
   type MembershipRow = { id : string!, channel : string, channelName : string, member : string, memberName : string, isDirect : boolean, unreadCount : number, lastMessageAt : datetime, lastReadAt : datetime }
   type PersonRow = { id : string!, name : string, avatar : string, presence : string }
@@ -91,6 +92,8 @@ orbital ChatWorkspaceOrbital {
     feedRootsKnown : boolean @intrinsic @description "Whether the open conversation's messages loaded, so the feed can be sent." = false
     feedRepliesSettled : boolean @intrinsic @description "Whether the thread replies loaded or failed, so the feed can be sent." = false
     feedModerator : boolean @intrinsic @description "Whether the viewer moderates, as the host sent it with the feed, so the feed offers the moderator actions." = false
+    feedDrawn : boolean @intrinsic @description "Whether the open conversation's messages are on screen, so a failed reload leaves them." = false
+    panelDrawn : boolean @intrinsic @description "Whether the side panel's messages are on screen, so a failed reload leaves them." = false
     rasmFeedChannel : string @intrinsic @description "The conversation the Rasm feed shows." = ""
     rasmComposeChannel : string @intrinsic @description "The conversation the Rasm composer sends to." = ""
     rasmDraft : string @intrinsic @description "The message being typed in the Rasm composer." = ""
@@ -108,6 +111,12 @@ orbital ChatWorkspaceOrbital {
     rasmActionRow : WorkspaceMessage? @intrinsic @description "The message the Rasm feed's action list is about." = null
     rasmAttachmentUrl : string @intrinsic @description "The file attached to the Rasm composer's draft, sent with the message." = ""
     rasmAttachmentName : string @intrinsic @description "That file's name." = ""
+  }
+
+  entity WorkspaceLoadError [runtime] {
+    id : string!
+    barScope : string @intrinsic @description "What is open above the bar; a failure naming something else is ignored." = ""
+    barTitle : string @intrinsic @description "The title the last opening gave; blank uses the configured one." = ""
   }
 
   entity WorkspaceAnswerRun [runtime] {
@@ -146,6 +155,7 @@ orbital ChatWorkspaceOrbital {
     rasmMembersPrivate : boolean @intrinsic @description "Whether that conversation is private." = false
     rasmMemberRows : [WorkspaceMembership] @intrinsic @description "The members the Rasm panel last drew, one row per member, which a row press is read from." = []
     entryOpened : boolean @intrinsic @description "Whether the rail already opened a conversation on entry, so later reloads keep the open one." = false
+    railDrawn : boolean @intrinsic @description "Whether the rail's memberships are on screen, so a failed reload leaves them." = false
   }
 
   entity WorkspacePerson [runtime] {
@@ -210,7 +220,7 @@ orbital ChatWorkspaceOrbital {
           className: "h-full min-h-0"
           masterWidth: "16rem"
           hasSelection: false
-          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
+          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailErrorTrait, @config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
           detail: null
           emptyDetail: { type: empty-state, icon: message-square, title: @config.pickTitle, description: @config.pickDescription }
           }]
@@ -231,7 +241,7 @@ orbital ChatWorkspaceOrbital {
           className: "h-full min-h-0"
           masterWidth: "16rem"
           hasSelection: true
-          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
+          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailErrorTrait, @config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
           detail: {
             type: stack
             direction: horizontal
@@ -242,8 +252,8 @@ orbital ChatWorkspaceOrbital {
               direction: vertical
               gap: none
               className: "h-full flex-1 min-w-0 min-h-0"
-              children: [@config.headerTrait, { type: stack, direction: vertical, gap: none, className: "flex-1 min-h-0 overflow-y-auto", children: [@config.feedTrait] }, @config.composerTrait]
-            }, @config.threadPanelTrait, @config.membersPanelTrait, @config.peoplePickerTrait, @config.searchPanelTrait]
+              children: [@config.headerTrait, @config.feedErrorTrait, { type: stack, direction: vertical, gap: none, className: "flex-1 min-h-0 overflow-y-auto", children: [@config.feedTrait] }, @config.composerTrait]
+            }, { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 h-full min-h-0 empty:hidden", children: [@config.threadPanelErrorTrait, @config.threadPanelTrait] }, @config.membersPanelTrait, @config.peoplePickerTrait, @config.searchPanelTrait]
           }
           emptyDetail: { type: empty-state, icon: message-square, title: @config.pickTitle, description: @config.pickDescription }
           }]
@@ -271,7 +281,7 @@ orbital ChatWorkspaceOrbital {
           className: "h-full min-h-0"
           masterWidth: "16rem"
           hasSelection: false
-          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
+          master: { type: stack, direction: vertical, gap: none, className: "h-full min-h-0 overflow-y-auto bg-muted/40 py-2", children: [@config.channelRailErrorTrait, @config.channelRailTrait, @config.channelBrowserTrait, @config.peopleRailTrait] }
           detail: null
           emptyDetail: { type: empty-state, icon: message-square, title: @config.pickTitle, description: @config.pickDescription }
           }]
@@ -317,6 +327,9 @@ orbital ChatWorkspaceOrbital {
       channelRailTrait : trait = @trait.ChannelRail
         @label "Channels list"
         @tier "presentation"
+      channelRailErrorTrait : trait = @trait.ChannelRailErrorBar
+        @label "Channels load error"
+        @tier "presentation"
       channelBrowserTrait : trait = @trait.ChannelBrowser
         @label "Channels to join"
         @tier "presentation"
@@ -329,11 +342,17 @@ orbital ChatWorkspaceOrbital {
       feedTrait : trait = @trait.MessageFeed
         @label "Message feed"
         @tier "presentation"
+      feedErrorTrait : trait = @trait.MessageFeedErrorBar
+        @label "Message feed load error"
+        @tier "presentation"
       composerTrait : trait = @trait.MessageComposer
         @label "Composer"
         @tier "presentation"
       threadPanelTrait : trait = @trait.ThreadPanel
         @label "Thread and pinned panel"
+        @tier "presentation"
+      threadPanelErrorTrait : trait = @trait.ThreadPanelErrorBar
+        @label "Thread and pinned load error"
         @tier "presentation"
       membersPanelTrait : trait = @trait.MembersPanel
         @label "Members panel"
@@ -353,13 +372,59 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
+  trait ChannelRailErrorBar = ErrorBar.traits.LoadErrorBar -> WorkspaceLoadError {
+    events {
+      LOAD_RETRY: RAIL_RETRY
+    }
+    listens {
+      ChannelRailData.RAIL_FAILED -> LOAD_FAILED with { scope: "", error: ?error }
+      ChannelRailData.RAIL_FED -> LOAD_OK with { scope: "" }
+    }
+    config {
+      title: (i18n/t "couldntLoadChannels")
+    }
+  }
+
+  trait MessageFeedErrorBar = ErrorBar.traits.LoadErrorBar -> WorkspaceLoadError {
+    events {
+      LOAD_RETRY: FEED_RETRY
+    }
+    listens {
+      WorkspaceShell.CONVERSATION_OPENED -> LOAD_SCOPE with { scope: ?channel, title: "" }
+      MessageFeedData.FEED_FAILED -> LOAD_FAILED with { scope: ?channel, error: ?error }
+      MessageFeedData.FEED_FED -> LOAD_OK with { scope: ?channel }
+    }
+    config {
+      title: (i18n/t "couldntLoadMessages")
+    }
+  }
+
+  trait ThreadPanelErrorBar = ErrorBar.traits.LoadErrorBar -> WorkspaceLoadError {
+    events {
+      LOAD_RETRY: PANEL_RETRY
+    }
+    listens {
+      ThreadPanel.THREAD_REQUESTED -> LOAD_SCOPE with { scope: "open", title: (i18n/t "couldntLoadThread") }
+      ThreadPanel.PINNED_REQUESTED -> LOAD_SCOPE with { scope: "open", title: (i18n/t "couldntLoadPinned") }
+      ThreadPanel.PANEL_CLOSE -> LOAD_SCOPE with { scope: "", title: "" }
+      ConversationHeader.MEMBERS_OPEN -> LOAD_SCOPE with { scope: "", title: "" }
+      ConversationHeader.SEARCH_OPEN -> LOAD_SCOPE with { scope: "", title: "" }
+      WorkspaceShell.CONVERSATION_OPENED -> LOAD_SCOPE with { scope: "", title: "" }
+      ThreadPanelData.PANEL_FAILED -> LOAD_FAILED with { scope: "open", error: ?error }
+      ThreadPanelData.THREAD_FED -> LOAD_OK with { scope: "open" }
+      ThreadPanelData.PINNED_FED -> LOAD_OK with { scope: "open" }
+    }
+  }
+
   trait ChannelRail -> @rebindable WorkspaceMembership [client] {
     initial: listing
 
     state listing {
       INIT -> listing
+        (set @entity.railDrawn false)
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
       RAIL_SET -> listing
+        (set @entity.railDrawn true)
         (set @entity.channelRows (array/reduce (array/filter ?rows (fn row (not (default @row.isDirect false)))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
         (when (and (not @entity.entryOpened) (= (default @entity.openChannel "") ""))
           (let ((chans (array/filter ?rows (fn row (not (default @row.isDirect false))))))
@@ -394,8 +459,14 @@ orbital ChatWorkspaceOrbital {
             surface: none
           } { type: typography, variant: caption, color: muted, content: @config.noChannels, className: "px-3 py-1" })]
         })
+      RAIL_FAILED -> listing when (not @entity.railDrawn)
+        (render-ui main null)
       RAIL_FAILED -> listing
-        (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadChannels"), message: ?error })
+      RAIL_RETRY -> listing when @entity.railDrawn
+        (emit RELOAD { })
+      RAIL_RETRY -> listing
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (emit RELOAD { })
       CHANNEL_ROW -> listing
         (emit CHANNEL_PICKED { channel: (default ?row.channel ""), name: (default ?row.channelName ""), isDirect: false })
       OPEN_CHANNEL_NAME -> listing
@@ -424,6 +495,9 @@ orbital ChatWorkspaceOrbital {
       NEW_CHANNEL_REQUESTED -> external { }
         @description "The viewer asked to create a channel."
         @synonyms "new channel, create channel"
+        @tier "presentation"
+      RELOAD -> external { }
+        @description "Try again after a failed load: ChannelRailData reads the memberships again."
         @tier "presentation"
     }
 
@@ -458,6 +532,10 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       WorkspaceShell.CONVERSATION_OPENED -> MARK_OPEN
+      ChannelRailErrorBar.RAIL_RETRY -> RAIL_RETRY
+      RAIL_RETRY {
+      }
+        @tier "presentation"
       ChannelRailData.RAIL_FED -> RAIL_SET
       ChannelRailData.RAIL_FAILED -> RAIL_FAILED
       ChannelRailCache.RailCached -> RAIL_SET with { rows: ?rows }
@@ -475,6 +553,8 @@ orbital ChatWorkspaceOrbital {
         @label "Can create channels"
         @description "Show the New channel button; bind it to the roles that may create channels."
         @tier "policy"
+      retryLabel : string = (i18n/t "tryAgain")
+        @tier "presentation"
       newChannelLabel : string = (i18n/t "newChannel")
         @label "Label of the new-channel button"
         @tier "presentation"
@@ -530,6 +610,7 @@ orbital ChatWorkspaceOrbital {
 
     listens {
       ChannelRailRasm.RELOAD -> RELOAD
+      ChannelRail.RELOAD -> RELOAD
       RELOAD {
       }
         @description "Reload the viewer's channels after a membership changed."
@@ -606,7 +687,10 @@ orbital ChatWorkspaceOrbital {
       JOIN_ROW -> listing
         (emit JOIN_PRESSED { channel: ?row.id, channelName: ?row.name })
       BROWSE_FAILED -> listing
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadChannelsToJoin") " — " ?error) (i18n/t "couldntLoadChannelsToJoin")))
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: typography, variant: caption, color: error, className: "px-3 py-1", content: (if (validate/required ?error) (str/concat (i18n/t "couldntLoadChannelsToJoin") " — " ?error) (i18n/t "couldntLoadChannelsToJoin")) }, { type: button, variant: secondary, size: sm, label: @config.retryLabel, action: BROWSE_OPEN }] })
+      BROWSE_OPEN -> listing
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, spec: list, rows: 4 }] })
+        (emit BROWSE_REQUESTED { })
     }
 
     emits {
@@ -654,6 +738,8 @@ orbital ChatWorkspaceOrbital {
     config {
       browseLabel : string = (i18n/t "browseChannels")
         @label "Label of the collapsible list of public channels"
+        @tier "presentation"
+      retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
     }
   }
@@ -1147,9 +1233,11 @@ orbital ChatWorkspaceOrbital {
       INIT -> idle
       SHOW -> idle
         (set @entity.activeChannel ?channel)
+        (set @entity.feedDrawn false)
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
       FEED_SET -> idle when (= ?channel @entity.activeChannel)
         (set @entity.feedModerator (default ?moderator false))
+        (set @entity.feedDrawn true)
         (render-ui main {
           type: data-list
           variant: feed
@@ -1171,8 +1259,13 @@ orbital ChatWorkspaceOrbital {
           emptyDescription: @config.emptyDescription
         })
       FEED_SET -> idle
-      FEED_FAILED -> idle when (= ?channel @entity.activeChannel)
-        (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadMessages"), message: ?error })
+      FEED_FAILED -> idle when (and (= ?channel @entity.activeChannel) (not @entity.feedDrawn))
+        (render-ui main null)
+      FEED_RETRY -> idle when (and (validate/required @entity.activeChannel) @entity.feedDrawn)
+        (emit REFRESH { channel: @entity.activeChannel, threadRootId: "" })
+      FEED_RETRY -> idle when (validate/required @entity.activeChannel)
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (emit REFRESH { channel: @entity.activeChannel, threadRootId: "" })
       FEED_FAILED -> idle
     }
 
@@ -1198,6 +1291,12 @@ orbital ChatWorkspaceOrbital {
         @description "Open the person who sent this message; the row's sender field names them."
         @synonyms "view sender, open profile, who sent this"
         @tier "presentation"
+      REFRESH -> external {
+        channel : string!
+        threadRootId : string
+      }
+        @description "Try again after a failed load: MessageFeedData reads the open conversation again."
+        @tier "presentation"
     }
 
     listens {
@@ -1222,7 +1321,11 @@ orbital ChatWorkspaceOrbital {
       WorkspaceShell.CONVERSATION_OPENED -> SHOW
       MessageFeedData.FEED_FED -> FEED_SET
       MessageFeedData.FEED_FAILED -> FEED_FAILED
+      MessageFeedErrorBar.FEED_RETRY -> FEED_RETRY
       MessageFeedCache.FeedCached -> FEED_SET with { channel: ?channel, rows: ?rows, moderator: ?moderator }
+      FEED_RETRY {
+      }
+        @tier "presentation"
     }
 
     config {
@@ -1239,6 +1342,8 @@ orbital ChatWorkspaceOrbital {
         @description "When set, every message gets an action with this label that emits SENDER_OPEN with the row, so the consumer can open the sender (a profile drawer, for one). Blank leaves it out."
         @tier "presentation"
       emptyTitle : string = (i18n/t "conversationBeginning")
+        @tier "presentation"
+      retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
       emptyDescription : string = (i18n/t "sendFirstMessage")
         @tier "presentation"
@@ -1371,6 +1476,7 @@ orbital ChatWorkspaceOrbital {
       WorkspaceShell.CONVERSATION_OPENED -> SHOW
       ChannelRailRasm.CONVERSATION_PICKED -> SHOW
       MessageFeedRasm.REFRESH -> REFRESH
+      MessageFeed.REFRESH -> REFRESH
     }
 
     config {
@@ -1661,12 +1767,14 @@ orbital ChatWorkspaceOrbital {
       SWITCHED -> closed
         (set @entity.activeChannel ?channel)
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
     }
@@ -1674,11 +1782,12 @@ orbital ChatWorkspaceOrbital {
     state thread {
       INIT -> thread
       THREAD_FED -> thread
+        (set @entity.panelDrawn true)
         (render-ui main {
           type: stack
           direction: vertical
           gap: none
-          className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border"
+          className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border"
           children: [{
             type: stack
             direction: horizontal
@@ -1714,24 +1823,28 @@ orbital ChatWorkspaceOrbital {
         (set @entity.threadDraft ?value)
       REPLY_QUOTE -> thread
         (set @entity.threadDraft (str/concat "> " (default ?row.content "") " "))
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit REPLY_PRESSED { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot })
         (set @entity.threadDraft "")
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
       REPLY_SEND -> thread
       REFRESH -> thread when (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot))
         (emit THREAD_REQUESTED { id: (as (default ?threadRootId "") string) })
       REFRESH -> thread
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
         (set @entity.threadRoot "")
@@ -1740,18 +1853,26 @@ orbital ChatWorkspaceOrbital {
         (set @entity.activeChannel ?channel)
         (set @entity.threadRoot "")
         (render-ui main null)
+      PANEL_FAILED -> thread when (not @entity.panelDrawn)
+        (render-ui main { type: stack, direction: vertical, gap: sm, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: typography, variant: h4, weight: semibold, content: @config.threadTitle }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: ghost, size: sm, label: @config.closeLabel, action: PANEL_CLOSE }] }] })
       PANEL_FAILED -> thread
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadThread") " — " ?error) (i18n/t "couldntLoadThread")))
+      PANEL_RETRY -> thread when @entity.panelDrawn
+        (emit THREAD_REQUESTED { id: @entity.threadRoot })
+      PANEL_RETRY -> thread
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
+        (emit THREAD_REQUESTED { id: @entity.threadRoot })
     }
 
     state pinned {
       INIT -> pinned
       PINNED_FED -> pinned
+        (set @entity.panelDrawn true)
         (render-ui main {
           type: stack
           direction: vertical
           gap: none
-          className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border"
+          className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border"
           children: [{
             type: stack
             direction: horizontal
@@ -1779,20 +1900,29 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       SWITCHED -> closed
         (set @entity.activeChannel ?channel)
         (render-ui main null)
       PANEL_CLOSE -> closed
         (render-ui main null)
+      PANEL_FAILED -> pinned when (not @entity.panelDrawn)
+        (render-ui main { type: stack, direction: vertical, gap: sm, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: typography, variant: h4, weight: semibold, content: @config.pinnedTitle }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: ghost, size: sm, label: @config.closeLabel, action: PANEL_CLOSE }] }] })
       PANEL_FAILED -> pinned
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadPinned") " — " ?error) (i18n/t "couldntLoadPinned")))
+      PANEL_RETRY -> pinned when @entity.panelDrawn
+        (emit PINNED_REQUESTED { channel: @entity.activeChannel })
+      PANEL_RETRY -> pinned
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (set @entity.panelDrawn false)
+        (emit PINNED_REQUESTED { channel: @entity.activeChannel })
     }
 
     emits {
@@ -1834,6 +1964,10 @@ orbital ChatWorkspaceOrbital {
       ThreadPanelData.THREAD_FED -> THREAD_FED
       ThreadPanelData.PINNED_FED -> PINNED_FED
       ThreadPanelData.PANEL_FAILED -> PANEL_FAILED
+      ThreadPanelErrorBar.PANEL_RETRY -> PANEL_RETRY
+      PANEL_RETRY {
+      }
+        @tier "presentation"
       THREAD_SHOW {
         id : string!
         row : WorkspaceMessage
@@ -1883,6 +2017,8 @@ orbital ChatWorkspaceOrbital {
       pinnedTitle : string = (i18n/t "pinnedMessages")
         @tier "presentation"
       noPinned : string = (i18n/t "nothingPinned")
+        @tier "presentation"
+      retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
       replyPlaceholder : string = (i18n/t "replyPlaceholder")
         @tier "presentation"
@@ -3987,7 +4123,8 @@ orbital ChatWorkspaceOrbital {
         (navigate ?href)
       FEED_RETRY -> ready when (validate/required @entity.rasmFeedChannel)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
-        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (when (= (array/len @entity.rasmFeedRows) 0)
+          (emit RASM_CHAT_LOADING { id: @config.chatId }))
         (emit REFRESH { channel: @entity.rasmFeedChannel, threadRootId: "" })
       MESSAGE_PRESSED -> ready
         (emit THREAD_OPEN { id: ?id })
@@ -4552,5 +4689,5 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelBrowserData, ThreadPanelData, MembersPanelData, SearchPanelData, PeoplePickerData, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache, ChannelBrowserRasm, ThreadPanelRasm, MembersPanelRasm, SearchPanelRasm, PeoplePickerRasm, ChannelRailRasm, MessageFeedRasm, MessageComposerRasm, ConversationHeaderRasm [access: public]
+  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRailErrorBar, MessageFeedErrorBar, ThreadPanelErrorBar, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelBrowserData, ThreadPanelData, MembersPanelData, SearchPanelData, PeoplePickerData, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache, ChannelBrowserRasm, ThreadPanelRasm, MembersPanelRasm, SearchPanelRasm, PeoplePickerRasm, ChannelRailRasm, MessageFeedRasm, MessageComposerRasm, ConversationHeaderRasm [access: public]
 }
