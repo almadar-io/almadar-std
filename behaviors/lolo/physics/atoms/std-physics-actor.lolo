@@ -83,6 +83,8 @@ orbital PhysicsActorOrbital {
     drivers : [CueDriver] = []
     holds : [StageSpan] @description "When the film stands still." = []
     cars : [PhysCar] @description "The cars the scene brought." = []
+    shownAt : number @description "The epoch ms the last step was answered at; 0 before the first." = 0
+    span : number @description "How long the answer before it had taken, in ms." = 0
   }
 
   trait PhysicsModel -> @rebindable ActorRun {
@@ -270,6 +272,9 @@ orbital PhysicsActorOrbital {
 
     state acting {
       INIT -> acting
+      ACTOR_PICTURE -> acting when (and @config.smooth (> @entity.shownAt 0))
+        (emit ACTOR_BETWEEN { share: (if (> @entity.span 0) (math/min 1 (/ (- (time/epoch-ms @now) @entity.shownAt) @entity.span)) 1) })
+      ACTOR_PICTURE -> acting
       ACTOR_CLOCK -> acting
         (set @entity.startMs @payload.startMs)
       ACTOR_DRIVES -> acting
@@ -287,6 +292,9 @@ orbital PhysicsActorOrbital {
     ;; One step at a time: what is asked while the world still solves the last one would be thrown away.
     state stepping {
       INIT -> stepping
+      ACTOR_PICTURE -> stepping when (and @config.smooth (> @entity.shownAt 0))
+        (emit ACTOR_BETWEEN { share: (if (> @entity.span 0) (math/min 1 (/ (- (time/epoch-ms @now) @entity.shownAt) @entity.span)) 1) })
+      ACTOR_PICTURE -> stepping
       ACTOR_CLOCK -> stepping
         (set @entity.startMs @payload.startMs)
       ACTOR_DRIVES -> stepping
@@ -297,12 +305,15 @@ orbital PhysicsActorOrbital {
         (emit ACTOR_STEP { aims: (array/map @payload.aims (fn a (let ((lift (default (object/get (default (array/find (array/concat @config.figures @entity.figures) (fn f (= @f.id @a.of))) {}) "lift") 0))) (object/merge @a { y: (+ @a.y @lift), lift: @lift })))), drives: (array/concat @entity.drives (default @payload.drives [])), goals: (array/concat @entity.goals (default @payload.goals [])), at: @payload.at })
       ACTOR_AIMS -> acting when (or (!= (array/len (default @payload.drives [])) (array/len @entity.driven)) (or (!= (array/len @entity.drives) (array/len @config.drives)) (!= (+ (array/len (default @payload.goals [])) (array/len @entity.goals)) (+ (array/len @config.cars) (array/len @entity.cars)))))
       ACTOR_SHOWN -> acting when (not @entity.told)
+        (set @entity.shownAt (time/epoch-ms @now))
         (set @entity.told true)
         (let ((cast (array/map (array/concat @config.figures @entity.figures) (fn f @f.id))))
           (do
             (emit ACTOR_BONES { bones: (array/map (array/filter @payload.slots (fn s (array/includes @cast @s.of))) (fn s { of: @s.of, thing: @s.thing, buffer: @payload.buffer, offset: @s.offset })) })
             (emit ACTOR_PLACES { driven: (array/map (array/filter @payload.slots (fn s (not (array/includes @cast @s.of)))) (fn s { part: (if (= @s.thing null) @s.of (str/concat @s.of ":" (default @s.thing ""))), buffer: @payload.buffer, offset: @s.offset, whole: true })) })))
       ACTOR_SHOWN -> acting when @entity.told
+        (set @entity.span (- (time/epoch-ms @now) @entity.shownAt))
+        (set @entity.shownAt (time/epoch-ms @now))
       ACTOR_FAULT -> failed
         (emit ACTOR_BONES { bones: [] })
         (emit ACTOR_FAILED { message: @payload.message })
@@ -317,6 +328,8 @@ orbital PhysicsActorOrbital {
     ticks {
       actorTick every 16ms in acting
         (emit ACTOR_BEAT { })
+      actorPicture every 16ms in acting, stepping
+        (emit ACTOR_PICTURE { })
     }
 
     emits {
@@ -330,6 +343,9 @@ orbital PhysicsActorOrbital {
         @description "The actor could not be brought into the engine, or fell out of it, and why; the film goes on with its clips."
         @tier "primary"
       ACTOR_BEAT -> internal { }
+      ACTOR_PICTURE -> internal { }
+      ACTOR_BETWEEN -> external { share : number! }
+        @tier "internal"
       ACTOR_GATHER -> internal { }
       ACTOR_CUES -> external { lines : [CueLine]!, lifts : [CueLift]!, drivers : [CueDriver]! }
         @tier "internal"
@@ -386,6 +402,10 @@ orbital PhysicsActorOrbital {
         @label "Cars"
         @description "Vehicles: a body, its engine, steering and wheels."
         @tier "domain"
+      smooth : boolean = false
+        @label "Smooth"
+        @description "Draw the way from one step to the next instead of a jump, for a world with smooth on; the picture is then one step behind."
+        @tier "presentation"
       staged : boolean = false
         @label "Staged"
         @description "Wait for ACTOR_SCENE before the world is loaded, and add what it brings."
