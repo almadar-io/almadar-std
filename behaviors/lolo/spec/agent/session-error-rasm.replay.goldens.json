@@ -1,0 +1,118 @@
+{
+  "atom": "agent/atoms/std-agent-session.lolo",
+  "trait": "AgentSessionRasm",
+  "note": "the Rasm view chooses the sentence by the entry code",
+  "cases": [
+    {
+      "id": "a-denied-error-is-painted-as-the-sentence",
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentSessionRasm",
+          "event": "AGENT_SESSION_SCENE",
+          "from": "ready",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "scene": {
+              "view": "chat",
+              "entries": [
+                {
+                  "type": "error",
+                  "message": "raw cause",
+                  "timestamp": "2026-12-12T10:00:00.000Z",
+                  "code": "denied"
+                }
+              ],
+              "working": false,
+              "confirmAsk": null,
+              "draft": "",
+              "draftNo": 0,
+              "focus": null,
+              "chatTitle": "",
+              "chatSubtitle": "",
+              "chatAvatar": "",
+              "chatRows": [],
+              "memoryRows": [],
+              "queued": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_CHAT_MESSAGES",
+                "payload": {
+                  "id": "agent",
+                  "messages": [
+                    {
+                      "id": "m0",
+                      "side": "agent",
+                      "text": "The assistant is not set up to answer yet. Please tell whoever runs this app."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-entry-without-a-code-shows-its-message",
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentSessionRasm",
+          "event": "AGENT_SESSION_SCENE",
+          "from": "ready",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "scene": {
+              "view": "chat",
+              "entries": [
+                {
+                  "type": "error",
+                  "message": "raw cause",
+                  "timestamp": "2026-12-12T10:00:00.000Z"
+                }
+              ],
+              "working": false,
+              "confirmAsk": null,
+              "draft": "",
+              "draftNo": 0,
+              "focus": null,
+              "chatTitle": "",
+              "chatSubtitle": "",
+              "chatAvatar": "",
+              "chatRows": [],
+              "memoryRows": [],
+              "queued": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_CHAT_MESSAGES",
+                "payload": {
+                  "id": "agent",
+                  "messages": [
+                    {
+                      "id": "m0",
+                      "side": "agent",
+                      "text": "raw cause"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -930,11 +930,11 @@ orbital LlmOrbital {
 
       LLM_TOOLS_UNREACHABLE -> idle
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
-        (emit LLM_FAILED { code: (if (= @payload.kind "timeout") "timeout" ""), message: (if (= @payload.kind "timeout") "LLMClient.callWithTools timed out" (str/concat "The model could not be reached: " @payload.error)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
+        (emit LLM_FAILED { code: (match @payload.kind ("timeout" "timeout") ("denied" "denied") (_ "")), message: (if (= @payload.kind "timeout") "LLMClient.callWithTools timed out" (str/concat "The model could not be reached: " @payload.error)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
 
       LLM_TOOLS_REPLIED -> idle when (or (< @payload.status 200) (>= @payload.status 300))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
-        (emit LLM_FAILED { code: "", message: (str/concat "LLMClient.callWithTools: " (if @config.fromEnv @entity.envProvider @config.provider) " returned " @payload.status " " (match @payload.status (400 "Bad Request") (401 "Unauthorized") (402 "Payment Required") (403 "Forbidden") (404 "Not Found") (405 "Method Not Allowed") (408 "Request Timeout") (409 "Conflict") (413 "Payload Too Large") (422 "Unprocessable Entity") (429 "Too Many Requests") (500 "Internal Server Error") (501 "Not Implemented") (502 "Bad Gateway") (503 "Service Unavailable") (504 "Gateway Timeout") (_ "")) ": " @payload.body), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
+        (emit LLM_FAILED { code: (if (= @payload.status 401) "denied" ""), message: (str/concat "LLMClient.callWithTools: " (if @config.fromEnv @entity.envProvider @config.provider) " returned " @payload.status " " (match @payload.status (400 "Bad Request") (401 "Unauthorized") (402 "Payment Required") (403 "Forbidden") (404 "Not Found") (405 "Method Not Allowed") (408 "Request Timeout") (409 "Conflict") (413 "Payload Too Large") (422 "Unprocessable Entity") (429 "Too Many Requests") (500 "Internal Server Error") (501 "Not Implemented") (502 "Bad Gateway") (503 "Service Unavailable") (504 "Gateway Timeout") (_ "")) ": " @payload.body), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
       LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (not (json/valid @payload.body)))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "parseChatCompletionResponse: not valid JSON: " (str/slice @payload.body 0 400)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
@@ -1175,7 +1175,10 @@ orbital LlmOrbital {
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_EMBED_ERROR { job: @payload.key, status: 0, message: (str/concat "EmbeddingClient: " (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider) " returned a body that is not UTF-8 text") })
       LLM_EMBED_WIRE_RESULT -> idle
-      LLM_EMBED_WIRE_FAILED -> idle when (> (array/count @entity.embedInflight (fn c (= @c.httpKey @payload.key))) 0)
+      LLM_EMBED_WIRE_FAILED -> idle when (and (= @payload.kind "denied") (> (array/count @entity.embedInflight (fn c (= @c.httpKey @payload.key))) 0))
+        (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
+        (emit LLM_FAILED { code: "denied", message: (str/concat "EmbeddingClient: the request was denied: " @payload.error), key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey "") })
+      LLM_EMBED_WIRE_FAILED -> idle when (and (!= @payload.kind "denied") (> (array/count @entity.embedInflight (fn c (= @c.httpKey @payload.key))) 0))
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_EMBED_ERROR {
           job: @payload.key, status: 0,

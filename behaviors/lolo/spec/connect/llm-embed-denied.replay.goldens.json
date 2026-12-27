@@ -1,0 +1,26 @@
+{
+  "atom": "connect/atoms/std-llm.lolo",
+  "trait": "LlmClient",
+  "note": "an embeddings request the host denies (credential not held) ends in LLM_FAILED at once: no retry, no wait",
+  "cases": [
+    {
+      "id": "a-denied-embed-request-fails-at-once-with-its-callers-key",
+      "defaults": [],
+      "steps": [
+        {
+          "event": "LLM_EMBED",
+          "payload": { "texts": ["zz"], "key": "recall" },
+          "expect": { "emits": [ { "event": "LLM_EMBED_WIRE", "payload": { "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"zz\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"recall\"}" } } ] }
+        },
+        {
+          "event": "LLM_EMBED_WIRE_FAILED",
+          "payload": { "key": "{\"generic\":0,\"limited\":0,\"model\":\"baai/bge-base-en-v1.5\",\"texts\":[\"zz\"],\"rest\":[],\"done\":[],\"prompt\":0,\"total\":0,\"callKey\":\"recall\"}", "error": "os/send: credential OPEN_ROUTER_API_KEY is not held", "kind": "denied" },
+          "expect": {
+            "emits": [ { "event": "LLM_FAILED", "payload": { "code": "denied", "message": "EmbeddingClient: the request was denied: os/send: credential OPEN_ROUTER_API_KEY is not held", "key": "recall" } } ],
+            "neverEmits": ["LLM_EMBED_WAIT"]
+          }
+        }
+      ]
+    }
+  ]
+}

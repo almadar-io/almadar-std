@@ -99,6 +99,7 @@ type AgentMessageEntry = {
 type AgentErrorEntry = {
   type : "error"!
   message : string!
+  code : string
   timestamp : instant!
 }
 type AgentToolCallActivity = {
@@ -423,7 +424,7 @@ orbital AgentConversationOrbital {
         (set @entity.view "chat")
         (emit AGENT_SESSION_SCENE { scene: @entity })
       REPLY_FAILED -> idle when (= (default ?ephemeral false) @config.ephemeral)
-        (set @entity.entries (array/append @entity.entries { type: error, message: ?error, timestamp: @now }))
+        (set @entity.entries (array/append @entity.entries { type: error, message: ?error, code: (default ?code ""), timestamp: @now }))
         (set @entity.working false)
         (set @entity.view "chat")
         (emit AGENT_SESSION_SCENE { scene: @entity })
@@ -684,6 +685,7 @@ orbital AgentConversationOrbital {
         @description "The assistant answered: a tool loop's ASSISTANT_REPLIED, or ASSISTANT_ANSWERED from a front that is not a tool loop (it ends the turn the same way)."
       REPLY_FAILED {
         error : string!
+        code : string
         ephemeral : boolean
       }
         @description "The assistant could not answer: a tool loop's ASSISTANT_REPLY_FAILED, or ASSISTANT_ANSWER_FAILED from a front that is not a tool loop."
@@ -738,6 +740,18 @@ orbital AgentConversationOrbital {
       confirmYesLabel : string = (i18n/t "confirmYes")
         @label "Confirm button"
         @description "Runs the tool call the assistant asked about."
+        @tier "presentation"
+      deniedMessage : string = (i18n/t "replyDenied")
+        @label "Reply failed: not set up"
+        @description "What the person reads when the model's key is missing or refused."
+        @tier "presentation"
+      timeoutMessage : string = (i18n/t "replyTimedOut")
+        @label "Reply failed: took too long"
+        @description "What the person reads when the model call timed out."
+        @tier "presentation"
+      cutMessage : string = (i18n/t "replyCutOff")
+        @label "Reply failed: cut off"
+        @description "What the person reads when the reply was cut at the output cap."
         @tier "presentation"
       confirmNoLabel : string = (i18n/t "confirmNo")
         @label "Decline button"
@@ -806,7 +820,7 @@ orbital AgentConversationOrbital {
             justify: between
             type: stack
           }), {
-            activities: @entity.scene.entries
+            activities: (array/map @entity.scene.entries (fn e (if (= @e.type "error") (as { type: error, message: (let ((c (object/get @e code ""))) (match @c ("denied" @config.deniedMessage) ("timeout" @config.timeoutMessage) ("first-byte-timeout" @config.timeoutMessage) ("output-cut" @config.cutMessage) (_ (object/get @e message "")))), timestamp: @e.timestamp } AgentFeedEntry) (as @e AgentFeedEntry))))
             toolLabels: @config.toolLabels
             className: flex-1
             emptyTitle: @config.emptyTitle
@@ -852,7 +866,7 @@ orbital AgentConversationOrbital {
             justify: between
             type: stack
           }), {
-            activities: @entity.scene.entries
+            activities: (array/map @entity.scene.entries (fn e (if (= @e.type "error") (as { type: error, message: (let ((c (object/get @e code ""))) (match @c ("denied" @config.deniedMessage) ("timeout" @config.timeoutMessage) ("first-byte-timeout" @config.timeoutMessage) ("output-cut" @config.cutMessage) (_ (object/get @e message "")))), timestamp: @e.timestamp } AgentFeedEntry) (as @e AgentFeedEntry))))
             toolLabels: @config.toolLabels
             className: flex-1
             emptyTitle: @config.emptyTitle
@@ -1115,7 +1129,7 @@ orbital AgentConversationOrbital {
         (set @entity.chatsFrom (math/min @entity.chatsFrom (math/max 0 (- (array/len ?scene.chatRows) 1))))
         (set @entity.memoryFrom (math/min @entity.memoryFrom (math/max 0 (- (array/len ?scene.memoryRows) 1))))
         (set @entity.draftSeen ?scene.draftNo)
-        (set @entity.records (default (as (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (default (object/get ?scene.confirmAsk tool) "")))) (fn l @l.label))) (default (object/get ?scene.confirmAsk says) "")) "\n" (if (= (default (object/get ?scene.confirmAsk summary) "") "") (default (object/get ?scene.confirmAsk arguments) "") (object/get ?scene.confirmAsk summary ""))) }]) (array/map (array/range 0 (array/len (object/get ?scene queued []))) (fn i { id: (str/concat "q" @i), side: "user", text: (str/concat @config.queuedLabel ": " (array/nth (object/get ?scene queued []) @i)) }))) AgentRasmChatRecords) []))
+        (set @entity.records (default (as (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (let ((c (object/get @e code ""))) (match @c ("denied" @config.deniedMessage) ("timeout" @config.timeoutMessage) ("first-byte-timeout" @config.timeoutMessage) ("output-cut" @config.cutMessage) (_ (object/get @e message "")))) (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (default (object/get ?scene.confirmAsk tool) "")))) (fn l @l.label))) (default (object/get ?scene.confirmAsk says) "")) "\n" (if (= (default (object/get ?scene.confirmAsk summary) "") "") (default (object/get ?scene.confirmAsk arguments) "") (object/get ?scene.confirmAsk summary ""))) }]) (array/map (array/range 0 (array/len (object/get ?scene queued []))) (fn i { id: (str/concat "q" @i), side: "user", text: (str/concat @config.queuedLabel ": " (array/nth (object/get ?scene queued []) @i)) }))) AgentRasmChatRecords) []))
         (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
         (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
         (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len ?scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop ?scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "DD.MM.YYYY HH:mm" "local") "") })) })
@@ -1126,7 +1140,7 @@ orbital AgentConversationOrbital {
         (set @entity.chatsFrom (math/min @entity.chatsFrom (math/max 0 (- (array/len ?scene.chatRows) 1))))
         (set @entity.memoryFrom (math/min @entity.memoryFrom (math/max 0 (- (array/len ?scene.memoryRows) 1))))
         (set @entity.draftSeen ?scene.draftNo)
-        (set @entity.records (default (as (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (default (object/get ?scene.confirmAsk tool) "")))) (fn l @l.label))) (default (object/get ?scene.confirmAsk says) "")) "\n" (if (= (default (object/get ?scene.confirmAsk summary) "") "") (default (object/get ?scene.confirmAsk arguments) "") (object/get ?scene.confirmAsk summary ""))) }]) (array/map (array/range 0 (array/len (object/get ?scene queued []))) (fn i { id: (str/concat "q" @i), side: "user", text: (str/concat @config.queuedLabel ": " (array/nth (object/get ?scene queued []) @i)) }))) AgentRasmChatRecords) []))
+        (set @entity.records (default (as (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (let ((c (object/get @e code ""))) (match @c ("denied" @config.deniedMessage) ("timeout" @config.timeoutMessage) ("first-byte-timeout" @config.timeoutMessage) ("output-cut" @config.cutMessage) (_ (object/get @e message "")))) (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (default (object/get ?scene.confirmAsk tool) "")))) (fn l @l.label))) (default (object/get ?scene.confirmAsk says) "")) "\n" (if (= (default (object/get ?scene.confirmAsk summary) "") "") (default (object/get ?scene.confirmAsk arguments) "") (object/get ?scene.confirmAsk summary ""))) }]) (array/map (array/range 0 (array/len (object/get ?scene queued []))) (fn i { id: (str/concat "q" @i), side: "user", text: (str/concat @config.queuedLabel ": " (array/nth (object/get ?scene queued []) @i)) }))) AgentRasmChatRecords) []))
         (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
         (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
         (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len ?scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop ?scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "DD.MM.YYYY HH:mm" "local") "") })) })
@@ -1319,6 +1333,15 @@ orbital AgentConversationOrbital {
       toolLabels : [AgentToolLabel] = []
         @label "Tool step labels"
         @description "The short label each tool's steps are shown under, by tool address; a tool not listed shows its address."
+        @tier "presentation"
+      deniedMessage : string = "The assistant is not set up to answer yet. Please tell whoever runs this app."
+        @label "Reply failed: not set up"
+        @tier "presentation"
+      timeoutMessage : string = "The assistant took too long to answer. Please try again."
+        @label "Reply failed: took too long"
+        @tier "presentation"
+      cutMessage : string = "The answer was too long and got cut off. Try asking for less at once."
+        @label "Reply failed: cut off"
         @tier "presentation"
       queuedLabel : string = "Waiting to be sent"
         @label "Queued messages label"

@@ -1,0 +1,23 @@
+{
+  "atom": "connect/atoms/std-llm.lolo",
+  "trait": "LlmClient",
+  "note": "a tool turn whose key is missing or refused ends in LLM_FAILED code denied",
+  "cases": [
+    {
+      "id": "a-host-denied-tool-turn-is-code-denied",
+      "defaults": [],
+      "steps": [
+        { "event": "LLM_TOOLS_UNREACHABLE", "payload": { "key": "t", "kind": "denied", "error": "os/send: credential DEEPSEEK_API_KEY is not held" },
+          "expect": { "emits": [ { "event": "LLM_FAILED", "payload": { "code": "denied", "message": "The model could not be reached: os/send: credential DEEPSEEK_API_KEY is not held" } } ] } }
+      ]
+    },
+    {
+      "id": "a-401-tool-turn-is-code-denied",
+      "defaults": [],
+      "steps": [
+        { "event": "LLM_TOOLS_REPLIED", "payload": { "key": "t", "status": 401, "body": "bad key" },
+          "expect": { "emits": [ { "event": "LLM_FAILED", "payload": { "code": "denied" } } ] } }
+      ]
+    }
+  ]
+}
