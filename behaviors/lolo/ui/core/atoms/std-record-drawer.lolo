@@ -445,7 +445,7 @@ orbital RecordDrawerOrbital {
         @tier "presentation"
       expandButton : string = "drawer:expand"
         @label "Expand button id"
-        @description "The std-rasm-pressable id of the expand icon."
+        @description "The std-rasm-pressable id of the expand icon. Empty: the drawer has no expand icon."
         @tier "presentation"
       openPageButton : string = "drawer:open-page"
         @label "Open page button id"
@@ -491,7 +491,7 @@ orbital RecordDrawerOrbital {
         (emit RASM_TEXT_SET { id: @config.titleText, text: (let ((shown (default (object/get (default (array/last ?scene.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown)) })
         (when (or (not @config.backNamed) (= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "")) (emit RASM_PRESS_SET { id: @config.backButton, labelKey: @config.backLabel }))
         (when (and @config.backNamed (!= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "")) (emit RASM_PRESS_SET { id: @config.backButton, label: (str/concat @config.backPrefix " " (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList)) }))
-        (emit RASM_PRESS_KEY { id: @config.expandButton, key: (if ?scene.expanded @config.collapseKey @config.expandKey) })
+        (when (!= @config.expandButton "") (emit RASM_PRESS_KEY { id: @config.expandButton, key: (if ?scene.expanded @config.collapseKey @config.expandKey) }))
         (let ((parts (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k @k.parts)))) (page (and ?scene.openPage (array/every (array/filter @config.kinds (fn k (= @k.kind ?scene.recordKind))) (fn k (default @k.openPage true))))))
           (emit RASM_VISIBLE { owner: @config.overlay, shown: (array/concat [@config.closeButton] (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [@config.backButton] []) (if @page [@config.openPageButton] []) @parts), hidden: (array/concat (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [] [@config.backButton]) (if @page [] [@config.openPageButton]) (array/filter (array/unique (array/flatten (array/map @config.kinds (fn k @k.parts)))) (fn p (not (array/includes @parts @p))))) }))
       DRAWER_SCENE -> idle when (not ?scene.open)
