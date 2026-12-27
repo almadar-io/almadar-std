@@ -598,7 +598,7 @@
           },
           "entity": {
             "clientId": "v-1-2",
-            "last": "{\"event\":\"DOCS_ASK\"}"
+            "pending": { "send-1": "{\"event\":\"DOCS_ASK\"}" }
           },
           "expect": {
             "state": "remounting",
@@ -641,9 +641,20 @@
           },
           "entity": {
             "clientId": "v-1-2",
-            "last": "{\"event\":\"DOCS_ASK\"}",
+            "again": ["{\"event\":\"DOCS_ASK\"}"],
             "sent": 1
           },
+          "expect": {
+            "state": "open",
+            "emits": [{ "event": "SESSION_AGAIN" }]
+          }
+        },
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "SESSION_AGAIN",
+          "payload": { "n": 1 },
+          "entity": { "clientId": "v-1-2", "again": ["{\"event\":\"DOCS_ASK\"}"], "sent": 1 },
           "expect": {
             "state": "open",
             "emits": [
@@ -656,6 +667,48 @@
               }
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "a-409-of-another-code-fails-the-request-and-mounts-nothing",
+      "config": { "appName": "docs", "orbitalName": "DocsAgent", "route": "/ask", "mountTraits": ["DocsGate", "DocsQuota"] },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "open",
+          "event": "CallReplied",
+          "payload": { "key": "send-1", "status": 409, "headers": {}, "body": "eyJjb2RlIjoiUkVRVUVTVF9TVEFMRSJ9" },
+          "entity": { "clientId": "v-1-2", "pending": { "send-1": "{\"event\":\"DOCS_ASK\"}" } },
+          "expect": { "state": "open", "emits": [{ "event": "SESSION_FAILED", "payload": { "status": 409 } }], "neverEmits": ["SESSION_CALL_SEND"] }
+        }
+      ]
+    },
+    {
+      "id": "a-second-request-refused-while-mounting-again-is-kept",
+      "config": { "appName": "docs", "orbitalName": "DocsAgent", "route": "/ask", "mountTraits": ["DocsGate", "DocsQuota"] },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "remounting",
+          "event": "CallReplied",
+          "payload": { "key": "send-2", "status": 409, "headers": {}, "body": "eyJjb2RlIjoiU0VTU0lPTl9FTkRFRCJ9" },
+          "entity": { "clientId": "v-1-2", "again": ["{\"event\":\"DOCS_ASK\"}"], "pending": { "send-2": "{\"event\":\"DOCS_MORE\"}" } },
+          "expect": { "state": "remounting", "entity": { "again": ["{\"event\":\"DOCS_ASK\"}", "{\"event\":\"DOCS_MORE\"}"], "pending": {} }, "neverEmits": ["SESSION_FAILED"] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-request-that-fails-while-mounting-again-is-said",
+      "config": { "appName": "docs", "orbitalName": "DocsAgent", "route": "/ask", "mountTraits": ["DocsGate", "DocsQuota"] },
+      "steps": [
+        {
+          "trait": "AppSession",
+          "from": "remounting",
+          "event": "CallReplied",
+          "payload": { "key": "send-2", "status": 500, "headers": {}, "body": "Ym9vbQ==" },
+          "entity": { "clientId": "v-1-2", "pending": { "send-2": "{}" } },
+          "expect": { "state": "remounting", "emits": [{ "event": "SESSION_FAILED", "payload": { "status": 500 } }] }
         }
       ]
     }

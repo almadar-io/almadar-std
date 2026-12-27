@@ -13,6 +13,7 @@ type AppSessionVisitorRow = { id : string!, clientId : string! }
 type AppSessionTicket = { ticket : string! }
 type AppSessionEmitted = { event : string!, payload : Map string AppSessionJson? }
 type AppSessionAnswer = { emittedEvents : [AppSessionEmitted] }
+type AppSessionRefusal = { code : string!, error : string? }
 type AppSessionFrame = { type : string!, event : string, payload : Map string AppSessionJson? }
 
 orbital AppSessionOrbital {
@@ -21,7 +22,8 @@ orbital AppSessionOrbital {
     clientId : string @description "The client id of the open session, empty before SESSION_OPEN." = ""
     sent : number @description "Counts requests, so each has a key of its own." = 0
     relay : [AppSessionEmitted] @description "The events of a request's answer still to be heard, first one next." = []
-    last : string @description "The body of the last request sent, sent again once a session the host ended is mounted again." = ""
+    pending : Map string string @description "The body of each request not answered yet, by its key." = {}
+    again : [string] @description "Bodies the host refused because it had ended the session, sent once it is mounted again, first one next." = []
   }
 
   entity AppSessionVisitor [persistent: app_session_visitors, browser] {
@@ -121,14 +123,29 @@ orbital AppSessionOrbital {
 
     state remounting {
       INIT -> closed
+        (set @entity.again [])
       SESSION_SEND -> remounting
         (emit SESSION_FAILED { error: "the session is opening again", status: 0 })
       CallReplied -> open when (and (= ?key "remount") (= ?status 200))
-        (set @entity.sent (+ @entity.sent 1))
-        (emit SESSION_CALL_SEND { key: (str/concat "send-" @entity.sent), method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string @entity.last), stream: "none" })
+        (emit SESSION_AGAIN { n: @entity.sent })
+        (emit SESSION_RELAY { n: @entity.sent })
       CallReplied -> open when (and (= ?key "remount") (!= ?status 200))
+        (set @entity.again [])
         (emit SESSION_FAILED { error: (str/concat "the session could not be mounted again: " (default (bytes/to-string ?body) "")), status: ?status })
       CallFailed -> open when (= ?key "remount")
+        (set @entity.again [])
+        (emit SESSION_FAILED { error: ?error, status: 0 })
+      CallReplied -> remounting when (and (str/startsWith ?key "send-") (= ?status 409) (= (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionRefusal) { code: "" }) "code" "") "SESSION_ENDED"))
+        (set @entity.again (array/append @entity.again (default (object/get @entity.pending ?key) "")))
+        (set @entity.pending (object/omit @entity.pending [?key]))
+      CallReplied -> remounting when (and (str/startsWith ?key "send-") (= ?status 200))
+        (set @entity.pending (object/omit @entity.pending [?key]))
+        (set @entity.relay (array/concat @entity.relay (default (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionAnswer) { emittedEvents: [] }) "emittedEvents" []) [])))
+      CallReplied -> remounting when (and (str/startsWith ?key "send-") (!= ?status 200) (not (and (= ?status 409) (= (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionRefusal) { code: "" }) "code" "") "SESSION_ENDED"))))
+        (set @entity.pending (object/omit @entity.pending [?key]))
+        (emit SESSION_FAILED { error: (default (bytes/to-string ?body) ""), status: ?status })
+      CallFailed -> remounting when (str/startsWith ?key "send-")
+        (set @entity.pending (object/omit @entity.pending [?key]))
         (emit SESSION_FAILED { error: ?error, status: 0 })
       StreamFrame -> remounting
       StreamEnded -> remounting
@@ -155,17 +172,31 @@ orbital AppSessionOrbital {
         (emit SESSION_OPENED { clientId: @entity.clientId })
       SESSION_SEND -> open
         (set @entity.sent (+ @entity.sent 1))
-        (set @entity.last (json/stringify { event: ?event, targetTrait: ?trait, payload: (default ?payload {}), clientId: @entity.clientId, route: @config.route }))
+        (set @entity.pending (object/set @entity.pending (str/concat "send-" @entity.sent) (json/stringify { event: ?event, targetTrait: ?trait, payload: (default ?payload {}), clientId: @entity.clientId, route: @config.route })))
         (emit SESSION_CALL_SEND { key: (str/concat "send-" @entity.sent), method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { event: ?event, targetTrait: ?trait, payload: (default ?payload {}), clientId: @entity.clientId, route: @config.route })), stream: "none" })
       CallReplied -> open when (and (str/startsWith ?key "send-") (= ?status 200))
+        (set @entity.pending (object/omit @entity.pending [?key]))
         (set @entity.relay (default (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionAnswer) { emittedEvents: [] }) "emittedEvents" []) []))
         (emit SESSION_RELAY { n: @entity.sent })
-      CallReplied -> remounting when (and (str/startsWith ?key "send-") (= ?status 409))
+      CallReplied -> remounting when (and (str/startsWith ?key "send-") (= ?status 409) (= (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionRefusal) { code: "" }) "code" "") "SESSION_ENDED"))
+        (set @entity.again (array/append @entity.again (default (object/get @entity.pending ?key) "")))
+        (set @entity.pending (object/omit @entity.pending [?key]))
         (emit SESSION_CALL_SEND { key: "remount", method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { mount: (array/map @config.mountTraits (fn t { trait: @t, event: "INIT" })), route: @config.route, clientId: @entity.clientId })), stream: "none" })
-      CallReplied -> open when (and (str/startsWith ?key "send-") (!= ?status 200) (!= ?status 409))
+      CallReplied -> open when (and (str/startsWith ?key "send-") (!= ?status 200) (not (and (= ?status 409) (= (object/get (default (json/parse (default (bytes/to-string ?body) "") AppSessionRefusal) { code: "" }) "code" "") "SESSION_ENDED"))))
+        (set @entity.pending (object/omit @entity.pending [?key]))
         (emit SESSION_FAILED { error: (default (bytes/to-string ?body) ""), status: ?status })
       CallFailed -> open when (str/startsWith ?key "send-")
+        (set @entity.pending (object/omit @entity.pending [?key]))
         (emit SESSION_FAILED { error: ?error, status: 0 })
+      SESSION_AGAIN -> open when (> (array/len @entity.again) 0)
+        (let ((body (default (array/first @entity.again) "")))
+          (do
+            (set @entity.sent (+ @entity.sent 1))
+            (set @entity.again (array/drop @entity.again 1))
+            (set @entity.pending (object/set @entity.pending (str/concat "send-" @entity.sent) @body))
+            (emit SESSION_CALL_SEND { key: (str/concat "send-" @entity.sent), method: "POST", target: (str/concat "/apps/" @config.appName "/api/orbitals/" @config.orbitalName "/events"), headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string @body), stream: "none" })
+            (emit SESSION_AGAIN { n: (+ ?n 1) })))
+      SESSION_AGAIN -> open when (= (array/len @entity.again) 0)
       SESSION_RELAY -> open when (> (array/len @entity.relay) 0)
         (let ((e (default (array/first @entity.relay) { event: "", payload: {} })))
           (do
@@ -224,6 +255,11 @@ orbital AppSessionOrbital {
         n : number!
       }
         @description "Internal: hear the next event of a request's answer."
+        @tier "internal"
+      SESSION_AGAIN -> internal {
+        n : number!
+      }
+        @description "Internal: send the next request the ended session refused."
         @tier "internal"
     }
 
