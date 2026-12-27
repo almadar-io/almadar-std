@@ -1,0 +1,289 @@
+{
+  "atom": "ui/core/browse-relation-labels.lolo",
+  "trait": "Model",
+  "note": "An included row is labelled by the relation display field; before this the web bodies got no relationsData and drew the id.",
+  "cases": [
+    {
+      "id": "a-to-one-included-row-is-labelled-by-its-display-field",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RowsIncluded",
+          "payload": {
+            "rows": [
+              {
+                "id": "w1",
+                "name": "A",
+                "client": {
+                  "id": "c1",
+                  "title": "Acme"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BrowseItemLoaded",
+                "payload": {
+                  "relationsData": {
+                    "client": [
+                      {
+                        "value": "c1",
+                        "label": "Acme"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-to-many-included-list-labels-each-row",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RowsIncluded",
+          "payload": {
+            "rows": [
+              {
+                "id": "w1",
+                "name": "A",
+                "helpers": [
+                  {
+                    "id": "c1",
+                    "title": "Acme"
+                  },
+                  {
+                    "id": "c2",
+                    "title": "Beta"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BrowseItemLoaded",
+                "payload": {
+                  "relationsData": {
+                    "helpers": [
+                      {
+                        "value": "c1",
+                        "label": "Acme"
+                      },
+                      {
+                        "value": "c2",
+                        "label": "Beta"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rows-without-a-relation-value-carry-no-options",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RowsIncluded",
+          "payload": {
+            "rows": [
+              {
+                "id": "w1",
+                "name": "A"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BrowseItemLoaded",
+                "payload": {
+                  "relationsData": {}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-missing-related-row-and-an-unincluded-id-carry-no-options",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RowsIncluded",
+          "payload": {
+            "rows": [
+              {
+                "id": "w1",
+                "name": "A",
+                "client": null
+              },
+              {
+                "id": "w2",
+                "name": "B",
+                "client": "c9",
+                "owner": {
+                  "id": "c1",
+                  "title": "Acme"
+                }
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BrowseItemLoaded",
+                "payload": {
+                  "relationsData": {}
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-dense-table-view-keeps-the-labels",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "trait": "Table",
+          "from": "shown",
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "loaded",
+            "data": [
+              {
+                "id": "w1",
+                "name": "A",
+                "client": {
+                  "id": "c1",
+                  "title": "Acme"
+                }
+              }
+            ],
+            "relationsData": {
+              "client": [
+                {
+                  "value": "c1",
+                  "label": "Acme"
+                }
+              ]
+            },
+            "totalCount": 1,
+            "page": 1,
+            "pageCount": 1,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": "",
+            "selections": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "relationsData": {
+                "client": [
+                  {
+                    "value": "c1",
+                    "label": "Acme"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-card-list-view-keeps-the-labels",
+      "entity": {
+        "id": "w",
+        "name": "n"
+      },
+      "steps": [
+        {
+          "trait": "Cards",
+          "from": "shown",
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "loaded",
+            "data": [
+              {
+                "id": "w1",
+                "name": "A",
+                "client": {
+                  "id": "c1",
+                  "title": "Acme"
+                }
+              }
+            ],
+            "relationsData": {
+              "client": [
+                {
+                  "value": "c1",
+                  "label": "Acme"
+                }
+              ]
+            },
+            "totalCount": 1,
+            "page": 1,
+            "pageCount": 1,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": "",
+            "selections": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "relationsData": {
+                "client": [
+                  {
+                    "value": "c1",
+                    "label": "Acme"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

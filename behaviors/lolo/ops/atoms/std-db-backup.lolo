@@ -4,7 +4,7 @@ app std-db-backup [
   exec: ["pg_dump", "psql"],
   env: ["ORB_BOX", "DB_BACKUP_S3_HOST", "DB_BACKUP_S3_REGION", "DB_BACKUP_S3_ACCESS_KEY_ID", "DB_BACKUP_S3_PUBLIC_URL"],
   net: { env DB_BACKUP_S3_HOST, 443: [tcp] },
-  description: "std-db-backup — a nightly dump of each Postgres database in the databases knob to S3-compatible storage through std-storage, kept for a number of days, and a restore. Every hour a tick checks the UTC hour against the hourUtc knob and, once a UTC day at that hour (or on BACKUP_RUN at any time), it takes the databases one after another: pg_dump (a plain SQL dump over host, port and user, run by a std-cli runner) is gzipped and uploaded as <prefix><box>/<database>/<YYYY-MM-DD>.sql.gz, BACKUP_DONE { database, key, bytes } answers it, and the keys under <prefix><box>/<database>/ whose day is keepDays or more days before today are deleted. A database whose dump or upload fails answers BACKUP_FAILED { database, error } and the next database still runs; a failed retention delete answers BACKUP_FAILED with an error starting retention: after the BACKUP_DONE of that database. An operator reaches it only over the inbound hook db-backup (POST /api/hooks/db-backup), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (an unverified request answers 401 and runs nothing): { op: \"run\" } starts BACKUP_RUN and answers 202, or 409 while another backup or restore runs or before the box is named; { op: \"restore\", database, key } starts RESTORE and answers 202, 409 while busy, or 400 without both fields; { op: \"status\" } answers 200 { box, phase, lastDay, database, key, outcomes }, outcomes being the BACKUP_DONE, BACKUP_FAILED, RESTORE_DONE and RESTORE_FAILED payloads of the last run or restore, each with its event name; any other op answers 400. No client event starts a backup or a restore. RESTORE { database, key } downloads the object, gunzips it and pipes it into psql (ON_ERROR_STOP on) against the named database, which must exist, answering RESTORE_DONE { database, key } or RESTORE_FAILED { database, key, error }. One backup or restore runs at a time; a request that arrives while another runs is skipped (BACKUP_RUN) or answers RESTORE_FAILED (RESTORE). The box name is the ORB_BOX environment variable. The database password is never read by the program: the children read the .pgpass file the passFile knob names, through PGPASSFILE. The bucket is StorageClient's bucket knob, which the composer sets; the store's host, region and access key id are the DB_BACKUP_S3_HOST, DB_BACKUP_S3_REGION and DB_BACKUP_S3_ACCESS_KEY_ID environment variables and its secret the DB_BACKUP_S3_SECRET_ACCESS_KEY credential. The dump is held in memory whole. Subject-agnostic: it knows nothing of what the databases hold."
+  description: "std-db-backup — a nightly dump of each Postgres database in the databases knob to S3-compatible storage through std-storage, kept for a number of days, and a restore. Every hour a tick checks the UTC hour against the hourUtc knob and, once a UTC day at that hour (or on BACKUP_RUN at any time), it takes the databases one after another: pg_dump (a plain SQL dump over host, port and user, run by a std-cli runner) is gzipped and uploaded as <prefix><box>/<database>/<YYYY-MM-DD>.sql.gz, BACKUP_DONE { database, key, bytes } answers it, and the keys under <prefix><box>/<database>/ whose day is keepDays or more days before today are deleted. A database whose dump or upload fails answers BACKUP_FAILED { database, error } and the next database still runs. With the reportUnlisted knob on, a run ends by asking the server (psql, on the first listed database) for its databases, and every one other than postgres and the templates that the knob does not list answers BACKUP_FAILED and is kept in the outcomes; a failed retention delete answers BACKUP_FAILED with an error starting retention: after the BACKUP_DONE of that database. An operator reaches it only over the inbound hook db-backup (POST /api/hooks/db-backup), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (an unverified request answers 401 and runs nothing): { op: \"run\" } starts BACKUP_RUN and answers 202, or 409 while another backup or restore runs or before the box is named; { op: \"restore\", database, key } starts RESTORE and answers 202, 409 while busy, or 400 without both fields; { op: \"status\" } answers 200 { box, phase, lastDay, database, key, outcomes }, outcomes being the BACKUP_DONE, BACKUP_FAILED, RESTORE_DONE and RESTORE_FAILED payloads of the last run or restore, each with its event name; any other op answers 400. No client event starts a backup or a restore. RESTORE { database, key } downloads the object, gunzips it and pipes it into psql (ON_ERROR_STOP on) against the named database, which must exist, answering RESTORE_DONE { database, key } or RESTORE_FAILED { database, key, error }. One backup or restore runs at a time; a request that arrives while another runs is skipped (BACKUP_RUN) or answers RESTORE_FAILED (RESTORE). The box name is the ORB_BOX environment variable. The database password is never read by the program: the children read the .pgpass file the passFile knob names, through PGPASSFILE. The bucket is StorageClient's bucket knob, which the composer sets; the store's host, region and access key id are the DB_BACKUP_S3_HOST, DB_BACKUP_S3_REGION and DB_BACKUP_S3_ACCESS_KEY_ID environment variables and its secret the DB_BACKUP_S3_SECRET_ACCESS_KEY credential. The dump is held in memory whole. Subject-agnostic: it knows nothing of what the databases hold."
 ]
 ;; @capabilities "back up Postgres databases nightly to object storage, database backup, pg_dump to S3, restore a database from a backup, expire old backups"
 
@@ -17,7 +17,7 @@ type StorageBatch = { files : [StorageFile]!, idx : number!, acl : string!, maxS
 type StorageKey = { key : string!, size : number!, lastModified : number! }
 type DbBackupBytes = bytes
 type DbBackupAsk = { op : string!, database : string, key : string }
-type DbBackupOutcome = { event : string!, database : string!, key : string!, bytes : number!, error : string! }
+type DbBackupOutcome = { event : string!, database : string!, key : string!, bytes : number!, error : string!, at : instant? }
 type GzipResult = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
 
 orbital DbBackupOrbital {
@@ -27,7 +27,8 @@ orbital DbBackupOrbital {
   entity DbBackupRun [runtime] {
     id : string!
     box : string = ""
-    phase : string @description "idle, dump, upload, clean, restore-download or restore-run." = "idle"
+    phase : string @description "idle, dump, upload, clean, check, restore-download or restore-run." = "idle"
+
     day : string @description "The UTC day of the run in flight." = ""
     lastDay : string @description "The UTC day the last run started." = ""
     index : number @description "The database of the run in flight, as its place in the databases knob." = 0
@@ -83,6 +84,10 @@ orbital DbBackupOrbital {
         @label "One role per database"
         @description "Connect as the role named after each database (the deploy creates one role per database, and its pgpass line names it) instead of the user knob."
         @tier "domain"
+      reportUnlisted : boolean = false
+        @label "Report unlisted databases"
+        @description "At the end of a run, answer one BACKUP_FAILED naming every database on the server that the databases knob does not list."
+        @tier "policy"
       sslmode : string = "prefer"
         @label "SSL mode"
         @description "The PGSSLMODE the child runs with."
@@ -156,17 +161,39 @@ orbital DbBackupOrbital {
           stage: (default (array/nth @config.databases ?index) ""),
           argv: (array/concat ["-h" @config.host "-p" (str/concat "" @config.port) "-U" (if @config.userPerDatabase (default (array/nth @config.databases ?index) "") @config.user) "--no-password" (str/concat "--dbname=" (default (array/nth @config.databases ?index) ""))] @config.dumpArgs),
           env: { PGPASSFILE: @config.passFile, PGSSLMODE: @config.sslmode } })
-      DB_NEXT -> ready when (>= ?index (array/len @config.databases))
+      DB_NEXT -> ready when (and (>= ?index (array/len @config.databases)) (or (not @config.reportUnlisted) (= (array/len @config.databases) 0)))
         (set @entity.phase "idle")
+      DB_NEXT -> ready when (and (>= ?index (array/len @config.databases)) @config.reportUnlisted (> (array/len @config.databases) 0))
+        (set @entity.phase "check")
+        (emit DB_PSQL_EXEC {
+          stage: "unlisted",
+          argv: ["-h" @config.host "-p" (str/concat "" @config.port) "-U" (if @config.userPerDatabase (default (array/first @config.databases) "") @config.user) "--no-password" "-X" "-t" "-A" "-v" "ON_ERROR_STOP=1" (str/concat "--dbname=" (default (array/first @config.databases) "")) "-c" "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY datname"],
+          env: { PGPASSFILE: @config.passFile, PGSSLMODE: @config.sslmode },
+          stdin: (bytes/from-string "") })
+      DB_RESTORED -> ready when (and (= @entity.phase "check") (= ?exitCode 0))
+        (set @entity.phase "idle")
+        (let ((unlisted (array/filter (str/split (str/trim ?stdout) "\n") (fn d (and (!= @d "") (not (array/includes @config.databases @d)))))))
+          (when (> (array/len @unlisted) 0)
+            (do
+              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: (str/join @unlisted ", "), error: "on the server but not in the databases knob, so not backed up", key: "", bytes: 0, at: @now }]))
+              (emit BACKUP_FAILED { database: (str/join @unlisted ", "), error: "on the server but not in the databases knob, so not backed up" }))))
+      DB_RESTORED -> ready when (and (= @entity.phase "check") (!= ?exitCode 0))
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: "(server list)", error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)), key: "", bytes: 0, at: @now }]))
+        (emit BACKUP_FAILED { database: "(server list)", error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)) })
+      DB_RESTORE_REFUSED -> ready when (= @entity.phase "check")
+        (set @entity.phase "idle")
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: "(server list)", error: (str/concat "psql could not run: " ?error), key: "", bytes: 0, at: @now }]))
+        (emit BACKUP_FAILED { database: "(server list)", error: (str/concat "psql could not run: " ?error) })
       DB_DUMPED -> ready when (and (= @entity.phase "dump") (!= ?exitCode 0))
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump exited " ?exitCode ": " (str/trim ?stderr)), key: "", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump exited " ?exitCode ": " (str/trim ?stderr)), key: "", bytes: 0, at: @now }]))
         (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "pg_dump exited " ?exitCode ": " (str/trim ?stderr)) })
         (emit DB_NEXT { index: (+ @entity.index 1) })
       DB_DUMPED -> ready when (and (= @entity.phase "dump") (= ?exitCode 0))
         (let ((gz (as (gzip/compress ?stdoutBytes) DbBackupBytes)))
           (if (= @gz null)
             (do
-              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: "gzip failed", key: "", bytes: 0 }]))
+              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: "gzip failed", key: "", bytes: 0, at: @now }]))
               (emit BACKUP_FAILED { database: @entity.database, error: "gzip failed" })
               (emit DB_NEXT { index: (+ @entity.index 1) }))
             (do
@@ -179,14 +206,14 @@ orbital DbBackupOrbital {
                 content: (str/concat "data:application/gzip;base64," (bytes/to-base64 (default @gz (bytes/from-string "")))),
                 contentType: "application/gzip" }))))
       DB_DUMP_REFUSED -> ready when (= @entity.phase "dump")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump could not run: " ?error), key: "", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "pg_dump could not run: " ?error), key: "", bytes: 0, at: @now }]))
         (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "pg_dump could not run: " ?error) })
         (emit DB_NEXT { index: (+ @entity.index 1) })
 
       DB_UPLOADED -> ready when (= @entity.phase "upload")
         (set @entity.phase "clean")
         (set @entity.doomed [])
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_DONE", database: @entity.database, key: @entity.key, bytes: @entity.bytes, error: "" }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_DONE", database: @entity.database, key: @entity.key, bytes: @entity.bytes, error: "", at: @now }]))
         (emit BACKUP_DONE { database: @entity.database, key: @entity.key, bytes: @entity.bytes })
         (emit DB_CLEAN { token: "" })
       DB_CLEAN -> ready when (= @entity.phase "clean")
@@ -208,11 +235,11 @@ orbital DbBackupOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit DB_DELETE { })
       DB_STORE_FAILED -> ready when (= @entity.phase "upload")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "upload: " ?message), key: "", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "upload: " ?message), key: "", bytes: 0, at: @now }]))
         (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "upload: " ?message) })
         (emit DB_NEXT { index: (+ @entity.index 1) })
       DB_STORE_FAILED -> ready when (= @entity.phase "clean")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "retention: " ?message), key: "", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "BACKUP_FAILED", database: @entity.database, error: (str/concat "retention: " ?message), key: "", bytes: 0, at: @now }]))
         (emit BACKUP_FAILED { database: @entity.database, error: (str/concat "retention: " ?message) })
         (emit DB_NEXT { index: (+ @entity.index 1) })
 
@@ -223,17 +250,17 @@ orbital DbBackupOrbital {
         (set @entity.key ?key)
         (emit STORAGE_DOWNLOAD { requestId: "restore", key: ?key })
       RESTORE -> ready when (and (= @entity.phase "idle") (str/startsWith ?database "-"))
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "a database name may not start with a dash", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "a database name may not start with a dash", bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: ?database, key: ?key, error: "a database name may not start with a dash" })
       RESTORE -> ready when (not (= @entity.phase "idle"))
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "another backup or restore is running", bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: ?database, key: ?key, error: "another backup or restore is running", bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: ?database, key: ?key, error: "another backup or restore is running" })
       DB_DOWNLOADED -> ready when (= @entity.phase "restore-download")
         (let ((raw (bytes/from-base64 ?content)))
           (if (= @raw null)
             (do
               (set @entity.phase "idle")
-              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: "the downloaded object is not valid base64", bytes: 0 }]))
+              (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: "the downloaded object is not valid base64", bytes: 0, at: @now }]))
               (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: "the downloaded object is not valid base64" }))
             (do
               (set @entity.unpacked (gzip/decompress (default @raw (bytes/from-string "")) @config.maxRestoreBytes { result: true }))
@@ -248,24 +275,24 @@ orbital DbBackupOrbital {
         (set @entity.unpacked null)
       DB_UNPACKED -> ready when (and (= @entity.phase "restore-download") (or (= @entity.unpacked null) (not (default @entity.unpacked.ok false))))
         (set @entity.phase "idle")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "the backup could not be gunzipped: " (if (= @entity.unpacked null) "refused" (default @entity.unpacked.code "invalid"))), bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "the backup could not be gunzipped: " (if (= @entity.unpacked null) "refused" (default @entity.unpacked.code "invalid"))), bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "the backup could not be gunzipped: " (if (= @entity.unpacked null) "refused" (default @entity.unpacked.code "invalid"))) })
         (set @entity.unpacked null)
       DB_RESTORED -> ready when (and (= @entity.phase "restore-run") (= ?exitCode 0))
         (set @entity.phase "idle")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_DONE", database: @entity.database, key: @entity.key, bytes: 0, error: "" }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_DONE", database: @entity.database, key: @entity.key, bytes: 0, error: "", at: @now }]))
         (emit RESTORE_DONE { database: @entity.database, key: @entity.key })
       DB_RESTORED -> ready when (and (= @entity.phase "restore-run") (!= ?exitCode 0))
         (set @entity.phase "idle")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)), bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)), bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "psql exited " ?exitCode ": " (str/trim ?stderr)) })
       DB_RESTORE_REFUSED -> ready when (= @entity.phase "restore-run")
         (set @entity.phase "idle")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql could not run: " ?error), bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "psql could not run: " ?error), bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "psql could not run: " ?error) })
       DB_STORE_FAILED -> ready when (= @entity.phase "restore-download")
         (set @entity.phase "idle")
-        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "download: " ?message), bytes: 0 }]))
+        (set @entity.outcomes (array/concat @entity.outcomes [{ event: "RESTORE_FAILED", database: @entity.database, key: @entity.key, error: (str/concat "download: " ?message), bytes: 0, at: @now }]))
         (emit RESTORE_FAILED { database: @entity.database, key: @entity.key, error: (str/concat "download: " ?message) })
     }
 
