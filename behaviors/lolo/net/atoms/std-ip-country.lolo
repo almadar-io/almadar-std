@@ -1,0 +1,288 @@
+app std-ip-country [
+  version: "1.0.0",
+  net: { "download.db-ip.com:443": [tcp] },
+  description: "std-ip-country — the two-letter country of an IP address, looked up in the program's own store. IP_COUNTRY_ASK { requestId, ip } answers IP_COUNTRY_RESULT { requestId, country }: country is empty for text that is not an IPv4 or IPv6 address, for a range the list marks as no country, and while no list is loaded. The list is a sorted CSV of start,end,country lines covering every address with no gaps, gzipped, one edition per calendar month (DB-IP Lite's country file by default). IpCountryLoader downloads the current month's edition when the program starts and checks again every hour until it is stored: the unpacked text is cut into line-aligned chunks of about chunkBytes, one IpCountryRange row each, keyed by its first address as fixed-width text, so one ordered read finds the chunk that holds an address. A new edition is stored whole before the previous one is deleted; a failed download keeps the edition already stored. DB-IP Lite is licensed CC BY 4.0: a page that shows these countries must link \"IP geolocation by DB-IP\" to https://db-ip.com."
+]
+;; @capabilities "country of an IP address, IP geolocation, geoip lookup, visitor country without a CDN header, monthly IP range list"
+
+uses Spec from "almadar-std/ip-country"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+
+type HttpHeader = { name : string!, value : string! }
+type IpCountryChunk = { id : string!, start : string!, edition : string!, lines : string! }
+type IpCountryUnpacked = { ok : boolean!, data : bytes, crc : number, code : string }
+type IpCountryCut = { at : number!, chunks : [IpCountryChunk]! }
+
+orbital IpCountryOrbital {
+  entity IpCountryLoad [runtime] {
+    id : string!
+    unpacked : IpCountryUnpacked? @description "The gunzip answer of the download."
+    csv : bytes @description "The unpacked list while it is being stored." = ""
+    at : number @description "The first byte not stored yet." = 0
+    edition : string @description "The edition being loaded." = ""
+  }
+
+  entity IpCountryRange [persistent: ipCountryRanges] {
+    @index { fields: ["start"], orderBy: "start:desc" }
+    @index { fields: ["edition"] }
+    @create (= @user.program true)
+    @read (= @user.program true)
+    @update (= @user.program true)
+    @delete (= @user.program true)
+    id : string! @description "The edition and the chunk's first address."
+    start : string! @description "The chunk's first address as fixed-width text: 4 and twelve digits, or 6 and thirty-two hex digits."
+    edition : string! @description "The month the list was published, YYYY-MM."
+    lines : string! @description "The chunk's start,end,country lines."
+  }
+
+  entity IpCountryEdition [persistent: ipCountryEditions] {
+    @create (= @user.program true)
+    @read (= @user.program true)
+    @update (= @user.program true)
+    @delete none "The one row names the edition in use."
+    id : string!
+    edition : string! @description "The month of the list stored whole, YYYY-MM."
+  }
+
+  entity IpCountryQuery [runtime] {
+    id : string!
+    requestId : string = ""
+    key : string @description "The asked address as fixed-width text." = ""
+  }
+
+  trait IpCountryFrame = Frame.traits.HttpFrame {
+    listens {
+      IpCountryHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait IpCountryHttp = Http.traits.HttpClient {
+    config {
+      stepOwner: program
+      host: "download.db-ip.com"
+      port: 443
+      tls: true
+      serverName: "download.db-ip.com"
+    }
+    listens {
+      IpCountryLoader.IC_GET -> HTTP_SEND
+      IpCountryFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      IpCountryFrame.FRAME_DRAINED -> HC_DRAINED
+      IpCountryFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait IpCountryLoader -> IpCountryLoad {
+    initial: idle
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as; the list is the program's own data."
+        @tier "infra"
+      listPath : string = "/free/dbip-country-lite-{edition}.csv.gz"
+        @label "List path"
+        @description "The path of the gzipped list on the download host; {edition} is replaced by the month, YYYY-MM."
+        @synonyms "download path, geoip file"
+        @tier "infra"
+      chunkBytes : number = 8192
+        @label "Chunk size"
+        @description "About how many bytes of the list one stored row holds."
+        @tier "infra"
+      chunksPerWrite : number = 16
+        @label "Rows per write"
+        @description "How many chunks one write stores."
+        @tier "infra"
+      maxListBytes : number = 134217728
+        @label "Largest list"
+        @description "The most bytes a downloaded list may unpack to; a larger one is refused and the stored edition stays."
+        @tier "policy"
+    }
+
+    state idle {
+      INIT -> idle
+        (emit IC_CHECK { })
+      IC_CHECK -> checking
+        (set @entity.edition (time/format @now "YYYY-MM"))
+        (fetch IpCountryEdition { id: "current", emit: { success: IC_EDITION, failure: IC_NO_EDITION } })
+    }
+
+    state checking {
+      INIT -> checking
+      IC_CHECK -> checking
+      IC_EDITION -> idle when (= @payload.data.edition @entity.edition)
+      IC_EDITION -> fetching when (!= @payload.data.edition @entity.edition)
+        (emit IC_GET { key: "ip-country", method: "GET", target: (str/replace @config.listPath "{edition}" @entity.edition), headers: [], body: (bytes/from-string ""), stream: "none" })
+      IC_NO_EDITION -> fetching when (= @payload.code "not-found")
+        (emit IC_GET { key: "ip-country", method: "GET", target: (str/replace @config.listPath "{edition}" @entity.edition), headers: [], body: (bytes/from-string ""), stream: "none" })
+      IC_NO_EDITION -> idle when (!= @payload.code "not-found")
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: @payload.error })
+    }
+
+    state fetching {
+      INIT -> fetching
+      IC_CHECK -> idle
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: "the download gave no answer before the next check" })
+      IC_FETCHED -> unpacking when (= @payload.status 200)
+        (set @entity.unpacked (gzip/decompress @payload.body @config.maxListBytes { result: true }))
+        (set @entity.at 0)
+        (emit IC_UNPACKED { })
+      IC_FETCHED -> idle when (!= @payload.status 200)
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: (str/concat "the download answered HTTP " @payload.status) })
+      IC_FETCH_FAILED -> idle
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: (str/concat "the download failed: " @payload.kind) })
+    }
+
+    state unpacking {
+      INIT -> unpacking
+      IC_CHECK -> unpacking
+      IC_UNPACKED -> idle when (= (bytes/length (default (object/get (default @entity.unpacked { ok: false }) "data") (bytes/from-string ""))) 0)
+        (set @entity.unpacked null)
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: "the download is not a gzip file within maxListBytes" })
+      IC_UNPACKED -> storing when (> (bytes/length (default (object/get (default @entity.unpacked { ok: false }) "data") (bytes/from-string ""))) 0)
+        (set @entity.csv (default (object/get (default @entity.unpacked { ok: false }) "data") (bytes/from-string "")))
+        (set @entity.unpacked null)
+        (emit IC_STORE { })
+    }
+
+    state storing {
+      INIT -> storing
+      IC_CHECK -> storing
+      IC_STORE -> storing
+        (let ((size (bytes/length @entity.csv))
+              (none : [IpCountryChunk] [])
+              (cut : IpCountryCut (array/reduce (array/range @config.chunksPerWrite) { at: @entity.at, chunks: @none } (fn acc i
+                (if (>= @acc.at @size) @acc
+                  (let ((nl (bytes/index-of @entity.csv (bytes/from-string "\n") (math/min (+ @acc.at @config.chunkBytes) (- @size 1)))))
+                    (let ((end (if (< @nl 0) @size (+ @nl 1))))
+                      (let ((text (default (bytes/to-string (bytes/slice @entity.csv @acc.at @end)) "")))
+                        (let ((first (default (array/first (str/split @text ",")) "")))
+                          (let ((start (if (str/includes @first ":") (let ((halves (str/split @first "::"))) (let ((head (array/filter (str/split (default (array/first @halves) "") ":") (fn g (!= @g "")))) (tail (if (> (array/len @halves) 1) (array/filter (str/split (default (array/nth @halves 1) "") ":") (fn g (!= @g ""))) []))) (str/concat "6" (str/join (array/map (array/concat @head (array/map (array/range (- 8 (+ (array/len @head) (array/len @tail)))) (fn z "0")) @tail) (fn g (str/slice (str/concat "0000" @g) (str/len @g) (+ (str/len @g) 4)))) "")))) (str/concat "4" (str/join (array/map (str/split @first ".") (fn p (str/slice (str/concat "000" @p) (str/len @p) (+ (str/len @p) 3)))) "")))))
+                            { at: @end, chunks: (array/append @acc.chunks { id: (str/concat @entity.edition "-" @start), start: @start, edition: @entity.edition, lines: @text }) }))))))))))
+          (do
+            (set @entity.at @cut.at)
+            (persist batch (array/map @cut.chunks (fn c ["upsert" "IpCountryRange" @c])) { emit: { success: IC_STORED, failure: IC_STORE_FAILED } })))
+      IC_STORED -> storing when (< @entity.at (bytes/length @entity.csv))
+        (emit IC_STORE { })
+      IC_STORED -> clearing when (>= @entity.at (bytes/length @entity.csv))
+        (set @entity.csv (bytes/from-string ""))
+        (persist upsert IpCountryEdition { id: "current", edition: @entity.edition } { emit: { success: IC_MARKED, failure: IC_STORE_FAILED } })
+      IC_STORE_FAILED -> idle
+        (set @entity.csv (bytes/from-string ""))
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: @payload.error })
+    }
+
+    state clearing {
+      INIT -> clearing
+      IC_CHECK -> clearing
+      IC_MARKED -> clearing
+        (fetch IpCountryRange { filter: (!= (object/get @entity edition) @entity.edition), limit: 200, emit: { success: IC_OLD, failure: IC_STORE_FAILED } })
+      IC_OLD -> clearing when (> (array/len @payload.data) 0)
+        (persist batch (array/map @payload.data (fn r ["delete" "IpCountryRange" @r.id])) { emit: { success: IC_MARKED, failure: IC_STORE_FAILED } })
+      IC_OLD -> idle when (= (array/len @payload.data) 0)
+        (emit IP_COUNTRY_LIST_READY { edition: @entity.edition })
+      IC_STORE_FAILED -> idle
+        (emit IP_COUNTRY_LIST_FAILED { edition: @entity.edition, error: @payload.error })
+    }
+
+    ticks {
+      hourly every "0 * * * *" [background]
+        (emit IC_CHECK { })
+    }
+
+    emits {
+      IP_COUNTRY_LIST_READY -> external { edition : string! }
+        @description "The month's list is stored whole and the previous one is deleted."
+        @tier "domain"
+      IP_COUNTRY_LIST_FAILED -> external { edition : string!  error : string! }
+        @description "The month's list could not be stored; the edition stored before stays in use and the next hourly check tries again."
+        @tier "domain"
+      IC_GET -> internal { key : string!  method : string!  target : string!  headers : [HttpHeader]!  body : bytes!  stream : string! }
+      IC_CHECK -> internal { }
+      IC_UNPACKED -> internal { }
+      IC_STORE -> internal { }
+    }
+
+    listens {
+      IpCountryHttp.HTTP_REPLIED -> IC_FETCHED
+      IpCountryHttp.HTTP_FAILED -> IC_FETCH_FAILED
+      IC_CHECK { }
+        @description "Internal: download the month's list unless it is stored."
+      IC_EDITION { data : IpCountryEdition! }
+        @description "Internal: the edition in use."
+      IC_NO_EDITION { error : string!  code : string }
+        @description "Internal: no edition is stored yet, or the store failed."
+      IC_FETCHED { status : number!  headers : Map string string  body : bytes!  key : string }
+        @description "Internal: the download answered."
+      IC_FETCH_FAILED { error : string  kind : string! }
+        @description "Internal: the download gave no answer."
+      IC_UNPACKED { }
+        @description "Internal: the download is unpacked."
+      IC_STORE { }
+        @description "Internal: store the next chunks."
+      IC_STORED { }
+        @description "Internal: one write of chunks is stored."
+      IC_MARKED { }
+        @description "Internal: the edition in use is named, or one write of old chunks is deleted."
+      IC_OLD { data : [IpCountryRange]!  totalCount : number }
+        @description "Internal: chunks of earlier editions."
+      IC_STORE_FAILED { error : string!  code : string }
+        @description "Internal: the store refused a read or a write."
+    }
+  }
+
+  trait IpCountryLookup -> IpCountryQuery {
+    initial: ready
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as; the list is the program's own data."
+        @tier "infra"
+      noCountry : string = "ZZ"
+        @label "No-country code"
+        @description "The code the list gives ranges that belong to no country."
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+      IP_COUNTRY_ASK -> ready when (not (validate/pattern (str/lower @payload.ip) "^(::ffff:)?[0-9]{1,3}(\\.[0-9]{1,3}){3}$|^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$"))
+        (emit IP_COUNTRY_RESULT { requestId: @payload.requestId, country: "" })
+      IP_COUNTRY_ASK -> ready when (validate/pattern (str/lower @payload.ip) "^(::ffff:)?[0-9]{1,3}(\\.[0-9]{1,3}){3}$|^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){2,7}$")
+        (set @entity.requestId @payload.requestId)
+        (set @entity.key (let ((ip (if (str/includes @payload.ip ".") (str/replace (str/lower @payload.ip) "::ffff:" "") (str/lower @payload.ip)))) (if (str/includes @ip ":") (let ((halves (str/split @ip "::"))) (let ((head (array/filter (str/split (default (array/first @halves) "") ":") (fn g (!= @g "")))) (tail (if (> (array/len @halves) 1) (array/filter (str/split (default (array/nth @halves 1) "") ":") (fn g (!= @g ""))) []))) (str/concat "6" (str/join (array/map (array/concat @head (array/map (array/range (- 8 (+ (array/len @head) (array/len @tail)))) (fn z "0")) @tail) (fn g (str/slice (str/concat "0000" @g) (str/len @g) (+ (str/len @g) 4)))) "")))) (str/concat "4" (str/join (array/map (str/split @ip ".") (fn p (str/slice (str/concat "000" @p) (str/len @p) (+ (str/len @p) 3)))) "")))))
+        (fetch IpCountryRange { filter: (<= (object/get @entity start) @entity.key), orderBy: "start:desc", limit: 1, emit: { success: IL_CHUNK, failure: IL_FAILED } })
+      IL_CHUNK -> ready
+        (emit IP_COUNTRY_RESULT { requestId: @entity.requestId, country: (let ((code (array/reduce (str/split (default (object/get (default (array/first @payload.data) {}) "lines") "") "\n") "" (fn found line
+          (if (= @line "") @found
+            (let ((first (default (array/first (str/split @line ",")) "")))
+              (if (<= (if (str/includes @first ":") (let ((halves (str/split @first "::"))) (let ((head (array/filter (str/split (default (array/first @halves) "") ":") (fn g (!= @g "")))) (tail (if (> (array/len @halves) 1) (array/filter (str/split (default (array/nth @halves 1) "") ":") (fn g (!= @g ""))) []))) (str/concat "6" (str/join (array/map (array/concat @head (array/map (array/range (- 8 (+ (array/len @head) (array/len @tail)))) (fn z "0")) @tail) (fn g (str/slice (str/concat "0000" @g) (str/len @g) (+ (str/len @g) 4)))) "")))) (str/concat "4" (str/join (array/map (str/split @first ".") (fn p (str/slice (str/concat "000" @p) (str/len @p) (+ (str/len @p) 3)))) ""))) @entity.key) (default (array/nth (str/split @line ",") 2) "") @found)))))))
+          (if (= @code @config.noCountry) "" @code)) })
+        (set @entity.key "")
+      IL_FAILED -> ready
+        (set @entity.key "")
+        (log (str/concat "the country of an address could not be read: " @payload.error) "warn")
+        (emit IP_COUNTRY_RESULT { requestId: @entity.requestId, country: "" })
+    }
+
+    emits {
+      IP_COUNTRY_RESULT -> external { requestId : string!  country : string! }
+        @description "The two-letter upper-case country of the asked address; empty when it has none."
+        @tier "primary"
+    }
+
+    listens {
+      IP_COUNTRY_ASK { requestId : string!  ip : string! }
+        @description "Ask for the country of an IPv4 or IPv6 address."
+        @synonyms "geoip, ip to country, where is this ip"
+      IL_CHUNK { data : [IpCountryRange]!  totalCount : number }
+        @description "Internal: the chunk that holds the address."
+      IL_FAILED { error : string!  code : string }
+        @description "Internal: the store could not be read."
+    }
+  }
+
+  page boot as IpCountryBoot -> IpCountryLoader, IpCountryLookup, IpCountryHttp, IpCountryFrame
+}

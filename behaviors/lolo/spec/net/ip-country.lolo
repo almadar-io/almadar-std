@@ -1,0 +1,28 @@
+app ip-country-spec [
+  version: "1.0.0",
+  description: "Design contract for looking up the country of an IP address from a monthly range list kept in the program's own store: the list is stored whole before the previous edition is deleted, a failed download keeps the stored edition, and an address with no country answers an empty one."
+]
+
+orbital IpCountrySpec {
+  expects entity IpCountryRange [persistent] {
+    start : string!
+    edition : string!
+    lines : string!
+  }
+  expects trait IpCountryLoader {
+    state idle
+    state fetching
+    state storing
+    state clearing
+    emits {
+      IP_COUNTRY_LIST_READY { edition : string! }
+      IP_COUNTRY_LIST_FAILED { edition : string!  error : string! }
+    }
+  }
+  expects trait IpCountryLookup {
+    emits {
+      IP_COUNTRY_RESULT { requestId : string!  country : string! }
+    }
+  }
+  expects page boot -> IpCountryLoader, IpCountryLookup
+}

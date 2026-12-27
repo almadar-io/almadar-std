@@ -262,6 +262,82 @@ orbital LifecycleOrbital {
     }
   }
 
+  trait LifecycleProgramRetention -> @rebindable LifecycleRunLog {
+    initial: idle
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as; the target entity's @read and @delete must admit it."
+        @tier "infra"
+      targetEntity : entity = LifecycleRunLog
+        @label "Target entity"
+        @description "Entity name to delete old records from."
+        @tier "internal"
+      dateField : field (@entity @config.targetEntity) = ranAt
+        @label "Which date field measures the record's age?"
+        @description "Field compared against the age threshold. A record with no value here is never aged."
+        @tier "internal"
+      dateEncoding : "instant" | "epochMs" = instant
+        @label "How is the date field stored?"
+        @description "instant: an ISO-8601 instant; epochMs: a number of milliseconds since 1970-01-01T00:00:00Z."
+        @tier "internal"
+      epoch : instant = "1970-01-01T00:00:00.000Z"
+        @label "Epoch"
+        @description "The instant an epochMs date field counts milliseconds from."
+        @tier "infra"
+      ageDays : number = 30
+        @label "How old (in days) before a record is deleted?"
+        @description "Records older than this many days are deleted. 0 turns the sweep off rather than deleting everything."
+        @synonyms "retention days, keep for, max age, ttl days"
+        @tier "infra"
+      batchSize : number = 200
+        @label "Records per write"
+        @description "How many old records one write deletes; the sweep repeats until none is left."
+        @tier "infra"
+    }
+
+    state idle {
+      INIT -> idle
+      RetentionRowsLoaded -> sweeping when (and (> @config.ageDays 0) (> (array/len @payload.data) 0))
+        (persist batch (array/map @payload.data (fn r ["delete" @config.targetEntity (object/get @r "id")])) { emit: { success: RetentionRowsDeleted, failure: RetentionFailed } })
+      RetentionRowsLoaded -> idle when (not (and (> @config.ageDays 0) (> (array/len @payload.data) 0)))
+      RetentionFailed -> idle
+        (log (str/concat "old records could not be deleted: " @payload.error) "error")
+    }
+
+    state sweeping {
+      INIT -> sweeping
+      RetentionRowsDeleted -> idle
+        (if (= @config.dateEncoding "epochMs")
+          (let ((cutoff (time/diff (time/subtract @now @config.ageDays "d") @config.epoch "ms")))
+            (fetch @config.targetEntity { emit: { failure: RetentionFailed, success: RetentionRowsLoaded }, filter: (< (object/get @entity @config.dateField) @cutoff), limit: @config.batchSize }))
+          (let ((cutoff (time/subtract @now @config.ageDays "d")))
+            (fetch @config.targetEntity { emit: { failure: RetentionFailed, success: RetentionRowsLoaded }, filter: (and (validate/required (object/get @entity @config.dateField)) (time/isBefore (object/get @entity @config.dateField) @cutoff)), limit: @config.batchSize })))
+      RetentionRowsLoaded -> sweeping
+      RetentionFailed -> idle
+        (log (str/concat "old records could not be deleted: " @payload.error) "error")
+    }
+
+    ticks {
+      retentionCycle every "0 * * * *" [background]
+        (if (= @config.dateEncoding "epochMs")
+          (let ((cutoff (time/diff (time/subtract @now @config.ageDays "d") @config.epoch "ms")))
+            (fetch @config.targetEntity { emit: { failure: RetentionFailed, success: RetentionRowsLoaded }, filter: (< (object/get @entity @config.dateField) @cutoff), limit: @config.batchSize }))
+          (let ((cutoff (time/subtract @now @config.ageDays "d")))
+            (fetch @config.targetEntity { emit: { failure: RetentionFailed, success: RetentionRowsLoaded }, filter: (and (validate/required (object/get @entity @config.dateField)) (time/isBefore (object/get @entity @config.dateField) @cutoff)), limit: @config.batchSize })))
+    }
+
+    listens {
+      RetentionRowsLoaded { data : [@entity @config.targetEntity]!  totalCount : number }
+        @description "Internal: the next old records."
+      RetentionRowsDeleted { }
+        @description "Internal: one write of old records is deleted."
+      RetentionFailed { error : string!  code : string }
+        @description "Internal: the store refused a read or a delete."
+    }
+  }
+
   trait LifecycleStatusRetention -> @rebindable LifecycleRunLog {
     initial: idle
 
@@ -376,5 +452,6 @@ orbital LifecycleOrbital {
     }
   }
 
+  page boot as LifecycleProgramStart -> LifecycleProgramRetention
   page "/lifecycle/scheduler" as LifecycleSchedulerPage -> LifecycleScheduler, LifecycleRetention, LifecycleStatusRetention [access: public]
 }

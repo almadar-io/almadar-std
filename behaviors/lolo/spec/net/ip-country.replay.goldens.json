@@ -1,0 +1,957 @@
+{
+ "atom": "net/atoms/std-ip-country.lolo",
+ "trait": "IpCountryLoader",
+ "note": "The list is a made-up eight-line one, gzipped; body is base64.",
+ "cases": [
+  {
+   "id": "an-address-gets-the-country-of-its-range-one-chunk",
+   "config": {
+    "chunkBytes": 8192,
+    "chunksPerWrite": 3
+   },
+   "steps": [
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2026-12"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHQM9I1NTGNaJiuIyhEpAaJCgYyhY0BAqaAwWdPbjstQDQQMdS0sUM0KDuQwNDKCmIEmAJYM9uaysdAzT0tKs0ggSIOcYGRgYWqUkWQB1wZkGuHUEOyJ0GAL1ELYEos/PhwsAzFTxphIBAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2026-12"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.255"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.1.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "CN"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "9.10.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "US"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "100.0.0.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SI"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "255.255.255.255"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SI"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "0.1.2.3"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "::1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:db8::1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SA"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:DB8:0:ffff::9"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SA"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:db8:1::"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "NL"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "::ffff:1.0.1.7"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "CN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-address-gets-the-country-of-its-range-a-chunk-per-line",
+   "config": {
+    "chunkBytes": 20,
+    "chunksPerWrite": 3
+   },
+   "steps": [
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2026-12"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHQM9I1NTGNaJiuIyhEpAaJCgYyhY0BAqaAwWdPbjstQDQQMdS0sUM0KDuQwNDKCmIEmAJYM9uaysdAzT0tKs0ggSIOcYGRgYWqUkWQB1wZkGuHUEOyJ0GAL1ELYEos/PhwsAzFTxphIBAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2026-12"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.255"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.1.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "CN"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "9.10.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "US"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "100.0.0.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SI"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "255.255.255.255"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SI"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "0.1.2.3"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "::1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:db8::1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SA"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:DB8:0:ffff::9"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "SA"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:db8:1::"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "NL"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "::ffff:1.0.1.7"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "CN"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "text-that-is-no-address-has-no-country",
+   "steps": [
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2026-12"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHQM9I1NTGNaJiuIyhEpAaJCgYyhY0BAqaAwWdPbjstQDQQMdS0sUM0KDuQwNDKCmIEmAJYM9uaysdAzT0tKs0ggSIOcYGRgYWqUkWQB1wZkGuHUEOyJ0GAL1ELYEos/PhwsAzFTxphIBAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2026-12"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "unknown"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.2.3"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.0, 2.2.2.2"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.0;DROP"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-no-list-loaded-every-address-has-no-country",
+   "steps": [
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-new-edition-replaces-the-old-one",
+   "config": {
+    "chunkBytes": 20,
+    "chunksPerWrite": 3
+   },
+   "steps": [
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2026-12"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHQM9I1NTGNaJiuIyhEpAaJCgYyhY0BAqaAwWdPbjstQDQQMdS0sUM0KDuQwNDKCmIEmAJYM9uaysdAzT0tKs0ggSIOcYGRgYWqUkWQB1wZkGuHUEOyJ0GAL1ELYEos/PhwsAzFTxphIBAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2026-12"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2027-01"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHSNTUz0krOPiymVlpZMGBFaECR23IC4AshhELEkAAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2027-01"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "DE"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "2001:db8::1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "FR"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-download-keeps-the-stored-edition",
+   "steps": [
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2026-12"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "H4sIAAAAAAAA/zPQMwBBHQM9I1NTGNaJiuIyhEpAaJCgYyhY0BAqaAwWdPbjstQDQQMdS0sUM0KDuQwNDKCmIEmAJYM9uaysdAzT0tKs0ggSIOcYGRgYWqUkWQB1wZkGuHUEOyJ0GAL1ELYEos/PhwsAzFTxphIBAAA=",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_READY",
+        "payload": {
+         "edition": "2026-12"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2027-01"
+     },
+     "payload": {
+      "status": 404,
+      "headers": {},
+      "body": "",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_FAILED",
+        "payload": {
+         "edition": "2027-01",
+         "error": "the download answered HTTP 404"
+        }
+       }
+      ],
+      "neverEmits": [
+       "IP_COUNTRY_LIST_READY"
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "IC_FETCHED",
+     "trait": "IpCountryLoader",
+     "from": "fetching",
+     "entity": {
+      "id": "l",
+      "edition": "2027-01"
+     },
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "PGh0bWw+",
+      "key": "ip-country"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_LIST_FAILED",
+        "payload": {
+         "edition": "2027-01",
+         "error": "the download is not a gzip file within maxListBytes"
+        }
+       }
+      ],
+      "neverEmits": [
+       "IP_COUNTRY_LIST_READY"
+      ]
+     }
+    },
+    {
+     "event": "IP_COUNTRY_ASK",
+     "trait": "IpCountryLookup",
+     "from": "ready",
+     "payload": {
+      "requestId": "r",
+      "ip": "1.0.0.1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IP_COUNTRY_RESULT",
+        "payload": {
+         "requestId": "r",
+         "country": "AU"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

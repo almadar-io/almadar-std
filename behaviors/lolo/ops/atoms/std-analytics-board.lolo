@@ -1,20 +1,21 @@
 app std-analytics-board [
-  version: "1.0.0",
-  description: "std-analytics-board — the Almadar sites' traffic as one board: pageviews, unique visitors, top pages and top referrers of the last windowDays days, read from the production collector's events. The stats are std-analytics-stats' AnalyticsStats, composed over an AnalyticsEvent bound to a Firestore driver (std-firestore, token auth) on the collector's database (project kflow-b3a39, database analytics, collection analyticsEvents, ts in epoch milliseconds). BOARD_OPEN first makes sure the host credential store holds a Google access token (std-gcloud-token, gcloud's Application Default Credentials), then asks for the stats; a missing token is said on the board. Refresh and Try again read the same window again.",
-  egress: ["https://oauth2.googleapis.com"],
-  net: { "firestore.googleapis.com:443": [tcp] }
+  version: "2.0.0",
+  locales: [en, ar, sl],
+  description: "std-analytics-board — the Almadar sites' traffic as one board: pageviews, unique visitors, top pages and top referrers of the last windowDays days, read from the collector's events in the box's Postgres (database analytics, table analyticsEvents). The stats are std-analytics-stats' AnalyticsStats over an AnalyticsEvent bound to AnalyticsRows, a read-only row store that answers each list by asking the box's std-db-explore hook with the fleet key (std-db-board's asking trait; the program never holds the key). It reads every stored event (the collector keeps 90 days) and the kernel takes the window; more than maxRows events is refused, never cut. The first BOARD_OPEN reads; later ones keep what is shown, and Refresh, the window and the site read again. Country from the visitor's address is by DB-IP, credited on the board.",
+  net: { "127.0.0.1:8088": [tcp], "central.almadar.io:443": [tcp] }
 ]
 uses Stats from "std/behaviors/std-analytics-stats"
-uses Firestore from "std/behaviors/std-firestore"
-uses Token from "std/behaviors/std-gcloud-token"
+uses Db from "std/behaviors/std-db-board"
 
 type AnalyticsProps = Map string (string | number | boolean)
 type AnalyticsSite = { value : string!, label : string! }
+type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
+type Row = Map string RowCell?
 
 orbital AnalyticsBoardOrbital {
   entity AnalyticsCollector [runtime] {
     id : string!
-    tokenError : string @description "Why the Google access token could not be made; blank = none." = ""
+    opened : boolean @description "The stats were read once since the board was loaded." = false
   }
 
   entity AnalyticsEvent [persistent: analyticsEvents, store: AnalyticsRows] {
@@ -39,41 +40,25 @@ orbital AnalyticsBoardOrbital {
 
     state idle {
       INIT -> idle
-        (render-ui main { type: stack, direction: vertical, gap: md, children: [@trait.AnalyticsStats] })
-      BOARD_OPEN -> idle
-        (emit AB_PENDING { })
-        (emit AB_TOKEN_ENSURE { })
-      AB_TOKEN_READY -> idle
-        (set @entity.tokenError "")
-        (render-ui main { type: stack, direction: vertical, gap: md, children: [@trait.AnalyticsStats] })
-        (emit AB_STATS { })
-      AB_TOKEN_MISSING -> idle
-        (set @entity.tokenError @payload.message)
         (render-ui main { type: stack, direction: vertical, gap: md, children: [
-          { type: alert, variant: error, title: "Google access is not set up", message: @payload.message },
-          @trait.AnalyticsStats
+          @trait.AnalyticsStats,
+          { type: button, label: (i18n/t "ipCredit"), variant: ghost, size: sm, icon: "external-link", href: "https://db-ip.com" }
         ] })
+      BOARD_OPEN -> idle when (not @entity.opened)
+        (set @entity.opened true)
+        (emit AB_STATS { })
+      BOARD_OPEN -> idle when @entity.opened
     }
 
     emits {
-      AB_TOKEN_ENSURE -> external { }
-        @description "Make sure the Google access token is held before the stats read."
       AB_STATS -> external { }
         @description "Read the stats of the last windowDays days."
-      AB_PENDING -> external { }
-        @description "The stats are about to be read: show their loading state while the token is made."
     }
 
     listens {
       BOARD_OPEN { }
-        @description "The board was brought to the front: make sure of the token, then read the stats."
+        @description "The board was brought to the front: read the stats the first time."
         @synonyms "open the analytics, show traffic"
-      AnalyticsBoardToken.AB_TOKEN_READY -> AB_TOKEN_READY
-      AnalyticsBoardToken.AB_TOKEN_MISSING -> AB_TOKEN_MISSING
-      AB_TOKEN_READY { }
-      AB_TOKEN_MISSING {
-        message : string!
-      }
     }
   }
 
@@ -84,7 +69,6 @@ orbital AnalyticsBoardOrbital {
     }
     listens {
       AnalyticsBoard.AB_STATS -> ANALYTICS_STATS
-      AnalyticsBoard.AB_PENDING -> ANALYTICS_STATS_PENDING
       ANALYTICS_STATS_PENDING -> input { }
       ANALYTICS_STATS -> input {
         domain : string?
@@ -135,34 +119,131 @@ orbital AnalyticsBoardOrbital {
   trait AnalyticsRangeModel = Stats.traits.AnalyticsRangeModel {}
   trait AnalyticsRange = Stats.traits.AnalyticsRange {}
 
-  trait AnalyticsBoardToken = Token.traits.GcloudToken {
-    events {
-      GCLOUD_TOKEN_READY: AB_TOKEN_READY
-      GCLOUD_TOKEN_MISSING: AB_TOKEN_MISSING
-    }
-    listens {
-      AnalyticsBoard.AB_TOKEN_ENSURE -> GCLOUD_TOKEN_ENSURE
-    }
-  }
-
-  page "/analytics-board" -> AnalyticsBoard, AnalyticsBoardToken, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange [access: public]
+  page "/analytics-board" -> AnalyticsBoard, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange [access: public]
 }
 
-orbital AnalyticsRows = Firestore.orbitals.FirestoreOrbital {
-  traits {
-    RowStoreDriver {
-      config {
-        projectId: "kflow-b3a39"
-        databaseId: "analytics"
-        auth: token
-        orderableFields: ["ts"]
-      }
+orbital AnalyticsRows {
+  entity AnalyticsRowsAsk [runtime] {
+    id : string!
+    key : string @description "The kernel's key of the list being answered." = ""
+  }
+
+  trait RowStoreDriver -> AnalyticsRowsAsk {
+    config {
+      box : "local" | "remote" = "remote"
+        @label "Box"
+        @description "The box whose database is read: the remote production box, or the local one."
+        @tier "infra"
+      database : string = "analytics"
+        @label "Database"
+        @description "The Postgres database the collector writes."
+        @tier "infra"
+      maxRows : number = 100000
+        @label "Events per read"
+        @description "A table holding more events than this is refused: a cut read would report wrong totals."
+        @tier "policy"
     }
-    FirestoreTokenHttp {
-      config {
-        credential: "GCLOUD_ACCESS_TOKEN"
-        pool: ""
-      }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      ROWS_QUERY -> ready
+        (emit STORE_UNSUPPORTED { key: @payload.key, reason: "this store pushes no query down" })
+      ROW_LIST -> ready
+        (set @entity.key @payload.key)
+        (emit AR_ASK { box: @config.box, kind: "query", database: @config.database, table: "", schema: "", limit: 0, offset: 0, sql: (str/concat "SELECT \"id\", \"ts\", \"name\", \"domain\", \"path\", \"referrer\", \"visitorId\", \"country\" FROM \"" (str/replace (default @payload.collection "analyticsEvents") "\"" "\"\"") "\" ORDER BY \"ts\" DESC LIMIT " (+ @config.maxRows 1)) })
+      ROW_READ -> ready
+        (emit STORE_FAILED { key: @payload.key, message: "the analytics board only lists events" })
+      ROWS_WRITE -> ready
+        (emit STORE_FAILED { key: @payload.key, message: "the analytics board only reads" })
+      AR_DONE -> ready when (> (array/len ?rows) @config.maxRows)
+        (emit STORE_FAILED { key: @entity.key, message: (str/concat "the box holds more than " @config.maxRows " events: raise maxRows") })
+      AR_DONE -> ready when (<= (array/len ?rows) @config.maxRows)
+        (emit ROWS_LISTED { key: @entity.key, rows: (array/map ?rows (fn r (object/filter @r (fn k v (!= @v null))))) })
+      AR_FAILED -> ready
+        (emit STORE_FAILED { key: @entity.key, message: ?error })
+    }
+
+    emits {
+      AR_ASK -> internal { box : string!  kind : string!  database : string!  table : string!  schema : string!  sql : string!  limit : number!  offset : number! }
+      ROWS_LISTED -> external { key : string!  rows : [Row]! }
+      STORE_UNSUPPORTED -> external { key : string!  reason : string! }
+      STORE_FAILED -> external { key : string!  message : string! }
+    }
+
+    listens {
+      ROW_LIST { key : string!  entityType : string!  collection : string  limit : number }
+        @tier "internal"
+      ROWS_QUERY { key : string!  entityType : string!  collection : string }
+        @tier "internal"
+      ROW_READ { key : string!  entityType : string!  id : string!  collection : string }
+        @tier "internal"
+      ROWS_WRITE { key : string! }
+        @tier "internal"
+      AnalyticsAsk.DBB_SHOW_DONE -> AR_DONE
+      AnalyticsAsk.DBB_SHOW_FAILED -> AR_FAILED
+      AR_DONE { rows : [Row]! }
+        @tier "internal"
+      AR_FAILED { error : string! }
+        @tier "internal"
     }
   }
+
+  trait AnalyticsAsk = Db.traits.DbBoard {
+    listens {
+      RowStoreDriver.AR_ASK -> DBB_ASK
+      AnalyticsDelay.ELAPSED -> DBB_ELAPSED
+      DBB_ASK { box : string!  kind : string!  database : string!  table : string!  schema : string!  sql : string!  limit : number!  offset : number! }
+      DBB_ELAPSED { waitedMs : number }
+      DBB_REPLIED { status : number!  body : string! }
+      DBB_UNREACHED { error : string! }
+      AnalyticsLocalHttp.DBB_LOCAL_REPLIED -> DBB_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      AnalyticsLocalHttp.DBB_LOCAL_FAILED -> DBB_UNREACHED with { error: ?error }
+      AnalyticsRemoteHttp.DBB_REMOTE_REPLIED -> DBB_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      AnalyticsRemoteHttp.DBB_REMOTE_FAILED -> DBB_UNREACHED with { error: ?error }
+    }
+  }
+
+  trait AnalyticsLocalHttpFrame = Db.traits.DbbLocalHttpFrame {
+    listens {
+      AnalyticsLocalHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+  trait AnalyticsLocalHttp = Db.traits.DbbLocalHttp {
+    listens {
+      AnalyticsAsk.DBB_LOCAL_SEND -> HTTP_SEND
+      AnalyticsLocalHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      AnalyticsLocalHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      AnalyticsLocalHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+  trait AnalyticsRemoteHttpFrame = Db.traits.DbbRemoteHttpFrame {
+    listens {
+      AnalyticsRemoteHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+  trait AnalyticsRemoteHttp = Db.traits.DbbRemoteHttp {
+    config {
+      host: "central.almadar.io"
+      port: 443
+      tls: true
+      serverName: "central.almadar.io"
+      credential: "ORB_FLEET_KEY_REMOTE"
+      credentialHeader: "x-fleet-key"
+      credentialPrefix: ""
+    }
+    listens {
+      AnalyticsAsk.DBB_REMOTE_SEND -> HTTP_SEND
+      AnalyticsRemoteHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      AnalyticsRemoteHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      AnalyticsRemoteHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+  trait AnalyticsDelay = Db.traits.DbbDelay {
+    listens {
+      AnalyticsAsk.DBB_WAIT -> START with { delayMs: ?delayMs }
+    }
+  }
+
+  page boot as AnalyticsRowsStart -> RowStoreDriver, AnalyticsAsk, AnalyticsLocalHttp, AnalyticsLocalHttpFrame, AnalyticsRemoteHttp, AnalyticsRemoteHttpFrame, AnalyticsDelay
 }

@@ -1,0 +1,241 @@
+{
+  "atom": "ops/atoms/std-analytics-board.lolo",
+  "trait": "RowStoreDriver",
+  "cases": [
+    {
+      "id": "a-list-asks-the-box-for-the-events",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "ROW_LIST",
+          "entity": {
+            "id": "r",
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "key": "k1"
+            },
+            "emits": [
+              {
+                "event": "AR_ASK",
+                "payload": {
+                  "box": "remote",
+                  "kind": "query",
+                  "database": "analytics",
+                  "sql": "SELECT \"id\", \"ts\", \"name\", \"domain\", \"path\", \"referrer\", \"visitorId\", \"country\" FROM \"analyticsEvents\" ORDER BY \"ts\" DESC LIMIT 100001"
+                }
+              }
+            ]
+          },
+          "payload": {
+            "key": "k1",
+            "entityType": "AnalyticsEvent",
+            "collection": "analyticsEvents"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-empty-database-lists-no-rows",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "AR_DONE",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROWS_LISTED",
+                "payload": {
+                  "key": "k1",
+                  "rows": []
+                }
+              }
+            ]
+          },
+          "payload": {
+            "rows": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-null-cell-is-left-out",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "AR_DONE",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROWS_LISTED",
+                "payload": {
+                  "key": "k1",
+                  "rows": [
+                    {
+                      "id": "e1",
+                      "ts": 5
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "payload": {
+            "rows": [
+              {
+                "id": "e1",
+                "ts": 5,
+                "referrer": null,
+                "country": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "more-rows-than-the-cap-are-refused-not-cut",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "AR_DONE",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "message": "the box holds more than 1 events: raise maxRows"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_LISTED"
+            ]
+          },
+          "payload": {
+            "rows": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "maxRows": 1
+      }
+    },
+    {
+      "id": "a-refused-key-fails-the-list",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "AR_FAILED",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "message": "the fleet key was refused"
+                }
+              }
+            ]
+          },
+          "payload": {
+            "error": "the fleet key was refused"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-query-is-left-to-the-kernel",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "ROWS_QUERY",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k2"
+                }
+              }
+            ]
+          },
+          "payload": {
+            "key": "k2",
+            "entityType": "AnalyticsEvent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-write-is-refused",
+      "steps": [
+        {
+          "trait": "RowStoreDriver",
+          "from": "ready",
+          "event": "ROWS_WRITE",
+          "entity": {
+            "id": "r",
+            "key": "k1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k3",
+                  "message": "the analytics board only reads"
+                }
+              }
+            ]
+          },
+          "payload": {
+            "key": "k3"
+          }
+        }
+      ]
+    }
+  ]
+}

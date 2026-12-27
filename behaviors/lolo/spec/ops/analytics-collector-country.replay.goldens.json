@@ -1,0 +1,95 @@
+{
+ "atom": "ops/atoms/std-analytics-collector.lolo",
+ "trait": "AnalyticsWriter",
+ "note": "With lookupCountry on, the writer asks for the country of the beacon's address and stores the event only once it is answered.",
+ "cases": [
+  {
+   "id": "with-the-lookup-on-the-writer-asks-for-the-country-before-storing",
+   "steps": [
+    {
+     "event": "BEACON_ACCEPTED",
+     "trait": "AnalyticsWriter",
+     "from": "ready",
+     "payload": {
+      "beaconId": "b1",
+      "day": "2026-12-27",
+      "draft": {
+       "ts": 1,
+       "name": "pageview",
+       "domain": "a.example",
+       "path": "/",
+       "ip": "1.2.3.4",
+       "ua": "t"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "BEACON_COUNTRY_ASK",
+        "payload": {
+         "requestId": "b1",
+         "ip": "1.2.3.4"
+        }
+       }
+      ],
+      "neverEmits": [
+       "EVENT_RECORDED"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AnalyticsIntake"
+   ],
+   "config": {
+    "lookupCountry": true
+   }
+  },
+  {
+   "id": "the-looked-up-country-is-stored-with-the-event",
+   "steps": [
+    {
+     "event": "BEACON_COUNTRY",
+     "trait": "AnalyticsWriter",
+     "from": "ready",
+     "entity": {
+      "id": "w",
+      "pending": {
+       "ts": 1,
+       "name": "pageview",
+       "domain": "a.example",
+       "path": "/",
+       "ip": "1.2.3.4",
+       "ua": "t"
+      },
+      "pendingDay": "2026-12-27"
+     },
+     "payload": {
+      "requestId": "b1",
+      "country": "SI"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "EVENT_RECORDED",
+        "payload": {
+         "country": "SI",
+         "path": "/"
+        }
+       },
+       {
+        "event": "BEACON_STORED"
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AnalyticsIntake"
+   ],
+   "config": {
+    "lookupCountry": true
+   }
+  }
+ ]
+}
