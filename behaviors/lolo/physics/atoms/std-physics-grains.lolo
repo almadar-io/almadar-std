@@ -8,7 +8,8 @@ app std-physics-grains [
 type GrainSource = { kind : "water" | "sand" | "rubble" | "spark" | "smoke" | "blade"!, count : int!, from : number!, over : number!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, vx : number!, vy : number!, vz : number!, spread : number!, size : number!, life : number!, grow : number!, weight : number!, hold : number!, color : [number]!, late : [number]! }
 type GrainSolid = { shape : "box" | "ball" | "post"!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, yaw : number!, vx : number!, vy : number!, vz : number!, from : number!, until : number! }
 type GrainSkin = { part : string!, kind : "water" | "sand" | "rubble"!, x : number!, z : number!, w : number!, d : number!, side : int!, color : [number]!, late : [number]! }
-type GrainSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]! }
+type GrainPull = { from : number!, vx : number!, vz : number! }
+type GrainSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame" | "none"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]!, pull : GrainPull? }
 type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
 type GrainPush = { x : number!, y : number!, z : number! }
 
@@ -68,10 +69,10 @@ orbital PhysicsGrainsOrbital {
             (array/flatten (array/map @config.sheets (fn (s i) (array/concat
               (list (+ @entity.grains (array/reduce (array/take @config.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side))))) (* @s.side @s.side) 6 @s.side
                 @s.x @s.y @s.z @s.from
-                @s.wx @s.wy @s.wz 0
+                @s.wx @s.wy @s.wz (if (= @s.pull null) 0 @s.pull.from)
                 @s.hx @s.hy @s.hz @s.slack
-                0.0078125 0 (array/indexOf ["top", "left", "corners", "frame"] @s.held) @s.weight)
-              (array/concat (array/concat @s.color (list @s.stripes)) (array/concat @s.late (list 0)))))))
+                0.0078125 (if (= @s.pull null) 0 @s.pull.vx) (array/indexOf ["top", "left", "corners", "frame", "none"] @s.held) @s.weight)
+              (array/concat (array/concat @s.color (list @s.stripes)) (array/concat @s.late (list (if (= @s.pull null) 0 @s.pull.vz))))))))
             (array/flatten (array/map @config.solids (fn q (list (array/indexOf ["box", "ball", "post"] @q.shape) @q.from @q.until 0
               @q.x @q.y @q.z 0
               (/ @q.w 2) (/ @q.h 2) (/ @q.d 2) @q.yaw
@@ -107,8 +108,8 @@ orbital PhysicsGrainsOrbital {
       GRAINS_CLOCK -> flowing when (< @payload.startMs @entity.startMs)
       GRAINS_BEAT -> flowing when (or (<= @entity.startMs 0) (< (- (time/epoch-ms @now) @entity.startMs) (+ (/ (* @entity.done @config.stepMs) @config.smallSteps) @config.stepMs)))
       GRAINS_BEAT -> solving when (and (> @entity.startMs 0) (>= (- (time/epoch-ms @now) @entity.startMs) (+ (/ (* @entity.done @config.stepMs) @config.smallSteps) @config.stepMs)))
-        ;; As many whole steps as the clock is ahead, three at most, so that a late start catches up without stopping the picture.
-        (let ((steps (math/min 3 (math/floor (/ (- (- (time/epoch-ms @now) @entity.startMs) (/ (* @entity.done @config.stepMs) @config.smallSteps)) @config.stepMs)))))
+        ;; As many whole steps as the clock is ahead, atOnce at most, so that a late start catches up without stopping the picture.
+        (let ((steps (math/min @config.atOnce (math/floor (/ (- (- (time/epoch-ms @now) @entity.startMs) (/ (* @entity.done @config.stepMs) @config.smallSteps)) @config.stepMs)))))
           (let ((small (* @steps @config.smallSteps)))
             (do
               (emit GRAINS_RUN { params: (array/concat
@@ -188,7 +189,7 @@ orbital PhysicsGrainsOrbital {
         @tier "domain"
       sheets : [GrainSheet] = []
         @label "Sheets"
-        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners or at all four as an awning. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 is color alone, 1 is color with a hem of late along its sides and foot. It hangs from the second from on, blows in the wind and lies on the solids and the ground."
+        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners, at all four as an awning, or nowhere, so that it falls and lies over the solids. With pull its top edge is gripped at the second from and drawn with the speed vx vz until it has gone as far as the sheet is long, then let go. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 is color alone, 1 is color with a hem of late along its sides and foot. It hangs from the second from on, blows in the wind and lies on the solids and the ground."
         @tier "domain"
       solids : [GrainSolid] = []
         @label "Solids"
@@ -230,6 +231,8 @@ orbital PhysicsGrainsOrbital {
         @description "How much time one step covers, in milliseconds."
       smallSteps : int = 3
         @description "Into how many small steps the solver cuts one step."
+      atOnce : int = 3
+        @description "How many steps are solved at once at most when the clock is ahead. A world whose answers take longer than that many steps falls behind the film; more keeps it in time and makes each answer dearer."
     }
   }
 
@@ -253,7 +256,7 @@ orbital PhysicsGrainsOrbital {
 @group(0) @binding(2) var<storage, read_write> out : array<atomic<u32>>;
 // plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow
 // source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
-// a sheet is a source of kind 6: first, count, kind, corners along a side | upper left corner, from second | along the width, 0 | along the height, slack | thickness, 0, where held, weight | colour, stripes | other colour. Its corners are drawn from 8 words each (place, facing), from the first grain's 16 words on
+// a sheet is a source of kind 6: first, count, kind, corners along a side | upper left corner, from second | along the width, second its top edge is pulled from | along the height, slack | thickness, pull along x, where held, weight | colour, stripes | other colour, pull along z. Its corners are drawn from 8 words each (place, facing), from the first grain's 16 words on
 // solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second | centre | half size, turn about y | speed
 const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u; const BLADE = 5u; const CLOTH = 6u;
 const PI = 3.14159265; const COMPANY = 0.5;
@@ -414,12 +417,15 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
 }
 // cloth: neighbours along the threads, across them and two apart keep their distances, and no corner gets further from where the sheet is held than the cloth is long (Kim et al. 2012)
 fn spot(k : u32, s : Source) -> vec2<f32> { let m = u32(s.hold); return vec2(f32(k % m), f32(k / m)) / f32(m - 1u); }
-fn pinned(k : u32, s : Source) -> bool { let m = u32(s.hold); let c = vec2(k % m, k / m); let how = u32(s.grow); let side = c.x == 0u || c.x == m - 1u; if (how == 0u) { return c.y == 0u; } if (how == 1u) { return c.x == 0u; } return side && (c.y == 0u || (how == 3u && c.y == m - 1u)); }
+fn drawn(s : Source) -> vec3<f32> { return vec3(s.life, 0.0, s.late.w); }
+fn pulled(s : Source) -> bool { let t = clock() - s.over; let v = length(drawn(s)); return v > 0.0 && t >= 0.0 && t * v < length(s.speed); }
+fn pinned(k : u32, s : Source) -> bool { let m = u32(s.hold); let c = vec2(k % m, k / m); let how = u32(s.grow); let side = c.x == 0u || c.x == m - 1u; if (how == 0u) { return c.y == 0u; } if (how == 1u) { return c.x == 0u; } if (how == 4u) { return c.y == 0u && pulled(s); } return side && (c.y == 0u || (how == 3u && c.y == m - 1u)); }
 fn laid(q : vec2<f32>, s : Source) -> vec3<f32> { let how = u32(s.grow); let a = select(0.5 + (q.x - 0.5) * s.spread, q.x, how == 1u); let b = select(q.y, 0.5 + (q.y - 0.5) * s.spread, how == 1u || how == 3u); return s.centre + s.half * a + s.speed * b; }
 fn hang(i : u32, s : Source, me : vec4<f32>, v : vec4<f32>, dt : f32, now : f32) {
   let n = n0(); let k = i - s.first; let q = spot(k, s); if (v.w < 0.0 && now < s.at) { return; }
   let rest = laid(q, s); let out0 = normalize(cross(s.half, s.speed)); let long = length(s.speed);
   if (v.w < 0.0) { let p = rest + out0 * long * 0.03 * select(sin(q.x * 31.0 + q.y * 5.0) * min(q.y * 6.0, 1.0), 0.0, pinned(k, s)); state[2u * n + i] = vec4(p, 0.0); state[i] = vec4(p, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, dt); return; }
+  if (u32(s.grow) == 4u && pinned(k, s)) { state[2u * n + i] = vec4(me.xyz, 0.0); state[i] = vec4(me.xyz + drawn(s) * dt, 0.0); state[n + i] = vec4(drawn(s), v.w + dt); return; }
   if (pinned(k, s)) { state[2u * n + i] = vec4(rest, 0.0); state[i] = vec4(rest, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, v.w + dt); return; }
   let wind = f4(3u).xyz; let face = state[3u * n + i].xyz; let gust = 0.65 + 0.35 * sin(dot(me.xyz, normalize(wind + vec3(1e-4))) * -1.7 + now * 2.6) + 0.25 * sin(me.x * 3.1 + me.y * 2.3 + me.z * 1.9 + now * 6.1);
   var u = v.xyz + f4(1u).xyz * dt; let rel = wind * gust + swirl(me.xyz * 0.6, now) * 0.18 * length(wind) - u; u = u + face * dot(rel, face) * (1.0 - exp(-3.0 / s.weight * dt)); u = u + rel * (1.0 - exp(-0.15 / s.weight * dt));
@@ -444,7 +450,7 @@ fn cloth(i : u32, phase : u32) {
   if (phase == 14u) {
     if (pinned(k, s)) { return; } var p = me.xyz + state[3u * n + i].xyz; let q = spot(k, s); let how = u32(s.grow);
     for (var e = 0u; e < 4u; e = e + 1u) {
-      let to = select(vec2(f32(e & 1u), f32(e >> 1u)), select(vec2(q.x, 0.0), vec2(0.0, q.y), how == 1u), how < 2u); if ((how < 2u && e > 0u) || (how == 2u && e > 1u)) { break; }
+      let to = select(vec2(f32(e & 1u), f32(e >> 1u)), select(vec2(q.x, 0.0), vec2(0.0, q.y), how == 1u), how < 2u); if ((how < 2u && e > 0u) || (how == 2u && e > 1u) || how == 4u) { break; }
       let far = length((q - to) * vec2(length(s.half), length(s.speed))) * 1.01; let d = p - laid(to, s); let l = length(d); if (l > far) { p = p - d * ((l - far) / l); }
     }
     state[i] = vec4(p, 0.0); return;
