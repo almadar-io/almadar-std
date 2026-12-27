@@ -19,7 +19,7 @@ type PhysFigure = { id : string!, model : string! }
 type PhysDrawn = { id : string!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type PhysWheel = { id : string!, x : number!, y : number!, z : number!, radius : number!, travel : number!, spring : number!, damper : number!, grip : number!, steers : boolean!, driven : boolean!, heft : number!, brake : number!, size : number!, px : number!, py : number!, pz : number!, ox : number!, oy : number!, oz : number!, ow : number! }
 type PhysCar = { id : string!, body : string!, torque : number!, area : number!, roll : number!, steer : number!, steerSpeed : number!, wheels : [PhysWheel]! }
-type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string?, lift : number }
+type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string?, lift : number, weak : [string], weakness : number }
 type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : number!, qy : number!, qz : number!, qw : number! }
 type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
 type PhysSlot = { of : string!, thing : string, offset : number! }
@@ -59,6 +59,10 @@ orbital PhysicsBodiesOrbital {
     fresh : [string] @description "Figures whose fresh start was asked for while a step was running." = []
     lastAt : number @description "The clock of the last step; -1 before the first." = -1
     beats : int @description "How many beats of the solver this step covers." = 1
+    asked : [number] @description "The clocks of the steps under way, the oldest first." = []
+    feltAt : number? @description "The clock of the step answered last."
+    stopping : boolean @description "The device is being given back because BODIES_STOP asked for it." = false
+    feltFrom : number? @description "The clock of the step answered before it."
   }
 
   trait PhysicsBodies -> @rebindable BodiesRun [client] {
@@ -67,6 +71,9 @@ orbital PhysicsBodiesOrbital {
     state idle {
       INIT -> idle
       BODIES_START -> encoding
+        (set @entity.asked [])
+        (set @entity.feltAt null)
+        (set @entity.feltFrom null)
         (set @entity.models (default ?models []))
         (set @entity.figures (default ?figures []))
         (set @entity.bodies ?bodies)
@@ -84,6 +91,13 @@ orbital PhysicsBodiesOrbital {
       BODIES_STEP -> idle
         (emit BODIES_FAILED { message: "start the bodies before stepping them" })
       BODIES_STOP -> idle
+      ;; an answer of the world put away: taken here, or it would wait and pass for the next one being ready
+      BODIES_RESULT -> idle
+      BODIES_ON_CARD -> idle
+      BODIES_CLOSED -> idle when @entity.stopping
+        (set @entity.stopping false)
+        (emit BODIES_STOPPED { })
+      BODIES_CLOSED -> idle
     }
 
     state encoding {
@@ -158,6 +172,7 @@ orbital PhysicsBodiesOrbital {
       BODIES_REFUSED -> idle
         (emit BODIES_FAILED { message: (str/concat "a value is too large for the graphics card, at " ?index) })
       BODIES_STOP -> idle
+        (emit BODIES_STOPPED { })
     }
 
     state opening {
@@ -175,6 +190,7 @@ orbital PhysicsBodiesOrbital {
         (emit BODIES_CLOSE { })
       BODIES_STEP -> opening
       BODIES_STOP -> idle
+        (set @entity.stopping true)
         (emit BODIES_CLOSE { })
     }
 
@@ -185,7 +201,7 @@ orbital PhysicsBodiesOrbital {
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
                       (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
-          (when (> (array/len @told) 0) (emit BODIES_TOUCHED { at: @entity.lastAt, touches: @told })))
+          (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> ready
       BODIES_READY -> ready
       BODIES_STEP -> aiming
@@ -195,10 +211,11 @@ orbital PhysicsBodiesOrbital {
               (if (array/some @aims (fn a (let ((m (array/find @entity.models (fn m (= @m.id (default (object/get (default (array/find @entity.figures (fn f (= @f.id @a.of))) {}) "model") "")))))) (let ((clips (if (= @m null) [] (array/map @m.skin.clips (fn c @c.name))))) (or (and (!= @a.clip "") (not (array/includes @clips @a.clip))) (and (!= @a.before "") (not (array/includes @clips @a.before)))))))) (str/concat "aim: no such clip among those loaded: " (str/join (array/flatten (array/map @aims (fn a [@a.of, @a.clip, @a.before]))) " "))
               (if (array/some @aims (fn a (let ((m (array/find @entity.models (fn m (= @m.id (default (object/get (default (array/find @entity.figures (fn f (= @f.id @a.of))) {}) "model") "")))))) (let ((hands (if (= @m null) [] (array/map @m.things (fn t @t.id))))) (array/some @a.held (fn t (not (array/includes @hands @t)))))))) "aim: held names a thing that is not there"
               (if (array/some @aims (fn a (array/some @a.blows (fn b (not (array/includes @entity.ids (str/concat @a.of ":" @b.body))))))) "aim: a blow names a body that is not there"
+              (if (array/some @aims (fn a (array/some (default @a.weak []) (fn b (not (array/includes @entity.ids (str/concat @a.of ":" @b))))))) "aim: weak names a body that is not there"
               (if (array/some @aims (fn a (and (!= @a.on null) (not (array/includes @entity.ids (default @a.on "")))))) "aim: stands on a body that is not there"
               (if (array/some @entity.drives (fn d (not (array/some @drives (fn v (= @v.id @d)))))) "drives: a driven body has no place in this step"
               (if (array/some @drives (fn v (not (array/includes @entity.drives @v.id)))) "drives: a body that is not driven"
-              (if (array/some @entity.cars (fn c (not (array/some @goals (fn g (= @g.car @c.id)))))) "goals: a car has no goal in this step" "")))))))))
+              (if (array/some @entity.cars (fn c (not (array/some @goals (fn g (= @g.car @c.id)))))) "goals: a car has no goal in this step" ""))))))))))
             (set @entity.kept (array/concat @entity.kept (array/flatten (array/map @aims (fn a (array/map @a.blows (fn b { of: @a.of, blow: @b })))))))
             (set @entity.beats (if (or (= ?at null) (or (< @entity.lastAt 0) (< (default ?at 0) @entity.lastAt))) 1 (math/max 1 (math/min (math/floor (/ 8 @config.smallSteps)) (math/round (default (/ (- (default ?at 0) @entity.lastAt) @config.stepMs) 1))))))
             (set @entity.lastAt (default ?at -1))
@@ -207,8 +224,8 @@ orbital PhysicsBodiesOrbital {
                 (array/flatten (array/map @entity.figures (fn (f i) (let ((a (default (array/find @aims (fn a (= @a.of @f.id))) { of: "", clip: "", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 0, muscle: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [], blows: [] })) (m (default (array/find @entity.models (fn m (= @m.id @f.model))) { id: "", bodies: [], joints: [], things: [], skin: { bones: [], clips: [], keys: (bytes/from-string ""), binds: (bytes/from-string ""), tall: 1 } })) (mine (array/filter @entity.kept (fn b (= @b.of @f.id)))) (first (default (object/get (default (array/nth @entity.starts @i) {}) "first") 0)))
                   (let ((one (if (> (array/len @mine) 0) (default (object/get (default (array/nth @mine 0) {}) "blow") @still) @still)) (two (if (> (array/len @mine) 1) (default (object/get (default (array/nth @mine 1) {}) "blow") @still) @still)) (clips (array/map @m.skin.clips (fn c @c.name))) (parts (array/map @m.bodies (fn b @b.id))) (hands (array/map @m.things (fn t @t.id))))
                     (list (array/indexOf @clips @a.clip) (* 1000000 @a.seconds) (array/indexOf @clips @a.before) (* 1000000 @a.beforeSeconds) (* 1000000 @a.share) (* 1000000 @a.hold) (* 1000000 @a.muscle) (if (or @a.fresh (array/includes @entity.fresh @f.id)) 1000000 0) (* 1000000 @a.x) (* 1000000 @a.y) (* 1000000 @a.z) (* 1000000 @a.yaw)
-                      (if (= @one.body "") -1 (+ @first (array/indexOf @parts @one.body))) (* 1000000 @one.px) (* 1000000 @one.py) (* 1000000 @one.pz) (* 1000000 @one.x) (* 1000000 @one.y) (* 1000000 @one.z) 0
-                      (if (= @two.body "") -1 (+ @first (array/indexOf @parts @two.body))) (* 1000000 @two.px) (* 1000000 @two.py) (* 1000000 @two.pz) (* 1000000 @two.x) (* 1000000 @two.y) (* 1000000 @two.z) 0
+                      (if (= @one.body "") -1 (+ @first (array/indexOf @parts @one.body))) (* 1000000 @one.px) (* 1000000 @one.py) (* 1000000 @one.pz) (* 1000000 @one.x) (* 1000000 @one.y) (* 1000000 @one.z) (array/reduce @parts 0 (fn (sum b) (if (array/includes (default @a.weak []) @b) (+ @sum (default (math/pow 2 (array/indexOf @parts @b)) 0)) @sum)))
+                      (if (= @two.body "") -1 (+ @first (array/indexOf @parts @two.body))) (* 1000000 @two.px) (* 1000000 @two.py) (* 1000000 @two.pz) (* 1000000 @two.x) (* 1000000 @two.y) (* 1000000 @two.z) (* 1000000 (default @a.weakness 0))
                       (array/reduce @hands 0 (fn (sum t) (if (array/includes @a.held @t) (+ @sum (default (math/pow 2 (array/indexOf @hands @t)) 0)) @sum))) (* 1000000 (default @a.lift 0)) (if (= @a.stand true) 1 0) (if (= @a.on null) 0 (+ 1 (array/indexOf @entity.ids (default @a.on ""))))))))))
                 (array/concat (if (> (array/len @entity.joints) 0) (list -1 0 -1 0 1000000 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 0 0 0 0) [])
                 (array/concat (array/flatten (array/map @drives (fn v (list (array/indexOf @entity.ids @v.id) (* 1000000 @v.x) (* 1000000 @v.y) (* 1000000 @v.z) (* 1000000 @v.qx) (* 1000000 @v.qy) (* 1000000 @v.qz) (* 1000000 @v.qw)))))
@@ -216,7 +233,24 @@ orbital PhysicsBodiesOrbital {
         (emit BODIES_AIMED { })
       BODIES_START -> ready
         (emit BODIES_FAILED { message: "stop the bodies before starting others" })
+      BODIES_ROOM -> ready
+      BODIES_RESULT -> ready
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
+        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice ?data @entity.shown (+ @entity.shown (* 32 (array/len @entity.ids)))) })
+        (when @config.touches (emit BODIES_FELT { data: (bytes/slice ?data (+ @entity.shown (* 32 (array/len @entity.ids))) (+ @entity.shown (* 64 (array/len @entity.ids)))) }))
+      BODIES_ON_CARD -> ready
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
+        (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
+        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
+      BODIES_GPU_FAILED -> idle
+        (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit BODIES_CLOSE { })
       BODIES_STOP -> idle
+        (set @entity.stopping true)
         (emit BODIES_CLOSE { })
     }
 
@@ -227,7 +261,7 @@ orbital PhysicsBodiesOrbital {
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
                       (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
-          (when (> (array/len @told) 0) (emit BODIES_TOUCHED { at: @entity.lastAt, touches: @told })))
+          (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> aiming
       BODIES_AIMED -> ready when (!= @entity.err "")
         (set @entity.kept [])
@@ -238,11 +272,29 @@ orbital PhysicsBodiesOrbital {
       BODIES_AIMED -> stepping when (and (= @entity.err "") (not (array/some @entity.aims (fn v (>= (math/abs @v) 2147483648)))))
         (set @entity.kept (array/flatten (array/map @entity.figures (fn f (array/drop (array/filter @entity.kept (fn b (= @b.of @f.id))) 2)))))
         (set @entity.fresh [])
+        (set @entity.asked (array/append @entity.asked @entity.lastAt))
         (emit BODIES_RUN { data: (bytes/concat (array/concat [@entity.front] (array/map @entity.aims (fn v (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string "")))))),
           order: (array/concat (if @config.touches [2, 3, 29] [2, 3]) (array/concat (array/flatten (array/map (array/range 0 (* @entity.beats @config.smallSteps)) (fn e
             (array/concat (array/concat (array/concat [1, 4, 5, 6, 8, 7, 8] (if (> (array/len @entity.cars) 0) [9] [])) (array/take (array/drop [10, 11, 12, 13, 14, 15, 16, 17] @e) 1)) (array/concat (array/flatten (array/map (array/range 0 @config.passes) (fn i [18, 19, 20, 21, 22, 23, 24, 25, 26]))) (if @config.touches [30, 27] [27])))))) [28])), read: (if @config.touches { offset: (+ @entity.shown (* 32 (array/len @entity.ids))), length: (* 32 (array/len @entity.ids)) } null) })
+        (when (< (array/len @entity.asked) @config.flights) (emit BODIES_ROOM { }))
       BODIES_STEP -> aiming
+      BODIES_RESULT -> aiming
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
+        (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice ?data @entity.shown (+ @entity.shown (* 32 (array/len @entity.ids)))) })
+        (when @config.touches (emit BODIES_FELT { data: (bytes/slice ?data (+ @entity.shown (* 32 (array/len @entity.ids))) (+ @entity.shown (* 64 (array/len @entity.ids)))) }))
+      BODIES_ON_CARD -> aiming
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
+        (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
+        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
+      BODIES_GPU_FAILED -> idle
+        (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit BODIES_CLOSE { })
       BODIES_STOP -> idle
+        (set @entity.stopping true)
         (emit BODIES_CLOSE { })
     }
 
@@ -253,21 +305,29 @@ orbital PhysicsBodiesOrbital {
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
                       (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
-          (when (> (array/len @told) 0) (emit BODIES_TOUCHED { at: @entity.lastAt, touches: @told })))
+          (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> stepping
       BODIES_STEP -> stepping
         (set @entity.kept (array/concat @entity.kept (array/flatten (array/map (default ?aims []) (fn a (array/map @a.blows (fn b { of: @a.of, blow: @b })))))))
         (set @entity.fresh (array/concat @entity.fresh (array/map (array/filter (default ?aims []) (fn a @a.fresh)) (fn a @a.of))))
+      BODIES_ROOM -> ready
       BODIES_RESULT -> ready
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
         (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice ?data @entity.shown (+ @entity.shown (* 32 (array/len @entity.ids)))) })
         (when @config.touches (emit BODIES_FELT { data: (bytes/slice ?data (+ @entity.shown (* 32 (array/len @entity.ids))) (+ @entity.shown (* 64 (array/len @entity.ids)))) }))
       BODIES_ON_CARD -> ready
+        (set @entity.feltFrom @entity.feltAt)
+        (set @entity.feltAt (array/first @entity.asked))
+        (set @entity.asked (array/drop @entity.asked 1))
         (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
         (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
       BODIES_GPU_FAILED -> idle
         (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit BODIES_CLOSE { })
       BODIES_STOP -> idle
+        (set @entity.stopping true)
         (emit BODIES_CLOSE { })
     }
 
@@ -281,12 +341,16 @@ orbital PhysicsBodiesOrbital {
       BODIES_SHOWN -> external { buffer : GpuBuffer!, slots : [PhysSlot]! }
         @description "After a step with the graphics program's readback off: the memory the solver filled, and where everything drawn lies in it. A row with a figure alone is its bone matrices, 48 bytes each in the order of the skin's joints; any other row is one place of 64 bytes: a thing a figure holds or dropped, a drawn body, a wheel of a car."
         @tier "primary"
-      BODIES_TOUCHED -> external { at : number!, touches : [PhysTouch]! }
-        @description "After a step with touches on, when something was touched: one row for each body that something else pressed on while the step ran, with the touch that pressed hardest. by is the other body, empty for the endless floor; force is how hard they pressed, in newtons; speed is how fast they met and slide how fast one went along the other just before, in metres per second; x y z is where. at is the time the step was given. Parts of one figure do not count as touching, and a body that is led exactly, driven or fixed feels nothing: ask what it touched."
+      BODIES_TOUCHED -> external { from : number!, at : number!, touches : [PhysTouch]! }
+        @description "After a step with touches on, when something was touched: one row for each body that something else pressed on while the step ran, with the touch that pressed hardest. by is the other body, empty for the endless floor; force is how hard they pressed, in newtons; speed is how fast they met and slide how fast one went along the other just before, in metres per second; x y z is where. The touch came after from, the time of the step before, and by at, the time of this one; both are the clock the steps were given, so an answer that comes late still says when it was. Parts of one figure do not count as touching, and a body that is led exactly, driven or fixed feels nothing: ask what it touched."
         @tier "primary"
         @synonyms "collision, hit, contact, impact, strike, landing"
+      BODIES_STOPPED -> external { }
+        @description "After BODIES_STOP: the memory and the device are released and no answer of the old world is on its way; another one may be started from here on."
+        @tier "primary"
       BODIES_FELT -> internal { data : bytes! }
       BODIES_AIMED -> internal { }
+      BODIES_ROOM -> internal { }
       BODIES_CHECK -> internal { }
       BODIES_CHECKED -> internal { }
       BODIES_FAILED -> external { message : string! }
@@ -309,9 +373,11 @@ orbital PhysicsBodiesOrbital {
         @description "Load the world. A model is a figure's bodies, joints, skin (std-physics-figure makes them) and the things it can hold (std-physics-grip); several figures may share one. bodies are everything else: a box has half sides, anything without one is a capsule; mass 0 is fixed. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. drawn says which bodies are drawn, how large the model is and where it sits on its body. drives names the bodies that every step places. A car is a body with wheels: a wheel hangs at x y z, travel metres at most, on a spring (newtons a metre) with a damper (newton seconds a metre); grip is its friction, heft its turning weight. ground is the height of an endless floor; without it there is none."
         @synonyms "ragdoll, rigid bodies, physics world, jointed figure, vehicle"
       BODIES_STEP { aims : [PhysAim], drives : [PhysDrive], goals : [PhysGoal], at : number }
-        @description "Advance the world to the time at, in milliseconds, or by stepMs without it; more than the solver may cover in one step, eight small steps, is lost. An aim says what a figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; stand puts its soles on whatever fixed or driven thing lies under where they stood last, at most half a metre higher, so that a platform carries it and its own height counts only at a fresh start; lift says how far its place is above the soles; on sees its place from that body. A figure without an aim is left to itself. drives places every driven body. A goal tells a car's driver where to go, how fast, whether to stop there, how hard to slow down (metres per second squared), or to park. A step asked for while one is running is dropped, but its blows and fresh starts are kept for the next."
+        @description "Advance the world to the time at, in milliseconds, or by stepMs without it; more than the solver may cover in one step, eight small steps, is lost. An aim says what a figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; weak names the parts that follow with only the share weakness of muscle, such as a hurt leg; stand puts its soles on whatever fixed or driven thing lies under where they stood last, at most half a metre higher, so that a platform carries it and its own height counts only at a fresh start; lift says how far its place is above the soles; on sees its place from that body. A figure without an aim is left to itself. drives places every driven body. A goal tells a car's driver where to go, how fast, whether to stop there, how hard to slow down (metres per second squared), or to park. A step asked for while one is running is dropped, but its blows and fresh starts are kept for the next."
       BODIES_STOP { }
-        @description "Release the memory and the device."
+        @description "Release the memory and the device; BODIES_STOPPED says when that is done."
+      Gpu.GPU_CLOSED -> BODIES_CLOSED
+      BODIES_CLOSED { }
       F32.F32_ENCODED -> BODIES_ENCODED
       BODIES_ENCODED { bits : [number]! }
       F32.F32_REFUSED -> BODIES_REFUSED
@@ -333,6 +399,8 @@ orbital PhysicsBodiesOrbital {
         @description "Into how many small steps the solver cuts one beat, at most 4; more makes joints stiffer."
       passes : int = 5
         @description "How often every small step goes over all bodies; more makes joints and piles stiffer."
+      flights : int = 1
+        @description "How many steps may be under way on the graphics card at once, at most 6. With 1 a step that comes before the last one was answered is left out, and an answer takes a picture or two; with 3 or more the figures move on every picture."
       touches : boolean = false
         @description "Whether every step also tells who was touched by what (BODIES_TOUCHED). It costs one more round on the graphics card in every small step and 32 bytes read back for each body."
     }
@@ -347,6 +415,7 @@ orbital PhysicsBodiesOrbital {
   trait Gpu = Gpu.traits.GpuCompute [client] {
     config {
       entry: "main"
+      flights: 6
       workgroups: [32, 1, 1]
       readback: true
       outBytes: 851968
@@ -485,7 +554,7 @@ fn pair(a : i32, b : i32) {
   if (A.u.x == 0) { round_(a, b, a, b, tight); return; } if (B.u.x == 0) { round_(a, b, b, a, tight); return; } boxes(a, b, d, tight);
 }
 fn rows(k : u32) { let i = i32(k); let B = s.body[k]; if (B.x.w == 0.0) { return; } let dt = f4(1u).w; let still = 1.0 / (dt * dt);
-  if (B.u.w >= 0) { let j = u32(B.u.w); let r_ = at4(2u).y + j * 6u; let ab = f4(r_); let a = i32(ab.x); let thing = (B.u.z & 4) != 0; if (!thing || (B.u.z & 8) != 0) { let t = s.tie[j]; let A = s.body[a]; let m = 1.0 / (light(i) + light(a)); let aim = at4(4u).x + 8u * u32(max(B.u.y, 0)); let muscle = select(fine(aim + 1u).z, 0.0, (B.u.z & 2) != 0 || f4(at4(2u).z + 4u * u32(max(B.u.y, 0))).y == 0.0); let mine = max(max(B.i.x, B.i.y), B.i.z); var heft = mine; if (A.x.w > 0.0) { let his = max(max(A.i.x, A.i.y), A.i.z); heft = mine * his / (mine + his); }
+  if (B.u.w >= 0) { let j = u32(B.u.w); let r_ = at4(2u).y + j * 6u; let ab = f4(r_); let a = i32(ab.x); let thing = (B.u.z & 4) != 0; if (!thing || (B.u.z & 8) != 0) { let t = s.tie[j]; let A = s.body[a]; let m = 1.0 / (light(i) + light(a)); let aim = at4(4u).x + 8u * u32(max(B.u.y, 0)); let part = u32(i32(i) - i32(f4(at4(2u).z + 4u * u32(max(B.u.y, 0)) + 2u).x)); let weak = select(1.0, fine(aim + 6u).w, part < 31u && ((plan[aim + 4u].w >> min(part, 31u)) & 1u) == 1u); let muscle = weak * select(fine(aim + 1u).z, 0.0, (B.u.z & 2) != 0 || f4(at4(2u).z + 4u * u32(max(B.u.y, 0))).y == 0.0); let mine = max(max(B.i.x, B.i.y), B.i.z); var heft = mine; if (A.x.w > 0.0) { let his = max(max(A.i.x, A.i.y), A.i.z); heft = mine * his / (mine + his); }
       var r = Row(); r.a = i; r.b = a; r.tie = i32(j); r.kind = 1; r.ra = vec4(f4(r_ + 2u).xyz, 0.0); r.rb = vec4(t.ra.xyz, 0.0); r = recall(r, m * still); r.ra.w = select(CAP * m * still, 1.0 / max(ab.z, 1e-12), ab.z > 0.0); r.k = vec4(min(r.k.xyz, vec3(r.ra.w)), r.k.w); r.c0 = vec4(place(i, r.ra.xyz) - place(a, r.rb.xyz), 0.0); put(r);
       if (thing || muscle > 0.0) { var d = Row(); d.a = i; d.b = a; d.tie = i32(j); d.kind = 2; d.n = t.rest; d.k = vec4(select(min(5000.0 / max(1.0 / (muscle * muscle) - 1.0, 1e-3), 50.0 * heft * still), 50.0 * heft * still, thing)); put(d); }
       if (!thing) { var l = Row(); l.a = i; l.b = a; l.tie = i32(j); l.kind = 3; l.n = vec4(0.0, 0.0, 0.0, ab.w * heft / dt); l.k = vec4(10.0 * heft * still); l.c0 = vec4(past(i, a, i32(j)), 0.0); put(l); } } }

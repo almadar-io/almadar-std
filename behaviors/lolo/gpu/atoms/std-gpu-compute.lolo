@@ -22,6 +22,8 @@ orbital GpuComputeOrbital {
     inputB : bytes = ""
     size : int = 0
     resultBytes : int = 0
+    more : int @description "How many plays are under way besides the first." = 0
+    plays : int = 0
     errorText : string = ""
     errorKind : string = ""
   }
@@ -219,7 +221,9 @@ orbital GpuComputeOrbital {
 
     state done {
       GPU_PLAY -> stepping when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0) (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0))
-        (gpu/submit @entity.device (array/concat (if (> (bytes/length @payload.data) 0) [{ write: { buffer: @entity.bufB, data: @payload.data } }] []) (array/concat (array/flatten (array/map @payload.order (fn n (array/map (array/slice @entity.commandGroups @n (+ @n 1)) (fn group { compute: { pipeline: @entity.pipeline, bindGroups: [@group], dispatch: @config.workgroups } }))))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] (if (= @payload.read null) [] [{ read: { buffer: @entity.bufOut, offset: (default @payload.read.offset 0), length: (default @payload.read.length 0) } }])))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (gpu/submit @entity.device (array/concat (if (> (bytes/length @payload.data) 0) [{ write: { buffer: @entity.bufB, data: @payload.data } }] []) (array/concat (array/flatten (array/map @payload.order (fn n (array/map (array/slice @entity.commandGroups @n (+ @n 1)) (fn group { compute: { pipeline: @entity.pipeline, bindGroups: [@group], dispatch: @config.workgroups } }))))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] (if (= @payload.read null) [] [{ read: { buffer: @entity.bufOut, offset: (default @payload.read.offset 0), length: (default @payload.read.length 0) } }])))) { key: (str/concat "gpu-play-" (math/mod @entity.plays @config.flights)), emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (set @entity.more 0)
+        (set @entity.plays (+ @entity.plays 1))
       GPU_PLAY -> done when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0) (not (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0)))
         (emit GPU_ERROR { error: "the order names a command that is not in the commands", kind: "invalid" })
       GPU_PLAY -> done when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)) (> (array/len @entity.commandGroups) 0)))
@@ -238,13 +242,25 @@ orbital GpuComputeOrbital {
 
     state stepping {
       INIT -> stepping
-      GPU_PLAY -> stepping
+      GPU_PLAY -> stepping when (and (and (not (= @entity.device null)) (and (not (= @entity.pipeline null)) (and (not (= @entity.bufB null)) (not (= @entity.bufOut null))))) (and (< (+ @entity.more 1) @config.flights) (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0)))
+        (gpu/submit @entity.device (array/concat (if (> (bytes/length @payload.data) 0) [{ write: { buffer: @entity.bufB, data: @payload.data } }] []) (array/concat (array/flatten (array/map @payload.order (fn n (array/map (array/slice @entity.commandGroups @n (+ @n 1)) (fn group { compute: { pipeline: @entity.pipeline, bindGroups: [@group], dispatch: @config.workgroups } }))))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] (if (= @payload.read null) [] [{ read: { buffer: @entity.bufOut, offset: (default @payload.read.offset 0), length: (default @payload.read.length 0) } }])))) { key: (str/concat "gpu-play-" (math/mod @entity.plays @config.flights)), emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (set @entity.more (+ @entity.more 1))
+        (set @entity.plays (+ @entity.plays 1))
+      GPU_PLAY -> stepping when (>= (+ @entity.more 1) @config.flights)
         (emit GPU_ERROR { error: "a step is already running", kind: "invalid" })
+      GPU_PLAY -> stepping when (and (< (+ @entity.more 1) @config.flights) (not (= (array/len (array/filter @payload.order (fn n (or (< @n 0) (>= @n (array/len @entity.commandGroups)))))) 0)))
+        (emit GPU_ERROR { error: "the order names a command that is not in the commands", kind: "invalid" })
       GPU_STEP -> stepping
         (emit GPU_ERROR { error: "a step is already running", kind: "invalid" })
-      GPU_SUBMITTED -> done when (and (not @config.readback) (not (= @entity.bufOut null)))
+      GPU_SUBMITTED -> done when (and (<= @entity.more 0) (not @config.readback) (not (= @entity.bufOut null)))
         (emit GPU_STEPPED { buffer: @entity.bufOut, data: (array/first @payload.value.reads) })
-      GPU_SUBMITTED -> done when @config.readback
+      GPU_SUBMITTED -> stepping when (and (> @entity.more 0) (not @config.readback) (not (= @entity.bufOut null)))
+        (set @entity.more (- @entity.more 1))
+        (emit GPU_STEPPED { buffer: @entity.bufOut, data: (array/first @payload.value.reads) })
+      GPU_SUBMITTED -> done when (and (<= @entity.more 0) @config.readback)
+        (let ((out (array/first @payload.value.reads))) (if (= @out null) (do (set @entity.errorText "the step's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the step's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
+      GPU_SUBMITTED -> stepping when (and (> @entity.more 0) @config.readback)
+        (set @entity.more (- @entity.more 1))
         (let ((out (array/first @payload.value.reads))) (if (= @out null) (do (set @entity.errorText "the step's read answered no bytes") (set @entity.errorKind "io") (emit GPU_ERROR { error: "the step's read answered no bytes", kind: "io" })) (do (set @entity.resultBytes (bytes/length @out)) (emit GPU_RESULT { data: @out }))))
       GPU_FAILED -> failed
         (set @entity.errorText @payload.error)
@@ -391,6 +407,8 @@ orbital GpuComputeOrbital {
         @description "Usage of the two input buffers (buffer usage vocabulary: map-read map-write copy-src copy-dst index vertex uniform storage indirect query-resolve)."
       commands : [bytes] = []
         @description "Fixed inputs of the program, each at most 256 bytes, written once by GPU_RUN and bound one at a time as a uniform at binding 3; GPU_RUN runs the first, GPU_PLAY names them by number. Empty: binding 3 does not exist."
+      flights : int = 1
+        @description "How many plays (GPU_PLAY) may be under way at once. The device runs them in the order they were asked for, so a later one builds on the one before; more than 1 lets a player go on without waiting for the answer, which takes a picture or two. Each play is answered in turn."
       outBytes : int = 0
         @description "Size of the output buffer in bytes; 0 makes it as long as input a."
       readback : boolean = true

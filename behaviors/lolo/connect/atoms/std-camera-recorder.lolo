@@ -59,7 +59,7 @@ orbital CameraRecorderOrbital {
         (set @entity.phase "viewing")
         (set @entity.looking false)
         (set @entity.taking false)
-        (emit CAMERA_STATE { phase: "viewing" })
+        (emit CAMERA_STATE { phase: "viewing", width: ?width, height: ?height })
         (emit CAMERA_SETTLE { })
       CAMERA_REFUSED -> closed
         (set @entity.phase "closed")
@@ -214,8 +214,8 @@ orbital CameraRecorderOrbital {
     }
 
     emits {
-      CAMERA_STATE -> external { phase : string! }
-        @description "Where the camera is: closed, opening, viewing, rolling or cutting."
+      CAMERA_STATE -> external { phase : string!, width : number, height : number }
+        @description "Where the camera is: closed, opening, viewing, rolling or cutting. The state that follows opening also carries the size of the picture the camera really gives."
         @tier "primary"
       CAMERA_VIEW -> external { image : string! }
         @description "The live picture as a JPEG data url."

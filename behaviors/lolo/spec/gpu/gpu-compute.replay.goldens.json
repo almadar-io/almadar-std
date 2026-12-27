@@ -2048,6 +2048,443 @@
           }
         }
       ]
+    },
+    {
+      "id": "with room for two, a play while one runs is sent as well",
+      "config": {
+        "commands": [
+          "AAAAAA==",
+          "AQAAAA==",
+          "AgAAAA=="
+        ],
+        "outBytes": 32,
+        "readback": false,
+        "flights": 2
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_RUN",
+          "payload": {
+            "a": "AACAPwAAAEA=",
+            "b": "AABAQA=="
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 4
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 5
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 10
+              }
+            },
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "creatingA",
+            "emits": [
+              {
+                "event": "GPU_STEPPED"
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR",
+              "GPU_RESULT"
+            ]
+          }
+        },
+        {
+          "event": "GPU_PLAY",
+          "payload": {
+            "data": "AQAAAA==",
+            "order": [
+              1
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_STEPPED"
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          },
+          "from": "stepping"
+        }
+      ]
+    },
+    {
+      "id": "control: with room for two, a third play is refused",
+      "config": {
+        "commands": [
+          "AAAAAA==",
+          "AQAAAA=="
+        ],
+        "outBytes": 32,
+        "readback": false,
+        "flights": 2
+      },
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "GPU_PLAY",
+          "payload": {
+            "data": "",
+            "order": [
+              0
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "stepping",
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "a step is already running",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "entity": {
+              "more": 1
+            }
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "bufB": {
+              "id": 2,
+              "device": 1,
+              "size": 16
+            },
+            "bufOut": {
+              "id": 4,
+              "device": 1,
+              "size": 32
+            },
+            "pipeline": {
+              "id": 7,
+              "device": 1
+            },
+            "commandGroups": [
+              {
+                "id": 8,
+                "device": 1
+              },
+              {
+                "id": 9,
+                "device": 1
+              }
+            ],
+            "more": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "with room for two, a play that names no command is refused and nothing is sent",
+      "config": {
+        "commands": [
+          "AAAAAA==",
+          "AQAAAA=="
+        ],
+        "outBytes": 32,
+        "readback": false,
+        "flights": 2
+      },
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "GPU_PLAY",
+          "payload": {
+            "data": "",
+            "order": [
+              5
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "stepping",
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "the order names a command that is not in the commands",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "entity": {
+              "more": 0
+            }
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "bufB": {
+              "id": 2,
+              "device": 1,
+              "size": 16
+            },
+            "bufOut": {
+              "id": 4,
+              "device": 1,
+              "size": 32
+            },
+            "pipeline": {
+              "id": 7,
+              "device": 1
+            },
+            "commandGroups": [
+              {
+                "id": 8,
+                "device": 1
+              },
+              {
+                "id": 9,
+                "device": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the answer of the first of two plays leaves the second running",
+      "config": {
+        "commands": [
+          "AAAAAA==",
+          "AQAAAA=="
+        ],
+        "outBytes": 32,
+        "readback": true,
+        "flights": 2
+      },
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "GPU_SUBMITTED",
+          "payload": {
+            "value": {
+              "reads": [
+                "AAAAAA=="
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "stepping",
+            "emits": [
+              {
+                "event": "GPU_RESULT",
+                "payload": {
+                  "data": "AAAAAA=="
+                }
+              }
+            ],
+            "entity": {
+              "more": 0
+            }
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "bufB": {
+              "id": 2,
+              "device": 1,
+              "size": 16
+            },
+            "bufOut": {
+              "id": 4,
+              "device": 1,
+              "size": 32
+            },
+            "pipeline": {
+              "id": 7,
+              "device": 1
+            },
+            "commandGroups": [
+              {
+                "id": 8,
+                "device": 1
+              },
+              {
+                "id": 9,
+                "device": 1
+              }
+            ],
+            "more": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the answer of the last play ends the step",
+      "config": {
+        "commands": [
+          "AAAAAA==",
+          "AQAAAA=="
+        ],
+        "outBytes": 32,
+        "readback": true,
+        "flights": 2
+      },
+      "steps": [
+        {
+          "from": "stepping",
+          "event": "GPU_SUBMITTED",
+          "payload": {
+            "value": {
+              "reads": [
+                "AAAAAA=="
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "done",
+            "emits": [
+              {
+                "event": "GPU_RESULT",
+                "payload": {
+                  "data": "AAAAAA=="
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "bufB": {
+              "id": 2,
+              "device": 1,
+              "size": 16
+            },
+            "bufOut": {
+              "id": 4,
+              "device": 1,
+              "size": 32
+            },
+            "pipeline": {
+              "id": 7,
+              "device": 1
+            },
+            "commandGroups": [
+              {
+                "id": 8,
+                "device": 1
+              },
+              {
+                "id": 9,
+                "device": 1
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
