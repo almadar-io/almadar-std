@@ -1191,6 +1191,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1312,6 +1313,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4,
                       "schema": {
                         "tickets": {
@@ -1395,6 +1397,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1452,6 +1455,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1542,6 +1546,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1653,6 +1658,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1764,6 +1770,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1875,6 +1882,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -1983,6 +1991,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -2058,6 +2067,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -2157,6 +2167,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -2248,6 +2259,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -2350,6 +2362,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -2441,6 +2454,7 @@
                     "key": "postgres://app@postgres.example.test:5432/app#7",
                     "value": {
                       "sock": 7,
+                      "at": 4102444800000,
                       "uses": 4
                     }
                   }
@@ -3594,6 +3608,213 @@
       "defaults": [
         "ReplyTimer"
       ]
+    },
+    {
+      "id": "good-an-entry-idle-past-the-limit-is-removed-and-never-lent",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "at": 1000,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            },
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": []
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 2,
+              "PG_POOL_STALE_TAKEN": 1,
+              "PG_POOL_TAKEN": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "The server ended this session long ago: it is removed, not lent."
+    },
+    {
+      "id": "good-an-entry-with-no-instant-is-removed-and-never-lent",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            },
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": []
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 2,
+              "PG_POOL_STALE_TAKEN": 1,
+              "PG_POOL_TAKEN": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "An entry an older release put back states no instant: it is treated as past the limit."
+    },
+    {
+      "id": "good-the-ask-that-removed-a-stale-entry-closes-its-socket",
+      "steps": [
+        {
+          "event": "PG_POOL_STALE_TAKEN",
+          "payload": {
+            "value": {
+              "existed": true
+            }
+          },
+          "from": "connecting",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "read",
+            "lease": 7
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": []
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "when"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "kv/delete answered existed: this ask owns the socket."
+    },
+    {
+      "id": "control-a-fresh-entry-is-lent",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "at": 4102444800000,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_TAKEN": 1,
+              "PG_POOL_STALE_TAKEN": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "Within the limit: taken as before."
     }
   ]
 }
