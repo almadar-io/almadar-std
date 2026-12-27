@@ -12,7 +12,8 @@ type StackReload = { service : string!, argv : [string]! }
 type StackMount = { file : string!, service : string! }
 type SampledMisfit = { entity : string!, id : string!, field : string!, reason : string! }
 type SampledField = { entity : string!, field : string! }
-type SampleAnswer = { misfits : [SampledMisfit]!, migrated : [SampledField]? }
+type SampledTable = { entity : string!, sampled : number!, hidden : number!, unread : string! }
+type SampleAnswer = { misfits : [SampledMisfit]!, migrated : [SampledField]?, tables : [SampledTable]? }
 type DeclaredEntity = { name : string?, persistence : string? }
 type DeclaredOrbital = { entity : DeclaredEntity?, auxiliaryEntities : [DeclaredEntity]? }
 type DeclaredProgram = { orbitals : [DeclaredOrbital]! }
@@ -38,6 +39,7 @@ orbital DeployHostOrbital {
     switchOffline : [string] @description "Live apps the switch leaves as they are, named by the caller." = []
     contextDir : string @description "The build context a runtime deploy uploads once the server let it start." = ""
     note : string @description "What a switch could not check, for the answer." = ""
+    confirmUnchecked : [string] @description "The <app>:<Entity> tables the caller confirmed may go live unchecked, for the switch in flight." = []
   }
 
   entity FleetPlanRun [runtime] {
@@ -59,6 +61,7 @@ orbital DeployHostOrbital {
     firestoreDatabase : string = ""
     database : string @description "The Postgres database and role ensured on the server before the release goes live; empty for none." = ""
     replaceUnreadable : boolean @description "Whether a stored program the kernel cannot read is replaced as if there were none (--replace-unreadable)." = false
+    confirmUnchecked : [string] @description "The <app>:<Entity> tables the caller confirmed may go live unchecked." = []
     hold : string @description "The tag the app is prepared under instead of going live; empty: it goes live." = ""
     authIssuer : string @description "The issuer written to the client's __/auth.json; empty when the app declares no auth." = ""
     client : boolean @description "Whether the app has a web client: a hosting site, an auth or a client origin." = false
@@ -94,6 +97,7 @@ orbital DeployHostOrbital {
     note : string @description "What the row check could not read, for the answer; empty: nothing." = ""
     sampleSize : number @description "DeployHost's sampleSize knob, carried with the run: the most rows read per entity from the store." = 9007199254740991
     checkOnly : boolean @description "A rollback's check: the stored rows are checked against the release named, and AR_CHECKED answers instead of a link." = false
+    confirmUnchecked : [string] @description "The <app>:<Entity> tables the caller confirmed may go live unchecked." = []
     sampleTargets : [string] @description "The persistent entities holding a field whose declared type or values changed since the release current held (row/fits `changed`), each checked against the stored values before the release goes live." = []
   }
 
@@ -201,10 +205,12 @@ orbital DeployHostOrbital {
         (set @entity.note "")
         (set @entity.sampleTargets [])
         (set @entity.checkOnly true)
+        (set @entity.confirmUnchecked (default @payload.confirmUnchecked []))
         (set @entity.version @payload.version)
         (emit AR_REMOTE { stage: (str/concat @entity.app "|stored"), host: @entity.host, cmd: (str/concat "cat '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app "/current/app.orb") "'") "'\\''") "' 2>/dev/null; true") })
       AR_START -> history when (= (default @payload.database "") "")
         (set @entity.app @payload.app)
+        (set @entity.confirmUnchecked (default @payload.confirmUnchecked []))
         (set @entity.localDir @payload.localDir)
         (set @entity.host @payload.host)
         (set @entity.root @payload.root)
@@ -224,6 +230,7 @@ orbital DeployHostOrbital {
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && " (if (= (default @payload.hold "") "") "" (str/concat "{ [ ! -L 'prepared-" (default @payload.hold "") "' ] || rm -f 'prepared-" (default @payload.hold "") "/.keep-" (default @payload.hold "") "' 'prepared-" (default @payload.hold "") "' 'sample-" (default @payload.hold "") "'; } && ")) "ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
       AR_START -> ensuring when (!= (default @payload.database "") "")
         (set @entity.app @payload.app)
+        (set @entity.confirmUnchecked (default @payload.confirmUnchecked []))
         (set @entity.localDir @payload.localDir)
         (set @entity.host @payload.host)
         (set @entity.root @payload.root)
@@ -413,8 +420,23 @@ orbital DeployHostOrbital {
 
     state sampleReading {
       INIT -> sampleReading
-      AR_REMOTE_DONE -> fitted when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))))) 0))
+      AR_REMOTE_DONE -> fitted when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))))) 0) (= (array/len (array/filter @entity.sampleTargets (fn t (and (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t))) (not (and (array/some (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") []) (fn r (= @r.entity @t))) (array/every (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") []) (fn r (or (!= @r.entity @t) (and (= @r.hidden 0) (= @r.unread ""))))))))))) 0))
+        (let ((tables (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") [])))
+          (let ((open (array/filter @entity.sampleTargets (fn t (not (and (array/some @tables (fn r (= @r.entity @t))) (array/every @tables (fn r (or (!= @r.entity @t) (and (= @r.hidden 0) (= @r.unread "")))))))))))
+            (set @entity.note (if (= (array/len @open) 0) "" (str/concat "rows not checked (confirmed): " (str/join (array/map @open (fn t (str/concat @entity.app ":" @t))) ", "))))))
         (emit AR_FIT_OK { app: @entity.app })
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))))) 0) (> (array/len (array/filter @entity.sampleTargets (fn t (and (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t))) (not (and (array/some (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") []) (fn r (= @r.entity @t))) (array/every (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") []) (fn r (or (!= @r.entity @t) (and (= @r.hidden 0) (= @r.unread ""))))))))))) 0))
+        (let ((tables (default (object/get (default (json/parse @payload.stdout SampleAnswer) { misfits: [] }) "tables") [])))
+          (let ((left (array/filter @entity.sampleTargets (fn t (and (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t))) (not (and (array/some @tables (fn r (= @r.entity @t))) (array/every @tables (fn r (or (!= @r.entity @t) (and (= @r.hidden 0) (= @r.unread ""))))))))))))
+            (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the row check could not read these tables in full, so their stored rows are unchecked: " (str/join (array/map @left (fn t (str/concat @entity.app ":" @t))) ", ") " (" (str/join (array/map (array/filter @tables (fn r (or (> @r.hidden 0) (!= @r.unread "")))) (fn r (if (= @r.unread "") (str/concat @r.entity ": " @r.hidden " rows hidden by @read") (str/concat @r.entity ": " @r.unread)))) ", ") "); confirm each with --confirm-unchecked " (str/join (array/map @left (fn t (str/concat @entity.app ":" @t))) ",")) })))
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
       AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (> (array/len (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))))) 0))
         (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows do not fit the new declaration: " (str/join (array/map (array/unique (array/map (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field)))))))) (fn m (str/concat @m.entity "." @m.field)))) (fn k (let ((rows (array/filter (let ((answer (default (json/parse @payload.stdout SampleAnswer) { misfits: [], migrated: [] }))) (array/filter (object/get @answer "misfits") (fn m (not (array/some (default (object/get @answer "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field)))))))) (fn m (= (str/concat @m.entity "." @m.field) @k))))) (str/concat @k ": " (array/len @rows) " row(s) (first: " (str/join (array/take (array/map @rows (fn m @m.reason)) 1) "") ")")))) "; ") "; declare a migration (std-store-migration) for each") })
         (set @entity.app "")
@@ -425,11 +447,11 @@ orbital DeployHostOrbital {
         (set @entity.keep 0)
         (set @entity.storedProgram "")
         (set @entity.sampleTargets [])
-      AR_REMOTE_DONE -> fitted when (and @entity.storedUnread (or (!= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null)))
-        (set @entity.note (str/concat "rows not checked: " (str/trim (str/concat (default @payload.stdout "") " " (default @payload.stderr "")))))
+      AR_REMOTE_DONE -> fitted when (and (or (!= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null)) (= (array/len (array/filter @entity.sampleTargets (fn t (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t)))))) 0))
+        (set @entity.note (str/concat "rows not checked (confirmed): " (str/join (array/map @entity.sampleTargets (fn t (str/concat @entity.app ":" @t))) ", ")))
         (emit AR_FIT_OK { app: @entity.app })
-      AR_REMOTE_DONE -> idle when (and (not @entity.storedUnread) (= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null))
-        (emit AR_FAILED { app: @entity.app, step: "fit", error: "the stored-row sample could not be read, so the new declaration is not checked against the rows; declare a migration or fix the read" })
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null) (> (array/len (array/filter @entity.sampleTargets (fn t (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t)))))) 0))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored-row sample could not be read, so these tables are unchecked: " (str/join (array/map @entity.sampleTargets (fn t (str/concat @entity.app ":" @t))) ", ") "; declare a migration, fix the read, or confirm each with --confirm-unchecked") })
         (set @entity.app "")
         (set @entity.localDir "")
         (set @entity.version 0)
@@ -438,8 +460,8 @@ orbital DeployHostOrbital {
         (set @entity.keep 0)
         (set @entity.storedProgram "")
         (set @entity.sampleTargets [])
-      AR_REMOTE_DONE -> idle when (and (not @entity.storedUnread) (!= @payload.exitCode 0))
-        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " (str/trim (str/concat (default @payload.stdout "") " " (default @payload.stderr "")))) })
+      AR_REMOTE_DONE -> idle when (and (!= @payload.exitCode 0) (> (array/len (array/filter @entity.sampleTargets (fn t (not (array/includes @entity.confirmUnchecked (str/concat @entity.app ":" @t)))))) 0))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " (str/trim (str/concat (default @payload.stdout "") " " (default @payload.stderr ""))) "; unchecked: " (str/join (array/map @entity.sampleTargets (fn t (str/concat @entity.app ":" @t))) ", ") "; confirm each with --confirm-unchecked") })
         (set @entity.app "")
         (set @entity.localDir "")
         (set @entity.version 0)
@@ -611,9 +633,9 @@ orbital DeployHostOrbital {
       AR_DECLARED_UNREAD { error : string! }
         @description "The new release's program could not be read."
         @tier "internal"
-      AR_CHECK { app : string!  host : string!  root : string!  version : number!  sampleSize : number?  sampler : string? }
+      AR_CHECK { app : string!  host : string!  root : string!  version : number!  confirmUnchecked : [string]?  sampleSize : number?  sampler : string? }
         @tier "internal"
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number?  sampler : string? replaceUnreadable : boolean? hold : string? }
+      AR_START { app : string!  confirmUnchecked : [string]?  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number?  sampler : string? replaceUnreadable : boolean? hold : string? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -720,7 +742,7 @@ orbital DeployHostOrbital {
         @description "The shell command that reads an app's stored rows on the server under a release's declarations, before that release goes live (orb store-sample). It gets app, size (the most rows per entity), release (the release folder, absolute), image (the orb image that will open it) in its environment and the entities as arguments, and answers store-sample's JSON. The default runs the server's own orb; a server whose orb lives only in the image names a docker run of $image here."
         @synonyms "store sample command, row check"
         @tier "infra"
-      switchScript : string = "mode=$1 T=$2 R=$3 APPS=$4 OFFLINE=$5\nD=switches/$T\nsay() { echo \"$*\"; }\ndie() { echo \"$*\" >&2; exit 1; }\ncase \"$T\" in ''|*[!A-Za-z0-9_-]*) die \"a switch tag is letters, digits, dashes and underscores\";; esac\nfor a in $APPS $OFFLINE; do case \"$a\" in .*|*[!A-Za-z0-9._-]*) die \"not an app name: $a\";; esac; done\nheld() { cat switches/.lock 2>/dev/null || true; }\nlast() { cat switches/last 2>/dev/null || true; }\nsides() { for a in $APPS; do for s in apps public; do [ ! -d \"$s/$a\" ] || echo \"$s/$a\"; done; done; }\ntarget() { if [ -L \"$1\" ]; then readlink \"$1\"; elif [ -d \"$1\" ]; then echo releases/0; else echo none; fi; }\nnumber() { n=${1#releases/}; case \"$n\" in ''|*[!0-9]*) echo 0;; *) echo \"$n\";; esac; }\nrelink() { ln -sfn \"$2\" \"$1/current.next\" && perl -e 'rename shift, shift or exit 1' \"$1/current.next\" \"$1/current\" && [ \"$(readlink \"$1/current\")\" = \"$2\" ]; }\nrunning() { (cd stack && docker compose stop orb); }\nswapdir() { rm -rf \"$2.next\" && cp -Rp \"$1\" \"$2.next\" && rm -rf \"$2.prev\" && { [ ! -e \"$2\" ] || mv \"$2\" \"$2.prev\"; } && mv \"$2.next\" \"$2\"; }\nhealthy() { curl -fsS --max-time 10 --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors -o /dev/null -- \"$(cat \"$D/health\")\"; }\nup() { (cd stack && sh -c \"$(cat \"../$D/up\")\"); }\nleave() { rm -rf switches/.busy; }\nenter() {\n  mkdir -p switches && i=0\n  until mkdir switches/.busy 2>/dev/null; do\n    p=$(cat switches/.busy/pid 2>/dev/null || true)\n    if [ -n \"$p\" ] && ! kill -0 \"$p\" 2>/dev/null; then\n      mv switches/.busy \"switches/.busy.$$\" 2>/dev/null && rm -rf \"switches/.busy.$$\"\n      continue\n    fi\n    i=$((i + 1)); [ \"$i\" -le 900 ] || die \"another switch step has run for 15 minutes (switches/.busy); nothing was changed\"\n    sleep 1\n  done\n  echo $$ > switches/.busy/pid\n  trap leave EXIT\n}\nforget() {\n  while read -r p old new; do [ \"$old\" = none ] || rm -f \"$p/$old/.keep-$T\" \"$p/current/.keep-$T\"; done < \"$D/links\"\n}\nmark() {\n  while read -r p old new; do [ \"$old\" = none ] || touch \"$p/current/.keep-$T\" || return 1; done < \"$D/links\"\n}\nrelease() {\n  [ ! -f \"$D/links\" ] || forget\n  rm -f switches/.lock && rm -rf \"$D\"\n}\nrestorable() {\n  bad=\n  while read -r p old new; do\n    [ -d \"$p\" ] && [ \"$old\" != none ] || continue\n    [ -d \"$p/$old\" ] || { [ \"$old\" = releases/0 ] && [ -d \"$p/current\" ] && [ ! -L \"$p/current\" ]; } || bad=\"$bad $p/$old\"\n  done < \"$D/links\"\n  [ -z \"$bad\" ] || { say \"cannot go back: missing$bad; the running orb was not touched\"; return 1; }\n  img=$(sed -n 's/^ORB_IMAGE=//p' \"$D/env\")\n  docker image inspect \"$img\" >/dev/null 2>&1 || { say \"cannot go back: the image $img is gone; the running orb was not touched\"; return 1; }\n}\nputback() {\n  while read -r p old new; do\n    [ -d \"$p\" ] || { say \"$p was removed since; left out\"; continue; }\n    if [ \"$old\" = none ]; then rm -f \"$p/current\" || return 1; continue; fi\n    [ \"$old\" != releases/0 ] || [ ! -d \"$p/current\" ] || [ -L \"$p/current\" ] || continue\n    relink \"$p\" \"$old\" || return 1\n  done < \"$D/links\"\n  { [ ! -d \"$D/central\" ] || swapdir \"$D/central\" central; } &&\n  rsync -ac \"$D/stack/\" stack/ &&\n  if [ -d \"$D/stack.new\" ]; then (cd \"$D/stack.new\" && find . -type f) | while read -r f; do [ -e \"$D/stack/$f\" ] || rm -f \"stack/$f\"; done; fi &&\n  cp -p \"$D/env\" stack/.env.next && mv stack/.env.next stack/.env\n}\nstuck() { say \"going back from switch $T did not finish ($1); the orb may be stopped. Run it again: --switch-back $T\"; return 1; }\nrestore() {\n  restorable || return 1\n  running || { stuck \"stopping the orb\"; return 1; }\n  putback || { stuck \"putting the releases and stack files back\"; return 1; }\n  up || { stuck \"starting the earlier runtime\"; return 1; }\n  healthy || { stuck \"the earlier runtime runs but its health check failed\"; return 1; }\n  [ \"$(last)\" != \"$T\" ] || rm -f switches/last\n  release && say \"back from switch $T\"\n}\nundo() {\n  if [ -f \"$D/started\" ]; then restore; else release && say \"switch $T had changed nothing\"; fi\n}\nlinks() {\n  while read -r p old new; do\n    if [ -d \"$p/current\" ] && [ ! -L \"$p/current\" ]; then\n      rm -rf \"$p/releases/0\" && mv \"$p/current\" \"$p/releases/0\" && relink \"$p\" releases/0 || return 1\n    fi\n    relink \"$p\" \"$new\" || return 1\n  done < \"$D/links\"\n}\nlive() {\n  running &&\n  { [ ! -d build/central ] || swapdir build/central central; } &&\n  rsync -ac \"$D/stack.new/\" stack/ && ln -sfn .. stack/srv &&\n  links &&\n  (cd stack && sh -c \"$1\") &&\n  up && healthy\n}\ncommit() {\n  echo \"$T\" > switches/last.next && mv switches/last.next switches/last && rm -f switches/.lock || return 1\n  while read -r p old new; do rm -f \"$p/prepared-$T\" \"$p/sample-$T\" \"$p/$new/.keep-$T\"; done < \"$D/links\"\n  for d in switches/*/; do\n    o=$(basename \"$d\"); [ \"$o\" != \"$T\" ] && [ \"$o\" != '*' ] || continue\n    rm -f apps/*/releases/*/.keep-\"$o\" public/*/releases/*/.keep-\"$o\"; rm -rf \"switches/$o\"\n  done\n}\ncase \"$mode\" in\ncheck)\n  enter\n  l=$(held); [ -z \"$l\" ] || die \"switch $l has not finished; run --switch-back $l first\"\n  [ ! -e \"$D\" ] && [ \"$(last)\" != \"$T\" ] || die \"switch $T was already made; use a new tag\"\n  bad=\n  for a in $APPS; do\n    n=0\n    for s in apps public; do\n      p=$s/$a; [ -d \"$p\" ] || continue\n      n=1; f=app.orb; [ \"$s\" = apps ] || f=index.html\n      if [ ! -f \"$p/prepared-$T/$f\" ]; then bad=\"$bad $p:not-prepared\"\n      elif [ \"$(number \"$(readlink \"$p/prepared-$T\")\")\" -lt \"$(number \"$(target \"$p/current\")\")\" ]; then bad=\"$bad $p:older-than-live\"; fi\n    done\n    [ \"$n\" = 1 ] || bad=\"$bad $a:not-prepared\"\n  done\n  for d in apps/*/; do\n    n=$(basename \"$d\"); [ -e \"apps/$n/current/app.orb\" ] || continue\n    case \" $APPS $OFFLINE \" in *\" $n \"*) ;; *) bad=\"$bad $n:live-and-not-named\";; esac\n  done\n  img=$(sed -n 's/^ORB_IMAGE=//p' stack/.env 2>/dev/null || true)\n  if [ -z \"$img\" ]; then bad=\"$bad no-earlier-runtime-to-go-back-to\"\n  elif ! docker image inspect \"$img\" >/dev/null 2>&1; then bad=\"$bad running-image-gone:$img\"; fi\n  [ -z \"$bad\" ] || die \"switch $T refused:$bad\"\n  echo \"$T\" > switches/.lock\n  { mkdir \"$D\" && echo \"$R\" > \"$D/run\" && printf '%s\\n' \"$6\" > \"$D/up\" && printf '%s\\n' \"$7\" > \"$D/health\" &&\n    cp -p stack/.env \"$D/env\" && chmod 600 \"$D/env\" &&\n    { [ ! -d central ] || cp -Rp central \"$D/central\"; } &&\n    rsync -a --exclude '/.env*' --exclude /pgpass.d --exclude /srv stack/ \"$D/stack/\" &&\n    sides | while read -r p; do echo \"$p $(target \"$p/current\") $(readlink \"$p/prepared-$T\")\"; done > \"$D/links\" &&\n    mark\n  } || { release; die \"switch $T could not be saved; nothing was changed\"; }\n  ;;\nrows)\n  [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\")\" = \"$R\" ] || die \"switch $T is not in progress\"\n  while read -r p old new; do\n    a=${p#apps/}; [ \"$a\" != \"$p\" ] && [ -f \"$p/sample-$T\" ] || continue\n    set -f; set -- $(cat \"$p/sample-$T\"); set +f\n    must=$1 size=$2; shift 2\n    if out=$(app=$a size=$size release=\"$PWD/$p/$new\" image=$R sh -c \"$SAMPLER\" sample \"$@\" 2> \"$D/sample.err\" < /dev/null); then ok=ok\n    else ok=failed; out=\"$out $(tail -n 3 \"$D/sample.err\")\"; fi\n    printf '%s\\t%s\\t%s\\t%s\\n' \"$a\" \"$must\" \"$ok\" \"$(printf '%s' \"$out\" | tr '\\n\\t' '  ')\"\n  done < \"$D/links\"\n  ;;\ngo|undo|back)\n  mkdir -p switches\n  export SWITCH\n  perl -e 'use POSIX; setsid(); $SIG{HUP} = \"IGNORE\"; exec @ARGV; exit 127' sh -c \"$SWITCH\" switch \"$mode-run\" \"$T\" \"$R\" \"$APPS\" \"$OFFLINE\" \"$6\" > \"switches/log-$mode\" 2>&1 < /dev/null &\n  rc=0; wait $! || rc=$?\n  if [ \"$rc\" = 0 ]; then cat \"switches/log-$mode\"; else cat \"switches/log-$mode\" >&2; fi\n  exit \"$rc\"\n  ;;\ngo-run)\n  enter\n  [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\")\" = \"$R\" ] && [ ! -e \"$D/started\" ] || die \"switch $T is not ready to start\"\n  trap 'say \"the switch was interrupted\"; restore; exit 1' TERM INT\n  : > \"$D/started\"\n  if live \"$6\"; then commit && say \"switched $T\"; else say \"switch $T failed\"; restore; exit 1; fi\n  ;;\nundo-run)\n  enter\n  if [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\" 2>/dev/null)\" = \"$R\" ]; then undo\n  elif [ \"$(last)\" = \"$T\" ] && [ \"$(cat \"$D/run\" 2>/dev/null)\" = \"$R\" ]; then say \"committed\"\n  else say \"already restored\"; fi\n  ;;\nback-run)\n  enter\n  l=$(held)\n  if [ -n \"$l\" ]; then\n    [ \"$l\" = \"$T\" ] || die \"switch $l has not finished; go back from it first\"\n    undo\n  elif [ \"$(last)\" = \"$T\" ] && [ -d \"$D\" ]; then\n    restorable || exit 1\n    echo \"$T\" > switches/.lock && restore\n  else l=$(last); die \"no switch $T to go back from (the last one: ${l:-none})\"; fi\n  ;;\n*) die \"unknown mode $mode\";;\nesac"
+      switchScript : string = "mode=$1 T=$2 R=$3 APPS=$4 OFFLINE=$5\nD=switches/$T\nsay() { echo \"$*\"; }\ndie() { echo \"$*\" >&2; exit 1; }\ncase \"$T\" in ''|*[!A-Za-z0-9_-]*) die \"a switch tag is letters, digits, dashes and underscores\";; esac\nfor a in $APPS $OFFLINE; do case \"$a\" in .*|*[!A-Za-z0-9._-]*) die \"not an app name: $a\";; esac; done\nheld() { cat switches/.lock 2>/dev/null || true; }\nlast() { cat switches/last 2>/dev/null || true; }\nsides() { for a in $APPS; do for s in apps public; do [ ! -d \"$s/$a\" ] || echo \"$s/$a\"; done; done; }\ntarget() { if [ -L \"$1\" ]; then readlink \"$1\"; elif [ -d \"$1\" ]; then echo releases/0; else echo none; fi; }\nnumber() { n=${1#releases/}; case \"$n\" in ''|*[!0-9]*) echo 0;; *) echo \"$n\";; esac; }\nrelink() { ln -sfn \"$2\" \"$1/current.next\" && perl -e 'rename shift, shift or exit 1' \"$1/current.next\" \"$1/current\" && [ \"$(readlink \"$1/current\")\" = \"$2\" ]; }\nrunning() { (cd stack && docker compose stop orb); }\nswapdir() { rm -rf \"$2.next\" && cp -Rp \"$1\" \"$2.next\" && rm -rf \"$2.prev\" && { [ ! -e \"$2\" ] || mv \"$2\" \"$2.prev\"; } && mv \"$2.next\" \"$2\"; }\nhealthy() { curl -fsS --max-time 10 --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors -o /dev/null -- \"$(cat \"$D/health\")\"; }\nup() { (cd stack && sh -c \"$(cat \"../$D/up\")\"); }\nleave() { rm -rf switches/.busy; }\nenter() {\n  mkdir -p switches && i=0\n  until mkdir switches/.busy 2>/dev/null; do\n    p=$(cat switches/.busy/pid 2>/dev/null || true)\n    if [ -n \"$p\" ] && ! kill -0 \"$p\" 2>/dev/null; then\n      mv switches/.busy \"switches/.busy.$$\" 2>/dev/null && rm -rf \"switches/.busy.$$\"\n      continue\n    fi\n    i=$((i + 1)); [ \"$i\" -le 900 ] || die \"another switch step has run for 15 minutes (switches/.busy); nothing was changed\"\n    sleep 1\n  done\n  echo $$ > switches/.busy/pid\n  trap leave EXIT\n}\nforget() {\n  while read -r p old new; do [ \"$old\" = none ] || rm -f \"$p/$old/.keep-$T\" \"$p/current/.keep-$T\"; done < \"$D/links\"\n}\nmark() {\n  while read -r p old new; do [ \"$old\" = none ] || touch \"$p/current/.keep-$T\" || return 1; done < \"$D/links\"\n}\nrelease() {\n  [ ! -f \"$D/links\" ] || forget\n  rm -f switches/.lock && rm -rf \"$D\"\n}\nrestorable() {\n  bad=\n  while read -r p old new; do\n    [ -d \"$p\" ] && [ \"$old\" != none ] || continue\n    [ -d \"$p/$old\" ] || { [ \"$old\" = releases/0 ] && [ -d \"$p/current\" ] && [ ! -L \"$p/current\" ]; } || bad=\"$bad $p/$old\"\n  done < \"$D/links\"\n  [ -z \"$bad\" ] || { say \"cannot go back: missing$bad; the running orb was not touched\"; return 1; }\n  img=$(sed -n 's/^ORB_IMAGE=//p' \"$D/env\")\n  docker image inspect \"$img\" >/dev/null 2>&1 || { say \"cannot go back: the image $img is gone; the running orb was not touched\"; return 1; }\n}\nputback() {\n  while read -r p old new; do\n    [ -d \"$p\" ] || { say \"$p was removed since; left out\"; continue; }\n    if [ \"$old\" = none ]; then rm -f \"$p/current\" || return 1; continue; fi\n    [ \"$old\" != releases/0 ] || [ ! -d \"$p/current\" ] || [ -L \"$p/current\" ] || continue\n    relink \"$p\" \"$old\" || return 1\n  done < \"$D/links\"\n  { [ ! -d \"$D/central\" ] || swapdir \"$D/central\" central; } &&\n  rsync -ac \"$D/stack/\" stack/ &&\n  if [ -d \"$D/stack.new\" ]; then (cd \"$D/stack.new\" && find . -type f) | while read -r f; do [ -e \"$D/stack/$f\" ] || rm -f \"stack/$f\"; done; fi &&\n  cp -p \"$D/env\" stack/.env.next && mv stack/.env.next stack/.env\n}\nstuck() { say \"going back from switch $T did not finish ($1); the orb may be stopped. Run it again: --switch-back $T\"; return 1; }\nrestore() {\n  restorable || return 1\n  running || { stuck \"stopping the orb\"; return 1; }\n  putback || { stuck \"putting the releases and stack files back\"; return 1; }\n  up || { stuck \"starting the earlier runtime\"; return 1; }\n  healthy || { stuck \"the earlier runtime runs but its health check failed\"; return 1; }\n  [ \"$(last)\" != \"$T\" ] || rm -f switches/last\n  release && say \"back from switch $T\"\n}\nundo() {\n  if [ -f \"$D/started\" ]; then restore; else release && say \"switch $T had changed nothing\"; fi\n}\nlinks() {\n  while read -r p old new; do\n    if [ -d \"$p/current\" ] && [ ! -L \"$p/current\" ]; then\n      rm -rf \"$p/releases/0\" && mv \"$p/current\" \"$p/releases/0\" && relink \"$p\" releases/0 || return 1\n    fi\n    relink \"$p\" \"$new\" || return 1\n  done < \"$D/links\"\n}\nlive() {\n  running &&\n  { [ ! -d build/central ] || swapdir build/central central; } &&\n  rsync -ac \"$D/stack.new/\" stack/ && ln -sfn .. stack/srv &&\n  links &&\n  (cd stack && sh -c \"$1\") &&\n  up && healthy\n}\ncommit() {\n  echo \"$T\" > switches/last.next && mv switches/last.next switches/last && rm -f switches/.lock || return 1\n  while read -r p old new; do rm -f \"$p/prepared-$T\" \"$p/sample-$T\" \"$p/$new/.keep-$T\"; done < \"$D/links\"\n  for d in switches/*/; do\n    o=$(basename \"$d\"); [ \"$o\" != \"$T\" ] && [ \"$o\" != '*' ] || continue\n    rm -f apps/*/releases/*/.keep-\"$o\" public/*/releases/*/.keep-\"$o\"; rm -rf \"switches/$o\"\n  done\n}\ncase \"$mode\" in\ncheck)\n  enter\n  l=$(held); [ -z \"$l\" ] || die \"switch $l has not finished; run --switch-back $l first\"\n  [ ! -e \"$D\" ] && [ \"$(last)\" != \"$T\" ] || die \"switch $T was already made; use a new tag\"\n  bad=\n  for a in $APPS; do\n    n=0\n    for s in apps public; do\n      p=$s/$a; [ -d \"$p\" ] || continue\n      n=1; f=app.orb; [ \"$s\" = apps ] || f=index.html\n      if [ ! -f \"$p/prepared-$T/$f\" ]; then bad=\"$bad $p:not-prepared\"\n      elif [ \"$(number \"$(readlink \"$p/prepared-$T\")\")\" -lt \"$(number \"$(target \"$p/current\")\")\" ]; then bad=\"$bad $p:older-than-live\"; fi\n    done\n    [ \"$n\" = 1 ] || bad=\"$bad $a:not-prepared\"\n  done\n  for d in apps/*/; do\n    n=$(basename \"$d\"); [ -e \"apps/$n/current/app.orb\" ] || continue\n    case \" $APPS $OFFLINE \" in *\" $n \"*) ;; *) bad=\"$bad $n:live-and-not-named\";; esac\n  done\n  img=$(sed -n 's/^ORB_IMAGE=//p' stack/.env 2>/dev/null || true)\n  if [ -z \"$img\" ]; then bad=\"$bad no-earlier-runtime-to-go-back-to\"\n  elif ! docker image inspect \"$img\" >/dev/null 2>&1; then bad=\"$bad running-image-gone:$img\"; fi\n  [ -z \"$bad\" ] || die \"switch $T refused:$bad\"\n  echo \"$T\" > switches/.lock\n  { mkdir \"$D\" && echo \"$R\" > \"$D/run\" && printf '%s\\n' \"$6\" > \"$D/up\" && printf '%s\\n' \"$7\" > \"$D/health\" &&\n    cp -p stack/.env \"$D/env\" && chmod 600 \"$D/env\" &&\n    { [ ! -d central ] || cp -Rp central \"$D/central\"; } &&\n    rsync -a --exclude '/.env*' --exclude /pgpass.d --exclude /srv stack/ \"$D/stack/\" &&\n    sides | while read -r p; do echo \"$p $(target \"$p/current\") $(readlink \"$p/prepared-$T\")\"; done > \"$D/links\" &&\n    mark\n  } || { release; die \"switch $T could not be saved; nothing was changed\"; }\n  ;;\nrows)\n  [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\")\" = \"$R\" ] || die \"switch $T is not in progress\"\n  while read -r p old new; do\n    a=${p#apps/}; [ \"$a\" != \"$p\" ] && [ -f \"$p/sample-$T\" ] || continue\n    set -f; set -- $(cat \"$p/sample-$T\"); set +f\n    size=$2; shift 2\n    if out=$(app=$a size=$size release=\"$PWD/$p/$new\" image=$R sh -c \"$SAMPLER\" sample \"$@\" 2> \"$D/sample.err\" < /dev/null); then ok=ok\n    else ok=failed; out=\"$out $(tail -n 3 \"$D/sample.err\")\"; fi\n    printf '%s\\t%s\\t%s\\t%s\\n' \"$a\" \"$*\" \"$ok\" \"$(printf '%s' \"$out\" | tr '\\n\\t' '  ')\"\n  done < \"$D/links\"\n  ;;\ngo|undo|back)\n  mkdir -p switches\n  export SWITCH\n  perl -e 'use POSIX; setsid(); $SIG{HUP} = \"IGNORE\"; exec @ARGV; exit 127' sh -c \"$SWITCH\" switch \"$mode-run\" \"$T\" \"$R\" \"$APPS\" \"$OFFLINE\" \"$6\" > \"switches/log-$mode\" 2>&1 < /dev/null &\n  rc=0; wait $! || rc=$?\n  if [ \"$rc\" = 0 ]; then cat \"switches/log-$mode\"; else cat \"switches/log-$mode\" >&2; fi\n  exit \"$rc\"\n  ;;\ngo-run)\n  enter\n  [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\")\" = \"$R\" ] && [ ! -e \"$D/started\" ] || die \"switch $T is not ready to start\"\n  trap 'say \"the switch was interrupted\"; restore; exit 1' TERM INT\n  : > \"$D/started\"\n  if live \"$6\"; then commit && say \"switched $T\"; else say \"switch $T failed\"; restore; exit 1; fi\n  ;;\nundo-run)\n  enter\n  if [ \"$(held)\" = \"$T\" ] && [ \"$(cat \"$D/run\" 2>/dev/null)\" = \"$R\" ]; then undo\n  elif [ \"$(last)\" = \"$T\" ] && [ \"$(cat \"$D/run\" 2>/dev/null)\" = \"$R\" ]; then say \"committed\"\n  else say \"already restored\"; fi\n  ;;\nback-run)\n  enter\n  l=$(held)\n  if [ -n \"$l\" ]; then\n    [ \"$l\" = \"$T\" ] || die \"switch $l has not finished; go back from it first\"\n    undo\n  elif [ \"$(last)\" = \"$T\" ] && [ -d \"$D\" ]; then\n    restorable || exit 1\n    echo \"$T\" > switches/.lock && restore\n  else l=$(last); die \"no switch $T to go back from (the last one: ${l:-none})\"; fi\n  ;;\n*) die \"unknown mode $mode\";;\nesac"
         @label "Switch script"
         @description "The POSIX shell script a switch runs on the server, in root, as switch <mode> <tag> <image>: check (refuse or save what runs now), rows (read the held apps' rows with the new image), go (stop the orb, swap everything, start, check health, or put it all back), undo and back. Its state is root/switches: .lock names the switch in progress, last the one that can be gone back from. go, undo and back run detached from the connection, one at a time."
         @tier "infra"
@@ -750,7 +772,7 @@ orbital DeployHostOrbital {
     state idle {
       INIT -> idle
       DEPLOY_FLEET -> idle
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, replaceUnreadable: (default ?replaceUnreadable false), hold: (default ?hold ""), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, confirmUnchecked: (default ?confirmUnchecked []), replaceUnreadable: (default ?replaceUnreadable false), hold: (default ?hold ""), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> idle when (= @config.host "")
         (emit DEPLOY_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
         (emit DH_APP_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
@@ -765,7 +787,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), replaceUnreadable: (default ?replaceUnreadable false), extensions: @config.appExtensions, sampleSize: @config.sampleSize, sampler: @config.sampler, hold: (default ?hold "") })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), confirmUnchecked: (default ?confirmUnchecked []), replaceUnreadable: (default ?replaceUnreadable false), extensions: @config.appExtensions, sampleSize: @config.sampleSize, sampler: @config.sampler, hold: (default ?hold "") })
       PUBLISH_CLIENT -> idle when (= @config.host "")
         (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
@@ -798,6 +820,7 @@ orbital DeployHostOrbital {
         (set @entity.switchTag (default ?switchTag ""))
         (set @entity.switchApps (default ?switchApps []))
         (set @entity.switchOffline (default ?switchOffline []))
+        (set @entity.confirmUnchecked (default ?confirmUnchecked []))
         (set @entity.image (str/concat @config.image ":" @payload.tag))
         (set @entity.localPath @payload.stackDir)
         (set @entity.contextDir @payload.contextDir)
@@ -822,7 +845,7 @@ orbital DeployHostOrbital {
         (set @entity.op "rollback")
         (set @entity.app @payload.app)
         (set @entity.version @payload.version)
-        (emit DH_APP_CHECK { app: @payload.app, host: @config.host, root: @config.root, version: @payload.version, sampleSize: @config.sampleSize, sampler: @config.sampler })
+        (emit DH_APP_CHECK { app: @payload.app, host: @config.host, root: @config.root, version: @payload.version, confirmUnchecked: (default ?confirmUnchecked []), sampleSize: @config.sampleSize, sampler: @config.sampler })
 
       DB_SEED -> idle when (not (and (!= @config.host "") (= @config.runtime "docker") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (validate/pattern @payload.database "^[a-z_][a-z0-9_]*$")))
         (emit DEPLOY_FAILED { app: @payload.app, step: "db", error: "a database seed needs the host knob, runtime docker, an app name and a lower-case database name" })
@@ -861,7 +884,7 @@ orbital DeployHostOrbital {
         (set @entity.version 0)
       INIT -> running
       DEPLOY_FLEET -> running
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, replaceUnreadable: (default ?replaceUnreadable false), hold: (default ?hold ""), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, confirmUnchecked: (default ?confirmUnchecked []), replaceUnreadable: (default ?replaceUnreadable false), hold: (default ?hold ""), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> running
         (emit DEPLOY_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
@@ -915,11 +938,18 @@ orbital DeployHostOrbital {
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|rows") (= @payload.exitCode 0))
         (let ((rows (array/map (array/filter (str/split (default @payload.stdout "") "\n") (fn l (!= @l ""))) (fn l (let ((cells (str/split @l "\t")))
                 (let ((answer (if (= (default (array/nth @cells 2) "") "ok") (json/parse (default (array/nth @cells 3) "") SampleAnswer) null)))
-                  { app: (default (array/first @cells) ""), must: (= (default (array/nth @cells 1) "") "must"), read: (!= @answer null), text: (str/trim (default (array/nth @cells 3) "")),
-                    misfits: (array/unique (array/map (array/filter (object/get (default @answer { misfits: [], migrated: [] }) "misfits") (fn m (not (array/some (default (object/get (default @answer { misfits: [], migrated: [] }) "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))) (fn m (str/concat @m.entity "." @m.field)))) }))))))
-          (let ((unread (array/filter @rows (fn r (and (not @r.read) (not @r.must))))))
-            (emit DH_ROWS { bad: (str/join (array/map (array/filter @rows (fn r (or (> (array/len @r.misfits) 0) (and @r.must (not @r.read))))) (fn r (str/concat @r.app ": " (if @r.read (str/join @r.misfits ", ") @r.text)))) "; "),
-              note: (if (= (array/len @unread) 0) "" (str/concat "rows not checked: " (str/join (array/map @unread (fn r (str/concat @r.app ": " @r.text))) "; "))) })))
+                  (let ((app (default (array/first @cells) ""))
+                        (tables (default (object/get (default @answer { misfits: [] }) "tables") []))
+                        (text (str/trim (default (array/nth @cells 3) ""))))
+                    (let ((open (array/filter (array/filter (str/split (default (array/nth @cells 1) "") " ") (fn t (!= @t ""))) (fn t (not (and (array/some @tables (fn r (= @r.entity @t))) (array/every @tables (fn r (or (!= @r.entity @t) (and (= @r.hidden 0) (= @r.unread "")))))))))))
+                      { app: @app,
+                        refused: (array/map (array/filter @open (fn t (not (array/includes @entity.confirmUnchecked (str/concat @app ":" @t))))) (fn t (str/concat @app ":" @t))),
+                        confirmed: (array/map (array/filter @open (fn t (array/includes @entity.confirmUnchecked (str/concat @app ":" @t)))) (fn t (str/concat @app ":" @t))),
+                        why: (if (= @answer null) (if (= (default (array/nth @cells 2) "") "ok") "the sampler's answer is not the store-sample JSON" @text) (str/join (array/map (array/filter @tables (fn r (or (> @r.hidden 0) (!= @r.unread "")))) (fn r (if (= @r.unread "") (str/concat @r.entity ": " @r.hidden " rows hidden by @read") (str/concat @r.entity ": " @r.unread)))) ", ")),
+                        misfits: (array/unique (array/map (array/filter (object/get (default @answer { misfits: [], migrated: [] }) "misfits") (fn m (not (array/some (default (object/get (default @answer { misfits: [], migrated: [] }) "migrated") []) (fn d (and (= @d.entity @m.entity) (= @d.field @m.field))))))) (fn m (str/concat @m.entity "." @m.field)))) }))))))))
+          (let ((confirmed (array/flatten (array/map @rows (fn r @r.confirmed)))))
+            (emit DH_ROWS { bad: (str/join (array/map (array/filter @rows (fn r (or (> (array/len @r.misfits) 0) (> (array/len @r.refused) 0)))) (fn r (str/concat @r.app ": " (str/join (array/concat @r.misfits (if (= (array/len @r.refused) 0) [] [(str/concat "unchecked " (str/join @r.refused ",") " (" @r.why "; confirm with --confirm-unchecked " (str/join @r.refused ",") ")")])) ", ")))) "; "),
+              note: (if (= (array/len @confirmed) 0) "" (str/concat "rows not checked (confirmed): " (str/join @confirmed ", "))) })))
       DH_ROWS -> running when (= @payload.bad "")
         (set @entity.note @payload.note)
         (emit DH_REMOTE { host: @config.host, stage: "#runtime|start", cmd: (str/concat "cd '" (str/join (str/split @config.root "'") "'\\''") "' && export SWITCH='" (str/join (str/split @config.switchScript "'") "'\\''") "' && sh -c \"$SWITCH\" switch go '" @entity.switchTag "' '" @entity.image "'" " '' '' '" (str/join (str/split (str/concat (if (or (= @config.owner "") (= (array/len @config.ownedDirs) 0)) "" (let ((dirs (str/join (array/map @config.ownedDirs (fn d (str/concat "'../" (str/join (str/split @d "'") "'\\''") "'"))) " "))) (str/concat "mkdir -p " @dirs " && chown -R '" (str/join (str/split @config.owner "'") "'\\''") "' " @dirs " && "))) (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; }" (str/concat "cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|" (str/join (object/keys (default @entity.runtimeEnv {})) "|") ")=' .env > .env.next || true; } && printf '%s\\n' " (str/join (array/map (object/keys (default @entity.runtimeEnv {})) (fn k (let ((v (default (object/get (default @entity.runtimeEnv {}) @k) ""))) (if (str/includes @v "\n") (str/concat "'" @k "=\"" (str/join (str/split @v "\n") "\\n") "\"'") (str/concat "'" @k "=" @v "'"))))) " ") " >> .env.next")) " && echo 'ORB_IMAGE=" @entity.image "' >> .env.next && chmod 600 .env.next && mv .env.next .env") "'") "'\\''") "'") })
@@ -1205,18 +1235,18 @@ orbital DeployHostOrbital {
         @tier "primary"
       DH_CLIENT_START -> internal { app : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  authApp : string!  host : string!  root : string!  keep : number!  firebaseInit : string!  hold : string? }
         @tier "internal"
-      DH_FLEET -> internal { apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  hold : string?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
+      DH_FLEET -> internal { confirmUnchecked : [string]?  apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  hold : string?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number!  sampler : string? replaceUnreadable : boolean? hold : string? }
+      DH_APP_START -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number!  sampler : string? replaceUnreadable : boolean? hold : string? }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
       DH_REMOTE -> internal { stage : string!  cmd : string!  host : string! }
         @tier "internal"
-      DH_APP_CHECK -> internal { app : string!  host : string!  root : string!  version : number!  sampleSize : number!  sampler : string? }
+      DH_APP_CHECK -> internal { confirmUnchecked : [string]?  app : string!  host : string!  root : string!  version : number!  sampleSize : number!  sampler : string? }
         @tier "internal"
       DH_CURL_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -1267,6 +1297,7 @@ orbital DeployHostOrbital {
       HostCurl.CLI_DONE -> DH_CURL_DONE
       HostCurl.CLI_FAILED -> DH_CURL_FAILED
       DEPLOY_APP {
+        confirmUnchecked : [string]? @description "<app>:<Entity> tables that may go live although the row check could not read them in full."
         app : string!
         localDir : string!
         dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
@@ -1288,6 +1319,7 @@ orbital DeployHostOrbital {
         @description "Copy the shell builds in shellDir, when given, to <root>/public/_shell/ without replacing a published file, then the built web client in dir to <root>/public/<app>/releases/<n> (the next number), write __/auth.json or __/firebase/init.json into it, and switch <root>/public/<app>/current to it by one rename, keeping the newest releases; answers CLIENT_RELEASED or CLIENT_RELEASE_FAILED."
         @synonyms "publish client, release web client, serve client from disk"
       DEPLOY_FLEET {
+        confirmUnchecked : [string]? @description "<app>:<Entity> tables that may go live although the row check could not read them in full."
         apps : [FleetAppSpec]!
         only : [string]!
         replaceUnreadable : boolean? @description "Replace a stored program the kernel cannot read as if there were none; absent or false: such a deploy fails."
@@ -1296,6 +1328,7 @@ orbital DeployHostOrbital {
         @description "Build and deploy every app listed (or only the names in only, when not empty), each in parallel: resolve it, ship its release to the server, compile its web client against the central host (apiOrigin) and hand it to the publisher (CLIENT_PUBLISH), and hand its store indexes over (INDEXES_PUBLISH); answered once with FLEET_DONE."
         @synonyms "deploy all apps, release apps, ship fleet"
       DEPLOY_RUNTIME {
+        confirmUnchecked : [string]? @description "<app>:<Entity> tables of the switched apps that may go live although the row check could not read them in full."
         contextDir : string!
         stackDir : string!
         tag : string!
@@ -1312,6 +1345,7 @@ orbital DeployHostOrbital {
         @description "Replace the orb binary on the server, restart the unit and roll back when it is unhealthy."
         @synonyms "deploy orb binary, update binary"
       ROLLBACK_APP {
+        confirmUnchecked : [string]? @description "<app>:<Entity> tables that may stay unchecked against the release returned to."
         app : string!
         version : number!
       }
@@ -1643,7 +1677,7 @@ orbital DeployHostOrbital {
         (set @entity.workDir @payload.workDir)
         (set @entity.apiOrigin @payload.apiOrigin)
         (set @entity.shellOrigin @payload.shellOrigin)
-        (emit FL_NEXT { apps: (array/filter @payload.apps (fn a (or (= (array/len @payload.only) 0) (array/includes @payload.only @a.name)))), index: 0, replaceUnreadable: (default @payload.replaceUnreadable false), hold: (default @payload.hold "") })
+        (emit FL_NEXT { apps: (array/filter @payload.apps (fn a (or (= (array/len @payload.only) 0) (array/includes @payload.only @a.name)))), index: 0, confirmUnchecked: (default @payload.confirmUnchecked []), replaceUnreadable: (default @payload.replaceUnreadable false), hold: (default @payload.hold "") })
     }
 
     state running {
@@ -1653,8 +1687,8 @@ orbital DeployHostOrbital {
       FL_NEXT -> running when (< @payload.index (array/len @payload.apps))
         (let ((a (array/nth @payload.apps @payload.index)))
           (do
-            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), clientBuild: (default @a.clientBuild ""), clientDir: (default @a.clientDir ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), authApp: (default (object/get (default @a.auth {}) "app") ""), client: (or (!= (default @a.site "") "") (!= (default (object/get (default @a.auth {}) "issuer") "") "") (!= (default @a.clientOrigin "") "")), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), replaceUnreadable: @payload.replaceUnreadable, hold: @payload.hold, shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin), statedOrigin: (default @a.statedOrigin "") })
-            (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1), replaceUnreadable: @payload.replaceUnreadable, hold: @payload.hold })))
+            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), clientBuild: (default @a.clientBuild ""), clientDir: (default @a.clientDir ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), authApp: (default (object/get (default @a.auth {}) "app") ""), client: (or (!= (default @a.site "") "") (!= (default (object/get (default @a.auth {}) "issuer") "") "") (!= (default @a.clientOrigin "") "")), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), confirmUnchecked: (default @payload.confirmUnchecked []), replaceUnreadable: @payload.replaceUnreadable, hold: @payload.hold, shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin), statedOrigin: (default @a.statedOrigin "") })
+            (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1), confirmUnchecked: (default @payload.confirmUnchecked []), replaceUnreadable: @payload.replaceUnreadable, hold: @payload.hold })))
       FL_NEXT -> running when (>= @payload.index (array/len @payload.apps))
       CLIENT_PUBLISHED -> running
         (emit FL_PART_OK { app: @payload.app })
@@ -1681,13 +1715,13 @@ orbital DeployHostOrbital {
       }
         @description "Every selected app finished: per app, the release number deployed (0 when none), ok, and each failed step as text (server, client or indexes)."
         @tier "primary"
-      FL_NEXT -> internal { apps : [FleetAppSpec]!  index : number!  replaceUnreadable : boolean!  hold : string! }
+      FL_NEXT -> internal { confirmUnchecked : [string]?  apps : [FleetAppSpec]!  index : number!  replaceUnreadable : boolean!  hold : string! }
         @tier "internal"
       FL_PART_OK -> internal { app : string! }
         @tier "internal"
       FL_PART_BAD -> internal { app : string!  error : string! }
         @tier "internal"
-      FL_APP_START -> internal { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  statedOrigin : string!  shellOrigin : string!  replaceUnreadable : boolean!  hold : string! }
+      FL_APP_START -> internal { confirmUnchecked : [string]?  name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  statedOrigin : string!  shellOrigin : string!  replaceUnreadable : boolean!  hold : string! }
         @tier "internal"
     }
 
@@ -1703,7 +1737,7 @@ orbital DeployHostOrbital {
         @description "The composer published the app's store indexes (the answer to INDEXES_PUBLISH)."
       INDEXES_PUBLISH_FAILED { app : string!  error : string! }
         @description "The composer could not publish the app's store indexes."
-      PLAN { apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  hold : string?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
+      PLAN { confirmUnchecked : [string]?  apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  hold : string?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DeployHost.DH_FLEET -> PLAN
     }
@@ -1757,6 +1791,7 @@ orbital DeployHostOrbital {
         (set @entity.firestoreDatabase @payload.firestoreDatabase)
         (set @entity.database @payload.database)
         (set @entity.replaceUnreadable @payload.replaceUnreadable)
+        (set @entity.confirmUnchecked (default @payload.confirmUnchecked []))
         (set @entity.hold @payload.hold)
         (set @entity.authIssuer @payload.authIssuer)
         (set @entity.authApp @payload.authApp)
@@ -1809,7 +1844,7 @@ orbital DeployHostOrbital {
     state resolving {
       INIT -> resolving
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
-        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database, replaceUnreadable: @entity.replaceUnreadable, hold: @entity.hold })
+        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database, confirmUnchecked: @entity.confirmUnchecked, replaceUnreadable: @entity.replaceUnreadable, hold: @entity.hold })
         (when @entity.client
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
         (when (and @config.publishIndexes (!= @entity.firestoreDatabase ""))
@@ -1880,7 +1915,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_ORB_RUN -> internal { stage : string!  argv : [string]!  env : (Map string string)? }
         @tier "internal"
-      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string!  database : string!  replaceUnreadable : boolean!  hold : string! }
+      FL_DEPLOY_APP -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  dataDir : string!  database : string!  replaceUnreadable : boolean!  hold : string! }
         @tier "internal"
       CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  authApp : string!  hold : string! }
         @description "An app's compiled web client is ready in dir (its pages naming the shell build in shellDir when that is not empty) for its hosting site (empty for a client served from disk) with the auth it declares; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
@@ -1891,7 +1926,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      FL_START { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  statedOrigin : string!  shellOrigin : string!  replaceUnreadable : boolean!  hold : string! }
+      FL_START { confirmUnchecked : [string]?  name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  statedOrigin : string!  shellOrigin : string!  replaceUnreadable : boolean!  hold : string! }
         @tier "internal"
       FL_SH_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"

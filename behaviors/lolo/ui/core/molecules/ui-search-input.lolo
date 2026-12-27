@@ -50,7 +50,7 @@ orbital SearchInputOrbital {
       SearchInputLoadFailed -> idle
         (notify error (str/concat (i18n/t "loadSearchFailed") " — " (default ?error "")))
       SEARCH -> idle
-        (set @entity.value ?value)
+        (set @entity.value ?searchTerm)
         (render-ui main {
           value: @entity.value
           onSearch: @config.onSearch
@@ -93,7 +93,7 @@ orbital SearchInputOrbital {
         searchTerm : string!
         entity : string
       }
-        @description "Declarative search event — emits UI:{event} on query submit; without one, a box with entity or query emits UI:SEARCH"
+        @description "Declarative search event — emits UI:{event} on query submit; a box with no event emits none"
         @tier "essential"
       SearchInputLoadFailed {
         error : string
@@ -106,7 +106,8 @@ orbital SearchInputOrbital {
 
     listens {
       SEARCH {
-        value : string
+        searchTerm : string!
+        entity : string
       }
     }
 
@@ -139,9 +140,9 @@ orbital SearchInputOrbital {
         @label "Class Name"
         @description "Additional CSS classes"
         @tier "presentation"
-      event : event = ""
+      event : event = "SEARCH"
         @label "Event"
-        @description "Declarative search event — emits UI:{event} on query submit; without one, a box with entity or query emits UI:SEARCH"
+        @description "Declarative search event — emits UI:{event} on query submit; a box with no event emits none"
         @tier "presentation"
       query : string?
         @label "Query"
