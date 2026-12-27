@@ -649,7 +649,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-930** [mechanical] — In a split guest, held server requests are not tied to the viewer that made them: a page reloaded while the first persona sign-in is still pending joins `guestLegsHeld`, and the first viewer's `GUEST_VIEWER_SIGNED` releases every held request, the new viewer's before its own sign-in has answered. Owner: almadar-std (`dev/atoms/std-guest-session.lolo`, the `GUEST_LEG` arms and the release on `GUEST_VIEWER_SIGNED`). By reading (review round 3, 2026-12-26), older than that day's change; nothing run. Prevention rung: (3) a guest-session golden with a second client id during a pending sign-in.
   Severity: medium. Root cause: one-off. Pillar: 1. Evidence: finding. Validate-preventable: no.
 
-Next code: `G-STD-931`
+Next code: `G-STD-933`
 
 - **G-STD-921** [mechanical] — The held filter (a candidate `validate/required` on the start field in std-calendar-sync's push filters, not committed) is not pushed down to the store, so every push run would read the whole table (compiler's reason: "validate/required is a null check only on a field ordered against a number or a text constant"). Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`, filters at :148, :207, :340). The committed filters name `externalEventId` only; a row with no start is refused after the fetch (:161, :218) and with `limit: 1` would be fetched again next run (by reading). The held filter would also release the whole unexported backlog, past and cancelled rows included, in one chain; an empty title still blocks the queue. Possible fix: state the null check as `(!= (object/get @entity @config.startField) null)` (not run). Prevention rung: (1) validate reports a filter that cannot be pushed down.
   Pillar: none. Severity: medium.
@@ -686,6 +686,16 @@ Next code: `G-STD-931`
   Root cause: one-off.
   Evidence: finding (by reading; nothing run).
   Validate-preventable: yes (`orb validate` rule).
+- **G-STD-931** [architectural] — `std-program-host` closes a non-resident app 600 s (`idleMs`) after its last request, although a live stream or a pin is open on it: the idle sweep's guard reads only `lastUsedMs`, `residentApp` and `retiredMs` (`cli/atoms/std-program-host.lolo:478-479`). A tab that only listens, or reads for ten minutes, gets SESSION_ENDED on its next click and loses its state. Session lifetime is the kernel's rule (`kernel/session_life.rs`), decided a second time here. Owner: almadar-std. Reproduce (not run): open a page of a non-resident hosted app, send nothing for past `idleMs`, then click. Prevention rung: (3) the verifiers, a golden in which a session with an open stream outlives the idle limit.
+  Pillar: 3. Severity: high.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-932** [mechanical] — `std-app-session` treats any 409 as "session ended" (`net/atoms/std-app-session.lolo`, state `open`, `?status 409` with no code read). Its remount sends fixed events, not the frames held, and only the last send is repeated; a second send's 409 arrives in `remounting`, which has no handler for it, so that click vanishes with no SESSION_FAILED. The kernel's rule is 409 and the code (`client/refusal.rs`). Same class: `dev/atoms/std-guest-session.lolo:1266-1269` reports the ended leg failed, does not resend it and remounts without the held frames. Composed by `orb-docs-chat` and the net reference docs atoms. Owner: almadar-std. Reproduce (not run): answer a send with a 409 of another code; or send twice right after the session ended. Prevention rung: (3) the verifiers, goldens for a 409 of another code and for two sends on an ended session.
+  Pillar: 3. Severity: high.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
 - **G-STD-920** [architectural] — std-reminder-scheduler's "find what is due" scan runs once per row of the entity its trait is bound to, so one firing does the same work N times. Owner: almadar-std (`flow/atoms/std-reminder-scheduler.lolo`, trait `-> @rebindable ReminderRunLog`, persistent; consumers rebind it at each `->`, so the fix reaches almadar-behaviors call sites). The kernel does what EXEC-TICK-5 says (`kernel/ticks.rs`, `tick_rows`). Each run fetches the same `limit: 1` head; when the mark write is refused every run retries it. Symptom: five passes of `scanCycle` in one quarter hour (the five bound rows are inferred, not counted). A bound persistent entity with no rows never scans. Reproduction: bind the scheduler over five rows, refuse the mark write, run one tick pass, count write attempts. Fix direction (owner call): tick on a `[runtime]` entity that ticks once. Related: G-CROSS-1077, G-CROSS-812. Prevention rung: (3) verifiers: a golden expecting one write attempt.
   Pillar: none. Severity: medium.
