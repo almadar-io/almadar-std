@@ -245,10 +245,10 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-- **G-STD-674** [mechanical] — (Main's G-STD-637, renumbered in the 2026-12-14 merge because erlang already used G-STD-637.) `std-profitability` answers a COMPUTE_PROFITABILITY that arrives while another runs with PROFITABILITY_FAILED `busy` and drops it, so a caller that changes its request quickly (Project Friday P&L: By person, then Weekly within the first computation) shows an error toast and keeps the older result. The atom should keep the latest waiting request and run it when the current one ends, answering a replaced waiting request as superseded; the `busy` code and `spec/store/profitability.replay.goldens.json` change with it. Seen on the local box 2026-12-14; workaround: choose the period again after the first result paints.
-  Pillar: none. Severity: medium.
+- **G-STD-674** [mechanical] — (Main's G-STD-637, renumbered in the 2026-12-14 merge because erlang already used G-STD-637.) `std-profitability`'s `@description` still says a request while one is in flight answers PROFITABILITY_FAILED `{ code: busy }`; since std 3fb058281 the request waits its turn. Owner: almadar-std (`store/atoms/std-profitability.lolo`). Fix: correct that sentence. Prevention rung: none; description text is not checked.
+  Pillar: none. Severity: low.
   Root cause: one-off.
-  Evidence: observed.
+  Evidence: finding.
   Validate-preventable: no.
 
 - **G-STD-675** [mechanical] — (Main's G-STD-636, renumbered in the 2026-12-14 merge because erlang already used G-STD-636.) A call site's config literal is typed by its own shape, not by the knob's declared type: almadar-io-story passes std-rasm-table `rows` whose cell `text` lowers to a namespaced message key, yet the checker types it `string`, so `(if @entity.live @entity.rows @config.rows)` (entity `[RasmTableRow]`, `text : MessageKey`) failed ORB_X_OPERATOR_ARG_TYPE_MISMATCH and every use of `rws` after it went undetermined (270 errors, 2026-12-14; with the table's unrouted RASM_EXTENT, 990, so almadar.io could not build). Worked around in std-rasm-table: the config rows are narrowed, `(default (as @config.rows RasmTableRows) [])`, and the story routes InsTb/C1Tb RASM_EXTENT to their stacks. Left: the checker (orbital-core) should type a knob literal by the knob's declared type, after which the narrowing can go; frozen until v20. Prevention rung: type system.
@@ -650,7 +650,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-930** [mechanical] — In a split guest, held server requests are not tied to the viewer that made them: a page reloaded while the first persona sign-in is still pending joins `guestLegsHeld`, and the first viewer's `GUEST_VIEWER_SIGNED` releases every held request, the new viewer's before its own sign-in has answered. Owner: almadar-std (`dev/atoms/std-guest-session.lolo`, the `GUEST_LEG` arms and the release on `GUEST_VIEWER_SIGNED`). By reading (review round 3, 2026-12-26), older than that day's change; nothing run. Prevention rung: (3) a guest-session golden with a second client id during a pending sign-in.
   Severity: medium. Root cause: one-off. Pillar: 1. Evidence: finding. Validate-preventable: no.
 
-Next code: `G-STD-934`
+- **G-STD-935** [mechanical] — The assistant shows a person the kernel's own refusal, "os/send: credential OPEN_ROUTER_API_KEY is not held", when the model key is missing. Owner: almadar-std (`agent/atoms/std-agent-session`, `std-agent-tool-loop`: the text of ASSISTANT_REPLY_FAILED). Symptom: a credential's name and a kernel message where a plain sentence belongs; the raw cause stays in the run row and the log. That the chat prints this message is from the report, not reproduced here. Reproduction: run an assistant app without the key and send a message. Prevention rung: (3) a golden on the failed reply's text.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+Next code: `G-STD-936`
 
 - **G-STD-921** [mechanical] — The held filter (a candidate `validate/required` on the start field in std-calendar-sync's push filters, not committed) is not pushed down to the store, so every push run would read the whole table (compiler's reason: "validate/required is a null check only on a field ordered against a number or a text constant"). Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`, filters at :148, :207, :340). The committed filters name `externalEventId` only; a row with no start is refused after the fetch (:161, :218) and with `limit: 1` would be fetched again next run (by reading). The held filter would also release the whole unexported backlog, past and cancelled rows included, in one chain; an empty title still blocks the queue. Possible fix: state the null check as `(!= (object/get @entity @config.startField) null)` (not run). Prevention rung: (1) validate reports a filter that cannot be pushed down.
   Pillar: none. Severity: medium.
@@ -704,11 +709,6 @@ Next code: `G-STD-934`
   Evidence: observed.
   Validate-preventable: no.
 
-- **G-STD-919** [owner-decision] — `OAuthGrant` rows are readable by any signed-in viewer. Owner: almadar-std (the atom declaring `OAuthGrant`). Source: nextlist.md B24 side item, p-secrets.md; the policy was not re-read here. Prevention rung: (2) `orb validate` (owner-scope lint).
-  Pillar: none. Severity: critical.
-  Root cause: one-off.
-  Evidence: finding.
-  Validate-preventable: no.
 
 - **G-STD-910** [owner-decision] — A first open right after a launchpad restart answered "persona sign-in refused: keys-unavailable" and sat on Loading; the toast offers only dismiss and nothing retries (a reload fixed it; std-nata shows the same refusal). A program with its own DevPersonas gets no dev-key verification in the launchpad (`std-guest-session.lolo:581-604`). Owner: almadar-std. Why the key fetch failed is not established. Prevention rung: (3) a golden for the refused-keys arm that expects a way out.
   Pillar: none. Severity: medium.
@@ -1676,4 +1676,9 @@ Next code: `G-STD-934`
   Pillar: none. Severity: medium.
   Root cause: one-off.
   Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-934** [architectural] — No app hosted on the box is rate limited. `std-http-router` counts only paths that start with `apiPrefix` (`/api`), and Caddy rewrites a hosted app's requests to `/apps/<app>/api/…`, so sign-in, hooks and dispatch of every hosted app skip the per-client limiter. Found by reading `net/atoms/std-http-router.lolo:203` and `apps/central-orb/Caddyfile` (P-100, 2026-12-27); no flood was run. Counting `/apps/` under one window would throttle all apps together, so the window has to be keyed by client address and app. Owner: almadar-std (`std-http-router`, `std-http-server`).
+  Pillar: none. Severity: high.
+  Root cause: one-off.
+  Evidence: latent.
   Validate-preventable: no.
