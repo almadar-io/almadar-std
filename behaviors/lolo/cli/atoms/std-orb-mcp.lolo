@@ -141,6 +141,22 @@ orbital OrbMcpOrbital {
   trait ReferenceEngine = Reference.traits.ReferenceEngine {
     listens {
       McpLookup.LOOKUP_REFERENCE_START -> REFERENCE_START
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  trait Versions = Reference.traits.Versions {
+    listens {
+      Packs.LANG_SEMVER -> SEMVER_SATISFIES
+    }
+  }
+
+  trait Packs = Reference.traits.Packs {
+    listens {
+      ReferenceEngine.REFERENCE_SCAN -> LANG_SCAN
+      Versions.SEMVER_SATISFIED -> LANG_SAT
+      Versions.SEMVER_REFUSED -> LANG_SAT_REFUSED
     }
   }
 
@@ -547,5 +563,5 @@ orbital OrbMcpOrbital {
     }
   }
 
-  page stdio as Mcp -> McpServer, McpProtocol, McpTransport, ArgsCli, CompleteEngine, EvalEngine, ReferenceEngine, McpLookup, TestEngine, TestWalk, TestMachine, TestPlan, TestJudge, TestCreditor, MockSeed, MockStream
+  page stdio as Mcp -> McpServer, McpProtocol, McpTransport, ArgsCli, CompleteEngine, EvalEngine, ReferenceEngine, Packs, Versions, McpLookup, TestEngine, TestWalk, TestMachine, TestPlan, TestJudge, TestCreditor, MockSeed, MockStream
 }

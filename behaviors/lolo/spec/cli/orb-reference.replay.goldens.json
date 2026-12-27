@@ -3,6 +3,118 @@
   "trait": "ReferenceEngine",
   "cases": [
     {
+      "id": "a start asks the language scan for the installed roots before any read",
+      "steps": [
+        {
+          "trait": "ReferenceEngine",
+          "from": "idle",
+          "event": "REFERENCE_START",
+          "payload": {
+            "topic": "trait",
+            "cwd": "/work/empty"
+          },
+          "expect": {
+            "state": "scanning",
+            "emits": [
+              {
+                "event": "REFERENCE_SCAN",
+                "payload": {
+                  "cwd": "/work/empty"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no installed core answers the scan rows, which name the install command",
+      "steps": [
+        {
+          "trait": "ReferenceEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "",
+            "stdRoot": ""
+          },
+          "expect": {
+            "state": "unresolved",
+            "emits": []
+          }
+        },
+        {
+          "trait": "ReferenceEngine",
+          "from": "unresolved",
+          "event": "LANG_SCAN_ANSWERED",
+          "payload": {
+            "status": 200,
+            "body": "@almadar/core → ORB_LANGUAGE_DATA_NOT_INSTALLED: @almadar/core is not installed — run `orb update` (or with `--global`)",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REFERENCE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "orb reference: @almadar/core → ORB_LANGUAGE_DATA_NOT_INSTALLED: @almadar/core is not installed — run `orb update` (or with `--global`)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "resolved roots go on to read the manifest and answer nothing yet (control)",
+      "steps": [
+        {
+          "trait": "ReferenceEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "/g/node_modules/@almadar/core",
+            "stdRoot": "/g/node_modules/@almadar/std"
+          },
+          "expect": {
+            "state": "loading",
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed scan answers its error",
+      "steps": [
+        {
+          "trait": "ReferenceEngine",
+          "from": "scanning",
+          "event": "LANG_SCAN_ANSWERED",
+          "payload": {
+            "status": 500,
+            "body": "",
+            "stderr": "orb language: spawn failed"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REFERENCE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "orb reference: orb language: spawn failed"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "no topic lists constructs, vocabulary and code topics by category",
       "steps": [
         {
@@ -8415,7 +8527,8 @@
                 ],
                 "example": "(notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))"
               }
-            }
+            },
+            "coreRoot": "/g/node_modules/@almadar/core"
           }
         }
       ]
@@ -12649,6 +12762,9 @@
             "neverEmits": [
               "REFERENCE_ANSWERED"
             ]
+          },
+          "entity": {
+            "coreRoot": "/g/node_modules/@almadar/core"
           }
         }
       ]

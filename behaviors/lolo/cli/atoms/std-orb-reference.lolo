@@ -1,11 +1,15 @@
 app std-orb-reference [
   version: "1.0.0",
   inbound: ["cli-reference"],
-  fs: { cwd: "**": [read], cwd: "node_modules/@almadar/core/**": [read] },
-  description: "std-orb-reference — the `orb reference [TOPIC]` command (spec/cli/orb-reference.lolo; port of orbital-cli commands/reference.rs). It reads the installed @almadar/core package.json, follows its orbLanguage block to the constructs, validation-codes and vocabulary tables, and answers one compact JSON line (a value read from the tables keeps the table's key order as the Rust verb prints it; the index's own keys come out alphabetical, codes then constructs then vocabulary): no topic lists the constructs, the vocabulary and the code topics (codes/<category> with a count); `vocabulary` prints the vocabulary; `codes/<category>` lists that category's codes; any other topic names a construct (case-insensitive) and answers { name, kind, syntax, parts, example }: the syntax line, its parts in .lolo words and one example, from the topics knob, whose examples are cut from one program that validates 0/0; a construct with no entry answers its doc line as the syntax, no parts and an empty example. A topic the knob names that is no construct (render-ui, fetch, persist, notify) answers the same shape with kind effect. Any other topic names a UI pattern in core's pattern registry and answers { pattern, description, required, props, alsoTakes }: one line per authorable prop (name: types, (required), = enum values, of { nested fields }) and the commonProps it takes, named once; a topic that is neither answers status 500 listing the topics. An unknown topic or an empty category answers status 500 (exit 1); more than one word or an unknown flag answers the usage (status 400, exit 2)."
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], cwd: "node_modules/@almadar/core/**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-reference — the `orb reference [TOPIC]` command (spec/cli/orb-reference.lolo; port of orbital-cli commands/reference.rs). It asks std-orb-language's engine (Packs, with std-semver as Versions) where the installed language is (the working directory's node_modules, each parent's, then ~/.orb/node_modules), reads the package.json of the @almadar/core root it resolved, the pattern registry there and std's construct topics under the std root; with no usable core or std it answers status 500 with the scan's rows, which name the install command. It follows the manifest's orbLanguage block to the constructs, validation-codes and vocabulary tables, and answers one compact JSON line (a value read from the tables keeps the table's key order as the Rust verb prints it; the index's own keys come out alphabetical, codes then constructs then vocabulary): no topic lists the constructs, the vocabulary and the code topics (codes/<category> with a count); `vocabulary` prints the vocabulary; `codes/<category>` lists that category's codes; any other topic names a construct (case-insensitive) and answers { name, kind, syntax, parts, example }: the syntax line, its parts in .lolo words and one example, from the topics knob, whose examples are cut from one program that validates 0/0; a construct with no entry answers its doc line as the syntax, no parts and an empty example. A topic the knob names that is no construct (render-ui, fetch, persist, notify) answers the same shape with kind effect. Any other topic names a UI pattern in core's pattern registry and answers { pattern, description, required, props, alsoTakes }: one line per authorable prop (name: types, (required), = enum values, of { nested fields }) and the commonProps it takes, named once; a topic that is neither answers status 500 listing the topics. An unknown topic or an empty category answers status 500 (exit 1); more than one word or an unknown flag answers the usage (status 400, exit 2)."
 ]
 uses Spec from "almadar-std/orb-reference"
 uses Args from "std/behaviors/std-args"
+uses Language from "std/behaviors/std-orb-language"
+uses Semver from "std/behaviors/std-semver"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type RefCoreManifest = { orbLanguage : RefLanguageBlock? }
@@ -40,6 +44,8 @@ orbital OrbReferenceOrbital {
     id : string!
     cwd : string = ""
     topic : string = ""
+    coreRoot : string = ""
+    stdRoot : string = ""
     constructsPath : string = ""
     codesPath : string = ""
     vocabulary : RefVocabulary = { keywords: [], shapes: [], tags: [], categories: [], capabilities: [], annotations: [], sigils: [], effects: [], types: [], units: [], literals: [], reservedEvents: [] }
@@ -125,15 +131,50 @@ orbital OrbReferenceOrbital {
     }
   }
 
+  trait Versions = Semver.traits.Semver {
+    listens {
+      Packs.LANG_SEMVER -> SEMVER_SATISFIES
+    }
+  }
+
+  trait Packs = Language.traits.OrbLanguageEngine {
+    listens {
+      ReferenceEngine.REFERENCE_SCAN -> LANG_SCAN
+      LANG_SAT { requestId : string!  value : boolean! }
+        @description "std-semver's SEMVER_SATISFIED: the range check answered."
+      LANG_SAT_REFUSED { requestId : string!  operation : string!  reason : string! }
+        @description "std-semver's SEMVER_REFUSED: the range check refused."
+      Versions.SEMVER_SATISFIED -> LANG_SAT
+      Versions.SEMVER_REFUSED -> LANG_SAT_REFUSED
+    }
+  }
+
   trait ReferenceEngine -> ReferenceRun {
     initial: idle
 
     state idle {
       INIT -> idle
-      REFERENCE_START -> loading
+      REFERENCE_START -> scanning
         (set @entity.topic @payload.topic)
         (set @entity.cwd @payload.cwd)
-        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/package.json" } { key: "manifest" emit: { success: REFERENCE_MANIFEST, failure: REFERENCE_FAILED } })
+        (emit REFERENCE_SCAN { cwd: @payload.cwd })
+    }
+
+    state scanning {
+      INIT -> scanning
+      LANG_SCAN_ANSWERED -> idle when (!= @payload.status 200)
+        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " @payload.stderr) })
+      LANGUAGE_PACKS_DONE_HEARD -> unresolved when (or (= @payload.coreRoot "") (= @payload.stdRoot ""))
+      LANGUAGE_PACKS_DONE_HEARD -> loading when (and (!= @payload.coreRoot "") (!= @payload.stdRoot ""))
+        (set @entity.coreRoot @payload.coreRoot)
+        (set @entity.stdRoot @payload.stdRoot)
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot "package.json"))) { key: "manifest" emit: { success: REFERENCE_MANIFEST, failure: REFERENCE_FAILED } })
+    }
+
+    state unresolved {
+      INIT -> unresolved
+      LANG_SCAN_ANSWERED -> idle
+        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " @payload.body) })
     }
 
     state loading {
@@ -143,15 +184,15 @@ orbital OrbReferenceOrbital {
       REFERENCE_MANIFEST -> idle when (or (= (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
         (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed @almadar/core declares no orbLanguage constructs, validationCodes and vocabulary" })
       REFERENCE_MANIFEST -> loading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
-        (set @entity.constructsPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs")))
-        (set @entity.codesPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes")))
-        (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary")) } { key: "vocabulary" emit: { success: REFERENCE_VOCABULARY, failure: REFERENCE_FAILED } })
+        (set @entity.constructsPath (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs"))
+        (set @entity.codesPath (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes"))
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary")))) { key: "vocabulary" emit: { success: REFERENCE_VOCABULARY, failure: REFERENCE_FAILED } })
       REFERENCE_VOCABULARY -> loading
-        (let ((vocab (json/parse (default (bytes/to-string @payload.value.data) "") RefVocabulary))) (if (= @vocab null) (emit REFERENCE_FAILED { error: "the language vocabulary file is not valid JSON of the expected shape" }) (do (set @entity.vocabulary @vocab) (os/read-file { anchor: "cwd" path: @entity.constructsPath } { key: "constructs", emit: { success: REFERENCE_CONSTRUCTS, failure: REFERENCE_FAILED } }))))
+        (let ((vocab (json/parse (default (bytes/to-string @payload.value.data) "") RefVocabulary))) (if (= @vocab null) (emit REFERENCE_FAILED { error: "the language vocabulary file is not valid JSON of the expected shape" }) (do (set @entity.vocabulary @vocab) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.constructsPath))) { key: "constructs", emit: { success: REFERENCE_CONSTRUCTS, failure: REFERENCE_FAILED } }))))
       REFERENCE_CONSTRUCTS -> loading
-        (let ((constructs (json/parse (default (bytes/to-string @payload.value.data) "") RefConstructs))) (if (= @constructs null) (emit REFERENCE_FAILED { error: (str/concat @entity.constructsPath ": not valid JSON of the expected shape") }) (do (set @entity.constructs @constructs) (os/read-file { anchor: "cwd" path: @entity.codesPath } { key: "codes", emit: { success: REFERENCE_CODES, failure: REFERENCE_FAILED } }))))
+        (let ((constructs (json/parse (default (bytes/to-string @payload.value.data) "") RefConstructs))) (if (= @constructs null) (emit REFERENCE_FAILED { error: (str/concat @entity.constructsPath ": not valid JSON of the expected shape") }) (do (set @entity.constructs @constructs) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot @entity.codesPath))) { key: "codes", emit: { success: REFERENCE_CODES, failure: REFERENCE_FAILED } }))))
       REFERENCE_CODES -> loading
-        (let ((codes (json/parse (default (bytes/to-string @payload.value.data) "") RefCodes))) (if (= @codes null) (emit REFERENCE_FAILED { error: (str/concat @entity.codesPath ": not valid JSON of the expected shape") }) (do (set @entity.codes (default @codes [])) (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/behaviors/lolo/cli/data/orb-reference-topics.json" } { key: "topics" emit: { success: REFERENCE_TOPICS, failure: REFERENCE_FAILED } }))))
+        (let ((codes (json/parse (default (bytes/to-string @payload.value.data) "") RefCodes))) (if (= @codes null) (emit REFERENCE_FAILED { error: (str/concat @entity.codesPath ": not valid JSON of the expected shape") }) (do (set @entity.codes (default @codes [])) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot "behaviors/lolo/cli/data/orb-reference-topics.json"))) { key: "topics" emit: { success: REFERENCE_TOPICS, failure: REFERENCE_FAILED } }))))
       REFERENCE_TOPICS -> loading
         (let ((topics (json/parse (default (bytes/to-string @payload.value.data) "") RefTopics))) (if (= @topics null) (emit REFERENCE_FAILED { error: "std cli/data/orb-reference-topics.json: not valid JSON of the expected shape" }) (do (set @entity.topics @topics) (emit REFERENCE_RUN { topic: @entity.topic, vocabulary: @entity.vocabulary, constructs: @entity.constructs, codes: @entity.codes }))))
       REFERENCE_RUN -> idle when (= @payload.topic "")
@@ -167,14 +208,14 @@ orbital OrbReferenceOrbital {
               (t : RefTopic (default (object/get @entity.topics @c.name) { syntax: @c.doc, parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @c.name, kind: @c.kind, syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
       REFERENCE_RUN -> patterning when (= (str/lower @payload.topic) "render-ui")
-        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot "dist/patterns/patterns-registry.json"))) { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
       REFERENCE_RUN -> idle when (and (!= (str/lower @payload.topic) "render-ui") (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
         (let ((k : string (default (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) "")) (t : RefTopic (default (object/get @entity.topics @k) { syntax: "", parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @k, kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
       REFERENCE_RUN -> behaving when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (str/includes @payload.topic "/"))
         (behavior/source { behavior: @payload.topic } { emit: { success: BEHAVIOR_SOURCED, failure: BEHAVIOR_UNSOURCED } })
       REFERENCE_RUN -> patterning when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (not (str/includes @payload.topic "/")))
-        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot "dist/patterns/patterns-registry.json"))) { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
     }
 
     state behaving {
@@ -228,6 +269,9 @@ orbital OrbReferenceOrbital {
         body : string!
       }
         @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      REFERENCE_SCAN { cwd : string! }
+        @description "Internal: ask the language scan for the installed roots."
         @tier "internal"
       REFERENCE_RUN {
         topic : string!
@@ -295,8 +339,14 @@ orbital OrbReferenceOrbital {
       }
         @description "Answer a reference topic."
       OrbReference.REFERENCE_START -> REFERENCE_START
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500; otherwise body holds one row per language package."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string!  coreRoot : string!  stdRoot : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the compatible core and std roots, empty when there is none."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
     }
   }
 
-  page boot as OrbReferenceOrbitalStart -> OrbReference, ArgsCli, ReferenceEngine
+  page boot as OrbReferenceOrbitalStart -> OrbReference, ArgsCli, ReferenceEngine, Packs, Versions
 }
