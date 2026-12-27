@@ -78,7 +78,7 @@ orbital OrbExecuteOrbital {
       EXEC_CHECK -> reading when (and (json/valid @entity.argText) (!= (json/parse @entity.stepsText ExecSteps) null) (not (os/path-is-absolute @entity.path)))
         (os/read-file { anchor: "cwd" path: @entity.path } { key: "program" emit: { success: EXEC_READ, failure: EXEC_READ_FAILED } })
       EXEC_CHECK -> reading when (and (json/valid @entity.argText) (!= (json/parse @entity.stepsText ExecSteps) null) (os/path-is-absolute @entity.path))
-        (os/read-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) { key: "program" emit: { success: EXEC_READ, failure: EXEC_READ_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.path)) { key: "program" emit: { success: EXEC_READ, failure: EXEC_READ_FAILED } })
     }
 
     state reading {

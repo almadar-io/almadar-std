@@ -64,7 +64,7 @@ orbital OrbAppHostingKeysOrbital {
       APP_HOSTING_KEYS_READ_FILE -> readingFile when (not (os/path-is-absolute @entity.file))
         (os/read-file { anchor: "cwd" path: @entity.file } { key: "file" emit: { success: APP_HOSTING_KEYS_FILE_READ, failure: APP_HOSTING_KEYS_FAILED } })
       APP_HOSTING_KEYS_READ_FILE -> readingFile when (os/path-is-absolute @entity.file)
-        (os/read-file (str/concat "/" (str/slice @entity.file 1 (str/len @entity.file))) { key: "file" emit: { success: APP_HOSTING_KEYS_FILE_READ, failure: APP_HOSTING_KEYS_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.file)) { key: "file" emit: { success: APP_HOSTING_KEYS_FILE_READ, failure: APP_HOSTING_KEYS_FAILED } })
     }
 
     state readingFile {

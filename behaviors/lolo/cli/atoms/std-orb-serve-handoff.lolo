@@ -232,7 +232,7 @@ orbital ServeHandoffOrbital {
         (set @entity.localeCursor 0)
         (emit SERVE_CATALOG_NEXT { })
       SERVE_CATALOG_NEXT -> preparing when (< @entity.localeCursor (array/len @entity.locales))
-        (os/read-file (str/concat "/" (str/slice (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json")) 1 (str/len (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json"))))) { key: "catalog" emit: { success: SERVE_CATALOG_READ, failure: SERVE_CATALOG_ABSENT } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json")))) { key: "catalog" emit: { success: SERVE_CATALOG_READ, failure: SERVE_CATALOG_ABSENT } })
       SERVE_CATALOG_READ -> preparing
         (set @entity.catalog @payload.value.data)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/locales/" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "")) } true { key: "catalogDir" emit: { success: SERVE_CATALOG_DIR, failure: SERVE_PREP_FAILED } })

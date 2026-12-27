@@ -59,7 +59,8 @@
               {
                 "event": "SIGNATURES_START",
                 "payload": {
-                  "out": ""
+                  "out": "",
+                  "cwd": ""
                 }
               }
             ]
@@ -91,7 +92,8 @@
               {
                 "event": "SIGNATURES_START",
                 "payload": {
-                  "out": "c.json"
+                  "out": "c.json",
+                  "cwd": ""
                 }
               }
             ]
@@ -340,17 +342,85 @@
       ]
     },
     {
-      "id": "start reads the core manifest",
+      "id": "start asks the language scan before any read",
       "steps": [
         {
           "trait": "SignaturesEngine",
           "from": "idle",
           "event": "SIGNATURES_START",
           "payload": {
-            "out": "c.json"
+            "out": "c.json",
+            "cwd": "/work/empty"
+          },
+          "expect": {
+            "state": "scanning",
+            "emits": [
+              {
+                "event": "SIGNATURES_SCAN",
+                "payload": {
+                  "cwd": "/work/empty"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "global roots go on to read the core manifest (control)",
+      "steps": [
+        {
+          "trait": "SignaturesEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "/g/node_modules/@almadar/core",
+            "stdRoot": "/g/node_modules/@almadar/std"
           },
           "expect": {
             "state": "core"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no installed language answers the scan rows",
+      "steps": [
+        {
+          "trait": "SignaturesEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "",
+            "stdRoot": ""
+          },
+          "expect": {
+            "state": "unresolved"
+          }
+        },
+        {
+          "trait": "SignaturesEngine",
+          "from": "unresolved",
+          "event": "LANG_SCAN_ANSWERED",
+          "payload": {
+            "status": 200,
+            "body": "rows",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SIGNATURES_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb signatures: rows"
+                }
+              }
+            ]
           }
         }
       ]
@@ -875,7 +945,21 @@
           "from": "idle",
           "event": "SIGNATURES_START",
           "payload": {
-            "out": ""
+            "out": "",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "scanning"
+          }
+        },
+        {
+          "trait": "SignaturesEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "/g/core",
+            "stdRoot": "/g/std"
           },
           "expect": {
             "state": "core"
@@ -991,7 +1075,21 @@
           "from": "idle",
           "event": "SIGNATURES_START",
           "payload": {
-            "out": "c.json"
+            "out": "c.json",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "scanning"
+          }
+        },
+        {
+          "trait": "SignaturesEngine",
+          "from": "scanning",
+          "event": "LANGUAGE_PACKS_DONE_HEARD",
+          "payload": {
+            "problem": "",
+            "coreRoot": "/g/core",
+            "stdRoot": "/g/std"
           },
           "expect": {
             "state": "core"

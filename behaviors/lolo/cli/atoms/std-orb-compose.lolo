@@ -67,7 +67,7 @@ orbital OrbComposeOrbital {
       COMPOSE_OPEN -> reading when (and (not @entity.resolve) (not (os/path-is-absolute @entity.file)))
         (os/read-file { anchor: "cwd" path: @entity.file } { key: "program" emit: { success: COMPOSE_READ, failure: COMPOSE_READ_FAILED } })
       COMPOSE_OPEN -> reading when (and (not @entity.resolve) (os/path-is-absolute @entity.file))
-        (os/read-file (str/concat "/" (str/slice @entity.file 1 (str/len @entity.file))) { key: "program" emit: { success: COMPOSE_READ, failure: COMPOSE_READ_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.file)) { key: "program" emit: { success: COMPOSE_READ, failure: COMPOSE_READ_FAILED } })
       COMPOSE_OPEN -> reading when @entity.resolve
         (program/read "" { resolve: true text: false path: (if (os/path-is-absolute @entity.file) @entity.file (os/path-join @entity.cwd @entity.file)) } { key: "program" emit: { success: COMPOSE_RESOLVED, failure: COMPOSE_READ_FAILED } })
       COMPOSE_NEXT -> composing when (>= @entity.cursor (array/len @entity.files))
@@ -97,7 +97,7 @@ orbital OrbComposeOrbital {
       COMPOSE_COMPOSED -> writing when (and (!= @entity.out "") (not (os/path-is-absolute @entity.out)))
         (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string (json/stringify @payload.value)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
       COMPOSE_COMPOSED -> writing when (and (!= @entity.out "") (os/path-is-absolute @entity.out))
-        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string (json/stringify @payload.value)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" @entity.out)) (bytes/from-string (json/stringify @payload.value)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
     }
 
     state writing {

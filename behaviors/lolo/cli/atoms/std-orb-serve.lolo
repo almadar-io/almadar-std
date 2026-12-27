@@ -101,14 +101,14 @@ orbital OrbServeOrbital {
         (set @entity.sessionExpiry (if (object/has @payload.flags "session-expiry") (default (array/first (default (object/get @payload.flags "session-expiry") [""])) "") (str/concat "" @config.sessionExpiryMinutes)))
         (emit SERVE_START {
           cwd: @entity.path
-          path: (if (os/path-is-absolute (default (array/first @payload.positionals) "")) (default (array/first @payload.positionals) "") (os/path-join @entity.path (default (array/first @payload.positionals) "")))
+          path: (os/path-normalize (if (os/path-is-absolute (default (array/first @payload.positionals) "")) (default (array/first @payload.positionals) "") (os/path-join @entity.path (default (array/first @payload.positionals) ""))))
           portText: (default (array/first (default (object/get @payload.flags "port") ["3030"])) "")
           portOk: (and (!= (str/to-number (default (array/first (default (object/get @payload.flags "port") ["3030"])) "")) null) (>= (str/to-number (default (array/first (default (object/get @payload.flags "port") ["3030"])) "")) 0) (<= (str/to-number (default (array/first (default (object/get @payload.flags "port") ["3030"])) "")) 65535) (= (str/to-int (default (array/first (default (object/get @payload.flags "port") ["3030"])) "")) (str/to-number (default (array/first (default (object/get @payload.flags "port") ["3030"])) ""))))
           host: (default (array/first (default (object/get @payload.flags "host") ["127.0.0.1"])) "")
           hasClient: (object/has @payload.flags "client-dir")
-          clientDir: (if (not (object/has @payload.flags "client-dir")) "" (if (os/path-is-absolute (default (array/first (object/get @payload.flags "client-dir")) "")) (default (array/first (object/get @payload.flags "client-dir")) "") (os/path-join @entity.path (default (array/first (object/get @payload.flags "client-dir")) ""))))
+          clientDir: (if (not (object/has @payload.flags "client-dir")) "" (os/path-normalize (if (os/path-is-absolute (default (array/first (object/get @payload.flags "client-dir")) "")) (default (array/first (object/get @payload.flags "client-dir")) "") (os/path-join @entity.path (default (array/first (object/get @payload.flags "client-dir")) "")))))
           clientGiven: (default (array/first (default (object/get @payload.flags "client-dir") [""])) "")
-          clientInside: (if (not (object/has @payload.flags "client-dir")) true (str/startsWith (if (os/path-is-absolute (default (array/first (object/get @payload.flags "client-dir")) "")) (default (array/first (object/get @payload.flags "client-dir")) "") (os/path-join @entity.path (default (array/first (object/get @payload.flags "client-dir")) ""))) (str/concat @entity.path "/")))
+          clientInside: (if (not (object/has @payload.flags "client-dir")) true (str/startsWith (os/path-normalize (if (os/path-is-absolute (default (array/first (object/get @payload.flags "client-dir")) "")) (default (array/first (object/get @payload.flags "client-dir")) "") (os/path-join @entity.path (default (array/first (object/get @payload.flags "client-dir")) "")))) (str/concat (os/path-normalize @entity.path) "/")))
           seed: (object/has @payload.flags "seed")
           noEmulators: (object/has @payload.flags "no-emulators")
           clean: (object/has @payload.flags "clean")
@@ -216,10 +216,10 @@ orbital OrbServeOrbital {
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: "Error: HOME is not set; orb serve writes the resolved app under ~/.almadar/serve" })
       SERVE_HOME -> making when (!= (default @payload.value.value "") "")
         (set @entity.home (default @payload.value.value ""))
-        (set @entity.serveKey (str/concat (str/replaceAll @entity.path "/" "_") ".web"))
-        (set @entity.out (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".orb")))
-        (set @entity.serverName (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo"))
-        (set @entity.serverPath (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll @entity.path "/" "_") ".server.lolo")))
+        (set @entity.serveKey (str/concat (str/replaceAll (str/replaceAll @entity.path "/" "_") ":" "_") ".web"))
+        (set @entity.out (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll (str/replaceAll @entity.path "/" "_") ":" "_") ".orb")))
+        (set @entity.serverName (str/concat (str/replaceAll (str/replaceAll @entity.path "/" "_") ":" "_") ".server.lolo"))
+        (set @entity.serverPath (os/path-join (default @payload.value.value "") ".almadar/serve" (str/concat (str/replaceAll (str/replaceAll @entity.path "/" "_") ":" "_") ".server.lolo")))
         (os/mkdir "~/.almadar/serve" true { key: "servedir" emit: { success: SERVE_DIR, failure: SERVE_DIR_FAILED } })
     }
 

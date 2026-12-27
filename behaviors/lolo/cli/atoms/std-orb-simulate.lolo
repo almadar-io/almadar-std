@@ -33,7 +33,7 @@ orbital OrbSimulateOrbital {
       SIMULATE_CALLED -> reading when (and (!= (json/parse (default @payload.rawBody "") OrbCommandArgs) null) (= (array/len (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) 1) (not (os/path-is-absolute (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) ""))))
         (os/read-file { anchor: "cwd" path: (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) "") } { key: "file" emit: { success: SIMULATE_FILE_READ, failure: SIMULATE_UNREAD } })
       SIMULATE_CALLED -> reading when (and (!= (json/parse (default @payload.rawBody "") OrbCommandArgs) null) (= (array/len (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) 1) (os/path-is-absolute (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) "")))
-        (os/read-file (str/concat "/" (str/slice (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) "") 1 (str/len (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) "")))) { key: "file" emit: { success: SIMULATE_FILE_READ, failure: SIMULATE_UNREAD } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (default (array/first (object/get (json/parse (default @payload.rawBody "") OrbCommandArgs) "argv")) ""))) { key: "file" emit: { success: SIMULATE_FILE_READ, failure: SIMULATE_UNREAD } })
     }
 
     state reading {

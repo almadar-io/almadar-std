@@ -50,7 +50,7 @@ orbital OrbFormatOrbital {
         (set @entity.file (default (array/first @payload.positionals) ""))
         (set @entity.path (default (array/first @payload.positionals) ""))
         (set @entity.write (object/has @payload.flags "write"))
-        (os/read-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) { key: "source" emit: { success: FORMAT_READ, failure: FORMAT_READ_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.path)) { key: "source" emit: { success: FORMAT_READ, failure: FORMAT_READ_FAILED } })
     }
 
     state reading {
@@ -72,7 +72,7 @@ orbital OrbFormatOrbital {
         (os/write-file { anchor: "cwd" path: @entity.path } (bytes/from-string @payload.value) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
       FORMAT_PRINTED -> writing when (and @entity.write (os/path-is-absolute @entity.path))
         (set @entity.text @payload.value)
-        (os/write-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" @entity.path)) (bytes/from-string @payload.value) { key: "formatted" emit: { success: FORMAT_WRITTEN, failure: FORMAT_WRITE_FAILED } })
     }
 
     state writing {

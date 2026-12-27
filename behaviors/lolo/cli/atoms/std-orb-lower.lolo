@@ -121,7 +121,7 @@ orbital OrbLowerOrbital {
       LOWER_NEXT -> reading when (and (< @entity.cursor (array/len @entity.files)) (not (os/path-is-absolute (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""))))
         (os/read-file { anchor: "cwd" path: (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") } { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_FILE, failure: LOWER_UNREAD } })
       LOWER_NEXT -> reading when (and (< @entity.cursor (array/len @entity.files)) (os/path-is-absolute (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
-        (os/read-file (str/concat "/" (str/slice (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") 1 (str/len (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_FILE, failure: LOWER_UNREAD } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""))) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_FILE, failure: LOWER_UNREAD } })
       LOWER_FILE -> reading
         (program/read (bytes/to-string @payload.value.data) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_LOWERED, failure: LOWER_UNREAD } })
       LOWER_LOWERED -> reading

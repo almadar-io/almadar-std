@@ -99,7 +99,7 @@ orbital OrbLookupOrbital {
       LOOKUP_RUN -> working when (and (= @entity.tool "validate") (= @entity.args.source null) (!= @entity.args.path null) (not (os/path-is-absolute (default @entity.args.path ""))))
         (os/read-file { anchor: "cwd" path: (default @entity.args.path "") } { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
       LOOKUP_RUN -> working when (and (= @entity.tool "validate") (= @entity.args.source null) (!= @entity.args.path null) (os/path-is-absolute (default @entity.args.path "")))
-        (os/read-file (str/concat "/" (str/slice (default @entity.args.path "") 1 (str/len (default @entity.args.path "")))) { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (default @entity.args.path ""))) { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
       LOOKUP_FILE -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "the file is not text" })
       LOOKUP_FILE -> working when (!= (bytes/to-string @payload.value.data) null)

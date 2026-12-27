@@ -109,7 +109,7 @@ orbital OrbEmbedsOrbital {
       EMBEDS_START -> reading when (and (not @payload.stdin) (not (os/path-is-absolute @payload.file)))
         (os/read-file { anchor: "cwd" path: @payload.file } { key: "file" emit: { success: EMBEDS_FILE, failure: EMBEDS_FAILED } })
       EMBEDS_START -> reading when (and (not @payload.stdin) (os/path-is-absolute @payload.file))
-        (os/read-file (str/concat "/" (str/slice @payload.file 1 (str/len @payload.file))) { key: "file" emit: { success: EMBEDS_FILE, failure: EMBEDS_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @payload.file)) { key: "file" emit: { success: EMBEDS_FILE, failure: EMBEDS_FAILED } })
     }
 
     state reading {

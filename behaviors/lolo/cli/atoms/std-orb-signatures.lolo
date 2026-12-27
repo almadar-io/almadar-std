@@ -1,11 +1,15 @@
 app std-orb-signatures [
   version: "1.0.0",
   inbound: ["cli-signatures"],
-  fs: { cwd: "**": [read, write], cwd: "node_modules/@almadar/core/**": [read], cwd: "node_modules/@almadar/std/**": [read], "/**": [write] },
-  description: "std-orb-signatures — the `orb signatures [--out FILE]` command (spec/cli/orb-signatures.lolo; port of orbital-cli lib.rs print_lolo_signatures and commands/reference.rs everything()). It reads the installed language tables the way std-orb-reference does (constructs, validation codes and vocabulary from the file set @almadar/core declares under orbLanguage, plus its patterns registry; the operator table from the file @almadar/std declares as orbLanguage.operators) and answers one pretty JSON object { codes, constructs, operators, patterns, vocabulary }, sorted-key (canonical: every object's keys sorted, indented two spaces). --out FILE (relative to the directory the command runs in, or absolute) writes it there instead and reports `Wrote N bytes to FILE` on stderr (status 200, empty body). A flag it does not know, a repeated --out, a missing value or any word answers the usage (status 400, exit 2); an unreadable or missing table answers status 500 (exit 1) on stderr."
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read, write], "/**": [read, write], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-signatures — the `orb signatures [--out FILE]` command (spec/cli/orb-signatures.lolo; port of orbital-cli lib.rs print_lolo_signatures and commands/reference.rs everything()). It asks std-orb-language's engine (Packs, with std-semver as Versions) where the installed language is (the working directory's node_modules, each parent's, then ~/.orb/node_modules) and reads the tables under those roots (constructs, validation codes and vocabulary from the file set @almadar/core declares under orbLanguage, plus its patterns registry; the operator table from the file @almadar/std declares as orbLanguage.operators) and answers one pretty JSON object { codes, constructs, operators, patterns, vocabulary }, sorted-key (canonical: every object's keys sorted, indented two spaces). --out FILE (relative to the directory the command runs in, or absolute) writes it there instead and reports `Wrote N bytes to FILE` on stderr (status 200, empty body). A flag it does not know, a repeated --out, a missing value or any word answers the usage (status 400, exit 2); an unreadable or missing table answers status 500 (exit 1) on stderr."
 ]
 uses Spec from "almadar-std/orb-signatures"
 uses Args from "std/behaviors/std-args"
+uses Language from "std/behaviors/std-orb-language"
+uses Semver from "std/behaviors/std-semver"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type SigJson = string | number | boolean | [SigJson?] | Map string SigJson?
@@ -18,6 +22,9 @@ orbital OrbSignaturesOrbital {
   entity SignaturesRun [runtime] {
     id : string!
     out : string = ""
+    cwd : string = ""
+    coreRoot : string = ""
+    stdRoot : string = ""
     constructsPath : string = ""
     vocabularyPath : string = ""
     codesPath : string = ""
@@ -36,6 +43,24 @@ orbital OrbSignaturesOrbital {
     }
   }
 
+  trait Versions = Semver.traits.Semver {
+    listens {
+      Packs.LANG_SEMVER -> SEMVER_SATISFIES
+    }
+  }
+
+  trait Packs = Language.traits.OrbLanguageEngine {
+    listens {
+      SignaturesEngine.SIGNATURES_SCAN -> LANG_SCAN
+      LANG_SAT { requestId : string!  value : boolean! }
+        @description "std-semver's SEMVER_SATISFIED: the range check answered."
+      LANG_SAT_REFUSED { requestId : string!  operation : string!  reason : string! }
+        @description "std-semver's SEMVER_REFUSED: the range check refused."
+      Versions.SEMVER_SATISFIED -> LANG_SAT
+      Versions.SEMVER_REFUSED -> LANG_SAT_REFUSED
+    }
+  }
+
   trait OrbSignatures -> SignaturesRun {
     initial: ready
 
@@ -44,6 +69,7 @@ orbital OrbSignaturesOrbital {
       SIGNATURES_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
         (emit SIGNATURES_ANSWERED { status: 400, body: "", stderr: "usage: orb signatures [--out FILE]" })
       SIGNATURES_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
         (emit SIGNATURES_ARGS_PARSE { stage: "signatures" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "out" aliases: [] takesValue: true repeatable: false }] })
     }
 
@@ -52,7 +78,7 @@ orbital OrbSignaturesOrbital {
       SIGNATURES_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (> (array/len @payload.positionals) 0))
         (emit SIGNATURES_ANSWERED { status: 400, body: "", stderr: "usage: orb signatures [--out FILE]" })
       SIGNATURES_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 0))
-        (emit SIGNATURES_START { out: (default (array/first (default (object/get @payload.flags "out") [""])) "") })
+        (emit SIGNATURES_START { out: (default (array/first (default (object/get @payload.flags "out") [""])) ""), cwd: @entity.cwd })
     }
 
     state working {
@@ -78,6 +104,7 @@ orbital OrbSignaturesOrbital {
         @tier "internal"
       SIGNATURES_START {
         out : string!
+        cwd : string!
       }
         @description "Internal: print or write the catalog."
         @tier "internal"
@@ -111,9 +138,27 @@ orbital OrbSignaturesOrbital {
 
     state idle {
       INIT -> idle
-      SIGNATURES_START -> core
+      SIGNATURES_START -> scanning
         (set @entity.out @payload.out)
-        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/package.json" } { key: "core" emit: { success: SIGNATURES_CORE, failure: SIGNATURES_FAILED } })
+        (set @entity.cwd @payload.cwd)
+        (emit SIGNATURES_SCAN { cwd: @payload.cwd })
+    }
+
+    state scanning {
+      INIT -> scanning
+      LANG_SCAN_ANSWERED -> idle when (!= @payload.status 200)
+        (emit SIGNATURES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb signatures: " @payload.stderr) })
+      LANGUAGE_PACKS_DONE_HEARD -> unresolved when (or (= @payload.coreRoot "") (= @payload.stdRoot ""))
+      LANGUAGE_PACKS_DONE_HEARD -> core when (and (!= @payload.coreRoot "") (!= @payload.stdRoot ""))
+        (set @entity.coreRoot @payload.coreRoot)
+        (set @entity.stdRoot @payload.stdRoot)
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.coreRoot "package.json"))) { key: "core" emit: { success: SIGNATURES_CORE, failure: SIGNATURES_FAILED } })
+    }
+
+    state unresolved {
+      INIT -> unresolved
+      LANG_SCAN_ANSWERED -> idle
+        (emit SIGNATURES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb signatures: " @payload.body) })
     }
 
     state core {
@@ -125,11 +170,11 @@ orbital OrbSignaturesOrbital {
       SIGNATURES_CORE -> idle when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) null) (not (and (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "constructs") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "validationCodes") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "vocabulary") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "patterns") null))))
         (emit SIGNATURES_ANSWERED { status: 500, body: "", stderr: "Error: orb signatures: the installed @almadar/core declares no orbLanguage constructs, validationCodes, vocabulary and patterns" })
       SIGNATURES_CORE -> std when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) null) (and (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "constructs") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "validationCodes") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "vocabulary") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "patterns") null)))
-        (set @entity.constructsPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "constructs")))
-        (set @entity.codesPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "validationCodes")))
-        (set @entity.vocabularyPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "vocabulary")))
-        (set @entity.patternsPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "patterns")))
-        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/package.json" } { key: "std" emit: { success: SIGNATURES_STD, failure: SIGNATURES_FAILED } })
+        (set @entity.constructsPath (os/path-join @entity.coreRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "constructs")))
+        (set @entity.codesPath (os/path-join @entity.coreRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "validationCodes")))
+        (set @entity.vocabularyPath (os/path-join @entity.coreRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "vocabulary")))
+        (set @entity.patternsPath (os/path-join @entity.coreRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "patterns")))
+        (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot "package.json"))) { key: "std" emit: { success: SIGNATURES_STD, failure: SIGNATURES_FAILED } })
     }
 
     state std {
@@ -141,8 +186,8 @@ orbital OrbSignaturesOrbital {
       SIGNATURES_STD -> idle when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) null) (not (and (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "operators") null))))
         (emit SIGNATURES_ANSWERED { status: 500, body: "", stderr: "Error: orb signatures: the installed @almadar/std declares no orbLanguage operators" })
       SIGNATURES_STD -> constructs when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) null) (and (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "operators") null)))
-        (set @entity.operatorsPath (str/concat "node_modules/@almadar/std/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "operators")))
-        (os/read-file { anchor: "cwd" path: @entity.constructsPath } { key: "constructs" emit: { success: SIGNATURES_CONSTRUCTS, failure: SIGNATURES_FAILED } })
+        (set @entity.operatorsPath (os/path-join @entity.stdRoot (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigManifest) "orbLanguage") "operators")))
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.constructsPath)) { key: "constructs" emit: { success: SIGNATURES_CONSTRUCTS, failure: SIGNATURES_FAILED } })
     }
 
     state constructs {
@@ -153,7 +198,7 @@ orbital OrbSignaturesOrbital {
         (emit SIGNATURES_FAILED { error: (str/concat @entity.constructsPath " is not valid JSON") })
       SIGNATURES_CONSTRUCTS -> vocabulary when (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) null)
         (set @entity.constructs (default (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) @entity.constructs))
-        (os/read-file { anchor: "cwd" path: @entity.vocabularyPath } { key: "vocabulary" emit: { success: SIGNATURES_VOCABULARY, failure: SIGNATURES_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.vocabularyPath)) { key: "vocabulary" emit: { success: SIGNATURES_VOCABULARY, failure: SIGNATURES_FAILED } })
     }
 
     state vocabulary {
@@ -164,7 +209,7 @@ orbital OrbSignaturesOrbital {
         (emit SIGNATURES_FAILED { error: (str/concat @entity.vocabularyPath " is not valid JSON") })
       SIGNATURES_VOCABULARY -> codes when (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) null)
         (set @entity.vocabulary (default (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) @entity.vocabulary))
-        (os/read-file { anchor: "cwd" path: @entity.codesPath } { key: "codes" emit: { success: SIGNATURES_CODES, failure: SIGNATURES_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.codesPath)) { key: "codes" emit: { success: SIGNATURES_CODES, failure: SIGNATURES_FAILED } })
     }
 
     state codes {
@@ -175,7 +220,7 @@ orbital OrbSignaturesOrbital {
         (emit SIGNATURES_FAILED { error: (str/concat @entity.codesPath " is not valid JSON") })
       SIGNATURES_CODES -> operators when (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) null)
         (set @entity.codes (default (json/parse (default (bytes/to-string @payload.value.data) "") SigJson) @entity.codes))
-        (os/read-file { anchor: "cwd" path: @entity.operatorsPath } { key: "operators" emit: { success: SIGNATURES_OPERATORS, failure: SIGNATURES_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.operatorsPath)) { key: "operators" emit: { success: SIGNATURES_OPERATORS, failure: SIGNATURES_FAILED } })
     }
 
     state operators {
@@ -186,7 +231,7 @@ orbital OrbSignaturesOrbital {
         (emit SIGNATURES_FAILED { error: (str/concat @entity.operatorsPath " is not valid JSON") })
       SIGNATURES_OPERATORS -> patterns when (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigOperatorTable) null)
         (set @entity.operators (default (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigOperatorTable) "operators") @entity.operators))
-        (os/read-file { anchor: "cwd" path: @entity.patternsPath } { key: "patterns" emit: { success: SIGNATURES_PATTERNS, failure: SIGNATURES_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.patternsPath)) { key: "patterns" emit: { success: SIGNATURES_PATTERNS, failure: SIGNATURES_FAILED } })
     }
 
     state patterns {
@@ -202,7 +247,7 @@ orbital OrbSignaturesOrbital {
         (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string @entity.catalog) { key: "catalog" emit: { success: SIGNATURES_WRITTEN, failure: SIGNATURES_FAILED } })
       SIGNATURES_PATTERNS -> writing when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SigPatternTable) null) (!= @entity.out "") (os/path-is-absolute @entity.out))
         (set @entity.catalog (json/stringify { codes: @entity.codes, constructs: @entity.constructs, operators: @entity.operators, patterns: (object/get (json/parse (default (bytes/to-string @payload.value.data) "") SigPatternTable) "patterns"), vocabulary: @entity.vocabulary } { pretty: true sorted: true }))
-        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string @entity.catalog) { key: "catalog" emit: { success: SIGNATURES_WRITTEN, failure: SIGNATURES_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" @entity.out)) (bytes/from-string @entity.catalog) { key: "catalog" emit: { success: SIGNATURES_WRITTEN, failure: SIGNATURES_FAILED } })
     }
 
     state writing {
@@ -220,6 +265,9 @@ orbital OrbSignaturesOrbital {
         stderr : string
       }
         @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      SIGNATURES_SCAN { cwd : string! }
+        @description "Internal: ask the language scan for the installed roots."
         @tier "internal"
       SIGNATURES_FAILED {
         error : string
@@ -271,11 +319,18 @@ orbital OrbSignaturesOrbital {
     listens {
       SIGNATURES_START {
         out : string!
+        cwd : string!
       }
         @description "Print or write the catalog."
       OrbSignatures.SIGNATURES_START -> SIGNATURES_START
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500; otherwise body holds one row per language package."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string!  coreRoot : string!  stdRoot : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the compatible core and std roots, empty when there is none."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
     }
   }
 
-  page boot as OrbSignaturesPage -> OrbSignatures, ArgsCli, SignaturesEngine
+  page boot as OrbSignaturesPage -> OrbSignatures, ArgsCli, SignaturesEngine, Packs, Versions
 }

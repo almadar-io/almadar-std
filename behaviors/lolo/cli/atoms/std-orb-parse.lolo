@@ -109,7 +109,7 @@ orbital OrbParseOrbital {
         (os/read-file { anchor: "cwd" path: @payload.path } { key: "parse-file", emit: { success: PARSE_FILE, failure: PARSE_UNREAD } })
       PARSE_START -> reading when (os/path-is-absolute @payload.path)
         (set @entity.path @payload.path)
-        (os/read-file (str/concat "/" (str/slice @payload.path 1 (str/len @payload.path))) { key: "parse-file", emit: { success: PARSE_FILE, failure: PARSE_UNREAD } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @payload.path)) { key: "parse-file", emit: { success: PARSE_FILE, failure: PARSE_UNREAD } })
     }
 
     state reading {

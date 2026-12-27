@@ -96,7 +96,7 @@ orbital OrbFirestoreIndexesOrbital {
       FIRESTORE_INDEXES_RENDERED -> writing when (and (!= @entity.out "") (not (os/path-is-absolute @entity.out)))
         (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string @entity.text) { key: "write" emit: { success: FIRESTORE_INDEXES_WROTE, failure: FIRESTORE_INDEXES_FAILED } })
       FIRESTORE_INDEXES_RENDERED -> writing when (and (!= @entity.out "") (os/path-is-absolute @entity.out))
-        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string @entity.text) { key: "write" emit: { success: FIRESTORE_INDEXES_WROTE, failure: FIRESTORE_INDEXES_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" @entity.out)) (bytes/from-string @entity.text) { key: "write" emit: { success: FIRESTORE_INDEXES_WROTE, failure: FIRESTORE_INDEXES_FAILED } })
     }
 
     state writing {

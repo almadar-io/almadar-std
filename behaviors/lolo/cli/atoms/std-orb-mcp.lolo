@@ -295,7 +295,7 @@ orbital OrbMcpOrbital {
       MCP_RUN -> working when (and (or (= @entity.tool "format") (= @entity.tool "play")) (not (os/path-is-absolute (default (object/get @entity.args "path") ""))))
         (os/read-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } { key: "source" emit: { success: MCP_FILE, failure: MCP_TOOL_FAILED } })
       MCP_RUN -> working when (and (or (= @entity.tool "format") (= @entity.tool "play")) (os/path-is-absolute (default (object/get @entity.args "path") "")))
-        (os/read-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) { key: "source" emit: { success: MCP_FILE, failure: MCP_TOOL_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" (default (object/get @entity.args "path") ""))) { key: "source" emit: { success: MCP_FILE, failure: MCP_TOOL_FAILED } })
       MCP_FILE -> working when (= (bytes/to-string @payload.value.data) null)
         (emit MCP_TOOL_FAILED { error: "the file is not text" })
       MCP_FILE -> working when (and (!= (bytes/to-string @payload.value.data) null) (!= @entity.tool "format"))
@@ -313,7 +313,7 @@ orbital OrbMcpOrbital {
         (os/write-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
       MCP_PRINTED -> working when (and (= (object/get @entity.args "write") true) (os/path-is-absolute (default (object/get @entity.args "path") "")))
         (set @entity.source @payload.value)
-        (os/write-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" (default (object/get @entity.args "path") ""))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
       MCP_FORMAT_WRITTEN -> working
         (emit MCP_TOOL_DONE { result: { source: @entity.source } })
       MCP_RUN -> working when (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference"] @entity.tool)

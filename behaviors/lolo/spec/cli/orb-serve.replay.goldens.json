@@ -3730,6 +3730,106 @@
       "entity": {
         "path": "/w"
       }
+    },
+    {
+      "id": "a Windows working directory keeps --client-dir inside it and spells both with /",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {
+              "client-dir": [
+                "dist"
+              ]
+            },
+            "positionals": [
+              "C:\\w\\a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SERVE_START",
+                "payload": {
+                  "cwd": "C:\\w",
+                  "path": "C:/w/a.lolo",
+                  "portText": "3030",
+                  "portOk": true,
+                  "host": "127.0.0.1",
+                  "hasClient": true,
+                  "clientDir": "C:/w/dist",
+                  "clientGiven": "dist",
+                  "clientInside": true,
+                  "noEmulators": false,
+                  "flagged": true,
+                  "rateLimit": false,
+                  "clean": false,
+                  "seed": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "path": "C:\\w"
+      }
+    },
+    {
+      "id": "control: a unix client dir outside the working directory stays outside",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {
+              "client-dir": [
+                "/other/dist"
+              ]
+            },
+            "positionals": [
+              "a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SERVE_START",
+                "payload": {
+                  "cwd": "/w",
+                  "path": "/w/a.lolo",
+                  "portText": "3030",
+                  "portOk": true,
+                  "host": "127.0.0.1",
+                  "hasClient": true,
+                  "clientDir": "/other/dist",
+                  "clientGiven": "/other/dist",
+                  "clientInside": false,
+                  "noEmulators": false,
+                  "flagged": true,
+                  "rateLimit": false,
+                  "clean": false,
+                  "seed": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "entity": {
+        "path": "/w"
+      }
     }
   ]
 }

@@ -145,11 +145,11 @@ orbital OrbTailwindContentOrbital {
       TAILWIND_BUILT -> writing when (and (not @entity.check) (not (os/path-is-absolute @entity.out)))
         (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string (str/concat (str/join @entity.tokens "\n") "\n")) { key: "tailwind" emit: { success: TAILWIND_WRITTEN, failure: TAILWIND_WRITE_FAILED } })
       TAILWIND_BUILT -> writing when (and (not @entity.check) (os/path-is-absolute @entity.out))
-        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string (str/concat (str/join @entity.tokens "\n") "\n")) { key: "tailwind" emit: { success: TAILWIND_WRITTEN, failure: TAILWIND_WRITE_FAILED } })
+        (os/write-file (str/concat "/" (os/path-relative "/" @entity.out)) (bytes/from-string (str/concat (str/join @entity.tokens "\n") "\n")) { key: "tailwind" emit: { success: TAILWIND_WRITTEN, failure: TAILWIND_WRITE_FAILED } })
       TAILWIND_BUILT -> checking when (and @entity.check (not (os/path-is-absolute @entity.out)))
         (os/read-file { anchor: "cwd" path: @entity.out } { key: "tailwind" emit: { success: TAILWIND_READ, failure: TAILWIND_READ_FAILED } })
       TAILWIND_BUILT -> checking when (and @entity.check (os/path-is-absolute @entity.out))
-        (os/read-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) { key: "tailwind" emit: { success: TAILWIND_READ, failure: TAILWIND_READ_FAILED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.out)) { key: "tailwind" emit: { success: TAILWIND_READ, failure: TAILWIND_READ_FAILED } })
     }
 
     state checking {

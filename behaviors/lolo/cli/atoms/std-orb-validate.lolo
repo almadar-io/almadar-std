@@ -219,7 +219,7 @@ orbital OrbValidateOrbital {
         (set @entity.since (default @payload.since ""))
         (set @entity.sourcePath @payload.path)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
-        (os/read-file (str/concat "/" (str/slice @entity.sourcePath 1 (str/len @entity.sourcePath))) { key: "cut", emit: { success: VALIDATE_CUT_FILE, failure: VALIDATE_CUT_UNREAD } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.sourcePath)) { key: "cut", emit: { success: VALIDATE_CUT_FILE, failure: VALIDATE_CUT_UNREAD } })
     }
 
 
@@ -227,7 +227,7 @@ orbital OrbValidateOrbital {
       INIT -> sinceReading
       VALIDATE_SINCE_FILE -> cutting when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport) null) (> (array/len @entity.only) 0))
         (set @entity.sinceKeys (let ((rep (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport))) (array/map (array/concat (object/get @rep "errors" []) (object/get @rep "warnings" [])) (fn f (str/join [(object/get @f "code" ""), (str/replace-pattern (str/replace-pattern (object/get @f "path" "") "\\[\\d+ \\(" "[") "\\)\\]" "]"), (str/replace-pattern (object/get @f "message" "") " \\(\\d+ downstream findings? suppressed: [^)]*\\)$" ""), (object/get @f "entity" ""), (object/get @f "field" "")] "\n")))))
-        (os/read-file (str/concat "/" (str/slice @entity.sourcePath 1 (str/len @entity.sourcePath))) { key: "cut", emit: { success: VALIDATE_CUT_FILE, failure: VALIDATE_CUT_UNREAD } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.sourcePath)) { key: "cut", emit: { success: VALIDATE_CUT_FILE, failure: VALIDATE_CUT_UNREAD } })
       VALIDATE_SINCE_FILE -> linting when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport) null) (= (array/len @entity.only) 0))
         (set @entity.sinceKeys (let ((rep (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport))) (array/map (array/concat (object/get @rep "errors" []) (object/get @rep "warnings" [])) (fn f (str/join [(object/get @f "code" ""), (str/replace-pattern (str/replace-pattern (object/get @f "path" "") "\\[\\d+ \\(" "[") "\\)\\]" "]"), (str/replace-pattern (object/get @f "message" "") " \\(\\d+ downstream findings? suppressed: [^)]*\\)$" ""), (object/get @f "entity" ""), (object/get @f "field" "")] "\n")))))
         (emit LINT_RUN { file: @entity.file })

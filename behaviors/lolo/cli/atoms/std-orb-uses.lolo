@@ -118,7 +118,7 @@ orbital OrbUsesOrbital {
       USES_START -> reading
         (set @entity.located ?located)
         (set @entity.path (default (if (os/path-is-absolute @payload.file) (os/path-normalize @payload.file) (os/path-join @payload.cwd @payload.file)) ""))
-        (os/read-file (str/concat "/" (str/slice @entity.path 1 (str/len @entity.path))) { key: "file" emit: { success: USES_FILE, failure: USES_REFUSED } })
+        (os/read-file (str/concat "/" (os/path-relative "/" @entity.path)) { key: "file" emit: { success: USES_FILE, failure: USES_REFUSED } })
     }
 
     state reading {

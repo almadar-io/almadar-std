@@ -127,7 +127,7 @@ orbital OrbResolveOrbital {
         (set @entity.toDir (os/path-dir @entity.output))
         (set @entity.lazyRefs (array/map (default (object/get (default @payload.value.program { lazyPages: [] }) "lazyPages") []) (fn p @p.orbRef)))
         (set @entity.copyIndex 0)
-        (os/copy (str/concat "/" (str/slice (default @payload.value.programPath "") 1 (str/len (default @payload.value.programPath "")))) (str/concat "/" (str/slice @entity.output 1 (str/len @entity.output))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
+        (os/copy (str/concat "/" (os/path-relative "/" (default @payload.value.programPath ""))) (str/concat "/" (os/path-relative "/" @entity.output)) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
       RESOLVE_RESOLVED -> idle when (not @entity.written)
         (emit RESOLVE_ANSWERED { status: 200, body: (object/get @payload.value "text") })
       RESOLVE_REFUSED -> idle
@@ -137,11 +137,11 @@ orbital OrbResolveOrbital {
     state copying {
       INIT -> copying
       RESOLVE_COPIED -> copying when (< @entity.copyIndex (array/len @entity.lazyRefs))
-        (os/mkdir (str/concat "/" (str/slice (os/path-dir (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))) 1 (str/len (os/path-dir (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")))))) true { key: "copy" emit: { success: RESOLVE_DIR_MADE, failure: RESOLVE_REFUSED } })
+        (os/mkdir (str/concat "/" (os/path-relative "/" (os/path-dir (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))))) true { key: "copy" emit: { success: RESOLVE_DIR_MADE, failure: RESOLVE_REFUSED } })
       RESOLVE_COPIED -> idle when (>= @entity.copyIndex (array/len @entity.lazyRefs))
         (emit RESOLVE_ANSWERED { status: 200, body: "" })
       RESOLVE_DIR_MADE -> copying
-        (os/copy (str/concat "/" (str/slice (os/path-join @entity.fromDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")) 1 (str/len (os/path-join @entity.fromDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))))) (str/concat "/" (str/slice (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")) 1 (str/len (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) ""))))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
+        (os/copy (str/concat "/" (os/path-relative "/" (os/path-join @entity.fromDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")))) (str/concat "/" (os/path-relative "/" (os/path-join @entity.toDir (default (array/nth @entity.lazyRefs @entity.copyIndex) "")))) { key: "copy" emit: { success: RESOLVE_COPIED, failure: RESOLVE_REFUSED } })
         (set @entity.copyIndex (+ @entity.copyIndex 1))
       RESOLVE_REFUSED -> idle
         (emit RESOLVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
