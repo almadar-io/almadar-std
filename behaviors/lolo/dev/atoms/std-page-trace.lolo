@@ -13,6 +13,9 @@ type PageTraceJson = string | number | boolean | [PageTraceJson?] | Map string P
 type PageTraceRequest = { orbital : string!, trait : string!, from : string!, event : string!, payload : Map string PageTraceJson?, now : number? }
 type PageTraceStep = { entityId : string?, request : PageTraceRequest! }
 type PageTraceDispatch = { seq : number!, outcomes : [PageTraceOutcome]!, steps : [PageTraceStep]? }
+type PageTracePass = { name : string!, count : number!, ns : number! }
+;; one submission as the graphics card ran it: a drawn picture, or a job a program sent with gpu/submit
+type PageTraceGraphics = { kind : "picture" | "job"!, startNs : number!, ns : number!, passes : [PageTracePass]!, untimed : number! }
 type PageMountedState = { name : string!, isInitial : boolean!, isTerminal : boolean! }
 type PageMountedTransition = { index : number!, from : [string]!, to : string!, event : string!, guarded : boolean!, emits : [string]! }
 type PageMountedListen = { event : string!, triggers : string? }
@@ -73,7 +76,9 @@ orbital PageTraceOrbital {
       INIT -> closed
       PAGE_TRACE_ITEM -> live when (!= ?value.dispatch null)
         (emit PAGE_TRACED { key: @entity.key, dispatch: (as ?value.dispatch PageTraceDispatch) })
-      PAGE_TRACE_ITEM -> live when (= ?value.dispatch null)
+      PAGE_TRACE_ITEM -> live when (!= ?value.graphics null)
+        (emit PAGE_GRAPHICS { key: @entity.key, graphics: (as ?value.graphics PageTraceGraphics) })
+      PAGE_TRACE_ITEM -> live when (and (= ?value.dispatch null) (= ?value.graphics null))
       PAGE_TRACE_STREAM_FAILED -> closed
         (if (> (array/len @entity.browser) 0) (cancel-call (str/concat @entity.key "-browser")) null)
         (if (> (array/len @entity.server) 0) (cancel-call (str/concat @entity.key "-server")) null)
@@ -100,6 +105,12 @@ orbital PageTraceOrbital {
         dispatch : PageTraceDispatch!
       }
         @description "One dispatch of the followed page, with each traced trait's move and, when asked, its cost."
+        @tier "domain"
+      PAGE_GRAPHICS -> external {
+        key : string!
+        graphics : PageTraceGraphics!
+      }
+        @description "What one picture or one gpu/submit job of the page cost the graphics card, pass by pass, dearest first; only when cost is asked and the card can time its passes."
         @tier "domain"
       PAGE_TRACE_FAILED -> external {
         key : string!
@@ -135,10 +146,10 @@ orbital PageTraceOrbital {
       }
         @tier "internal"
       PAGE_TRACE_ITEM {
-        value : { type : string?, dispatch : PageTraceDispatch? }!
+        value : { type : string?, dispatch : PageTraceDispatch?, graphics : PageTraceGraphics? }!
         key : string
       }
-        @description "One message of the trace stream: a dispatch the kernel traced, or the stream's own attached or disconnected notice, which carries no dispatch and is not forwarded."
+        @description "One message of the trace stream: a dispatch the kernel traced, what a picture or job cost the graphics card, or the stream's own attached or disconnected notice, which carries neither and is not forwarded."
         @tier "internal"
       PAGE_TRACE_STREAM_FAILED {
         error : string!

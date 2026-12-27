@@ -13,6 +13,8 @@ type PerfStepCost = { startNs : number!, ns : number!, allocs : number!, allocBy
 type PerfTracedOutcome = { trait : string!, from : string!, to : string!, event : string?, executed : boolean!, cost : PerfStepCost? }
 type PerfTracedDispatch = { seq : number!, outcomes : [PerfTracedOutcome]! }
 type PerfFoldOutcome = { trait : string!, event : string?, cost : PerfStepCost? }
+type PerfPass = { name : string!, count : number!, ns : number! }
+type PerfGraphics = { kind : "picture" | "job"!, startNs : number!, ns : number!, passes : [PerfPass]!, untimed : number! }
 type PerfCostRanked = { site : string!, trait : string!, event : string!, op : string!, count : number!, totalNs : number!, maxNs : number!, p50Ns : number!, p95Ns : number!, allocs : number!, allocBytes : number! }
 
 ;; the shapes of std-trace-cost's OPS_CLOSED and FIGURES_CHANGED
@@ -83,6 +85,9 @@ orbital PerfReportOrbital {
           (emit PERF_REPORTED { window: @entity.windows, windowMs: ?windowMs, host: ?rows, steps: [], unmeasured: 0 }))
       PERF_TRACED -> ready
         (emit PERF_FOLD { site: "page", outcomes: (array/map (array/filter ?dispatch.outcomes (fn o @o.executed)) (fn o (as { trait: @o.trait, event: @o.event, cost: @o.cost } PerfFoldOutcome))) })
+      ;; a pass is one row under its picture or job: its count is submissions, its time the card's for all passes of that name
+      PERF_GRAPHICS -> ready
+        (emit PERF_FOLD { site: "graphics", outcomes: (array/map ?graphics.passes (fn p (as { trait: ?graphics.kind, event: @p.name, cost: { startNs: ?graphics.startNs, ns: @p.ns, allocs: 0, allocBytes: 0 } } PerfFoldOutcome))) })
       PERF_COST -> ready
         (emit PERF_REPORTED { window: @entity.windows, windowMs: @entity.windowMs, host: @entity.host, steps: ?steps, unmeasured: ?unmeasured })
         (emit PERF_COST_RESET {})
@@ -129,11 +134,17 @@ orbital PerfReportOrbital {
         @description "One window of host timings, sent by the host only in its measuring mode. `steps` asks for the kernel's per-step table as well, which traces every dispatch and so adds its own cost to the kernel times."
         @synonyms "host timings, frame timings, performance sample"
       PerfReportPageTrace.PAGE_TRACED -> PERF_TRACED
+      PerfReportPageTrace.PAGE_GRAPHICS -> PERF_GRAPHICS
       PerfReportPageTrace.PAGE_TRACE_FAILED -> PERF_TRACE_FAILED
       PerfReportCost.COST_TABLE -> PERF_COST
       PERF_TRACED {
         key : string!
         dispatch : PerfTracedDispatch!
+      }
+        @tier "internal"
+      PERF_GRAPHICS {
+        key : string!
+        graphics : PerfGraphics!
       }
         @tier "internal"
       PERF_TRACE_FAILED {

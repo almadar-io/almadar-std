@@ -506,6 +506,70 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-picture-folds-each-pass-under-the-graphics-site",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_GRAPHICS",
+          "payload": {
+            "key": "perf",
+            "graphics": {
+              "kind": "picture",
+              "startNs": 7,
+              "ns": 900,
+              "passes": [
+                {
+                  "name": "scene3d lit",
+                  "count": 1,
+                  "ns": 600
+                },
+                {
+                  "name": "scene3d post",
+                  "count": 17,
+                  "ns": 300
+                }
+              ],
+              "untimed": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "PERF_FOLD",
+                "payload": {
+                  "site": "graphics",
+                  "outcomes": [
+                    {
+                      "trait": "picture",
+                      "event": "scene3d lit",
+                      "cost": {
+                        "startNs": 7,
+                        "ns": 600,
+                        "allocs": 0,
+                        "allocBytes": 0
+                      }
+                    },
+                    {
+                      "trait": "picture",
+                      "event": "scene3d post",
+                      "cost": {
+                        "startNs": 7,
+                        "ns": 300,
+                        "allocs": 0,
+                        "allocBytes": 0
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
