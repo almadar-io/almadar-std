@@ -59,6 +59,7 @@ orbital PhysicsBodiesOrbital {
     fresh : [string] @description "Figures whose fresh start was asked for while a step was running." = []
     lastAt : number @description "The clock of the last step; -1 before the first." = -1
     beats : int @description "How many beats of the solver this step covers." = 1
+    small : int @description "How long each small step of this step is, in nanoseconds." = 0
     asked : [number] @description "The clocks of the steps under way, the oldest first." = []
     feltAt : number? @description "The clock of the step answered last."
     runs : [string] @description "What is under way on the graphics card, the oldest first: a step of the solver, or a between, which only moves what is drawn." = []
@@ -126,7 +127,7 @@ orbital PhysicsBodiesOrbital {
             (if (array/some @entity.cars (fn c (or (not (array/includes @loose @c.body)) (or (< (array/len @c.wheels) 2) (> (array/len @c.wheels) 8))))) "cars: the body is not there, or it has not 2 to 8 wheels"
             (if (array/some @entity.cars (fn c (array/some @c.wheels (fn w (or (<= @w.radius 0) (or (<= @w.travel 0) (or (<= @w.spring 0) (or (<= @w.heft 0) (<= @w.size 0))))))))) "cars: radius, travel, spring, heft and size of a wheel are more than 0"
             (if (> (array/reduce @entity.cars 0 (fn (n c) (+ @n (array/len @c.wheels)))) 128) "cars: at most 128 wheels in one world"
-            (if (> (array/len @entity.cars) 32) "cars: at most 32 in one world" (if (and @config.smooth (> @config.flights 1)) "smooth: one step at a time, so flights is 1" "")))))))))))))))))))
+            (if (> (array/len @entity.cars) 32) "cars: at most 32 in one world" (if (and @config.smooth (> @config.flights 1)) "smooth: one step at a time, so flights is 1" (if (and @config.smooth @config.exactTime) "exactTime: it draws every step at once, so smooth is off" ""))))))))))))))))))))
         (emit BODIES_CHECKED { })
       BODIES_CHECKED -> idle when (!= @entity.err "")
         (emit BODIES_FAILED { message: @entity.err })
@@ -224,8 +225,9 @@ orbital PhysicsBodiesOrbital {
             (set @entity.leap (or (not @entity.seen) (< (default ?at @entity.lastAt) @entity.lastAt)))
             (set @entity.seen true)
             (set @entity.beats (if (or (= ?at null) (or (< @entity.lastAt 0) (< (default ?at 0) @entity.lastAt))) 1 (math/max 1 (math/min (math/floor (/ 8 @config.smallSteps)) (math/round (default (/ (- (default ?at 0) @entity.lastAt) @config.stepMs) 1))))))
+            (set @entity.small (math/round (default (/ (* 1000000 (if (or (= ?at null) (or (< @entity.lastAt 0) (or (< (default ?at 0) @entity.lastAt) (>= (- (default ?at 0) @entity.lastAt) (* @config.stepMs (+ @entity.beats 0.5)))))) @config.stepMs (default (/ (- (default ?at 0) @entity.lastAt) @entity.beats) @config.stepMs))) @config.smallSteps) 0)))
             (set @entity.lastAt (default ?at -1))
-            (set @entity.aims (array/concat (list (* @entity.beats @config.smallSteps) (+ 6 (+ (* 8 (+ (array/len @cast) (if (> (array/len @entity.joints) 0) 1 0))) (* 2 (array/len @entity.drives)))) (if (and @config.smooth @entity.leap) 1 0) (if @config.smooth 1 0))
+            (set @entity.aims (array/concat (list (* @entity.beats @config.smallSteps) (+ 6 (+ (* 8 (+ (array/len @cast) (if (> (array/len @entity.joints) 0) 1 0))) (* 2 (array/len @entity.drives)))) (if (and @config.smooth @entity.leap) 1 0) (if @config.smooth 1 (if @config.exactTime (math/max 1000000 @entity.small) 0)))
               (array/map (array/concat
                 (array/flatten (array/map @entity.figures (fn (f i) (let ((a (default (array/find @aims (fn a (= @a.of @f.id))) { of: "", clip: "", seconds: 0, before: "", beforeSeconds: 0, share: 1, hold: 0, muscle: 0, fresh: false, x: 0, y: 0, z: 0, yaw: 0, held: [], blows: [] })) (m (default (array/find @entity.models (fn m (= @m.id @f.model))) { id: "", bodies: [], joints: [], things: [], skin: { bones: [], clips: [], keys: (bytes/from-string ""), binds: (bytes/from-string ""), tall: 1 } })) (mine (array/filter @entity.kept (fn b (= @b.of @f.id)))) (first (default (object/get (default (array/nth @entity.starts @i) {}) "first") 0)))
                   (let ((one (if (> (array/len @mine) 0) (default (object/get (default (array/nth @mine 0) {}) "blow") @still) @still)) (two (if (> (array/len @mine) 1) (default (object/get (default (array/nth @mine 1) {}) "blow") @still) @still)) (clips (array/map @m.skin.clips (fn c @c.name))) (parts (array/map @m.bodies (fn b @b.id))) (hands (array/map @m.things (fn t @t.id))))
@@ -450,6 +452,8 @@ orbital PhysicsBodiesOrbital {
         @description "How much memory the world takes on the graphics card, as the program's World struct lays it out."
       smooth : boolean = false
         @description "Whether what is drawn goes from one step to the next instead of jumping: after every answered step BODIES_BETWEEN says how much of the way is done. The picture is then up to one step behind the solver. For a graphics program with readback off, and flights 1. The first step, a clock wound back and a figure that starts afresh are drawn at once."
+      exactTime : boolean = false
+        @description "Whether a step covers exactly the time that passed, its beats longer or shorter than stepMs (a small step at least one millisecond), instead of whole beats: slowed time then moves on every step. The same scene may end differently on another machine, so a film leaves it off. Not together with smooth."
       touches : boolean = false
         @description "Whether every step also tells who was touched by what (BODIES_TOUCHED). It costs one more round on the graphics card in every small step and 32 bytes read back for each body."
     }
@@ -485,7 +489,7 @@ struct World { body : array<Body, 2048>, tie : array<Tie, 2048>, pose : array<ar
 // foot: how high the soles of a standing figure were last
 // plan, rows of four words, whole numbers written as f32: 0 bodies joints members things | 1 gravity xyz, one small step in seconds | 2 rows where bodies joints members things start | 3 height of the endless ground, 1 if there is one, drives, cars | 4 row of the first member's aim, row of the first drive, where bodies start in out, row of the cars
 // was, goes, after: what is drawn, where it was when the last step was answered, where that step put it, where the step under way puts it | leap: it does not go there, it is there
-// written anew for every play, whole numbers: 5 small steps in this play, row of the first car's goal, 1 if all is drawn at once or in job 16 the share of the way in millionths, 1 if what is drawn goes smoothly | then aims, drives, goals in millionths
+// written anew for every play, whole numbers: 5 small steps in this play, row of the first car's goal, 1 if all is drawn at once or in job 16 the share of the way in millionths, 1 if what is drawn goes smoothly, 0 if at once, more is at once too and how long one small step is in nanoseconds | then aims, drives, goals in millionths
 @group(0) @binding(1) var<storage, read> plan : array<vec4<u32>>;
 @group(0) @binding(2) var<storage, read_write> out : array<vec4<f32>>;
 @group(0) @binding(3) var<uniform> job : vec4<u32>;
@@ -493,6 +497,7 @@ const GRIP = 0.95; const FADE = 0.99; const GROW = 10.0; const CAP = 100.0; cons
 fn at4(i : u32) -> vec4<u32> { return vec4<u32>(vec4<i32>(bitcast<vec4<f32>>(plan[i]))); }
 fn f4(i : u32) -> vec4<f32> { return bitcast<vec4<f32>>(plan[i]); }
 fn fine(i : u32) -> vec4<f32> { return vec4<f32>(bitcast<vec4<i32>>(plan[i])) * 1e-6; }
+fn small() -> f32 { return select(f4(1u).w, f32(plan[5].w) * 1e-9, plan[5].w > 1u); }
 fn word(w : u32) -> f32 { return bitcast<f32>(plan[w / 4u][w % 4u]); }
 fn key4(w : u32) -> vec4<f32> { return vec4(word(w), word(w + 1u), word(w + 2u), word(w + 3u)); }
 fn key3(w : u32) -> vec3<f32> { return vec3(word(w), word(w + 1u), word(w + 2u)); }
@@ -570,8 +575,8 @@ fn put(r_ : Row) { var r = r_; if (used >= SL) { s.lost[r.a]++; return; } let j 
 // what this row pushed with in the step before, found by the pair and the nearest point
 fn recall(r_ : Row, stiff : f32) -> Row { var r = r_; r.k = vec4(stiff); var best = select(1e9, 0.0025, r.kind == 0); let own = u32(r.a) * SL; for (var i = own; i < own + SL; i++) { let o = s.old[i]; if (o.id.z == 0) { break; } if (o.id.x != r.b || o.id.y != r.kind) { continue; } let d = o.ra.xyz - r.ra.xyz; let l = dot(d, d); if (l < best) { best = l; r.lam = o.lam * (GRIP * FADE); r.k = vec4(clamp(o.k.xyz * FADE, vec3(stiff), vec3(CAP * stiff)), stiff); } } return r; }
 fn touch(a : i32, b : i32, ra : vec3<f32>, rb : vec3<f32>, n : vec3<f32>) { var r = Row(); r.a = a; r.b = b; r.kind = 0; r.ra = vec4(ra, 0.0); r.rb = vec4(rb, 0.0); r.n = vec4(n, 0.0); var mu = s.body[a].i.w; if (b >= 0) { mu = min(mu, s.body[b].i.w); } r.n.w = mu;
-  r = recall(r, 1.0 / (light(a) + light(b)) / (f4(1u).w * f4(1u).w)); var c = place(a, ra) - place(b, rb); r.c0 = vec4(transpose(side(n)) * c, 0.0); r.c0.x += room; put(r); }
-fn near(a : i32, b : i32) -> f32 { var v = s.body[a].v.xyz; var most = length(s.body[a].w.xyz) * s.body[a].ax.w; if (b >= 0) { v -= s.body[b].v.xyz; most += length(s.body[b].w.xyz) * s.body[b].ax.w; } return NEAR + min((length(v) + most) * f4(1u).w, 0.4); }
+  r = recall(r, 1.0 / (light(a) + light(b)) / (small() * small())); var c = place(a, ra) - place(b, rb); r.c0 = vec4(transpose(side(n)) * c, 0.0); r.c0.x += room; put(r); }
+fn near(a : i32, b : i32) -> f32 { var v = s.body[a].v.xyz; var most = length(s.body[a].w.xyz) * s.body[a].ax.w; if (b >= 0) { v -= s.body[b].v.xyz; most += length(s.body[b].w.xyz) * s.body[b].ax.w; } return NEAR + min((length(v) + most) * small(), 0.4); }
 fn tips(k : i32, e : u32) -> vec3<f32> { return vec3(0.0, select(-s.body[k].h.y, s.body[k].h.y, e == 1u), 0.0); }
 fn pin(a : i32, b : i32, c : i32, k : i32, l : vec3<f32>, tight : f32) { let H = s.body[k].h.xyz; let q = clamp(l, -H, H); var n = l - q; let d = length(n); var on = q; let R = s.body[c].h.x; if (d - R > tight) { return; }
   if (d > 1e-6) { n /= d; } else { let o = H - abs(l); var i = 0u; if (o.y < o.x) { i = 1u; } if (o.z < o[i]) { i = 2u; } n = vec3(0.0); n[i] = select(-1.0, 1.0, l[i] > 0.0); on[i] = n[i] * H[i]; }
@@ -603,7 +608,7 @@ fn pair(a : i32, b : i32) {
   if (A.u.x == 0 && B.u.x == 0) { let l = nearest(A.x.xyz, A.q, A.h.y, B.x.xyz, B.q, B.h.y); if (l - A.h.x - B.h.x + room > tight || l < 1e-6) { return; } let pa = vec3(0.0, meet.x, 0.0); let pb = vec3(0.0, meet.y, 0.0); let n = (place(a, pa) - place(b, pb)) / l; touch(a, b, pa - turn(inv(A.q), n) * A.h.x, pb + turn(inv(B.q), n) * B.h.x, n); return; }
   if (A.u.x == 0) { round_(a, b, a, b, tight); return; } if (B.u.x == 0) { round_(a, b, b, a, tight); return; } boxes(a, b, d, tight);
 }
-fn rows(k : u32) { let i = i32(k); let B = s.body[k]; if (B.x.w == 0.0) { return; } let dt = f4(1u).w; let still = 1.0 / (dt * dt);
+fn rows(k : u32) { let i = i32(k); let B = s.body[k]; if (B.x.w == 0.0) { return; } let dt = small(); let still = 1.0 / (dt * dt);
   if (B.u.w >= 0) { let j = u32(B.u.w); let r_ = at4(2u).y + j * 6u; let ab = f4(r_); let a = i32(ab.x); let thing = (B.u.z & 4) != 0; if (!thing || (B.u.z & 8) != 0) { let t = s.tie[j]; let A = s.body[a]; let m = 1.0 / (light(i) + light(a)); let aim = at4(4u).x + 8u * u32(max(B.u.y, 0)); let part = u32(i32(i) - i32(f4(at4(2u).z + 4u * u32(max(B.u.y, 0)) + 2u).x)); let weak = select(1.0, fine(aim + 6u).w, part < 31u && ((plan[aim + 4u].w >> min(part, 31u)) & 1u) == 1u); let muscle = weak * select(fine(aim + 1u).z, 0.0, (B.u.z & 2) != 0 || f4(at4(2u).z + 4u * u32(max(B.u.y, 0))).y == 0.0); let mine = max(max(B.i.x, B.i.y), B.i.z); var heft = mine; if (A.x.w > 0.0) { let his = max(max(A.i.x, A.i.y), A.i.z); heft = mine * his / (mine + his); }
       var r = Row(); r.a = i; r.b = a; r.tie = i32(j); r.kind = 1; r.ra = vec4(f4(r_ + 2u).xyz, 0.0); r.rb = vec4(t.ra.xyz, 0.0); r = recall(r, m * still); r.ra.w = select(CAP * m * still, 1.0 / max(ab.z, 1e-12), ab.z > 0.0); r.k = vec4(min(r.k.xyz, vec3(r.ra.w)), r.k.w); r.c0 = vec4(place(i, r.ra.xyz) - place(a, r.rb.xyz), 0.0); put(r);
       if (thing || muscle > 0.0) { var d = Row(); d.a = i; d.b = a; d.tie = i32(j); d.kind = 2; d.n = t.rest; d.k = vec4(select(min(5000.0 / max(1.0 / (muscle * muscle) - 1.0, 1e-3), 50.0 * heft * still), 50.0 * heft * still, thing)); put(d); }
@@ -631,7 +636,7 @@ fn pull(r : Row, c : vec3<f32>) -> vec3<f32> { var f = r.k.xyz * c + r.lam.xyz;
   return f; }
 fn flip(m : mat3x3<f32>) -> mat3x3<f32> { let a = cross(m[1], m[2]); let b = cross(m[2], m[0]); let c = cross(m[0], m[1]); return transpose(mat3x3(a, b, c)) * (1.0 / dot(m[0], a)); }
 fn arrow(r : vec3<f32>) -> mat3x3<f32> { return mat3x3(vec3(0.0, r.z, -r.y), vec3(-r.z, 0.0, r.x), vec3(r.y, -r.x, 0.0)); }
-fn solve(k : i32) { let x = s.body[k].x; if (x.w == 0.0) { return; } let q = s.body[k].q; let qt = s.body[k].qt; let dt = f4(1u).w; let h = s.body[k].h.w / (dt * dt); let R = mat3x3(axis(k, 0u), axis(k, 1u), axis(k, 2u)); let i = s.body[k].i.xyz / (dt * dt);
+fn solve(k : i32) { let x = s.body[k].x; if (x.w == 0.0) { return; } let q = s.body[k].q; let qt = s.body[k].qt; let dt = small(); let h = s.body[k].h.w / (dt * dt); let R = mat3x3(axis(k, 0u), axis(k, 1u), axis(k, 2u)); let i = s.body[k].i.xyz / (dt * dt);
   let I = mat3x3(R[0] * i.x, R[1] * i.y, R[2] * i.z) * transpose(R); var L = mat3x3(vec3(h, 0.0, 0.0), vec3(0.0, h, 0.0), vec3(0.0, 0.0, h)); var X = mat3x3(vec3(0.0), vec3(0.0), vec3(0.0)); var C = I; var f = -h * (x.xyz - s.body[k].y.xyz); var t = -(I * differ(q, s.body[k].yq));
   let all_ = min(atomicLoad(&s.many[k]), ADJ); var open = 0u;
   for (var g = 0u; g < all_; g++) { let r = s.row[s.adj[u32(k) * ADJ + g]]; let first = r.a == k; let sg = select(-1.0, 1.0, first); let c = asks(r); let f3 = pull(r, c);
@@ -664,7 +669,7 @@ fn meets(own : i32, o : vec3<f32>, d : vec3<f32>, long : f32) -> array<vec4<f32>
 fn speed(k : i32, p : vec3<f32>) -> vec3<f32> { if (k < 0) { return vec3(0.0); } let b = s.body[k]; return b.v.xyz + cross(b.w.xyz, p - b.x.xyz); }
 fn give(k : i32, n : vec3<f32>, r : vec3<f32>) -> f32 { let c = turn(inv(s.body[k].q), cross(r, n)); return s.body[k].x.w + dot(c * c, 1.0 / max(s.body[k].i.xyz, vec3(1e-9))); }
 fn knock(k : i32, p : vec3<f32>, r : vec3<f32>) { s.body[k].v += vec4(p * s.body[k].x.w, 0.0); s.body[k].w += vec4(turn(s.body[k].q, turn(inv(s.body[k].q), cross(r, p)) / max(s.body[k].i.xyz, vec3(1e-9))), 0.0); }
-fn drive_(c : u32) { let row = at4(4u).w + 2u * c; let a = f4(row); let e = f4(row + 1u); let k = i32(a.x); let w0 = u32(a.y); let n = min(u32(a.z), 8u); let first = at4(4u).w + 2u * at4(3u).w; let dt = f4(1u).w; let B = s.body[k]; let ahead = turn(B.q, vec3(0.0, 0.0, 1.0)); let up = turn(B.q, vec3(0.0, 1.0, 0.0)); let left = cross(up, ahead);
+fn drive_(c : u32) { let row = at4(4u).w + 2u * c; let a = f4(row); let e = f4(row + 1u); let k = i32(a.x); let w0 = u32(a.y); let n = min(u32(a.z), 8u); let first = at4(4u).w + 2u * at4(3u).w; let dt = small(); let B = s.body[k]; let ahead = turn(B.q, vec3(0.0, 0.0, 1.0)); let up = turn(B.q, vec3(0.0, 1.0, 0.0)); let left = cross(up, ahead);
   // the driver: looks at the point he was given, turns towards it, keeps his speed and stops there when told to
   let goal = fine(plan[5].y + 2u * c); let rule = fine(plan[5].y + 2u * c + 1u); let to = vec3(goal.x, B.x.y, goal.y) - B.x.xyz; let far = length(to.xz); let now = dot(B.v.xyz, ahead); var base = 0.0; for (var i = 0u; i < n; i++) { for (var j = 0u; j < n; j++) { base = max(base, abs(f4(first + 3u * (w0 + i)).z - f4(first + 3u * (w0 + j)).z)); } }
   let along = dot(to, ahead); let aside = dot(to, left); var want = goal.z; if (goal.w > 0.0) { want = min(want, sqrt(2.0 * rule.x * max(along, 0.0))); } if (rule.y > 0.0) { want = 0.0; }
@@ -700,7 +705,7 @@ fn first_(a : u32, b : u32) -> bool { let x = mix_(a); let y = mix_(b); return x
 // a body in eight rows: place, shape | turn | speed, member | half sizes, mass | inertia, friction | bits, its joint, bounding radius | place at rest inside its member | turn there
 fn bind(j : u32) -> Tie { let r = at4(2u).y + j * 6u; let sw = f4(r + 4u); return Tie(vec4(f4(r + 1u).xyz, f4(r).z), f4(r + 3u), vec4(sw.z, f4(r + 1u).w, sw.x, f4(r).w), vec4(sw.w, f4(r + 2u).w, sw.y, 0.0)); }
 fn load(k : u32) { let r = at4(2u).x + 8u * k; var b = Body(); let p = f4(r); let e = f4(r + 5u); b.x = vec4(p.xyz, 0.0); b.q = f4(r + 1u); let v = f4(r + 2u); b.v = vec4(v.xyz, 0.0); b.o = b.v; b.h = f4(r + 3u); b.i = f4(r + 4u); if (b.h.w > 0.0) { b.x.w = 1.0 / b.h.w; } b.xt = b.x; b.qt = b.q; b.ax = vec4(p.xyz, e.z); b.aq = b.q; b.sx = f4(r + 6u); b.sq = f4(r + 7u); b.u = vec4(i32(p.w), i32(v.w), i32(e.x), i32(e.y)); s.body[k] = b; s.hue[k] = k % 4u; }
-fn draw(at : u32, v : vec4<f32>, now : bool) { if (plan[5].w == 0u) { out[at] = v; return; } s.after[at] = v; s.leap[at] = select(s.leap[at], 1u, now || plan[5].z == 1u); }
+fn draw(at : u32, v : vec4<f32>, now : bool) { if (plan[5].w != 1u) { out[at] = v; return; } s.after[at] = v; s.leap[at] = select(s.leap[at], 1u, now || plan[5].z == 1u); }
 fn show(n : u32) { let m = n; let mn = at4(0u).z; if (m < mn) { let at = at4(2u).z + m * 4u; let m0 = at4(at); let m1 = f4(at + 1u); let aim = at4(4u).x + 8u * m; let first = u32(m1.w);
     for (var i = 0u; i < m0.y; i++) { let row = m0.x + i * 4u; let up = i32(f4(row).w); var k = i32(f4(row + 2u).w); var w = s.pose[first + i]; if (k >= 0) { k += i32(at4(at + 2u).x); w = under(array(s.body[k].x, s.body[k].q), array(f4(row + 2u), f4(row + 3u))); } else if (up >= 0) { w = under(s.pose[first + u32(up)], mixed(m0, m1, aim, i)); } s.pose[first + i] = w;
       let bind = u32(m1.y) + 16u * i; let x = turn(w[1], key3(bind)); let y = turn(w[1], key3(bind + 4u)); let z = turn(w[1], key3(bind + 8u)); let t = turn(w[1], key3(bind + 12u)) + w[0].xyz / m1.z; for (var e = 0u; e < 3u; e++) { draw(3u * (first + i) + e, vec4(x[e], y[e], z[e], t[e]), fine(aim + 1u).w > 0.0); } } }
@@ -708,7 +713,7 @@ fn show(n : u32) { let m = n; let mn = at4(0u).z; if (m < mn) { let at = at4(2u)
   if (n < at4(0u).w) { let at = at4(2u).w + 3u * n; let t = f4(at); let b = s.body[u32(t.x)]; var w = under(array(b.x, b.q), array(f4(at + 1u), f4(at + 2u))); if (t.w >= 0.0) { let i = u32(t.w); let r = at4(4u).w + 2u * at4(3u).w + 3u * i; let m = f4(r); let e = s.wheel[i][0]; var c = 0u; for (var k = 1u; k < at4(3u).w; k++) { if (i >= u32(f4(at4(4u).w + 2u * k).y)) { c = k; } } let sw = select(0.0, s.car[c][0].x, f4(r + 2u).x > 0.0); w = under(under(array(b.x, b.q), array(vec4(m.xyz - vec3(0.0, e.z, 0.0), 0.0), mul(vec4(0.0, sin(sw * 0.5), 0.0, cos(sw * 0.5)), vec4(sin(e.x * 0.5), 0.0, 0.0, cos(e.x * 0.5))))), array(vec4(f4(at + 1u).xyz, 0.0), f4(at + 2u))); } let x = turn(w[1], vec3(1.0, 0.0, 0.0)); let y = turn(w[1], vec3(0.0, 1.0, 0.0)); let z = turn(w[1], vec3(0.0, 0.0, 1.0)); let o = u32(t.z); let own = b.u.y; var now = false; if (own >= 0 && (b.u.z & 12) != 4) { now = fine(at4(4u).x + 8u * u32(own) + 1u).w > 0.0; } for (var e = 0u; e < 3u; e++) { draw(o + e, vec4(x[e], y[e], z[e], w[0][e] / t.y), now); } draw(o + 3u, vec4(1.0), now); }
   if (n < at4(0u).x) { let o = at4(4u).z + 2u * n; var press = 0.0; let all_ = min(atomicLoad(&s.many[n]), ADJ); for (var g = 0u; g < all_; g++) { let r = s.row[s.adj[n * ADJ + g]]; if (r.kind == 0) { press -= r.lam.x; } } out[o] = vec4(s.body[n].x.xyz, press); out[o + 1u] = s.body[n].q; } }
 @compute @workgroup_size(64)
-fn main(@builtin(global_invocation_id) g : vec3<u32>) { let k = g.x; let n = at4(0u).x; let i = i32(k); let dt = f4(1u).w;
+fn main(@builtin(global_invocation_id) g : vec3<u32>) { let k = g.x; let n = at4(0u).x; let i = i32(k); let dt = small();
   switch job.x {
     case 0u: { if (k < n) { load(k); } if (k < at4(0u).z) { s.foot[k] = -1e9; } if (k < at4(0u).y) { s.tie[k] = bind(k); } if (k == 0u) { var c = 0; for (var j = 0u; j < n; j++) { if ((at4(at4(2u).x + 8u * j + 5u).x & 32u) != 0u && c < i32(BIG)) { s.big[c] = i32(j); c++; } } s.bigs = c; } }
     case 1u: { for (var c = k; c < CELLS; c += MOST) { atomicStore(&s.head[c], -1); } if (k >= n) { return; } atomicStore(&s.many[k], 0u); s.lost[k] = 0u; for (var j = k * SL; j < (k + 1u) * SL; j++) { let r = s.row[j]; if (r.k.w == 0.0) { s.old[j].id.z = 0; break; } s.old[j] = Old(vec4(r.b, r.kind, 1, 0), r.ra, r.lam, r.k); s.row[j].k.w = 0.0; } }
