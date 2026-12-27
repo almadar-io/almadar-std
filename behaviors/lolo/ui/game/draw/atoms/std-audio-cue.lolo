@@ -1,6 +1,6 @@
 app std-audio-cue [
   version: "1.0.0",
-  description: "Headless-ish sound driver: the SOLE writer of cue/cueSeq/music/muted/volume, rendered through the game-audio-cue atom, which plays the sounds this atom resolves. Intents: CUE plays a one-shot SFX by manifest key (cueSeq increments so the same key can re-fire), MUSIC crossfades to a looping track by key, STOP_MUSIC fades it out, MUTE/UNMUTE/TOGGLE_MUTE flip playback and emit AUDIO_MUTED, SET_VOLUME sets master volume, RESTART reseeds from config. The manifest and baseUrl are config, not runtime state, and are resolved here: the host only ever receives the resolved sound (cuePlay, musicPlay, autostart). Swap them per game by rebinding this atom's config, never by hand-authoring a second audio layer."
+  description: "Headless sound driver: the SOLE writer of cue/cueSeq/music/muted/volume. It resolves each sound here and asks the host to play it, so it draws nothing. Intents: CUE plays a one-shot SFX by manifest key (the same key can re-fire), MUSIC crossfades to a looping track by key, STOP_MUSIC fades it out, MUTE/UNMUTE/TOGGLE_MUTE silence and restore playback and emit AUDIO_MUTED, SET_VOLUME sets master volume, VOLUME the music and SFX channels, RESTART reseeds from config. The track belongs to the host: it plays on until another AudioCue starts (with its own track, or none) or the music is stopped. Swap the manifest and baseUrl per game by rebinding this atom's config, never by hand-authoring a second audio layer."
 ]
 orbital AudioCueOrbital {
   type SoundEntry = {
@@ -8,7 +8,6 @@ orbital AudioCueOrbital {
     volume : number
     loop : boolean
     poolSize : number
-    autostart : boolean
     crossfade : boolean
     crossfadeDurationMs : number
   }
@@ -39,55 +38,60 @@ orbital AudioCueOrbital {
         (set @entity.volume (math/clamp @config.initialVolume 0 1))
         (set @entity.musicVolume (math/clamp @config.initialMusicVolume 0 1))
         (set @entity.sfxVolume (math/clamp @config.initialSfxVolume 0 1))
-        (render-ui @config.slot {
-          cueSeq: @entity.cueSeq
-          cuePlay: (if (object/has (if @entity.worn @entity.wornManifest @config.manifest) @entity.cue) (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @entity.cue))) { key: @entity.cue, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (* (default @e.volume 1) @entity.sfxVolume), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }) { key: "", source: "", volume: 0, loop: false, poolSize: 1, fadeMs: 0 })
-          musicPlay: (if (object/has (if @entity.worn @entity.wornManifest @config.manifest) @entity.music) (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @entity.music))) { key: @entity.music, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (* (default @e.volume 1) @entity.musicVolume), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }) { key: "", source: "", volume: 0, loop: true, poolSize: 1, fadeMs: @config.stopFadeMs })
-          autostart: (array/map (array/filter (object/keys (if @entity.worn @entity.wornManifest @config.manifest)) (fn k (default (object/get (object/get (if @entity.worn @entity.wornManifest @config.manifest) @k) "autostart") false))) (fn k (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @k))) { key: @k, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (default @e.volume 1), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 })))
-          muted: @entity.muted
-          volume: @entity.volume
-          type: game-audio-cue
-        })
+        (emit AUDIO_TRACK {})
 
       CUE -> active when (and (not @entity.muted) (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?key))
         (set @entity.cue ?key)
         (set @entity.cueSeq (+ @entity.cueSeq 1))
+        (audio/play-sound (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) ?key))) { key: ?key, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (* (default @e.volume 1) @entity.sfxVolume @entity.volume), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }))
 
       MUSIC -> active when (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?key)
         (set @entity.music ?key)
+        (emit AUDIO_TRACK {})
 
       MUSIC_ROW -> active when (and (= ?action @config.playAction) (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?id))
         (set @entity.music ?id)
+        (emit AUDIO_TRACK {})
 
       MUSIC_ROW -> active when (= ?action @config.stopAction)
         (set @entity.music "")
+        (emit AUDIO_TRACK {})
 
       STOP_MUSIC -> active
         (set @entity.music "")
+        (emit AUDIO_TRACK {})
 
       MANIFEST_SET -> active
         (set @entity.wornManifest ?manifest)
         (set @entity.wornBaseUrl ?baseUrl)
         (set @entity.worn true)
+        (emit AUDIO_TRACK {})
 
       MUTE -> active
         (set @entity.muted true)
+        (when (not (= @entity.cue "")) (audio/stop-sound @entity.cue))
+        (emit AUDIO_TRACK {})
         (emit AUDIO_MUTED { muted: true })
 
       UNMUTE -> active
         (set @entity.muted false)
+        (emit AUDIO_TRACK {})
         (emit AUDIO_MUTED { muted: false })
 
       TOGGLE_MUTE -> active
         (set @entity.muted (not @entity.muted))
+        (when (and @entity.muted (not (= @entity.cue ""))) (audio/stop-sound @entity.cue))
+        (emit AUDIO_TRACK {})
         (emit AUDIO_MUTED { muted: @entity.muted })
 
       SET_VOLUME -> active
         (set @entity.volume (math/clamp ?volume 0 1))
+        (emit AUDIO_TRACK {})
 
       VOLUME -> active
         (set @entity.musicVolume (math/clamp ?music 0 1))
         (set @entity.sfxVolume (math/clamp ?sfx 0 1))
+        (emit AUDIO_TRACK {})
 
       RESTART -> active
         (set @entity.cue "")
@@ -97,6 +101,13 @@ orbital AudioCueOrbital {
         (set @entity.volume (math/clamp @config.initialVolume 0 1))
         (set @entity.musicVolume (math/clamp @config.initialMusicVolume 0 1))
         (set @entity.sfxVolume (math/clamp @config.initialSfxVolume 0 1))
+        (emit AUDIO_TRACK {})
+
+      AUDIO_TRACK -> active when (object/has (if @entity.worn @entity.wornManifest @config.manifest) @entity.music)
+        (audio/change-music (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @entity.music))) { key: @entity.music, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (if @entity.muted 0 (* (default @e.volume 1) @entity.musicVolume @entity.volume)), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }))
+
+      AUDIO_TRACK -> active
+        (audio/stop-music @config.stopFadeMs)
     }
 
     emits {
@@ -106,6 +117,8 @@ orbital AudioCueOrbital {
         @description "Mute state changed via MUTE/UNMUTE/TOGGLE_MUTE."
         @synonyms "mute-changed, sound-toggled"
         @tier "domain"
+      AUDIO_TRACK -> internal { }
+        @description "Ask the host for the current track at its current level."
     }
 
     listens {
@@ -147,12 +160,8 @@ orbital AudioCueOrbital {
     config {
       manifest : Map string SoundEntry = {}
         @label "Manifest"
-        @description "Sound definitions keyed by logical name — path(s), volume, loop, pooling, autostart, crossfade."
+        @description "Sound definitions keyed by logical name — path(s), volume, loop, pooling, crossfade."
         @tier "domain"
-      slot : slot = main
-        @label "Slot"
-        @description "The slot the headless audio element renders into: another slot than main when main holds a canvas page (a Rasm surface)."
-        @tier "presentation"
       baseUrl : string = ""
         @label "Base Url"
         @description "Prefix prepended to every manifest path."
@@ -191,6 +200,4 @@ orbital AudioCueOrbital {
         @tier "presentation"
     }
   }
-
-  page "/audio-cue" as AudioCuePage -> AudioCue [access: public]
 }

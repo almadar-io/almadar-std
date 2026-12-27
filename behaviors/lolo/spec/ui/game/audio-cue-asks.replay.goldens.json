@@ -1,0 +1,887 @@
+{
+  "atom": "../ui/game/draw/atoms/std-audio-cue.lolo",
+  "trait": "AudioCue",
+  "cases": [
+    {
+      "id": "a-cue-asks-the-host-to-play-the-sound",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CUE",
+          "payload": {
+            "key": "swing"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "cue": "swing",
+              "cueSeq": 1
+            },
+            "effects": [
+              {
+                "type": "audio/play-sound"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/play-sound",
+              "ok": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a-page-opens-with-its-declared-track",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "theme"
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-with-no-track-stops-the-one-before-it",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/stop-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stopping-the-music-asks-the-host-to-fade-it-out",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "STOP_MUSIC",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/stop-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "muting-stops-the-sound-last-cued-and-silences-the-track",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "CUE",
+          "payload": {
+            "key": "wind"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/play-sound"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/play-sound",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "MUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": true
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/stop-sound",
+              "ok": null
+            },
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNMUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": false
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-muting-with-nothing-cued-stops-no-sound",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "TOGGLE_MUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": true
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "TOGGLE_MUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": false
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-volume-change-reaches-the-playing-track",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "SET_VOLUME",
+          "payload": {
+            "volume": 0.2
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "volume": 0.2
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "VOLUME",
+          "payload": {
+            "music": 0.3,
+            "sfx": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "musicVolume": 0.3
+            },
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-manifest-handed-over-replaces-the-playing-track",
+      "config": {
+        "manifest": {
+          "swing": {
+            "path": "swing.ogg",
+            "volume": 0.5,
+            "poolSize": 3
+          },
+          "wind": {
+            "path": "wind.ogg",
+            "loop": true
+          },
+          "theme": {
+            "path": "theme.ogg",
+            "volume": 0.5,
+            "crossfadeDurationMs": 600
+          }
+        },
+        "baseUrl": "/sfx/",
+        "initialMusic": "theme"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/change-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/change-music"
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "MANIFEST_SET",
+          "payload": {
+            "baseUrl": "/new/",
+            "manifest": {
+              "swing": {
+                "path": "s.ogg"
+              }
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUDIO_TRACK"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "from": "active",
+          "event": "AUDIO_TRACK",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "audio/stop-music",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "audio/stop-music"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
