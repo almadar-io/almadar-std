@@ -1,0 +1,52 @@
+app std-physics-heft [
+  version: "1.0.0",
+  description: "std-physics-heft - weighs a solid made in slices along one line (a blade, a club, an oar, a hammer) and says how it handles, no I/O. HEFT_WEIGH { tag, hold, parts }: every part has a density and slices, each with its place along the line and the area of its cross-section; between two slices the area goes over evenly. HEFT_DONE says the whole mass, where it balances, its resistance to turning about that balance (own) and about the hand (swing), and where a blow leaves the hand unshaken (sweet, the centre of percussion for a turn about the hand). Metres, kilograms, kilograms per cubic metre and kg m2. The solid is taken as thin: turning about the line itself is not counted."
+]
+;; @capabilities "mass and balance of a weapon or tool, moment of inertia, swing weight, centre of percussion, sweet spot"
+
+type HeftSlice = { at : number!, area : number! }
+type HeftPart = { density : number!, slices : [HeftSlice]! }
+type HeftBit = { m : number!, at : number!, own : number! }
+
+orbital PhysicsHeftOrbital {
+  entity HeftRun [runtime] {
+    id : string!
+  }
+
+  trait PhysicsHeft -> @rebindable HeftRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HEFT_WEIGH -> idle
+        (let ((bits : [HeftBit] (array/flatten (array/map @payload.parts (fn p (let ((none : [HeftBit] [])) (array/flatten (array/map @p.slices (fn (a i)
+                (let ((b : HeftSlice (default (array/nth @p.slices (+ @i 1)) @a)))
+                  (let ((d : number (- @b.at @a.at)) (sum : number (+ @a.area @b.area)))
+                    (if (or (= @d 0) (<= @sum 0)) @none
+                      (let ((m : number (* @p.density (* (math/abs @d) (/ @sum 2)))) (u : number (default (/ (+ @a.area (* 2 @b.area)) (* 3 @sum)) 0)))
+                        (let ((one : [HeftBit] [{ m: @m, at: (+ @a.at (* @d @u)), own: (* @m (* (* @d @d) (- (default (/ (+ @a.area (* 3 @b.area)) (* 6 @sum)) 0) (* @u @u)))) }])) @one))))))))))))))
+          (let ((mass : number (array/reduce @bits 0 (fn (t b) (+ @t @b.m)))))
+            (if (<= @mass 0) (emit HEFT_FAILED { tag: @payload.tag, message: "heft: nothing to weigh" })
+              (let ((mid : number (default (/ (array/reduce @bits 0 (fn (t b) (+ @t (* @b.m @b.at)))) @mass) 0)))
+                (let ((own : number (array/reduce @bits 0 (fn (t b) (+ @t (+ @b.own (* @b.m (* (- @b.at @mid) (- @b.at @mid)))))))) (arm : number (- @mid @payload.hold)))
+                  (let ((swing : number (+ @own (* @mass (* @arm @arm)))))
+                    (emit HEFT_DONE { tag: @payload.tag, mass: @mass, balance: @mid, own: @own, swing: @swing, sweet: (if (= @arm 0) @payload.hold (+ @payload.hold (default (/ @swing (* @mass @arm)) 0))) })))))))
+    }
+
+    emits {
+      HEFT_DONE -> external { tag : string!, mass : number!, balance : number!, own : number!, swing : number!, sweet : number! }
+        @description "What it weighs and how it handles: balance and sweet are places along the line, own is about the balance, swing about the hand."
+        @tier "primary"
+      HEFT_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+    }
+
+    listens {
+      HEFT_WEIGH { tag : string!, hold : number!, parts : [HeftPart]! }
+        @description "Weigh a solid held at hold, a place along its line."
+        @synonyms "weapon weight, balance point, swing weight, moment of inertia"
+    }
+  }
+
+  page boot as PhysicsHeftPage -> PhysicsHeft
+}

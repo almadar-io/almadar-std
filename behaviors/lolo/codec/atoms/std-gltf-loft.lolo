@@ -1,0 +1,100 @@
+app std-gltf-loft [
+  version: "1.0.0",
+  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. It knows no object by name."
+]
+;; @capabilities "make a 3d model from outlines, loft, lathe, turned object, procedural glb, blade or shield mesh without a modelling tool"
+
+type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]! }
+type LoftSpan = { from : number!, count : number!, order : [number]! }
+
+orbital GltfLoftOrbital {
+  entity GltfLoftRun [runtime] {
+    id : string!
+    tag : string = ""
+    parts : [LoftPart] = []
+    spans : [LoftSpan] @description "Per part its first point, its points and its triangles, counted from its own first point." = []
+    err : string = ""
+  }
+
+  trait GltfLoft -> @rebindable GltfLoftRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_LOFT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.parts ?parts)
+        (set @entity.err (if (= (array/len ?parts) 0) "loft: no parts" (default (array/find (array/map ?parts (fn p
+          (let ((n : number (array/len (default (array/first @p.rings) []))))
+            (if (< (array/len @p.rings) 2) (str/concat "loft: " @p.name " needs two outlines")
+              (if (or (< @n 9) (!= (math/mod @n 3) 0)) (str/concat "loft: an outline of " @p.name " is not three points or more")
+                (if (array/some @p.rings (fn r (!= (array/len @r) @n))) (str/concat "loft: the outlines of " @p.name " differ in their number of points")
+                  (if (> (* @n (array/len @p.rings)) 196605) (str/concat "loft: more than 65535 points in " @p.name) ""))))))) (fn m (!= @m ""))) "")))
+        (set @entity.spans [])
+        (when (= @entity.err "")
+          (set @entity.spans (array/map (array/range 0 (array/len ?parts)) (fn i
+            (let ((p : LoftPart (default (array/nth ?parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] })))
+              (let ((n : number (default (/ (array/len (default (array/first @p.rings) [])) 3) 0)) (r : number (array/len @p.rings)))
+                { from: (array/sum (array/map (array/slice ?parts 0 @i) (fn o (/ (array/sum (array/map @o.rings (fn q (array/len @q)))) 3)))),
+                  count: (* @n @r),
+                  order: (array/concat
+                    (array/flatten (array/map (array/range 0 (- @r 1)) (fn k (array/flatten (array/map (array/range 0 @n) (fn a
+                      (let ((b : number (default (math/mod (+ @a 1) @n) 0)) (at : number (* @k @n)))
+                        [(+ @at @a), (+ @at @b), (+ @at (+ @n @b)), (+ @at @a), (+ @at (+ @n @b)), (+ @at (+ @n @a))])))))))
+                    (array/flatten (array/map (array/range 1 (- @n 1)) (fn a
+                      (let ((at : number (* (- @r 1) @n)))
+                        [0, (+ @a 1), @a, @at, (+ @at @a), (+ @at (+ @a 1))]))))) }))))))
+        (emit LOFT_CHECKED { })
+      LOFT_CHECKED -> idle when (!= @entity.err "")
+        (emit GLTF_LOFT_FAILED { tag: @entity.tag, message: @entity.err })
+      LOFT_CHECKED -> idle
+        (emit GLTF_LOFT_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @entity.parts (fn p (array/flatten @p.rings)))) })
+      GLTF_LOFT_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]))
+          (let ((points : bytes (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") @none)))))
+                (orders : [bytes] (array/map @entity.spans (fn s (let ((raw : bytes (bytes/concat (array/map @s.order (fn v (default (bytes/write-uint @v 2 "le") @none)))))) (if (= (math/mod (array/len @s.order) 2) 1) (bytes/concat [@raw, (default (bytes/write-uint 0 2 "le") @none)]) @raw)))))
+                (lows : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/min (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0))))))
+                (highs : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/max (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0)))))))
+            (let ((lens : [number] (array/concat [(bytes/length @points)] (array/map @orders (fn o (bytes/length @o))))) (bin : bytes (bytes/concat (array/concat [@points] @orders))) (kinds : [number] (array/range 0 (array/len @entity.spans))))
+              (let ((head : bytes (bytes/from-string (json/stringify {
+                    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+                    meshes: [{ primitives: (array/map @kinds (fn k { attributes: { POSITION: (* 2 @k) }, indices: (+ 1 (* 2 @k)), material: @k, mode: 4 })) }],
+                    materials: (array/map @entity.parts (fn p { name: @p.name, pbrMetallicRoughness: { baseColorFactor: @p.color, metallicFactor: @p.metallic, roughnessFactor: @p.roughness } })),
+                    accessors: (array/flatten (array/map @kinds (fn k (let ((s : LoftSpan (default (array/nth @entity.spans @k) { from: 0, count: 0, order: [] })))
+                      [{ bufferView: 0, byteOffset: (* 12 @s.from), componentType: 5126, count: @s.count, type: "VEC3", min: (default (array/nth @lows @k) []), max: (default (array/nth @highs @k) []) }, { bufferView: (+ 1 @k), byteOffset: 0, componentType: 5123, count: (array/len @s.order), type: "SCALAR" }])))),
+                    bufferViews: (array/map (array/range 0 (array/len @lens)) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })),
+                    buffers: [{ byteLength: (bytes/length @bin) }] }))))
+                (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
+                  (emit GLTF_LOFTED { tag: @entity.tag, triangles: (/ (array/sum (array/map @entity.spans (fn s (array/len @s.order)))) 3),
+                    min: (array/map @axis (fn a (default (array/min (array/map @lows (fn l (default (array/nth @l @a) 0)))) 0))),
+                    max: (array/map @axis (fn a (default (array/max (array/map @highs (fn l (default (array/nth @l @a) 0)))) 0))),
+                    data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) }))))))
+      GLTF_LOFT_REFUSED -> idle when (= ?tag @entity.tag)
+        (emit GLTF_LOFT_FAILED { tag: @entity.tag, message: (str/concat "loft: number " ?index ": " ?reason) })
+    }
+
+    emits {
+      GLTF_LOFT_ENCODE -> external { tag : string!, values : [number]! }
+        @description "For a std-f32's F32_ENCODE."
+        @tier "primary"
+      GLTF_LOFTED -> external { tag : string!, data : bytes!, min : [number]!, max : [number]!, triangles : number! }
+        @description "The model as a .glb, and how far it reaches along each axis."
+        @tier "primary"
+      GLTF_LOFT_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+      LOFT_CHECKED -> internal { }
+    }
+
+    listens {
+      GLTF_LOFT { tag : string!, parts : [LoftPart]! }
+        @description "Make this model. color is red, green, blue and alpha, 0 to 1, linear."
+        @synonyms "loft, lathe, extrude an outline, procedural mesh"
+      GLTF_LOFT_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
+        @description "The encoder's F32_ENCODED."
+      GLTF_LOFT_REFUSED { tag : string!, index : number!, reason : string! }
+        @description "The encoder's F32_REFUSED."
+    }
+  }
+
+  page boot as GltfLoftStart -> GltfLoft
+}

@@ -165,6 +165,10 @@ orbital RasmBoard3DOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_LIGHT -> ready
+      RASM_BOARD_BODIES_GONE -> ready
+        (set @entity.bodied [])
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_BODIES -> ready
         (set @entity.bodied (array/flatten (array/map ?slots (fn s (let ((key : string (if (= @s.thing null) @s.of (str/concat @s.of ":" @s.thing))) (none : [node] []))
           (array/flatten (array/map (array/concat [@key] (default (object/get @entity.wears @key) [])) (fn (look n) (let ((b : RasmBodied3D? (object/get @config.bodied @look null)))
@@ -295,7 +299,7 @@ orbital RasmBoard3DOrbital {
                 z: @config.z,
                 texts: [],
                 nodes: [(object/merge (object/merge (object/merge { type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
-                  scene: (object/merge (object/merge (object/merge (if (= @backdrop null) { backgroundColor: @lk.background } { background: { top: @backdrop.top, bottom: @backdrop.bottom } }) (if (= @mist null) {} { fog: { color: @mist.color, near: @mist.near, far: @mist.far } })) { shadows: (!= @lk.kind "neon"), post: (object/merge { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } } (if (= @vg null) {} { vignette: { offset: @vg.offset, darkness: @vg.darkness } })),
+                  scene: (object/merge (object/merge (object/merge (if (= @backdrop null) { backgroundColor: @lk.background } { background: { top: @backdrop.top, bottom: @backdrop.bottom } }) (if (= @mist null) {} { fog: { color: @mist.color, near: @mist.near, far: @mist.far } })) { shadows: (!= @lk.kind "neon"), post: (object/merge (if (> @lk.bloom 0) { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } } {}) (if (= @vg null) {} { vignette: { offset: @vg.offset, darkness: @vg.darkness } })),
                     camera: (object/merge (object/merge { mode: "perspective", pos: @view.pos, target: @view.target, controls: false } (if @orth { projection: "orthographic", height: (/ (default @cm.span @config.height) @zm) } { fov: @fv })) (let ((rl (if (and (= @m "down") (!= @entity.viewTurn 0)) (- (default @cm.roll 0) @entity.viewTurn) @cm.roll))) (if (= @rl null) {} { roll: @rl }))),
                     lighting: (object/merge (object/merge (object/merge (object/merge { ambient: { color: @ambientColor, intensity: @ambient }, directional: (if @centred { color: @sunColor, intensity: @key, position: [(+ @view.target.x (* @sun.x @sc)), (+ @view.target.z (* @sun.z @sc)), (+ @view.target.y (* @sun.y @sc))], target: [@view.target.x, @view.target.z, @view.target.y], shadowExtent: @config.shadowReach } { color: @sunColor, intensity: @key, position: [@sun.x, @sun.z, @sun.y] }) }
                       (if (= @hemi null) {} { hemisphere: { color: @hemi.color, groundColor: @hemi.groundColor, intensity: @hemi.intensity } }))
@@ -504,6 +508,8 @@ orbital RasmBoard3DOrbital {
         @synonyms "chase camera, follow camera, overview, top down, isometric, over the shoulder, first person, orbit, change view, zoom in, zoom out, field of view"
       RASM_BOARD_WEAR { of : string!  looks : [string]! }
         @description "Draw these models of `bodied` over the row `of` of RASM_BOARD_BODIES as well, moved by the same bones, from the next one on: a wound, a bandage, armour. The list replaces the one before; empty takes everything off."
+      RASM_BOARD_BODIES_GONE { }
+        @description "The solver is about to give its memory back: draw none of its bodies until the next RASM_BOARD_BODIES. A scene that still draws from memory that is gone stays black."
       RASM_BOARD_BODIES { buffer : GpuBuffer!  slots : [RasmBodySlot3D]! }
         @description "What a physics step on the graphics card left behind (std-physics-bodies' BODIES_SHOWN): each row named in `bodied` is drawn from that memory, its bones or its place, on the ground layout's axes, one cell a metre. The next one replaces it."
         @tier "domain"

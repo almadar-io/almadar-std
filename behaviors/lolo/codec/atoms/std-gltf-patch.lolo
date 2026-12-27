@@ -1,0 +1,186 @@
+app std-gltf-patch [
+  version: "1.0.0",
+  description: "std-gltf-patch — takes patches of skin off a rigged model (.glb), each as a small model of its own in one plain colour, on the same skeleton: a wound, a stain, a bandage, warpaint. Drawn over the model with the same bones it lies exactly on it. GLTF_PATCH { tag, data, patches, color, roughness } reads mesh 0 primitive 0 through a std-gltf-read (GLTF_PATCH_READ and GLTF_PATCH_DECODE are its GLTF_TAKE and GLTF_DECODE); a patch is the triangles held by a bone within radius of the middle of what that bone holds, with a ragged edge. A patch keeps every node, the whole skin and the model's own bounds, so it is placed and sized as the model is. Answers GLTF_PATCHED { tag, patches: [{ name, data, triangles }] } or GLTF_PATCH_FAILED { tag, message }. Units are model units."
+]
+;; @capabilities "wound on a character, blood stain, bandage, decal on a skinned mesh, take a piece of skin off a rigged glb model"
+
+type GpAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type GpBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type GpPrim = { attributes : Map string number, indices : number?, mode : number? }
+type GpMesh = { primitives : [GpPrim]! }
+type GpNode = { name : string?, mesh : number?, skin : number?, children : [number]?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type GpSkin = { joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type GpScene = { nodes : [number]? }
+type GpDoc = { scene : number?, scenes : [GpScene]?, accessors : [GpAccessor]?, bufferViews : [GpBufferView]?, meshes : [GpMesh]?, nodes : [GpNode]?, skins : [GpSkin]? }
+type GpField = { at : number!, count : number!, base : number!, stride : number!, row : number!, kind : number! }
+type GpValues = { index : number!, count : number!, components : number!, values : [number]! }
+type GpAsk = { name : string!, bone : string!, radius : number! }
+type GpCut = { name : string!, joint : number!, radius : number!, held : [number]!, x : number!, y : number!, z : number! }
+type GpPicked = { name : string!, tris : [number]!, verts : [number]! }
+type GpPatch = { name : string!, data : bytes!, triangles : number! }
+
+orbital GltfPatchOrbital {
+  entity GltfPatchRun [runtime] {
+    id : string!
+    tag : string = ""
+    data : bytes = ""
+    asks : [GpAsk] = []
+    color : [number] = []
+    roughness : number = 1
+    doc : GpDoc?
+    from : number @description "Where the binary part begins." = 0
+    pos : GpField = { at: -1, count: 0, base: 0, stride: 0, row: 0, kind: 0 }
+    joints : GpField = { at: -1, count: 0, base: 0, stride: 0, row: 0, kind: 0 }
+    weights : GpField = { at: -1, count: 0, base: 0, stride: 0, row: 0, kind: 0 }
+    order : GpField = { at: -1, count: 0, base: 0, stride: 0, row: 0, kind: 0 }
+    binds : GpField = { at: -1, count: 0, base: 0, stride: 0, row: 0, kind: 0 }
+    bones : [string] @description "The skin's bones by their place in it." = []
+    p : [number] = []
+    w : [number] = []
+    own : [number] @description "Four joints for every vertex." = []
+    idx : [number] = []
+    ends : [number] @description "The vertices furthest out along each axis: they keep the bounds." = []
+    cuts : [GpCut] = []
+    picked : [GpPicked] = []
+    err : string = ""
+  }
+
+  trait GltfPatch -> @rebindable GltfPatchRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_PATCH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.asks ?patches)
+        (set @entity.color ?color)
+        (set @entity.roughness (default ?roughness 1))
+        (set @entity.err "")
+        (emit GLTF_PATCH_READ { tag: ?tag, data: ?data })
+      GLTF_PATCH_OPENED -> idle when (= ?tag @entity.tag)
+        (let ((jl : number (default (bytes/read-uint @entity.data 12 4 "le") 0)))
+          (do
+            (set @entity.from (+ 28 @jl))
+            (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice @entity.data 20 (+ 20 @jl))) "") GpDoc))))
+        ;; only mesh 0 is patched: a node that shows another one must not name it in the patch
+        (when (!= @entity.doc null) (set @entity.doc (object/set @entity.doc "nodes" (array/map (default @entity.doc.nodes []) (fn n (if (= (default @n.mesh 0) 0) @n (object/omit @n ["mesh", "skin"])))))))
+        (emit GP_PLAN { })
+      GP_PLAN -> idle
+        (let ((as : [GpAccessor] (default @entity.doc.accessors [])) (vs : [GpBufferView] (default @entity.doc.bufferViews []))
+              (prim : GpPrim (default (array/first (default (object/get (default (array/first (default @entity.doc.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} }))
+              (skin : GpSkin (default (array/first (default @entity.doc.skins [])) { joints: [] })))
+          (let ((fields : [GpField] (array/map [(default (object/get (default @prim.attributes {}) "POSITION") -1), (default (object/get (default @prim.attributes {}) "JOINTS_0") -1), (default (object/get (default @prim.attributes {}) "WEIGHTS_0") -1), (default @prim.indices -1), (default @skin.inverseBindMatrices -1)] (fn at
+                  (let ((a : GpAccessor (default (if (< @at 0) null (array/nth @as @at)) { componentType: 0, count: 0, type: "" })))
+                    (let ((v : GpBufferView (default (if (= @a.bufferView null) null (array/nth @vs (default @a.bufferView 0))) { buffer: 0, byteLength: 0 }))
+                          (row : number (* (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4)) (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 (if (= @a.type "MAT4") 16 0)))))))
+                      { at: @at, count: @a.count, base: (+ @entity.from (+ (default @v.byteOffset 0) (default @a.byteOffset 0))), stride: (default @v.byteStride @row), row: @row, kind: @a.componentType }))))))
+            (do
+              (set @entity.pos (default (array/nth @fields 0) @entity.pos))
+              (set @entity.joints (default (array/nth @fields 1) @entity.joints))
+              (set @entity.weights (default (array/nth @fields 2) @entity.weights))
+              (set @entity.order (default (array/nth @fields 3) @entity.order))
+              (set @entity.binds (default (array/nth @fields 4) @entity.binds))
+              (set @entity.bones (array/map @skin.joints (fn j (default (object/get (default (array/nth (default @entity.doc.nodes []) @j) { }) "name") "")))))))
+        (let ((lost : GpAsk? (array/find @entity.asks (fn a (not (array/includes @entity.bones @a.bone))))))
+          (set @entity.err (if (or (!= @entity.pos.kind 5126) (!= @entity.pos.row 12)) "patch: mesh 0 has no float positions" (if (or (not (array/includes [5121, 5123] @entity.joints.kind)) (or (!= @entity.weights.kind 5126) (or (!= @entity.joints.count @entity.pos.count) (!= @entity.weights.count @entity.pos.count)))) "patch: mesh 0 does not bend with a skeleton" (if (not (array/includes [5123, 5125] @entity.order.kind)) "patch: mesh 0 has no indices" (if (!= @entity.binds.kind 5126) "patch: the skin has no inverse bind matrices" (if (< (array/len @entity.asks) 1) "patch: none asked for" (if (!= @lost null) (str/concat "patch: the skeleton has no bone named " @lost.bone) ""))))))))
+        (emit GP_PLANNED { })
+      GP_PLANNED -> idle when (!= @entity.err "")
+        (emit GLTF_PATCH_FAILED { tag: @entity.tag, message: @entity.err })
+      GP_PLANNED -> idle
+        (emit GLTF_PATCH_DECODE { tag: @entity.tag, accessors: [@entity.pos.at, @entity.weights.at] })
+      GLTF_PATCH_VALUES -> idle when (= ?tag @entity.tag)
+        (set @entity.p (default (object/get (default (array/nth ?accessors 0) { index: 0, count: 0, components: 0, values: [] }) "values") []))
+        (set @entity.w (default (object/get (default (array/nth ?accessors 1) { index: 0, count: 0, components: 0, values: [] }) "values") []))
+        (let ((size : number (/ @entity.joints.row 4)) (wide : number @entity.order.row))
+          (do
+            (set @entity.own (array/map (array/range 0 (* 4 @entity.joints.count)) (fn k (default (bytes/read-uint @entity.data (+ @entity.joints.base (+ (* (math/floor (/ @k 4)) @entity.joints.stride) (* (math/mod @k 4) @size))) @size "le") 0))))
+            (set @entity.idx (array/map (array/range 0 @entity.order.count) (fn k (default (bytes/read-uint @entity.data (+ @entity.order.base (* @k @entity.order.stride)) @wide "le") 0))))))
+        (set @entity.ends (array/flatten (array/map (array/range 0 3) (fn a
+          (let ((line : [number] (array/map (array/range 0 @entity.pos.count) (fn v (default (array/nth @entity.p (+ @a (* 3 @v))) 0)))))
+            [(array/indexOf @line (default (array/min @line) 0)), (array/indexOf @line (default (array/max @line) 0))])))))
+        (set @entity.cuts (array/map @entity.asks (fn a (let ((j : number (array/indexOf @entity.bones @a.bone)))
+          (let ((held : [number] (array/map (array/range 0 @entity.pos.count) (fn v (array/reduce (array/range 0 4) 0 (fn (n k) (if (= (default (array/nth @entity.own (+ @k (* 4 @v))) -1) @j) (+ @n (default (array/nth @entity.w (+ @k (* 4 @v))) 0)) @n)))))))
+            (let ((sum : number (array/sum @held)))
+              { name: @a.name, joint: @j, radius: @a.radius, held: @held,
+                x: (default (/ (array/reduce (array/range 0 @entity.pos.count) 0 (fn (n v) (+ @n (* (default (array/nth @held @v) 0) (default (array/nth @entity.p (* 3 @v)) 0))))) @sum) 0),
+                y: (default (/ (array/reduce (array/range 0 @entity.pos.count) 0 (fn (n v) (+ @n (* (default (array/nth @held @v) 0) (default (array/nth @entity.p (+ 1 (* 3 @v))) 0))))) @sum) 0),
+                z: (default (/ (array/reduce (array/range 0 @entity.pos.count) 0 (fn (n v) (+ @n (* (default (array/nth @held @v) 0) (default (array/nth @entity.p (+ 2 (* 3 @v))) 0))))) @sum) 0) }))))))
+        (emit GP_CUT { })
+      GP_CUT -> idle
+        (set @entity.picked (array/map @entity.cuts (fn c
+          (let ((per : number (default (/ 1 @c.radius) 0))) (let ((near : [boolean] (array/map (array/range 0 @entity.pos.count) (fn v (if (< (default (array/nth @c.held @v) 0) @config.leastHeld) false
+                  (let ((x : number (- (default (array/nth @entity.p (* 3 @v)) 0) @c.x)) (y : number (- (default (array/nth @entity.p (+ 1 (* 3 @v))) 0) @c.y)) (z : number (- (default (array/nth @entity.p (+ 2 (* 3 @v))) 0) @c.z)))
+                    (< (math/sqrt (+ (* @x @x) (+ (* @y @y) (* @z @z)))) (* @c.radius (- 1 (* @config.ragged (+ 0.5 (* 0.5 (* (math/sin (* (* 5 @x) @per)) (* (math/sin (+ 1 (* (* 7 @y) @per))) (math/sin (+ 2 (* (* 6 @z) @per)))))))))))))))))
+            (let ((tris : [number] (array/filter (array/range 0 (math/floor (/ @entity.order.count 3))) (fn t (and (default (array/nth @near (default (array/nth @entity.idx (* 3 @t)) -1)) false) (and (default (array/nth @near (default (array/nth @entity.idx (+ 1 (* 3 @t))) -1)) false) (default (array/nth @near (default (array/nth @entity.idx (+ 2 (* 3 @t))) -1)) false)))))))
+              { name: @c.name, tris: @tris, verts: (array/unique (array/concat @entity.ends (array/flatten (array/map @tris (fn t [(default (array/nth @entity.idx (* 3 @t)) 0), (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0), (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0)]))))) }))))))
+        (set @entity.err (let ((bare : GpPicked? (array/find @entity.picked (fn c (= (array/len @c.tris) 0)))) (vast : GpPicked? (array/find @entity.picked (fn c (> (array/len @c.verts) 65535))))) (if (!= @bare null) (str/concat "patch: nothing of the model lies within " @bare.name) (if (!= @vast null) (str/concat "patch: more than 65535 points in " @vast.name) ""))))
+        (emit GP_PICKED { })
+      GP_PICKED -> idle when (!= @entity.err "")
+        (emit GLTF_PATCH_FAILED { tag: @entity.tag, message: @entity.err })
+      GP_PICKED -> idle
+        (emit GLTF_PATCHED { tag: @entity.tag, patches: (array/map @entity.picked (fn c
+          (let ((none : bytes (bytes/from-string "")) (nv : number (array/len @c.verts)) (seat : Map string number (array/reduce (array/range 0 (array/len @c.verts)) {} (fn (m k) (object/set @m (str/concat "" (default (array/nth @c.verts @k) 0)) @k)))))
+            (let ((order : [number] (array/concat (array/flatten (array/map @entity.ends (fn e [@e, @e, @e]))) (array/flatten (array/map @c.tris (fn t [(default (array/nth @entity.idx (* 3 @t)) 0), (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0), (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0)])))))
+                  (rows : [bytes] (array/map [@entity.pos, @entity.joints, @entity.weights] (fn f (bytes/concat (array/map @c.verts (fn v (bytes/slice @entity.data (+ @f.base (* @v @f.stride)) (+ @f.base (+ (* @v @f.stride) @f.row)))))))))
+                  (binds : bytes (bytes/concat (array/map (array/range 0 @entity.binds.count) (fn k (bytes/slice @entity.data (+ @entity.binds.base (* @k @entity.binds.stride)) (+ @entity.binds.base (+ (* @k @entity.binds.stride) 64))))))))
+              (let ((seats : bytes (bytes/concat (array/map @order (fn v (default (bytes/write-uint (default (object/get @seat (str/concat "" @v)) 0) 2 "le") @none))))))
+                (let ((parts : [bytes] (array/concat @rows [@binds, (if (= (math/mod (array/len @order) 2) 1) (bytes/concat [@seats, (default (bytes/write-uint 0 2 "le") @none)]) @seats)])))
+                  (let ((lens : [number] (array/map @parts (fn b (bytes/length @b)))) (axis : [number] [0, 1, 2]))
+                    (let ((bin : bytes (bytes/concat @parts)) (head : bytes (bytes/from-string (json/stringify {
+                          asset: { version: "2.0" }, scene: (default @entity.doc.scene 0), scenes: (default @entity.doc.scenes []), nodes: (default @entity.doc.nodes []), skins: [(object/merge (default (array/first (default @entity.doc.skins [])) { joints: [] }) { inverseBindMatrices: 3 })],
+                          meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 }, indices: 4, material: 0, mode: 4 }] }],
+                          materials: [{ name: @c.name, doubleSided: true, pbrMetallicRoughness: { baseColorFactor: @entity.color, metallicFactor: 0, roughnessFactor: @entity.roughness } }],
+                          accessors: [{ bufferView: 0, componentType: 5126, count: @nv, type: "VEC3", min: (array/map @axis (fn a (default (array/nth @entity.p (+ @a (* 3 (default (array/nth @entity.ends (* 2 @a)) 0)))) 0))), max: (array/map @axis (fn a (default (array/nth @entity.p (+ @a (* 3 (default (array/nth @entity.ends (+ 1 (* 2 @a))) 0)))) 0))) }, { bufferView: 1, componentType: @entity.joints.kind, count: @nv, type: "VEC4" }, { bufferView: 2, componentType: 5126, count: @nv, type: "VEC4" }, { bufferView: 3, componentType: 5126, count: @entity.binds.count, type: "MAT4" }, { bufferView: 4, componentType: 5123, count: (array/len @order), type: "SCALAR" }],
+                          bufferViews: (array/map (array/range 0 5) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })),
+                          buffers: [{ byteLength: (array/sum @lens) }] }))))
+                      (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
+                        { name: @c.name, triangles: (array/len @c.tris), data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) }))))))))) })
+      GLTF_PATCH_UNREAD -> idle
+        (emit GLTF_PATCH_FAILED { tag: ?tag, message: ?message })
+    }
+
+    emits {
+      GLTF_PATCH_READ -> external { tag : string!, data : bytes! }
+        @description "For a std-gltf-read's GLTF_TAKE."
+        @tier "primary"
+      GLTF_PATCH_DECODE -> external { tag : string!, accessors : [number]! }
+        @description "For the same reader's GLTF_DECODE."
+        @tier "primary"
+      GLTF_PATCHED -> external { tag : string!, patches : [GpPatch]! }
+        @description "Every patch as a .glb, in the order asked."
+        @tier "primary"
+      GLTF_PATCH_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+      GP_PLAN -> internal { }
+      GP_PLANNED -> internal { }
+      GP_CUT -> internal { }
+      GP_PICKED -> internal { }
+    }
+
+    listens {
+      GLTF_PATCH { tag : string!, data : bytes!, patches : [GpAsk]!, color : [number]!, roughness : number }
+        @description "Take these patches off the model: each on a bone, within radius of the middle of what the bone holds. color is red, green, blue and alpha, 0 to 1, linear."
+        @synonyms "wound, blood stain, bandage, decal on a character"
+      GLTF_PATCH_OPENED { tag : string! }
+        @description "The reader's GLTF_READ_DONE."
+      GLTF_PATCH_VALUES { tag : string!, accessors : [GpValues]! }
+        @description "The reader's GLTF_DECODE_DONE."
+      GLTF_PATCH_UNREAD { tag : string!, message : string! }
+        @description "The reader's GLTF_READ_FAILED."
+    }
+
+    config {
+      leastHeld : number = 0.3
+        @label "Least held"
+        @description "How much of a point the bone must hold for it to belong to the patch, 0 to 1."
+        @tier "policy"
+      ragged : number = 0.4
+        @label "Ragged"
+        @description "How far the edge may fall short of the radius, as a share of it; 0 is a clean round edge."
+        @tier "presentation"
+    }
+  }
+
+  page boot as GltfPatchStart -> GltfPatch
+}

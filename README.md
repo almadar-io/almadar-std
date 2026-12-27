@@ -7,13 +7,13 @@
 [![CI](https://github.com/almadar-io/almadar-std/actions/workflows/ci.yml/badge.svg)](https://github.com/almadar-io/almadar-std/actions/workflows/ci.yml)
 [![Publish](https://github.com/almadar-io/almadar-std/actions/workflows/publish.yml/badge.svg)](https://github.com/almadar-io/almadar-std/actions/workflows/publish.yml)
 [![npm](https://img.shields.io/npm/v/@almadar/std)](https://www.npmjs.com/package/@almadar/std)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](./LICENSE)
 
 </div>
 
 <p align="center"><sub>Part of <a href="https://github.com/almadar-io/orb"><b>Orb</b></a>: a programming language of composable state machines. <a href="https://orb.almadar.io">orb.almadar.io</a></sub></p>
 
-`@almadar/std` is the open-source (MIT) base of the module library that Almadar's private AI agents are assembled from. It is the substrate of the Almadar language: the behaviors (state machines in `.lolo`) and the operator table that programs build on. A behavior here is generic and subject-agnostic, with all vocabulary declared in config; themed, product-shaped behaviors live downstream in [`@almadar-io/behaviors`](https://github.com/almadar-io/behaviors). The package ships `.lolo` source, the lowered `.orb` registry and a TypeScript entry that exposes the operator registry (`STD_OPERATORS`, `getStdOperatorMeta`, `isKnownStdOperator`).
+`@almadar/std` is the open-source (Apache 2.0) base of the module library that Almadar's private AI agents are assembled from. It is the substrate of the Almadar language: the behaviors (state machines in `.lolo`) and the operator table that programs build on. A behavior here is generic and subject-agnostic, with all vocabulary declared in config; themed, product-shaped behaviors live downstream in [`@almadar-io/behaviors`](https://github.com/almadar-io/behaviors). The package ships `.lolo` source, the lowered `.orb` registry and a TypeScript entry that exposes the operator registry (`STD_OPERATORS`, `getStdOperatorMeta`, `isKnownStdOperator`).
 
 ## Where this fits
 
@@ -97,4 +97,4 @@ CI runs on Node 22 and 24 (typecheck, materialize, build, lint, gate scripts). T
 
 ## License
 
-[MIT](./LICENSE).
+[Apache 2.0](./LICENSE).

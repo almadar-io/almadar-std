@@ -24,7 +24,7 @@ type PhysDrive = { id : string!, x : number!, y : number!, z : number!, qx : num
 type PhysGoal = { car : string!, x : number!, z : number!, speed : number!, stops : boolean!, slow : number!, park : boolean! }
 type PhysSlot = { of : string!, thing : string, offset : number! }
 type PhysAt = { id : string!, first : int! }
-type PhysTouch = { body : string!, by : string!, force : number!, speed : number!, slide : number!, x : number!, y : number!, z : number! }
+type PhysTouch = { body : string!, by : string!, force : number!, speed : number!, slide : number!, x : number!, y : number!, z : number!, along : number! }
 type PhysPiece = { offset : int!, length : int! }
 type PhysHeld = { of : string!, blow : PhysBlow! }
 
@@ -74,8 +74,8 @@ orbital PhysicsBodiesOrbital {
         (set @entity.asked [])
         (set @entity.feltAt null)
         (set @entity.feltFrom null)
-        (set @entity.models (default ?models []))
         (set @entity.figures (default ?figures []))
+        (set @entity.models (array/filter (default ?models []) (fn m (array/some @entity.figures (fn f (= @f.model @m.id))))))
         (set @entity.bodies ?bodies)
         (set @entity.joints ?joints)
         (set @entity.drawn (default ?drawn []))
@@ -178,8 +178,7 @@ orbital PhysicsBodiesOrbital {
     state opening {
       INIT -> opening
       BODIES_OPENED -> opening
-        (let ((k : bytes (bytes/concat (array/map (array/range 0 4096) (fn i (default (bytes/from-base64 "AAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")))))) (short (- (* 16 (math/ceil (/ (bytes/length @entity.plan) 16))) (bytes/length @entity.plan))))
-          (emit BODIES_LOAD { a: (bytes/concat (array/map (array/range 0 255) (fn i @k))), b: (bytes/concat [@entity.plan, (bytes/slice @k 0 @short)]) }))
+        (emit BODIES_LOAD { a: (bytes/from-string ""), size: @config.worldBytes, b: (bytes/concat [@entity.plan, (bytes/slice (default (bytes/from-base64 "AAAAAAAAAAAAAAAAAAAAAA==") (bytes/from-string "")) 0 (- (* 16 (math/ceil (/ (bytes/length @entity.plan) 16))) (bytes/length @entity.plan)))]) })
         (set @entity.plan (bytes/from-string ""))
       BODIES_RESULT -> ready
         (emit BODIES_READY { })
@@ -197,10 +196,10 @@ orbital PhysicsBodiesOrbital {
     state ready {
       BODIES_FELT -> ready
         (let ((told : [PhysTouch] (array/flatten (array/map @entity.ids (fn (id i)
-                (let ((w : [number] (array/map (array/range 0 7) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
+                (let ((w : [number] (array/map (array/range 0 8) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
-                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
+                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000), along: (/ (- (default (array/nth @w 7) 4194304) 4194304) 1000) }])) @one)))))))))
           (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> ready
       BODIES_READY -> ready
@@ -257,10 +256,10 @@ orbital PhysicsBodiesOrbital {
     state aiming {
       BODIES_FELT -> aiming
         (let ((told : [PhysTouch] (array/flatten (array/map @entity.ids (fn (id i)
-                (let ((w : [number] (array/map (array/range 0 7) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
+                (let ((w : [number] (array/map (array/range 0 8) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
-                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
+                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000), along: (/ (- (default (array/nth @w 7) 4194304) 4194304) 1000) }])) @one)))))))))
           (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> aiming
       BODIES_AIMED -> ready when (!= @entity.err "")
@@ -301,10 +300,10 @@ orbital PhysicsBodiesOrbital {
     state stepping {
       BODIES_FELT -> stepping
         (let ((told : [PhysTouch] (array/flatten (array/map @entity.ids (fn (id i)
-                (let ((w : [number] (array/map (array/range 0 7) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
+                (let ((w : [number] (array/map (array/range 0 8) (fn n (- (default (bytes/read-uint ?data (+ (* 32 @i) (* 4 @n)) 4 "le") 1065353216) 1065353216)))) (none : [PhysTouch] []))
                   (let ((by (default (array/nth @w 0) 0)))
                     (if (<= @by 0) @none
-                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000) }])) @one)))))))))
+                      (let ((one : [PhysTouch] [{ body: @id, by: (if (= @by 1) "" (default (array/nth @entity.ids (- @by 2)) "")), force: (default (array/nth @w 1) 0), speed: (/ (default (array/nth @w 2) 0) 1000), slide: (/ (default (array/nth @w 3) 0) 1000), x: (/ (- (default (array/nth @w 4) 0) 4194304) 1000), y: (/ (- (default (array/nth @w 5) 0) 4194304) 1000), z: (/ (- (default (array/nth @w 6) 0) 4194304) 1000), along: (/ (- (default (array/nth @w 7) 4194304) 4194304) 1000) }])) @one)))))))))
           (when (> (array/len @told) 0) (let ((at : number (default @entity.feltAt @entity.lastAt))) (emit BODIES_TOUCHED { from: (math/min @at (default @entity.feltFrom @at)), at: @at, touches: @told }))))
       INIT -> stepping
       BODIES_STEP -> stepping
@@ -342,7 +341,7 @@ orbital PhysicsBodiesOrbital {
         @description "After a step with the graphics program's readback off: the memory the solver filled, and where everything drawn lies in it. A row with a figure alone is its bone matrices, 48 bytes each in the order of the skin's joints; any other row is one place of 64 bytes: a thing a figure holds or dropped, a drawn body, a wheel of a car."
         @tier "primary"
       BODIES_TOUCHED -> external { from : number!, at : number!, touches : [PhysTouch]! }
-        @description "After a step with touches on, when something was touched: one row for each body that something else pressed on while the step ran, with the touch that pressed hardest. by is the other body, empty for the endless floor; force is how hard they pressed, in newtons; speed is how fast they met and slide how fast one went along the other just before, in metres per second; x y z is where. The touch came after from, the time of the step before, and by at, the time of this one; both are the clock the steps were given, so an answer that comes late still says when it was. Parts of one figure do not count as touching, and a body that is led exactly, driven or fixed feels nothing: ask what it touched."
+        @description "After a step with touches on, when something was touched: one row for each body that something else pressed on while the step ran, with the touch that pressed hardest. by is the other body, empty for the endless floor; force is how hard they pressed, in newtons; speed is how fast they met and slide how fast one went along the other just before, in metres per second; x y z is where, and along is how far from the middle of the other body that is, along its own y axis: which part of a blade or a staff struck. The touch came after from, the time of the step before, and by at, the time of this one; both are the clock the steps were given, so an answer that comes late still says when it was. Parts of one figure do not count as touching, and a body that is led exactly, driven or fixed feels nothing: ask what it touched."
         @tier "primary"
         @synonyms "collision, hit, contact, impact, strike, landing"
       BODIES_STOPPED -> external { }
@@ -360,7 +359,7 @@ orbital PhysicsBodiesOrbital {
         @tier "internal"
       BODIES_OPEN -> external { }
         @tier "internal"
-      BODIES_LOAD -> external { a : bytes!, b : bytes! }
+      BODIES_LOAD -> external { a : bytes!, b : bytes!, size : int! }
         @tier "internal"
       BODIES_RUN -> external { data : bytes!, order : [int]!, read : PhysPiece? }
         @tier "internal"
@@ -370,7 +369,7 @@ orbital PhysicsBodiesOrbital {
 
     listens {
       BODIES_START { models : [PhysModel], figures : [PhysFigure], bodies : [PhysBody]!, joints : [PhysJoint]!, drawn : [PhysDrawn], drives : [string], cars : [PhysCar], gravity : PhysPush!, ground : number }
-        @description "Load the world. A model is a figure's bodies, joints, skin (std-physics-figure makes them) and the things it can hold (std-physics-grip); several figures may share one. bodies are everything else: a box has half sides, anything without one is a capsule; mass 0 is fixed. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. drawn says which bodies are drawn, how large the model is and where it sits on its body. drives names the bodies that every step places. A car is a body with wheels: a wheel hangs at x y z, travel metres at most, on a spring (newtons a metre) with a damper (newton seconds a metre); grip is its friction, heft its turning weight. ground is the height of an endless floor; without it there is none."
+        @description "Load the world. A model is a figure's bodies, joints, skin (std-physics-figure makes them) and the things it can hold (std-physics-grip); several figures may share one. A model no figure names is left out, so a whole cast may be handed over and only those who stand cost anything. bodies are everything else: a box has half sides, anything without one is a capsule; mass 0 is fixed. A joint ties the point ax ay az of body a to the point bx by bz of body b, both seen from the middle of their body; qx to qw is b's turn seen from a at rest; bend, side and twist are how far b may turn from rest about its own x, z and y axis; stretch is the give in metres per newton. drawn says which bodies are drawn, how large the model is and where it sits on its body. drives names the bodies that every step places. A car is a body with wheels: a wheel hangs at x y z, travel metres at most, on a spring (newtons a metre) with a damper (newton seconds a metre); grip is its friction, heft its turning weight. ground is the height of an endless floor; without it there is none."
         @synonyms "ragdoll, rigid bodies, physics world, jointed figure, vehicle"
       BODIES_STEP { aims : [PhysAim], drives : [PhysDrive], goals : [PhysGoal], at : number }
         @description "Advance the world to the time at, in milliseconds, or by stepMs without it; more than the solver may cover in one step, eight small steps, is lost. An aim says what a figure tries to do: the clip and its time, blended with the one before by share; hold is how firmly the root follows it and muscle how firmly the joints do, both 1 exactly, both 0 a loose fall; fresh starts from the clip without speed; blows push a body at a point; weak names the parts that follow with only the share weakness of muscle, such as a hurt leg; stand puts its soles on whatever fixed or driven thing lies under where they stood last, at most half a metre higher, so that a platform carries it and its own height counts only at a fresh start; lift says how far its place is above the soles; on sees its place from that body. A figure without an aim is left to itself. drives places every driven body. A goal tells a car's driver where to go, how fast, whether to stop there, how hard to slow down (metres per second squared), or to park. A step asked for while one is running is dropped, but its blows and fresh starts are kept for the next."
@@ -401,6 +400,8 @@ orbital PhysicsBodiesOrbital {
         @description "How often every small step goes over all bodies; more makes joints and piles stiffer."
       flights : int = 1
         @description "How many steps may be under way on the graphics card at once, at most 6. With 1 a step that comes before the last one was answered is left out, and an answer takes a picture or two; with 3 or more the figures move on every picture."
+      worldBytes : int = 16711680
+        @description "How much memory the world takes on the graphics card, as the program's World struct lays it out."
       touches : boolean = false
         @description "Whether every step also tells who was touched by what (BODIES_TOUCHED). It costs one more round on the graphics card in every small step and 32 bytes read back for each body."
     }
@@ -642,7 +643,7 @@ fn heard(v : f32) -> f32 { return f32(bitcast<u32>(v) - 0x3f800000u); }
 fn feel(k : u32) { let i = i32(k); let B = s.body[k]; let at = at4(4u).z + 2u * (at4(0u).x + k); var most = heard(out[at].y); let all_ = min(atomicLoad(&s.many[k]), ADJ);
   for (var j = 0u; j < all_; j++) { let r = s.row[s.adj[k * ADJ + j]]; if (r.kind != 0 || r.lam.x >= 0.0) { continue; } let o = select(r.a, r.b, r.a == i); if (o >= 0 && B.u.y >= 0 && s.body[o].u.y == B.u.y) { continue; }
     var all = 0.0; for (var g = 0u; g < all_; g++) { let e = s.row[s.adj[k * ADJ + g]]; if (e.kind == 0 && select(e.a, e.b, e.a == i) == o) { all -= e.lam.x; } } if (all <= most) { continue; }
-    most = all; let p = place(r.a, r.ra.xyz); let v = speed(r.a, p) - speed(r.b, p); let to = dot(v, r.n.xyz); out[at] = vec4(told(f32(o + 2)), told(most), told(1000.0 * max(-to, 0.0)), told(1000.0 * length(v - r.n.xyz * to))); out[at + 1u] = vec4(told(1000.0 * p.x + 4194304.0), told(1000.0 * p.y + 4194304.0), told(1000.0 * p.z + 4194304.0), told(0.0)); } }
+    most = all; let p = place(r.a, r.ra.xyz); let v = speed(r.a, p) - speed(r.b, p); let to = dot(v, r.n.xyz); var along = 0.0; if (o >= 0) { along = local_(o, p).y; } out[at] = vec4(told(f32(o + 2)), told(most), told(1000.0 * max(-to, 0.0)), told(1000.0 * length(v - r.n.xyz * to))); out[at + 1u] = vec4(told(1000.0 * p.x + 4194304.0), told(1000.0 * p.y + 4194304.0), told(1000.0 * p.z + 4194304.0), told(1000.0 * along + 4194304.0)); } }
 
 // ---- the jobs
 fn mix_(k : u32) -> u32 { var h = k * 2654435769u; h ^= h >> 15u; h *= 2246822519u; return h ^ (h >> 13u); }
