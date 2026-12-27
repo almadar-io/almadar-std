@@ -1,0 +1,534 @@
+{
+  "atom": "spec/store/row-store-postgres-fixture.lolo",
+  "trait": "RowStoreDriver",
+  "spec": "spec/store/row-store-postgres.lolo",
+  "source": "std-row-store-postgres PG_COMPOSE ensure",
+  "note": "A text column retyped under a COLLATE C index.",
+  "cases": [
+    {
+      "id": "good-ensure-retypes-a-text-stamp-by-dropping-its-indexes-first",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "indexes": [
+              {
+                "fields": [
+                  "status"
+                ],
+                "orderBy": "createdAt:desc"
+              }
+            ],
+            "fields": [
+              {
+                "name": "status",
+                "type": "enum"
+              },
+              {
+                "name": "createdAt",
+                "type": "instant"
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "tickets"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "ROWS_INDEXES_ENSURED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAARAAAABQAAgAAAAJpZAAAAAR0ZXh0RAAAABwAAgAAAApjcmVhdGVkX2F0AAAABHRleHREAAAAMAACAAAACnVwZGF0ZWRfYXQAAAAYdGltZXN0YW1wIHdpdGggdGltZSB6b25lRAAAABcAAgAAAAV0aXRsZQAAAAR0ZXh0RAAAABgAAgAAAAZzdGF0dXMAAAAEdGV4dEMAAAANU0VMRUNUIDUAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "DO $retype$ DECLARE r record; BEGIN FOR r IN SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attname = 'created_at' WHERE i.indrelid = '\"tickets\"'::regclass AND a.attnum = ANY (i.indkey) AND NOT i.indisunique AND starts_with(c.relname, 'tickets_') AND (right(c.relname, 4) = '_idx' OR length(c.relname) = 63) LOOP EXECUTE format('DROP INDEX IF EXISTS %I', r.relname); END LOOP; ALTER TABLE \"tickets\" ALTER COLUMN \"created_at\" TYPE timestamp with time zone USING \"created_at\"::timestamp with time zone; END $retype$",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAAAdETwBaAAAABUk=",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_status_by_createdAt_desc_idx\" ON \"tickets\" (\"status\", \"created_at\" DESC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_id_c_idx\" ON \"tickets\" (\"id\" COLLATE \"C\")",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_INDEXES_ENSURED",
+                "payload": {
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "a text created_at declared instant is retyped inside one DO block that drops its indexes, then the declared index is rebuilt without COLLATE on the stamp",
+      "defaults": [
+        "ReplyTimer"
+      ]
+    },
+    {
+      "id": "control-ensure-leaves-a-timestamptz-stamp-alone",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "indexes": [
+              {
+                "fields": [
+                  "status"
+                ],
+                "orderBy": "createdAt:desc"
+              }
+            ],
+            "fields": [
+              {
+                "name": "status",
+                "type": "enum"
+              },
+              {
+                "name": "createdAt",
+                "type": "instant"
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "tickets"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "ROWS_INDEXES_ENSURED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAARAAAABQAAgAAAAJpZAAAAAR0ZXh0RAAAADAAAgAAAApjcmVhdGVkX2F0AAAAGHRpbWVzdGFtcCB3aXRoIHRpbWUgem9uZUQAAAAwAAIAAAAKdXBkYXRlZF9hdAAAABh0aW1lc3RhbXAgd2l0aCB0aW1lIHpvbmVEAAAAFwACAAAABXRpdGxlAAAABHRleHREAAAAGAACAAAABnN0YXR1cwAAAAR0ZXh0QwAAAA1TRUxFQ1QgNQBaAAAABUk=",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_status_by_createdAt_desc_idx\" ON \"tickets\" (\"status\", \"created_at\" DESC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_id_c_idx\" ON \"tickets\" (\"id\" COLLATE \"C\")",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_INDEXES_ENSURED",
+                "payload": {
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "created_at is already timestamp with time zone: no ALTER and no DO",
+      "defaults": [
+        "ReplyTimer"
+      ]
+    },
+    {
+      "id": "control-ensure-leaves-a-text-column-declared-string-alone",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "indexes": [
+              {
+                "fields": [
+                  "status"
+                ],
+                "orderBy": "title"
+              }
+            ],
+            "fields": [
+              {
+                "name": "status",
+                "type": "enum"
+              },
+              {
+                "name": "title",
+                "type": "string"
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "tickets"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "ROWS_INDEXES_ENSURED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABFQAAABAAAJjb2x1bW5fbmFtZQAAAAAAAAAAAAAT////////AABkYXRhX3R5cGUAAAAAAAAAAAAEE////////wAARAAAABQAAgAAAAJpZAAAAAR0ZXh0RAAAADAAAgAAAApjcmVhdGVkX2F0AAAAGHRpbWVzdGFtcCB3aXRoIHRpbWUgem9uZUQAAAAwAAIAAAAKdXBkYXRlZF9hdAAAABh0aW1lc3RhbXAgd2l0aCB0aW1lIHpvbmVEAAAAFwACAAAABXRpdGxlAAAABHRleHREAAAAGAACAAAABnN0YXR1cwAAAAR0ZXh0QwAAAA1TRUxFQ1QgNQBaAAAABUk=",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE TABLE IF NOT EXISTS \"tickets\" (\"id\" text PRIMARY KEY)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgVEFCTEUAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_status_by_title_idx\" ON \"tickets\" (\"status\", \"title\" COLLATE \"C\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_id_c_idx\" ON \"tickets\" (\"id\" COLLATE \"C\")",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "key": "recv",
+            "value": {
+              "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+              "eof": false
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_INDEXES_ENSURED",
+                "payload": {
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "title is text and declared string: no ALTER and no DO, its index keeps COLLATE C",
+      "defaults": [
+        "ReplyTimer"
+      ]
+    }
+  ]
+}
