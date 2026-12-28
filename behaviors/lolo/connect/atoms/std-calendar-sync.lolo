@@ -26,6 +26,8 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
     lastError : string @intrinsic @description "Last sync failure detail; blank = none." @synonyms "sync error, failure" = ""
     paused : boolean @intrinsic @description "Set by SYNC_PAUSE: while true no push scan, SYNC_NOW or remote pull runs, whatever `enabled` says." @synonyms "sync paused, sync switched off" = false
     pullPaused : boolean @intrinsic @description "Set by SYNC_PAUSE: while true the push still runs but remote events are never listed or pulled in." @synonyms "pull paused, one-way sync" = false
+    skipped : [string] @intrinsic @description "Scratch: ids of the rows this push pass could not export; the pass goes past them and the next cycle tries them again." @synonyms "failed rows, retry later" = []
+    skipError : string @intrinsic @description "Scratch: why the last skipped row could not be exported; reported when the pass ends." @synonyms "row failure, skip reason" = ""
   }
 
   entity CalendarEvent [persistent: calendarEvents] {
@@ -143,6 +145,8 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
         (set @entity.paused ?paused)
         (set @entity.pullPaused (default ?pullPaused false))
       SYNC_NOW -> idle when (and @config.enabled (not @entity.paused))
+        (set @entity.skipped [])
+        (set @entity.skipError "")
         (fetch @config.targetEntity {
           emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
           filter: (= (object/get @entity externalEventId) "")
@@ -159,7 +163,14 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
           (if (= @row null)
             (emit CAL_SYNC_FAILED { error: "the push loop found no row to export" })
             (if (or (= (object/get @row @config.titleField "") "") (= (object/get @row @config.startField) null))
-              (emit CAL_SYNC_FAILED { error: (str/concat "Row " (object/get @row id "") " has no value in its title or start field, so it cannot be exported as a calendar event") })
+              (do
+                (set @entity.skipped (array/concat @entity.skipped [(object/get @row id "")]))
+                (set @entity.skipError (str/concat "Row " (object/get @row id "") " has no value in its title or start field, so it cannot be exported as a calendar event"))
+                (fetch @config.targetEntity {
+                  emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
+                  filter: (and (= (object/get @entity externalEventId) "") (not (array/includes @entity.skipped (object/get @entity id))))
+                  limit: 1
+                }))
               (do
                 (set @entity.headId (object/get @row id ""))
                 (emit CALENDAR_CREATE_EVENT {
@@ -191,8 +202,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
         (set @entity.lastError ?error)
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSyncCalendar") " — " ?error) (i18n/t "couldntSyncCalendar")))
       CAL_CALENDAR_FAILED -> idle
-        (set @entity.lastError ?message)
-        (notify error (str/concat (i18n/t "couldntSyncCalendar") " — " ?message))
+        (emit CAL_SYNC_FAILED { error: ?message, code: (default ?code "") })
     }
 
     state pushing {
@@ -204,7 +214,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
       PUSH_STEPPED -> pushing
         (fetch @config.targetEntity {
           emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
-          filter: (= (object/get @entity externalEventId) "")
+          filter: (and (= (object/get @entity externalEventId) "") (not (array/includes @entity.skipped (object/get @entity id))))
           limit: 1
         })
       SYNC_PAUSE -> pushing
@@ -216,7 +226,14 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
           (if (= @row null)
             (emit CAL_SYNC_FAILED { error: "the push loop found no row to export" })
             (if (or (= (object/get @row @config.titleField "") "") (= (object/get @row @config.startField) null))
-              (emit CAL_SYNC_FAILED { error: (str/concat "Row " (object/get @row id "") " has no value in its title or start field, so it cannot be exported as a calendar event") })
+              (do
+                (set @entity.skipped (array/concat @entity.skipped [(object/get @row id "")]))
+                (set @entity.skipError (str/concat "Row " (object/get @row id "") " has no value in its title or start field, so it cannot be exported as a calendar event"))
+                (fetch @config.targetEntity {
+                  emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
+                  filter: (and (= (object/get @entity externalEventId) "") (not (array/includes @entity.skipped (object/get @entity id))))
+                  limit: 1
+                }))
               (do
                 (set @entity.headId (object/get @row id ""))
                 (emit CALENDAR_CREATE_EVENT {
@@ -229,19 +246,30 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                   durationMinutes: (if (= @config.durationField null) @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
       PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
+        (when (!= @entity.skipError "") (emit CAL_SYNC_FAILED { error: @entity.skipError }))
         (emit CALENDAR_LIST_EVENTS {
           calendarId: @config.calendarId
           syncToken: @entity.syncToken
         })
       PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) @entity.pullPaused (= (array/len ?data) 0))
-        (set @entity.lastSyncedAt @now)
-        (emit CAL_SYNCED { syncedAt: @now })
+        (if (!= @entity.skipError "")
+          (emit CAL_SYNC_FAILED { error: @entity.skipError })
+          (do
+            (set @entity.lastSyncedAt @now)
+            (emit CAL_SYNCED { syncedAt: @now })))
       CAL_SYNC_FAILED -> idle
         (set @entity.lastError ?error)
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSyncCalendar") " — " ?error) (i18n/t "couldntSyncCalendar")))
-      CAL_CALENDAR_FAILED -> idle
-        (set @entity.lastError ?message)
-        (notify error (str/concat (i18n/t "couldntSyncCalendar") " — " ?message))
+      CAL_CALENDAR_FAILED -> pushing when (= (default ?code "") "INVALID_EVENT")
+        (set @entity.skipped (array/concat @entity.skipped [@entity.headId]))
+        (set @entity.skipError ?message)
+        (fetch @config.targetEntity {
+          emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
+          filter: (and (= (object/get @entity externalEventId) "") (not (array/includes @entity.skipped (object/get @entity id))))
+          limit: 1
+        })
+      CAL_CALENDAR_FAILED -> idle when (!= (default ?code "") "INVALID_EVENT")
+        (emit CAL_SYNC_FAILED { error: ?message, code: (default ?code "") })
     }
 
     emits {
@@ -268,8 +296,9 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
         @description "A full push+pull cycle completed; wire to std-notify-on-event or a status surface."
       CAL_SYNC_FAILED {
         error : string!
+        code : string
       }
-        @description "A calendar service call / fetch / persist failed — lastError carries the detail and the cycle stops until the next trigger."
+        @description "A calendar service call / fetch / persist failed — lastError carries the detail; code is the calendar's own (NOT_FOUND: the calendar is gone or not shared with the service account). A row the calendar refuses is passed over and reported when the pass ends; any other failure stops the cycle until the next trigger."
         @tier "secondary"
       PUSH_ROWS_LOADED {
         data : [@entity @config.targetEntity]!
@@ -288,6 +317,7 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
       CalendarSyncCall.CALENDAR_EVENT_CREATED -> CAL_EVENT_CREATED
       CalendarSyncCall.CALENDAR_LIST_EVENTS_FAILED -> CAL_CALENDAR_FAILED
       CalendarSyncCall.CALENDAR_CREATE_EVENT_FAILED -> CAL_CALENDAR_FAILED
+      CalendarSyncApi.CALENDAR_CREATE_EVENT_FAILED -> CAL_CALENDAR_FAILED
       CalendarSyncInbound.CAL_REMOTE_CHANGED -> CAL_REMOTE_CHANGED
       CAL_CALENDAR_FAILED {
         code : string
@@ -335,6 +365,8 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
     ticks {
       syncCycle every "*/15 * * * *" [background]
         when (and @config.enabled (not @entity.paused))
+        (set @entity.skipped [])
+        (set @entity.skipError "")
         (fetch @config.targetEntity {
           emit: { failure: CAL_SYNC_FAILED, success: PUSH_ROWS_LOADED }
           filter: (= (object/get @entity externalEventId) "")

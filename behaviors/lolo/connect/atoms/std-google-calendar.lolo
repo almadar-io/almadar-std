@@ -122,12 +122,12 @@ orbital CalendarOrbital {
         (let ((allDay (as @payload.start CalendarDay)) (st (as @payload.start CalendarInstant)))
          (let ((endValue (if (validate/required @payload.end) @payload.end (if (= (str/len @payload.start) 10) (if (== @allDay null) null (time/format (time/add @allDay 1 day) "YYYY-MM-DD")) (if (== @st null) null (str/concat (time/format (time/add @st (default @payload.durationMinutes 0) "minute") "YYYY-MM-DDTHH:mm:ss") "Z"))))))
           (if (== @endValue null)
-            (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent could not read `start` as a date or date-time to compute `end`" })
+            (emit CALENDAR_CREATE_EVENT_FAILED { code: "INVALID_EVENT", message: "createEvent could not read `start` as a date or date-time to compute `end`" })
             (if (and (default @payload.addMeetLink false) (not (validate/required @payload.requestId)))
               (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent with addMeetLink requires a `requestId` that is unique per event" })
               (emit CALENDAR_READY { key: "create", method: "POST", target: (let ((qs (str/join (array/filter [(if (default @payload.addMeetLink false) "conferenceDataVersion=1" "") (if (> (array/len (default @payload.attendees [])) 0) (str/concat "sendUpdates=" (default @payload.sendUpdates "all")) "")] (fn p (!= @p ""))) "&"))) (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events" (if (!= @qs "") (str/concat "?" @qs) ""))), body: (str/concat "{" (str/join (array/filter [(str/concat "\"summary\":" (json/stringify @payload.summary)) (if (validate/required @payload.description) (str/concat "\"description\":" (json/stringify @payload.description)) "") (if (validate/required @payload.location) (str/concat "\"location\":" (json/stringify @payload.location)) "") (str/concat "\"start\":" (if (= (str/len @payload.start) 10) (str/concat "{\"date\":" (json/stringify @payload.start) "}") (str/concat "{\"dateTime\":" (json/stringify @payload.start) "}"))) (str/concat "\"end\":" (if (= (str/len @endValue) 10) (str/concat "{\"date\":" (json/stringify @endValue) "}") (str/concat "{\"dateTime\":" (json/stringify @endValue) "}"))) (if (> (array/len (default @payload.attendees [])) 0) (str/concat "\"attendees\":[" (str/join (array/map (default @payload.attendees []) (fn e (str/concat "{\"email\":" (json/stringify @e) "}"))) ",") "]") "") (if (default @payload.addMeetLink false) (str/concat "\"conferenceData\":{\"createRequest\":{\"requestId\":" (json/stringify @payload.requestId) ",\"conferenceSolutionKey\":{\"type\":\"hangoutsMeet\"}}}") "")] (fn p (!= @p ""))) ",") "}"), retry: false })))))
       CALENDAR_CREATE_EVENT -> idle when (and (not (validate/required @payload.end)) (!= (str/len @payload.start) 10) (<= (default @payload.durationMinutes 0) 0))
-        (emit CALENDAR_CREATE_EVENT_FAILED { message: "createEvent requires `end` or a positive `durationMinutes`" })
+        (emit CALENDAR_CREATE_EVENT_FAILED { code: "INVALID_EVENT", message: "createEvent requires `end` or a positive `durationMinutes`" })
       CALENDAR_UPDATE_EVENT -> idle
         (emit CALENDAR_READY { key: "update", method: "PATCH", target: (str/concat "/calendar/v3/calendars/" (str/encode-uri-component (default @payload.calendarId @config.calendarId)) "/events/" (str/encode-uri-component @payload.eventId)), body: (str/concat "{" (str/join (array/filter [(if (object/has @payload summary) (str/concat "\"summary\":" (json/stringify @payload.summary)) "") (if (object/has @payload description) (str/concat "\"description\":" (json/stringify @payload.description)) "") (if (object/has @payload location) (str/concat "\"location\":" (json/stringify @payload.location)) "") (if (validate/required @payload.start) (str/concat "\"start\":" (if (= (str/len @payload.start) 10) (str/concat "{\"date\":" (json/stringify @payload.start) "}") (str/concat "{\"dateTime\":" (json/stringify @payload.start) "}"))) "") (if (validate/required @payload.end) (str/concat "\"end\":" (if (= (str/len @payload.end) 10) (str/concat "{\"date\":" (json/stringify @payload.end) "}") (str/concat "{\"dateTime\":" (json/stringify @payload.end) "}"))) "")] (fn p (!= @p ""))) ",") "}"), retry: false })
       CALENDAR_DELETE_EVENT -> idle
@@ -145,7 +145,7 @@ orbital CalendarOrbital {
         code : string
         message : string!
       }
-        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
+        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_FOUND, INVALID_EVENT, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_READY {
@@ -311,10 +311,10 @@ orbital CalendarOrbital {
         (emit CALENDAR_LIST_EVENTS_FAILED { code: "GONE", message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600)))) (= @payload.key "list") (!= @payload.status 410))
-        (emit CALENDAR_LIST_EVENTS_FAILED { message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
+        (emit CALENDAR_LIST_EVENTS_FAILED { code: (if (= @payload.status 404) "NOT_FOUND" ""), message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (= @payload.key "create"))
-        (emit CALENDAR_CREATE_EVENT_FAILED { message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
+        (emit CALENDAR_CREATE_EVENT_FAILED { code: (if (= @payload.status 404) "NOT_FOUND" (if (= @payload.status 400) "INVALID_EVENT" "")), message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
         (emit CALENDAR_CLEAR {})
       CALENDAR_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (= @payload.key "update"))
         (emit CALENDAR_UPDATE_EVENT_FAILED { message: (let ((eo (json/parse @payload.body CalendarErrorReply)) (es (json/parse @payload.body CalendarErrorStringReply))) (let ((m (if (!= @eo null) (if (object/has @eo "error.errors") (str/join (array/map (object/get @eo "error.errors" []) (fn e (default (object/get @e message "") ""))) "\n") (default (object/get @eo "error.message" "") "")) (if (!= @es null) (object/get @es error "") "")))) (if (!= @m "") @m (if (>= @payload.status 400) (if (str/startsWith @payload.body "{") "[object Object]" @payload.body) (str/concat "Request failed with status code " @payload.status))))) })
@@ -556,14 +556,14 @@ orbital CalendarOrbital {
         code : string
         message : string!
       }
-        @description "Failure of listing events: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
+        @description "Failure of listing events: the API error message, or the transport error; code is blank, NOT_FOUND, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_CREATE_EVENT_FAILED -> external {
         code : string
         message : string!
       }
-        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
+        @description "Failure of creating an event: the API error message, or the transport error; code is blank, NOT_FOUND, INVALID_EVENT, NOT_CONFIGURED, NOT_CONNECTED or MALFORMED_REPLY."
         @synonyms "calendar failure, calendar error"
         @tier "primary"
       CALENDAR_UPDATE_EVENT_FAILED -> external {

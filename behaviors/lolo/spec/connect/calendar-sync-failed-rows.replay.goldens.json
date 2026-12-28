@@ -1,0 +1,92 @@
+{
+ "atom": "connect/atoms/std-calendar-sync.lolo",
+ "trait": "CalendarSync",
+ "cases": [
+  {
+   "id": "a-row-the-calendar-refuses-is-passed-over",
+   "config": {
+    "enabled": true
+   },
+   "entity": {
+    "headId": "r1"
+   },
+   "steps": [
+    {
+     "from": "pushing",
+     "event": "CAL_CALENDAR_FAILED",
+     "payload": {
+      "code": "INVALID_EVENT",
+      "message": "Invalid value"
+     },
+     "expect": {
+      "state": "pushing",
+      "entity": {
+       "skipped": [
+        "r1"
+       ],
+       "skipError": "Invalid value"
+      },
+      "neverEmits": [
+       "CAL_SYNC_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-calendar-that-is-not-found-ends-the-cycle-and-is-reported",
+   "config": {
+    "enabled": true
+   },
+   "entity": {
+    "headId": "r1"
+   },
+   "steps": [
+    {
+     "from": "pushing",
+     "event": "CAL_CALENDAR_FAILED",
+     "payload": {
+      "code": "NOT_FOUND",
+      "message": "Not Found"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CAL_SYNC_FAILED",
+        "payload": {
+         "error": "Not Found",
+         "code": "NOT_FOUND"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-next-cycle-tries-the-passed-over-rows-again",
+   "config": {
+    "enabled": true
+   },
+   "entity": {
+    "skipped": [
+     "r1"
+    ],
+    "skipError": "Invalid value"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "syncCycle",
+     "expect": {
+      "entity": {
+       "skipped": [],
+       "skipError": ""
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
