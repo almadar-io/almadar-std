@@ -1,7 +1,7 @@
 app std-mesh-photo [
   version: "1.0.0",
   gpu: { "device:536870912": [open, compute, readback] },
-  description: "std-mesh-photo — paints a model from the pictures it was made after, soft and sharp as the pictures are, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often has pale eyes, a black back or washed out cloth while its drawings are right. MESH_PHOTO { tag, glb, width, height, rgba, side, views } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices, standing upright within 8 units of its origin), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 6 views { rgba, yaw, leads }: a square picture of side pixels on a plain ground, the direction it is seen from (0 the way the model faces, 90 the side of its left hand, 180 behind), and whether it leads. Each view's figure is laid on the model's outline from that side. Where a leading view sees a place well it alone paints it, the other views fill in what it cannot see, so an eye is never painted twice. A place no view sees keeps its own colour, or, if that is black, takes the colour of the painted places around it. Answers MESH_PHOTO_DONE { tag, width, height, rgba, seen }, seen the share of the used texels the views painted, 0 to 1, or MESH_PHOTO_FAILED { tag, message }. std-mesh-colour-fit is the one for flat colours from a small palette."
+  description: "std-mesh-photo — paints a model from the pictures it was made after, soft and sharp as the pictures are, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often has pale eyes, a black back or washed out cloth while its drawings are right. MESH_PHOTO { tag, glb, width, height, rgba, side, views, foot? } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices, standing upright within 8 units of its origin), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 6 views { rgba, yaw, leads }: a square picture of side pixels on a plain ground, the direction it is seen from (0 the way the model faces, 90 the side of its left hand, 180 behind), and whether it leads. Each view's figure is laid on the model's outline from that side. foot is the height on the model, in its own units, where the pictures end, for a model that reaches lower than its pictures; without it they end where the model ends. Where a leading view sees a place well it alone paints it, the other views fill in what it cannot see, so an eye is never painted twice. A place no view sees keeps its own colour, or, if that is black, takes the colour of the painted places around it. Answers MESH_PHOTO_DONE { tag, width, height, rgba, seen }, seen the share of the used texels the views painted, 0 to 1, or MESH_PHOTO_FAILED { tag, message }. std-mesh-colour-fit is the one for flat colours from a small palette."
 ]
 ;; @capabilities "paint a 3d model from its drawings, project reference pictures on a mesh, repair a generated model texture, sharp faces on a generated head"
 
@@ -54,7 +54,7 @@ orbital MpOrbital {
                   (set @entity.data (bytes/concat (array/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?rgba] (array/map ?views (fn v @v.rgba)))))
                   (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< @n 1) (> @n 6)) "views: 1 to 6 views" (if (or (< ?side 64) (> ?side 2048) (array/some ?views (fn v (!= (bytes/length @v.rgba) (* 4 ?side ?side))))) "views: every view is a square of side pixels, 64 to 2048, 4 bytes each" (if (array/some @places (fn q (< @q 0))) "mesh: the first primitive needs POSITION, TEXCOORD_0 and indices" (if (not (or (= @corners.componentType 5123) (= @corners.componentType 5125))) "mesh: indices are 16 or 32 bits wide" "")))))))
                   (set @entity.sizeB (* 4 (+ 128 (* 4 (+ 1 (* 2 @points.count))) (* 3 @n ?side ?side) (* 2 ?width ?height) 442368 (* 4 @n ?side))))
-                  (set @entity.head (array/concat [?width, ?height, (math/floor (default (/ @corners.count 3) 0)), @n, (+ @pad (bytes/length @bin)), (if (= @corners.componentType 5123) 2 4), @points.count] (array/concat (array/concat @places @strides) (array/concat [?side, 0, 0]
+                  (set @entity.head (array/concat [?width, ?height, (math/floor (default (/ @corners.count 3) 0)), @n, (+ @pad (bytes/length @bin)), (if (= @corners.componentType 5123) 2 4), @points.count] (array/concat (array/concat @places @strides) (array/concat [?side, (math/round (* 1000000 (math/max 0 (+ 8 (default ?foot -8))))), 0]
                     (array/flatten (array/map ?views (fn v [(math/mod (+ 360000 (math/round (* 1000 @v.yaw))) 360000), (if @v.leads 1 0)]))))))))))))
         (emit MP_CHECKED { })
       MP_CHECKED -> idle when (!= @entity.err "")
@@ -93,7 +93,7 @@ orbital MpOrbital {
     }
 
     listens {
-      MESH_PHOTO { tag : string!, glb : bytes!, width : number!, height : number!, rgba : bytes!, side : number!, views : [MpView]! }
+      MESH_PHOTO { tag : string!, glb : bytes!, width : number!, height : number!, rgba : bytes!, side : number!, views : [MpView]!, foot : number? }
         @description "Paint this model's colour picture from these views."
         @synonyms "texture projection, paint a mesh from photographs, repair a generated texture, project drawings on a 3d model"
       Gpu.GPU_OPENED -> MP_OPENED
@@ -146,6 +146,8 @@ fn grow(at : u32, q : u32) { atomicMax(&B[at], TOP - q); atomicMax(&B[at + 1u], 
 fn wide(x : f32) -> u32 { return u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); }
 fn low(at : u32) -> f32 { return f32(TOP - P(at)) / 100000000.0 - 8.0; }
 fn high(at : u32) -> f32 { return f32(P(at + 1u)) / 100000000.0 - 8.0; }
+// the height the pictures end at
+fn foot() -> f32 { return f32(P(14u)) / 1000000.0 - 8.0; }
 fn extent() -> f32 { return max(high(112u) - low(112u), max(high(114u) - low(114u), high(116u) - low(116u))); }
 
 // points at one place share one normal, whatever seams the picture has
@@ -173,7 +175,7 @@ fn passShape(t : u32) {
     let s = slotOf(p, true);
     atomicAdd(&B[s + 1u], bitcast<u32>(n.x)); atomicAdd(&B[s + 2u], bitcast<u32>(n.y)); atomicAdd(&B[s + 3u], bitcast<u32>(n.z));
     grow(112u, wide(p.x)); grow(114u, wide(p.y)); grow(116u, wide(p.z));
-    for (var v = 0u; v < P(4u); v = v + 1u) { grow(64u + 8u * v, wide(across(v, p))); }
+    if (p.y >= foot()) { for (var v = 0u; v < P(4u); v = v + 1u) { grow(64u + 8u * v, wide(across(v, p))); } }
   }
 }
 fn normalAt(v : u32) -> vec3<f32> {
@@ -222,8 +224,8 @@ fn passFar(i : u32) {
 // a place in the view: x, y in pixels, z towards the eye
 fn into(v : u32, p : vec3<f32>) -> vec3<f32> {
   let m = 64u + 8u * v;
-  let x0 = f32(TOP - P(m + 2u)); let x1 = f32(P(m + 3u)); let y0 = f32(TOP - P(m + 4u)); let y1 = f32(P(m + 5u));
-  return vec3<f32>(x0 + (across(v, p) - low(m)) * (x1 - x0) / max(high(m) - low(m), 1.0e-6), y1 - (p.y - low(114u)) * (y1 - y0) / max(high(114u) - low(114u), 1.0e-6), toward(v, p));
+  let x0 = f32(TOP - P(m + 2u)); let x1 = f32(P(m + 3u)); let y0 = f32(TOP - P(m + 4u)); let y1 = f32(P(m + 5u)); let ground = max(low(114u), foot());
+  return vec3<f32>(x0 + (across(v, p) - low(m)) * (x1 - x0) / max(high(m) - low(m), 1.0e-6), y1 - (p.y - ground) * (y1 - y0) / max(high(114u) - ground, 1.0e-6), toward(v, p));
 }
 fn depth(z : f32) -> u32 { return u32(clamp(z + 16.0, 0.0, 32.0) * 100000000.0); }
 // 5: what each view sees first
