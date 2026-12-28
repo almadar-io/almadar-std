@@ -216,7 +216,7 @@ orbital HostReportOrbital {
         (emit HOST_HELD_NEXT { index: (+ ?index 1) })
       HOST_HELD_NEXT -> ready when (and (< ?index (array/len @entity.next.apps)) (!= (default (array/nth (array/map @entity.next.apps (fn a @a.guest)) ?index) "") ""))
         (set @entity.index ?index)
-        (program/inputs { stats: true, held: true, guest: (default (array/nth (array/map @entity.next.apps (fn a @a.guest)) ?index) "") } { emit: { success: HOST_HELD_READ, failure: HOST_HELD_FAILED } })
+        (program/inputs { stats: true, held: true, guest: (default (array/nth (array/map @entity.next.apps (fn a @a.guest)) ?index) "") } { key: "held" emit: { success: HOST_HELD_READ, failure: HOST_HELD_FAILED } })
       HOST_HELD_NEXT -> ready when (>= ?index (array/len @entity.next.apps))
         (os/glob (str/concat @config.appsDir "*/releases/*/*") { emit: { success: HOST_RELEASES_GLOBBED, failure: HOST_RELEASES_UNGLOBBED } })
       HOST_HELD_READ -> ready when (= ?value.stats.heldBytes null)

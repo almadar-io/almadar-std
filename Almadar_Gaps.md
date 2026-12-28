@@ -643,7 +643,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-940`
+Next code: `G-STD-941`
 
 - **G-STD-921** [mechanical] — The held filter (a candidate `validate/required` on the start field in std-calendar-sync's push filters, not committed) is not pushed down to the store, so every push run would read the whole table (compiler's reason: "validate/required is a null check only on a field ordered against a number or a text constant"). Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`, filters at :148, :207, :340). The committed filters name `externalEventId` only; a row with no start is refused after the fetch (:161, :218) and with `limit: 1` would be fetched again next run (by reading). The held filter would also release the whole unexported backlog, past and cancelled rows included, in one chain; an empty title still blocks the queue. Possible fix: state the null check as `(!= (object/get @entity @config.startField) null)` (not run). Prevention rung: (1) validate reports a filter that cannot be pushed down.
   Pillar: none. Severity: medium.
@@ -1667,6 +1667,11 @@ Next code: `G-STD-940`
   Validate-preventable: no.
 - **G-STD-934** [architectural] — No app hosted on the box is rate limited. `std-http-router` counts only paths that start with `apiPrefix` (`/api`), and Caddy rewrites a hosted app's requests to `/apps/<app>/api/…`, so sign-in, hooks and dispatch of every hosted app skip the per-client limiter. Found by reading `net/atoms/std-http-router.lolo:203` and `apps/central-orb/Caddyfile` (P-100, 2026-12-27); no flood was run. Counting `/apps/` under one window would throttle all apps together, so the window has to be keyed by client address and app. Owner: almadar-std (`std-http-router`, `std-http-server`).
   Pillar: none. Severity: high.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+- **G-STD-940** [architectural] — The host report's turn counts still hold the central program's own process while an app answers (`ops/atoms/std-host-report.lolo`, REPORT_ASKED with `turns`, REPORT_TURNS_NEXT): `program/inputs { turns, guest }` is asked without a key, so an app whose process does not answer stops every web request of the box until it does. Its twin, the memory question of the timed sample, did exactly that on the local box on 2026-12-28 and is keyed since (golden `the memory question to an app is keyed, ...`). This one cannot simply be keyed: two operators asking at once share `turns`, `appTurns` and `turnIndex`, and only the missing key keeps them apart today. Owner: almadar-std (`std-host-report`). Fix: the asks wait their turn (or a row per ask), then both `turns` questions are keyed. Reproduce (not run): ask the report with `turns: true` while one hosted app's program process is parked.
+  Pillar: 1. Severity: medium.
   Root cause: one-off.
   Evidence: latent.
   Validate-preventable: no.
