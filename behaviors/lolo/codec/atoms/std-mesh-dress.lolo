@@ -4,7 +4,7 @@ app std-mesh-dress [
 ]
 ;; @capabilities "dress a skinned model, transfer skin weights to clothing, make a garment follow a skeleton, hide body triangles under clothes"
 
-type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]? }
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]? }
 type DrsSkin = { joints : [number]!, weights : [number]! }
 type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
 type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
@@ -92,27 +92,28 @@ orbital MeshDressOrbital {
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
       DRS_PLANNED -> idle
         (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) (body : bytes (default (array/first @entity.files) (bytes/from-string ""))) (br : [DrsRow] (default (array/first @entity.rows) [])))
-          (let ((jo : DrsRow (default (array/nth @br 2) @none)) (we : DrsRow (default (array/nth @br 3) @none)))
+          (let ((jo : DrsRow (default (array/nth @br 2) @none)) (we : DrsRow (default (array/nth @br 3) @none)) (bones : [string] (default (object/get @entity.options "bones") [])) (follow : [string] (default (object/get @entity.options "follow") []))
+                (nodes : [DrsNode] (default (object/get (default (array/first @entity.docs) { }) "nodes") [])) (rig : DrsBones (default (array/first (default (object/get (default (array/first @entity.docs) { }) "skins") [])) { joints: [] })))
+          (let ((names : [string] (array/map @rig.joints (fn n (default (object/get (default (array/nth @nodes @n) { }) "name") "")))))
+          (let ((wrap : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @bones (default (array/nth @names @j) "")))))
+                (led : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @follow (default (array/nth @names @j) "")))))
+                (strange : [string] (array/filter (array/concat @bones @follow) (fn b (not (array/includes @names @b))))))
             (do
               (set @entity.shapes (array/map (array/range 0 2) (fn m
                 (let ((f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))) (rs : [DrsRow] (default (array/nth @entity.rows @m) [])))
                   (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
-                    { p: (array/map (array/range 0 (* 3 @po.count)) (fn j (+ (if (= @m 0) 0 (default (array/nth (default (object/get @entity.options "move") []) (math/mod @j 3)) 0)) (* (if (= @m 0) 1 (default (object/get @entity.options "scale") 1)) (let ((u (default (bytes/read-uint @f (+ @po.from (* (math/floor (/ @j 3)) @po.step) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @mm (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))))),
+                    { p: (array/map (array/range 0 (* 3 @po.count)) (fn j (+ (if (= @m 0) 0 (default (array/nth (default (object/get @entity.options "move") []) (math/mod @j 3)) 0)) (* (if (= @m 0) 1 (* (default (object/get @entity.options "scale") 1) (if (= (math/mod @j 3) 2) (default (object/get @entity.options "depth") 1) 1))) (let ((u (default (bytes/read-uint @f (+ @po.from (* (math/floor (/ @j 3)) @po.step) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @mm (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))))),
                       idx: (array/map (array/range 0 @ix.count) (fn i (default (bytes/read-uint @f (+ @ix.from (* @i @ix.step)) @ix.wide "le") 0))) })))))
               (set @entity.joints (array/map (array/range 0 (* 4 @jo.count)) (fn j (default (bytes/read-uint @body (+ @jo.from (* (math/floor (/ @j 4)) @jo.step) (* @jo.wide (math/mod @j 4))) @jo.wide "le") 0))))
-              (set @entity.weights (array/map (array/range 0 (* 4 @we.count)) (fn j (let ((u (default (bytes/read-uint @body (+ @we.from (* (math/floor (/ @j 4)) @we.step) (* @we.wide (math/mod @j 4))) @we.wide "le") 0)))
+              (set @entity.weights (array/map (array/range 0 (* 4 @we.count)) (fn j (if (and (> (array/len @follow) 0) (not (array/includes @led (default (bytes/read-uint @body (+ @jo.from (* (math/floor (/ @j 4)) @jo.step) (* @jo.wide (math/mod @j 4))) @jo.wide "le") 0)))) 0 (let ((u (default (bytes/read-uint @body (+ @we.from (* (math/floor (/ @j 4)) @we.step) (* @we.wide (math/mod @j 4))) @we.wide "le") 0)))
                 (if (!= @we.kind 5126) @u
                   (let ((e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608)))
-                    (if (or (>= @u 2147483648) (= @e 255) (= @e 0)) 0 (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608))))))))))
-              (let ((bones : [string] (default (object/get @entity.options "bones") [])) (nodes : [DrsNode] (default (object/get (default (array/first @entity.docs) { }) "nodes") [])) (rig : DrsBones (default (array/first (default (object/get (default (array/first @entity.docs) { }) "skins") [])) { joints: [] })))
-                (let ((names : [string] (array/map @rig.joints (fn n (default (object/get (default (array/nth @nodes @n) { }) "name") "")))))
-                  (let ((wrap : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @bones (default (array/nth @names @j) ""))))))
-                    (do
-                      (set @entity.inside (if (= (array/len @wrap) 0) [] (array/map (array/range 0 @jo.count) (fn v (array/some [0, 1, 2, 3] (fn o
-                        (and (array/includes @wrap (default (bytes/read-uint @body (+ @jo.from (* @v @jo.step) (* @jo.wide @o)) @jo.wide "le") 0)) (> (default (bytes/read-uint @body (+ @we.from (* @v @we.step) (* @we.wide @o)) @we.wide "le") 0) 0))))))))
-                      (set @entity.err (if (array/some @entity.shapes (fn s (array/some @s.idx (fn i (>= (* 3 @i) (array/len @s.p)))))) "dress: an index is past the point count"
-                        (if (array/some @bones (fn b (not (array/includes @names @b)))) (str/concat "dress: the body has no bone " (default (array/find @bones (fn b (not (array/includes @names @b)))) "")) "")))))))
-              (emit DRS_READ { }))))
+                    (if (or (>= @u 2147483648) (= @e 255) (= @e 0)) 0 (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))))
+              (set @entity.inside (if (= (array/len @wrap) 0) [] (array/map (array/range 0 @jo.count) (fn v (array/some [0, 1, 2, 3] (fn o
+                (and (array/includes @wrap (default (bytes/read-uint @body (+ @jo.from (* @v @jo.step) (* @jo.wide @o)) @jo.wide "le") 0)) (> (default (bytes/read-uint @body (+ @we.from (* @v @we.step) (* @we.wide @o)) @we.wide "le") 0) 0))))))))
+              (set @entity.err (if (array/some @entity.shapes (fn s (array/some @s.idx (fn i (>= (* 3 @i) (array/len @s.p)))))) "dress: an index is past the point count"
+                (if (> (array/len @strange) 0) (str/concat "dress: the body has no bone " (default (array/first @strange) "")) "")))
+              (emit DRS_READ { }))))))
       DRS_READ -> idle when (!= @entity.err "")
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
       DRS_READ -> idle
@@ -331,7 +332,7 @@ orbital MeshDressOrbital {
 
     listens {
       GLTF_DRESS { tag : string!  body : bytes!  cloth : bytes!  options : DrsOptions! }
-        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered."
+        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. depth multiplies the third axis once more, for a garment that came out too flat."
         @synonyms "dress a character, skin weight transfer, fit clothes to a skeleton"
     }
   }
