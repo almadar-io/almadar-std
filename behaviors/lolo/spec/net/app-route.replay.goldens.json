@@ -2895,6 +2895,48 @@
       ]
     },
     {
+      "id": "register-path-is-recorded-as-a-register-of-its-app",
+      "entity": { "id": "singleton" },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "ROUTE_EXTERNAL",
+          "payload": { "requestId": 40, "responseHeaders": [], "request": { "method": "POST", "path": "/apps/shop/api/orbitals/register", "query": "", "headers": {}, "body": "", "peer": "1.2.3.4:5000" } },
+          "expect": { "fired": true, "emits": [ { "event": "APP_OPEN", "payload": { "requestId": 40, "valid": false, "app": "shop", "kind": "register" } } ] }
+        }
+      ]
+    },
+    {
+      "id": "register-asks-for-the-app-and-does-not-answer-404",
+      "entity": { "id": "app-40", "req": { "requestId": 40, "key": "40", "valid": false, "app": "shop", "orbital": "", "body": "", "responseHeaders": [], "authorization": "", "awaitingAuth": false, "request": { "key": "", "app": "", "address": "", "payload": {}, "options": {}, "mounting": false }, "kind": "register", "hook": "" } },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "APP_ROUTE",
+          "payload": { "requestId": 40, "responseHeaders": [] },
+          "expect": { "fired": true, "emits": [ { "event": "APP_GUEST", "payload": { "key": "40-guest", "app": "shop" } } ], "neverEmits": [ "RESPOND", "APP_REQUEST" ] }
+        },
+        {
+          "from": "serving",
+          "event": "APP_GUEST_ANSWERED",
+          "payload": { "key": "40-guest", "guest": "g1" },
+          "expect": { "fired": true, "emits": [ { "event": "RESPOND", "payload": { "requestId": 40, "status": 200, "body": "eyJzdWNjZXNzIjp0cnVlLCJ0b3BvbG9neSI6InN0YXRlZnVsIn0=" } } ], "neverEmits": [ "SSE_OPEN", "APP_STREAM_AUTHORIZED" ], "entity": { "req": null } }
+        }
+      ]
+    },
+    {
+      "id": "control-register-of-an-unknown-app-answers-404",
+      "entity": { "id": "app-41", "req": { "requestId": 41, "key": "41", "valid": false, "app": "nope", "orbital": "", "body": "", "responseHeaders": [], "authorization": "", "awaitingAuth": false, "request": { "key": "", "app": "", "address": "", "payload": {}, "options": {}, "mounting": false }, "kind": "register", "hook": "" } },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "APP_FAILED",
+          "payload": { "key": "41-guest", "error": "no such file" },
+          "expect": { "fired": true, "emits": [ { "event": "RESPOND", "payload": { "requestId": 41, "status": 404 } } ] }
+        }
+      ]
+    },
+    {
       "id": "front-control-bad-path-answers-404",
       "entity": {
         "id": "singleton"
