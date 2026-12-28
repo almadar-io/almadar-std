@@ -53,7 +53,7 @@ orbital RsOrbital {
                   (let ((z (array/reduce (array/range 0 30) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc j (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
                     (let ((planes (array/flatten (array/map @entity.cells (fn c [@c.render, @c.fg, (bytes/slice @z 0 @padR), @c.label, (bytes/slice @z 0 @padR), (if (> (bytes/length (default @c.figure (bytes/from-string ""))) 0) @c.figure (bytes/slice @z 0 @N)), (bytes/slice @z 0 @pad)]))))
                           (cellWords (array/flatten (array/map @entity.cells (fn c (array/concat [(if (default @c.mirror false) 1 0), (default (array/nth (default @c.skip []) 0) 0), (default (array/nth (default @c.skip []) 1) 0), (default (array/nth (default @c.skip []) 2) 0), (default (array/nth (default @c.skip []) 3) 0), (array/len @c.centres), (if (> (bytes/length (default @c.figure (bytes/from-string ""))) 0) 1 0), 0] (array/flatten (array/map (array/range 0 12) (fn k (let ((q (default (array/nth @c.centres @k) [0, 0, 0]))) (array/map [0, 1, 2] (fn ch (let ((s (math/floor (+ (* (default (array/nth @q @ch) 0) 1000) 0.5)))) (if (< @s 0) (+ 4294967296 @s) @s)))))))) [0, 0, 0, 0]))))))
-                      (emit RS_RUN { a: (bytes/slice (bytes/concat (array/concat @planes [@z])) 0 @need), b: (bytes/concat (array/map (array/concat [1, 0, 0, 0, @V, @W, @H, @entity.refW, @entity.refH, 0, 0, 0, 0, 0, 0, 0] @cellWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) }))))))))
+                      (emit RS_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat (array/concat @planes [@z])) 0 @need), b: (bytes/concat (array/map (array/concat [1, 0, 0, 0, @V, @W, @H, @entity.refW, @entity.refH, 0, 0, 0, 0, 0, 0, 0] @cellWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) }))))))))
       RS_RESULT -> idle when (= @entity.step 0)
         (set @entity.step 1)
         (emit RS_STEP { params: (array/map [2, 3, 4, 5, 6, 7] (fn p (bytes/concat (array/map [@p, 0, 0, 0, (array/len @entity.cells), @entity.width, @entity.height, @entity.refW, @entity.refH] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) })
@@ -88,7 +88,7 @@ orbital RsOrbital {
         @tier "primary"
       RS_CHECKED -> internal { }
       RS_OPEN -> internal { }
-      RS_RUN -> internal { a : bytes!, b : bytes! }
+      RS_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
       RS_STEP -> internal { params : [bytes]! }
       RS_CLOSE -> internal { }
     }

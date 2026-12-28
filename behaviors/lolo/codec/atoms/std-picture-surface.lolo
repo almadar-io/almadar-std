@@ -44,7 +44,7 @@ orbital PsOrbital {
       PS_OPENED -> idle
         (let ((need (* 4 (+ 144 (* 5 @entity.width @entity.height)))) (toneWords (array/flatten (array/map @entity.tones (fn t (list (math/round (default (array/nth @t.colour 0) 0)) (math/round (default (array/nth @t.colour 1) 0)) (math/round (default (array/nth @t.colour 2) 0)) (math/round (* 1000 @t.relief)) (math/round (* 1000 @t.roughness)) 0 0 0))))))
           (let ((zeros (array/reduce (array/range 0 28) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc i (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
-            (emit PS_RUN { a: (bytes/slice (bytes/concat [@entity.rgba, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat (list 1 0 0 0 @entity.width @entity.height (array/len @entity.tones) (math/round (* 1000 @entity.grain)) 0 0 0 0 0 0 0 0) @toneWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+            (emit PS_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@entity.rgba, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat (list 1 0 0 0 @entity.width @entity.height (array/len @entity.tones) (math/round (* 1000 @entity.grain)) 0 0 0 0 0 0 0 0) @toneWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
       PS_RESULT -> idle when (not @entity.stepped)
         (set @entity.stepped true)
         (emit PS_STEP { params: (array/map (list 2 3 4) (fn p (default (bytes/write-uint @p 4 "le") (bytes/from-string "")))) })
@@ -77,7 +77,7 @@ orbital PsOrbital {
         @tier "primary"
       PS_CHECKED -> internal { }
       PS_OPEN -> internal { }
-      PS_RUN -> internal { a : bytes!, b : bytes! }
+      PS_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
       PS_STEP -> internal { params : [bytes]! }
       PS_CLOSE -> internal { }
     }

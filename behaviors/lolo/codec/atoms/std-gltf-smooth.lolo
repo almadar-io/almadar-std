@@ -1,0 +1,157 @@
+app std-gltf-smooth [
+  version: "1.0.0",
+  description: "std-gltf-smooth — gives a binary glTF (.glb) mesh the normals it came without, so it is lit as a round body and not as folded paper, in .lolo. GLTF_SMOOTH { tag, data, crease } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of the one primitive of the one mesh. A vertex gets the sum of the triangles that meet at its place, larger ones counting more, and vertices at one place (split at texture seams, equal when rounded to 1e-5) count as one. A triangle that turns away from the vertex's own ones by more than crease degrees is left out, so a hard edge between split vertices stays hard; 180 leaves nothing out. The floats are encoded by a std-f32 (GLTF_SMOOTH_ENCODE answered as GLTF_SMOOTH_ENCODED). Answers GLTF_SMOOTH_DONE { tag, data, vertices } with NORMAL added or replaced and everything else as it was, or GLTF_SMOOTH_FAILED { tag, message }."
+]
+;; @capabilities "add smooth vertex normals to a .glb mesh, stop a 3d model looking faceted, crease angle"
+
+type GsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type GsBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type GsBuffer = { byteLength : number! }
+type GsPrim = { attributes : Map string number, indices : number?, mode : number? }
+type GsMesh = { primitives : [GsPrim]! }
+type GsDoc = { buffers : [GsBuffer]?, accessors : [GsAccessor]?, bufferViews : [GsBufferView]?, meshes : [GsMesh]? }
+type GsKey = { k : number! }
+type GsPlace = { v : number!, k : string! }
+type GsNormal = { v : number!, x : number!, y : number!, z : number! }
+
+orbital GltfSmoothOrbital {
+  entity GltfSmoothRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    data : bytes @description "The whole .glb file." = ""
+    edge : number @description "The cosine of the crease angle." = -1
+    doc : GsDoc?
+    from : number @description "Where the binary part begins." = 0
+    prim : GsPrim = { attributes: {} }
+    pos : GsAccessor = { componentType: 0, count: 0, type: "" }
+    order : GsAccessor = { componentType: 0, count: 0, type: "" }
+    posAt : number = 0
+    posStep : number = 12
+    idxAt : number = 0
+    idxWide : number = 0
+    idx : [number] = []
+    p : [number] = []
+    faces : [number] @description "Three numbers for every triangle, as long as twice its area, and three zeros at the end." = []
+    corners : [GsKey] @description "Vertex and triangle of every corner in one number, by vertex, each vertex closed by the empty triangle at the end of faces." = []
+    starts : [number] @description "Where the corners of each vertex begin." = []
+    own : [number] @description "The sum of each vertex's own triangles." = []
+    places : [GsPlace] = []
+    firsts : [number] @description "Where each place begins in places." = []
+    err : string = ""
+  }
+
+  trait GltfSmooth -> @rebindable GltfSmoothRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_SMOOTH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.edge (math/cos (math/deg-rad ?crease)))
+        (let ((jl : number (default (bytes/read-uint ?data 12 4 "le") 0)))
+          (do
+            (set @entity.from (+ 28 @jl))
+            (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @jl))) "") GsDoc))))
+        (set @entity.err (if (or (< (bytes/length ?data) 28) (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895)) "smooth: not a .glb file" (if (= @entity.doc null) "smooth: the model is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.meshes [])) 1) "smooth: the file does not hold exactly one mesh" ""))))
+        (emit GS_OPENED { })
+      GS_OPENED -> idle when (!= @entity.err "")
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      GS_OPENED -> idle
+        (let ((prims : [GsPrim] (default (object/get (default (array/first (default @entity.doc.meshes [])) { primitives: [] }) "primitives") [])) (as : [GsAccessor] (default @entity.doc.accessors [])) (vs : [GsBufferView] (default @entity.doc.bufferViews [])) (noA { componentType: 0, count: 0, type: "" }) (noV { buffer: 0, byteLength: 0 }))
+          (do
+            (set @entity.prim (default (array/first @prims) { attributes: {} }))
+            (set @entity.pos (default (array/nth @as (default (object/get (default @entity.prim.attributes {}) "POSITION") (array/len @as))) @noA))
+            (set @entity.order (default (array/nth @as (default @entity.prim.indices (array/len @as))) @noA))
+            (let ((pv : GsBufferView (default (array/nth @vs (default @entity.pos.bufferView (array/len @vs))) @noV)) (iv : GsBufferView (default (array/nth @vs (default @entity.order.bufferView (array/len @vs))) @noV)))
+              (do
+                (set @entity.posAt (+ @entity.from (default @pv.byteOffset 0) (default @entity.pos.byteOffset 0)))
+                (set @entity.posStep (default @pv.byteStride 12))
+                (set @entity.idxAt (+ @entity.from (default @iv.byteOffset 0) (default @entity.order.byteOffset 0)))))
+            (set @entity.idxWide (if (= @entity.order.componentType 5123) 2 (if (= @entity.order.componentType 5125) 4 0)))
+            (set @entity.err (if (!= (array/len @prims) 1) "smooth: the mesh is not one piece of surface" (if (!= (default @entity.prim.mode 4) 4) "smooth: the surface is not triangles" (if (or (!= @entity.pos.componentType 5126) (or (!= @entity.pos.type "VEC3") (< @entity.pos.count 1))) "smooth: the mesh has no float positions" (if (or (= @entity.idxWide 0) (!= (math/mod @entity.order.count 3) 0)) "smooth: the mesh has no triangle indices" (if (or (>= @entity.pos.count 67108864) (or (> (+ @entity.posAt (* (- @entity.pos.count 1) @entity.posStep) 12) (bytes/length @entity.data)) (> (+ @entity.idxAt (* @entity.order.count @entity.idxWide)) (bytes/length @entity.data)))) "smooth: an accessor runs past the file" ""))))))))
+        (emit GS_PLANNED { })
+      GS_PLANNED -> idle when (!= @entity.err "")
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      GS_PLANNED -> idle
+        (set @entity.idx (let ((region (bytes/slice @entity.data @entity.idxAt (+ @entity.idxAt (* @entity.order.count @entity.idxWide))))) (array/map (array/range 0 @entity.order.count) (fn i (default (bytes/read-uint @region (* @i @entity.idxWide) @entity.idxWide "le") 0)))))
+        (set @entity.p (let ((region (bytes/slice @entity.data @entity.posAt (+ @entity.posAt (* (- @entity.pos.count 1) @entity.posStep) 12)))) (array/map (array/range 0 (* 3 @entity.pos.count)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @entity.posStep) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608))))))))))))
+        (set @entity.err (if (array/some @entity.idx (fn i (>= @i @entity.pos.count))) "smooth: an index is past the vertex count" ""))
+        (emit GS_READ { })
+      GS_READ -> idle when (!= @entity.err "")
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      GS_READ -> idle
+        (let ((tris (math/floor (/ @entity.order.count 3))) (big 67108864))
+          (do
+            (set @entity.faces (array/concat (array/flatten (array/map (array/range 0 @tris) (fn t (let ((a (* 3 (default (array/nth @entity.idx (* 3 @t)) 0))) (b (* 3 (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0))))
+              (let ((ax (default (array/nth @entity.p @a) 0)) (ay (default (array/nth @entity.p (+ @a 1)) 0)) (az (default (array/nth @entity.p (+ @a 2)) 0)))
+                (let ((ux (- (default (array/nth @entity.p @b) 0) @ax)) (uy (- (default (array/nth @entity.p (+ @b 1)) 0) @ay)) (uz (- (default (array/nth @entity.p (+ @b 2)) 0) @az)) (wx (- (default (array/nth @entity.p @c) 0) @ax)) (wy (- (default (array/nth @entity.p (+ @c 1)) 0) @ay)) (wz (- (default (array/nth @entity.p (+ @c 2)) 0) @az)))
+                  [(- (* @uy @wz) (* @uz @wy)), (- (* @uz @wx) (* @ux @wz)), (- (* @ux @wy) (* @uy @wx))])))))) [0, 0, 0]))
+            (set @entity.corners (array/sort (array/concat (array/map (array/range 0 @entity.order.count) (fn i { k: (+ (* (default (array/nth @entity.idx @i) 0) @big) (math/floor (/ @i 3))) })) (array/map (array/range 0 @entity.pos.count) (fn v { k: (+ (* @v @big) @tris) }))) "k" "asc"))
+            (set @entity.starts (array/filter (array/range 0 (array/len @entity.corners)) (fn i (or (= @i 0) (= (math/mod (object/get (default (array/nth @entity.corners (- @i 1)) { k: 0 }) "k") @big) @tris)))))
+            (set @entity.places (array/sort (array/map (array/range 0 @entity.pos.count) (fn v { v: @v, k: (str/concat (math/round (* 100000 (default (array/nth @entity.p (* 3 @v)) 0))) "," (math/round (* 100000 (default (array/nth @entity.p (+ 1 (* 3 @v))) 0))) "," (math/round (* 100000 (default (array/nth @entity.p (+ 2 (* 3 @v))) 0)))) })) "k" "asc"))
+            (set @entity.firsts (array/filter (array/range 0 @entity.pos.count) (fn i (or (= @i 0) (!= (object/get (default (array/nth @entity.places @i) { v: 0, k: "" }) "k") (object/get (default (array/nth @entity.places (- @i 1)) { v: 0, k: "" }) "k"))))))))
+        (emit GS_SORTED { })
+      GS_SORTED -> idle
+        (set @entity.own (let ((big 67108864)) (array/flatten (array/map (array/range 0 @entity.pos.count) (fn v (let ((ts (array/map (array/slice @entity.corners (default (array/nth @entity.starts @v) 0) (default (array/nth @entity.starts (+ @v 1)) (array/len @entity.corners))) (fn c (* 3 (math/mod @c.k @big))))))
+          [(array/sum (array/map @ts (fn t (default (array/nth @entity.faces @t) 0)))), (array/sum (array/map @ts (fn t (default (array/nth @entity.faces (+ @t 1)) 0)))), (array/sum (array/map @ts (fn t (default (array/nth @entity.faces (+ @t 2)) 0))))]))))))
+        (emit GS_SUMMED { })
+      GS_SUMMED -> idle
+        (let ((big 67108864))
+          (let ((turned : [GsNormal] (array/sort (array/flatten (array/map (array/range 0 (array/len @entity.firsts)) (fn g
+              (let ((vs : [number] (array/map (array/slice @entity.places (default (array/nth @entity.firsts @g) 0) (default (array/nth @entity.firsts (+ @g 1)) @entity.pos.count)) (fn q @q.v))))
+                (let ((ts : [number] (array/flatten (array/map @vs (fn v (array/map (array/slice @entity.corners (default (array/nth @entity.starts @v) 0) (default (array/nth @entity.starts (+ @v 1)) (array/len @entity.corners))) (fn c (* 3 (math/mod @c.k @big)))))))))
+                  (array/map @vs (fn v
+                    (let ((ox (default (array/nth @entity.own (* 3 @v)) 0)) (oy (default (array/nth @entity.own (+ 1 (* 3 @v))) 0)) (oz (default (array/nth @entity.own (+ 2 (* 3 @v))) 0)))
+                      (let ((ol (math/sqrt (+ (* @ox @ox) (+ (* @oy @oy) (* @oz @oz))))))
+                        (let ((near : [number] (array/filter @ts (fn t (let ((fx (default (array/nth @entity.faces @t) 0)) (fy (default (array/nth @entity.faces (+ @t 1)) 0)) (fz (default (array/nth @entity.faces (+ @t 2)) 0)))
+                            (or (= @ol 0) (>= (+ (* @fx @ox) (+ (* @fy @oy) (* @fz @oz))) (- (* (* @entity.edge @ol) (math/sqrt (+ (* @fx @fx) (+ (* @fy @fy) (* @fz @fz))))) 0.000000000001))))))))
+                          (let ((x (array/sum (array/map @near (fn t (default (array/nth @entity.faces @t) 0))))) (y (array/sum (array/map @near (fn t (default (array/nth @entity.faces (+ @t 1)) 0))))) (z (array/sum (array/map @near (fn t (default (array/nth @entity.faces (+ @t 2)) 0))))))
+                            (let ((l (math/sqrt (+ (* @x @x) (+ (* @y @y) (* @z @z))))))
+                              (if (> @l 0) { v: @v, x: (/ @x @l), y: (/ @y @l), z: (/ @z @l) } { v: @v, x: 0, y: 0, z: 1 }))))))))))))) "v" "asc")))
+            (emit GLTF_SMOOTH_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @turned (fn n [@n.x, @n.y, @n.z]))) })))
+      GLTF_SMOOTH_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((d : GsDoc (default @entity.doc { })) (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (bin (bytes/slice @entity.data @entity.from (+ @entity.from (default (bytes/read-uint @entity.data (- @entity.from 8) 4 "le") 0)))))
+          (let ((at (+ (bytes/length @bin) (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))) (long (* 12 @entity.pos.count)) (views (default @d.bufferViews [])) (accs (default @d.accessors [])))
+            (let ((json (bytes/from-string (json/stringify (object/merge @d {
+                buffers: [{ byteLength: (+ @at @long) }],
+                bufferViews: (array/append @views { buffer: 0, byteOffset: @at, byteLength: @long }),
+                accessors: (array/append @accs { bufferView: (array/len @views), componentType: 5126, count: @entity.pos.count, type: "VEC3" }),
+                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: [(object/merge @entity.prim { attributes: (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs)) })] })))
+              })))))
+              (let ((pad (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4)))
+                (let ((jlen (+ (bytes/length @json) @pad)) (blen (+ @at @long)))
+                  (emit GLTF_SMOOTH_DONE { tag: @entity.tag, vertices: @entity.pos.count, data: (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ @jlen @blen)), @jlen, 1313821514] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @json (bytes/from-string (str/slice "   " 0 @pad))) (array/map [@blen, 5130562] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @bin (bytes/slice @zeros 0 (- @at (bytes/length @bin)))) (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") (bytes/from-string "")))))) }))))))
+      GLTF_SMOOTH_UNENCODED -> idle
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: (str/concat "smooth: number " ?index " could not be encoded: " ?reason) })
+    }
+
+    emits {
+      GLTF_SMOOTH_ENCODE -> external { tag : string!  values : [number]! }
+        @description "The three numbers of every vertex in order, for std-f32 to encode."
+        @tier "primary"
+      GLTF_SMOOTH_DONE -> external { tag : string!  data : bytes!  vertices : number! }
+        @description "The model with its normals."
+        @tier "primary"
+      GLTF_SMOOTH_FAILED -> external { tag : string!  message : string! }
+        @description "The model could not be read."
+        @tier "primary"
+      GS_OPENED -> internal { }
+      GS_PLANNED -> internal { }
+      GS_READ -> internal { }
+      GS_SORTED -> internal { }
+      GS_SUMMED -> internal { }
+    }
+
+    listens {
+      GLTF_SMOOTH { tag : string!  data : bytes!  crease : number! }
+        @description "Give this model normals; crease in degrees, 0 to 180."
+      GLTF_SMOOTH_ENCODED { bits : [number]!  rounded : [number]!  tag : string! }
+        @description "The numbers as 32-bit patterns."
+      GLTF_SMOOTH_UNENCODED { index : number!  reason : string! }
+        @description "A number has no 32-bit pattern."
+    }
+  }
+
+  page boot as GltfSmoothPage -> GltfSmooth
+}

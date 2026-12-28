@@ -2245,6 +2245,233 @@
       ]
     },
     {
+      "id": "failing first: a job that works in input b past what it sends states the room it needs",
+      "config": {
+        "outBytes": 32,
+        "readback": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_RUN",
+          "payload": {
+            "a": "AACAPwAAAEA=",
+            "b": "AABAQA==",
+            "sizeB": 8192
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "creatingA",
+            "emits": [
+              {
+                "event": "GPU_STEPPED"
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR",
+              "GPU_RESULT"
+            ],
+            "entity": {
+              "inputA": "",
+              "inputB": "",
+              "size": 8,
+              "sizeB": 8192
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without a stated size input b is as long as what it holds",
+      "config": {
+        "outBytes": 32,
+        "readback": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_RUN",
+          "payload": {
+            "a": "AACAPwAAAEA=",
+            "b": "AABAQA=="
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": []
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "state": "creatingA",
+            "emits": [
+              {
+                "event": "GPU_STEPPED"
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR",
+              "GPU_RESULT"
+            ],
+            "entity": {
+              "inputA": "",
+              "inputB": "",
+              "size": 8,
+              "sizeB": 4
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "with room for two, a play while one runs is sent as well",
       "config": {
         "commands": [

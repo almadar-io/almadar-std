@@ -167,7 +167,7 @@ orbital McOrbital {
                     (let ((z (array/reduce (array/range 0 30) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc j (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
                       (do
                         (set @entity.stat (array/concat [@entity.nV, @entity.nT, (if (= @ph 2) 1 @V), @W, @H, @config.texSize, @config.k, @config.kView, @config.fillNeighbours, (default (array/nth @entity.geom 0) 0), (default (array/nth @entity.geom 1) 0), (default (array/nth @entity.geom 2) 0), (default (array/nth @entity.geom 3) 0), (default (array/nth @entity.geom 4) 0), (default (array/nth @entity.geom 5) 0), (math/floor (+ (* @config.normalCutoff 1000000) 0.5)), (math/floor (+ (* @config.visTolerance 1000000) 0.5)), (math/floor (+ (* @config.disagree 1000000) 0.5)), (math/floor (+ (* @config.fillNormalDot 1000000) 0.5)), @config.smoothRounds, @config.padRounds, @entity.srcW, @entity.srcH, @config.cellsPerAxis, (if (= @ph 10) @binP 0), (math/floor (+ (* @config.shadowBand 1000000) 0.5)), @config.shadowChroma, (math/floor (+ (* @config.shadowDark 1000000) 0.5))] (array/concat (array/slice (array/concat (array/flatten (array/map @entity.views (fn v [(let ((m (math/floor (+ (* @v.yaw 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)), (let ((m (math/floor (+ (* @v.pitch 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m))]))) @zw) 0 16) (array/concat (array/slice (array/concat (array/flatten @entity.uni) @zw) 0 48) (array/concat (array/flatten (array/map (array/range 0 6) (fn v (array/slice (array/concat (array/map (array/flatten (default (object/get (default (array/nth @entity.pals @v) { centres: [] }) "centres") [])) (fn q (let ((m (math/floor (+ (* @q 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)))) @zw) 0 36)))) (array/concat (array/slice (array/concat @entity.halos @zw) 0 8) (array/concat (array/slice (array/concat @entity.halos1 @zw) 0 8) (array/slice (array/concat (array/map (array/flatten @entity.uniC) (fn q (let ((m (math/floor (+ (* @q 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)))) @zw) 0 48))))))))
-                        (emit MC_GPU_RUN { a: (bytes/slice (bytes/concat [@inp, @z]) 0 @need), b: (bytes/concat (array/map (array/concat [(if (= @ph 2) 38 (if (= @ph 6) 4 0)), 0, 0, 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+                        (emit MC_GPU_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@inp, @z]) 0 @need), b: (bytes/concat (array/map (array/concat [(if (= @ph 2) 38 (if (= @ph 6) 4 0)), 0, 0, 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
                         (set @entity.phase (if (= @ph 2) 3 (if (= @ph 6) 7 11)))
                         (set @entity.floods 0)
                         (when (= @ph 10)
@@ -323,7 +323,7 @@ orbital McOrbital {
       MC_PACKED -> internal { }
       MC_NEXT_VIEW -> internal { }
       MC_GPU_OPEN -> internal { }
-      MC_GPU_RUN -> internal { a : bytes!, b : bytes! }
+      MC_GPU_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
       MC_GPU_STEP -> internal { params : [bytes]! }
       MC_GPU_CLOSE -> internal { }
     }

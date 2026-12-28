@@ -21,6 +21,7 @@ orbital GpuComputeOrbital {
     inputA : bytes = ""
     inputB : bytes = ""
     size : int = 0
+    sizeB : int @description "How long input b is made on the device." = 0
     resultBytes : int = 0
     more : int @description "How many plays are under way besides the first." = 0
     plays : int = 0
@@ -65,6 +66,7 @@ orbital GpuComputeOrbital {
         (set @entity.inputA @payload.a)
         (set @entity.inputB @payload.b)
         (set @entity.size (default @payload.size (bytes/length @payload.a)))
+        (set @entity.sizeB (default @payload.sizeB (bytes/length @payload.b)))
         (gpu/buffer-create @entity.device { size: (default @payload.size (bytes/length @payload.a)), usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_RUN -> failed when (= @entity.device null)
         (emit GPU_ERROR { error: "the device holds no handle", kind: "closed" })
@@ -76,7 +78,7 @@ orbital GpuComputeOrbital {
       INIT -> creatingA
       GPU_BUFFER -> creatingB when (not (= @entity.device null))
         (set @entity.bufA @payload.value.buffer)
-        (gpu/buffer-create @entity.device { size: (bytes/length @entity.inputB), usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
+        (gpu/buffer-create @entity.device { size: @entity.sizeB, usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_BUFFER -> failed when (not (not (= @entity.device null)))
         (set @entity.errorText "the job holds no device")
         (set @entity.errorKind "closed")
@@ -386,8 +388,8 @@ orbital GpuComputeOrbital {
     listens {
       GPU_OPEN {}
         @description "Open the device."
-      GPU_RUN { a : bytes! b : bytes! size : int? }
-        @description "Run the job on a and b; the default program adds them and wants both the same length. size makes input a that many bytes long whatever a holds: a new buffer is all zeros, so a program whose input a starts empty states its size and sends no bytes."
+      GPU_RUN { a : bytes! b : bytes! size : int? sizeB : int? }
+        @description "Run the job on a and b; the default program adds them and wants both the same length. size makes input a that many bytes long whatever a holds: a new buffer is all zeros, so a program whose input a starts empty states its size and sends no bytes. sizeB does the same for input b: a program that works in b past what it sends states how much room it needs, or its writes there are lost without an error."
       GPU_STEP { params : [bytes]! }
         @description "After GPU_RUN: one job that, for each params blob in order, writes it at offset 0 of input b and runs the dispatch, then reads the output back; the buffers keep their contents between steps."
       GPU_PLAY { data : bytes! order : [int]! read : GpuPiece? }
