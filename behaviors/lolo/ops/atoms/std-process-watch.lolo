@@ -83,6 +83,10 @@ orbital ProcessWatchOrbital {
         @label "Readings kept"
         @description "How many readings of each process are kept; a pattern can look back over one fewer interval than this."
         @tier "policy"
+      mayStop : boolean = true
+        @label "Who may stop"
+        @description "Whether the person asking may stop a process; the composer states it from the viewer (mayStop: @user.<field>). False: the stop is not taken."
+        @tier "policy"
     }
     initial: ready
 
@@ -112,10 +116,10 @@ orbital ProcessWatchOrbital {
       VERDICT_KEPT -> ready
       VERDICT_FAILED -> ready
         (emit PROCESS_WATCH_FAILED { code: "store", error: ?error })
-      PROCESS_STOP -> ready when (= @entity.stopping "")
+      PROCESS_STOP -> ready when (and (= @config.mayStop true) (= @entity.stopping ""))
         (set @entity.stopping ?key)
         (os/process-list { emit: { success: STOP_LISTED, failure: STOP_REFUSED } })
-      PROCESS_STOP -> ready when (!= @entity.stopping "")
+      PROCESS_STOP -> ready when (and (= @config.mayStop true) (!= @entity.stopping ""))
         (emit PROCESS_STOP_FAILED { key: ?key, code: "busy", error: "another stop is running" })
       STOP_LISTED -> ready when (let ((rows : [ProcessRow] ?value.processes)) (array/some @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))
         (set @entity.stopPid (let ((rows : [ProcessRow] ?value.processes)) (let ((found (array/find @rows (fn p (= (str/concat @p.pid ":" (default @p.startedAt 0)) @entity.stopping))))) (if (== @found null) 0 @found.pid))))
@@ -323,15 +327,26 @@ orbital ProcessWatchOrbital {
     rssBytes : number = 0
     flags : [ProcessFlag] = []
     confirming : string = ""
+    refused : boolean = false
     notice : string = ""
     noticeKind : ProcessNoticeKind = info
   }
 
   trait ProcessFlags -> ProcessFlagsRun {
+    config {
+      mayOpen : boolean = true
+        @label "Who may see"
+        @description "Whether the person at the page may see the processes and answer about them; the composer states it from the viewer (mayOpen: @user.<field>). False: the page says so and nothing is read for them."
+        @tier "policy"
+    }
     initial: showing
 
     state showing {
-      INIT -> showing
+      INIT -> showing when (!= @config.mayOpen true)
+        (set @entity.refused true)
+        (render-ui main { type: container, size: md, padding: lg, children: [{ type: alert, variant: warning, message: "You may not see the processes of this computer." }] })
+      INIT -> showing when (= @config.mayOpen true)
+        (set @entity.refused false)
         (emit FLAGS_OPENED {})
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: (array/concat
           [{ type: typography, variant: h2, content: "Processes" },
@@ -354,7 +369,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FlagsSampled -> showing
+      FlagsSampled -> showing when (!= @entity.refused true)
         (set @entity.read true)
         (set @entity.count ?count)
         (set @entity.measured ?measured)
@@ -381,7 +396,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FLAG_EXPECTED -> showing
+      FLAG_EXPECTED -> showing when (= @config.mayOpen true)
         (set @entity.flags (array/filter @entity.flags (fn f (!= @f.key ?key))))
         (set @entity.confirming "")
         (emit FLAG_VERDICT { signature: ?signature, verdict: "expected" })
@@ -406,7 +421,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FLAG_STOP_ASKED -> showing
+      FLAG_STOP_ASKED -> showing when (= @config.mayOpen true)
         (set @entity.confirming ?key)
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: (array/concat
           [{ type: typography, variant: h2, content: "Processes" },
@@ -429,7 +444,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FLAG_STOP_CANCELLED -> showing
+      FLAG_STOP_CANCELLED -> showing when (= @config.mayOpen true)
         (set @entity.confirming "")
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: (array/concat
           [{ type: typography, variant: h2, content: "Processes" },
@@ -452,7 +467,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FLAG_STOP_CONFIRMED -> showing
+      FLAG_STOP_CONFIRMED -> showing when (= @config.mayOpen true)
         (set @entity.confirming "")
         (set @entity.notice "Stopping the process.")
         (set @entity.noticeKind info)
@@ -478,7 +493,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FlagStopped -> showing
+      FlagStopped -> showing when (!= @entity.refused true)
         (set @entity.flags (array/filter @entity.flags (fn f (!= @f.key ?key))))
         (set @entity.notice (str/concat "Process " ?pid " was asked to stop."))
         (set @entity.noticeKind success)
@@ -503,7 +518,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FlagStopFailed -> showing
+      FlagStopFailed -> showing when (!= @entity.refused true)
         (set @entity.notice (if (= ?code "gone") "That process had already ended." (str/concat "The process could not be stopped: " ?error)))
         (set @entity.noticeKind warning)
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: (array/concat
@@ -527,7 +542,7 @@ orbital ProcessWatchOrbital {
                   { type: button, label: "Stop it", variant: ghost, size: sm, action: FLAG_STOP_ASKED, actionPayload: { key: @f.key } }
                 ] })
             ] }] }))) }] })
-      FlagsFailed -> showing
+      FlagsFailed -> showing when (!= @entity.refused true)
         (set @entity.notice (str/concat "The processes could not be read: " ?error))
         (set @entity.noticeKind error)
         (render-ui main { type: container, size: md, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: (array/concat

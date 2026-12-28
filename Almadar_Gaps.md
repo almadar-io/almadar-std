@@ -643,7 +643,18 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-941`
+Next code: `G-STD-943`
+
+- **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-942** [mechanical] — A Google Calendar refusal's reason reaches no log. Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`: CAL_SYNC_FAILED sets `lastError` and notifies; a program run has no one looking). Seen 2026-12-28 on the live server: 403 at 09:15, 09:30 and 09:45 with no text kept, and the wrong account was suspected for half an hour. Prevention rung: none in validate; a golden that expects the failure arm to record the reason.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-921** [mechanical] — The held filter (a candidate `validate/required` on the start field in std-calendar-sync's push filters, not committed) is not pushed down to the store, so every push run would read the whole table (compiler's reason: "validate/required is a null check only on a field ordered against a number or a text constant"). Owner: almadar-std (`connect/atoms/std-calendar-sync.lolo`, filters at :148, :207, :340). The committed filters name `externalEventId` only; a row with no start is refused after the fetch (:161, :218) and with `limit: 1` would be fetched again next run (by reading). The held filter would also release the whole unexported backlog, past and cancelled rows included, in one chain; an empty title still blocks the queue. Possible fix: state the null check as `(!= (object/get @entity @config.startField) null)` (not run). Prevention rung: (1) validate reports a filter that cannot be pushed down.
   Pillar: none. Severity: medium.
