@@ -1,6 +1,6 @@
 app std-gltf-islands [
   version: "1.0.0",
-  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bone the skin does not have, a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. GLTF_CUT_ROUNDS { tag, data, rounds, keep } cuts round pieces such as the wheels of a car out of one closed mesh: a round is a middle x y z, an axis nx ny nz of length 1, a radius and the span from..to along the axis, in mesh coordinates; without keep every triangle that reaches into a round goes, with keep only the triangles wholly inside one stay, so the ragged seam belongs to neither. GLTF_DROP_BONE { tag, data, bone, beyond } drops instead, in the same way and with the same answers, every triangle whose three vertices all have the named bone of skin 0 as their greatest weight (JOINTS_0 and WEIGHTS_0; the first of equal weights counts); a triangle shared with another bone stays. beyond is an optional plane [x, y, z, d] in mesh coordinates: every triangle whose vertices all satisfy x px + y py + z pz > d goes too, whichever bone holds it, so a collar can stay while the chin and neck above it go. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bone the skin does not have, a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. GLTF_CUT_ROUNDS { tag, data, rounds, keep } cuts round pieces such as the wheels of a car out of one closed mesh: a round is a middle x y z, an axis nx ny nz of length 1, a radius and the span from..to along the axis, in mesh coordinates; without keep every triangle that reaches into a round goes, with keep only the triangles wholly inside one stay, so the ragged seam belongs to neither. GLTF_FILL_ROUNDS { tag, data, rounds } closes narrow holes instead: every point that lies in a round is laid on its middle, so the skin around the hole meets there; the middle is encoded through GLTF_ISLANDS_ENCODE { tag, values }, answered by a std-f32 as GLTF_ISLANDS_ENCODED, and dropped then counts the triangles laid together whole. GLTF_DROP_BONE { tag, data, bone, beyond } drops instead, in the same way and with the same answers, every triangle whose three vertices all have the named bone of skin 0 as their greatest weight (JOINTS_0 and WEIGHTS_0; the first of equal weights counts); a triangle shared with another bone stays. beyond is an optional plane [x, y, z, d] in mesh coordinates: every triangle whose vertices all satisfy x px + y py + z pz > d goes too, whichever bone holds it, so a collar can stay while the chin and neck above it go. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
 ]
 ;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the body and its larger separate pieces"
 
@@ -30,6 +30,8 @@ orbital GiOrbital {
     beyond : [number] @description "A plane [x, y, z, d]: what lies wholly where x px + y py + z pz is above d goes as well; empty for none." = []
     rounds : [GiRound] @description "The round pieces to cut; empty when something else is asked." = []
     inside : boolean @description "Keep what lies in the rounds instead of dropping it." = false
+    fill : boolean @description "Lay what lies in the rounds on their middles instead of cutting." = false
+    into : [number] @description "Per vertex: the round it lies in, -1 for none." = []
     past : [boolean] @description "Per vertex: it lies beyond the plane." = []
     held : [boolean] @description "Per vertex: the bone is the one with the greatest weight on it." = []
     doc : GiDoc?
@@ -69,12 +71,14 @@ orbital GiOrbital {
         (set @entity.data ?data)
         (set @entity.bone "")
         (set @entity.rounds [])
+        (set @entity.fill false)
         (emit GI_OPEN { })
       GLTF_DROP_BONE -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
         (set @entity.bone ?bone)
         (set @entity.rounds [])
+        (set @entity.fill false)
         (set @entity.beyond (default ?beyond []))
         (set @entity.limb (default ?limb false))
         (emit GI_OPEN { })
@@ -86,6 +90,16 @@ orbital GiOrbital {
         (set @entity.bone "")
         (set @entity.rounds ?rounds)
         (set @entity.inside ?keep)
+        (set @entity.fill false)
+        (emit GI_OPEN { })
+      GLTF_FILL_ROUNDS -> idle when (< (array/len ?rounds) 1)
+        (emit GLTF_ISLANDS_FAILED { tag: ?tag, message: "no round to fill" })
+      GLTF_FILL_ROUNDS -> idle when (>= (array/len ?rounds) 1)
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.bone "")
+        (set @entity.rounds ?rounds)
+        (set @entity.fill true)
         (emit GI_OPEN { })
       GI_OPEN -> idle
         (set @entity.err "")
@@ -142,6 +156,12 @@ orbital GiOrbital {
         (emit GI_READ { })
       GI_READ -> idle when (!= @entity.err "")
         (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_READ -> idle when (and (> (array/len @entity.rounds) 0) @entity.fill)
+        (set @entity.into (array/map (array/range 0 @entity.vertCount) (fn v (let ((x (/ (default (array/nth @entity.pq (* 3 @v)) 0) 100000)) (y (/ (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) 100000)) (z (/ (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0) 100000)))
+          (array/findIndex @entity.rounds (fn r (let ((dx (- @x @r.x)) (dy (- @y @r.y)) (dz (- @z @r.z)))
+            (let ((along (+ (* @dx @r.nx) (+ (* @dy @r.ny) (* @dz @r.nz)))))
+              (and (>= @along @r.from) (and (<= @along @r.to) (<= (- (+ (* @dx @dx) (+ (* @dy @dy) (* @dz @dz))) (* @along @along)) (* @r.radius @r.radius))))))))))))
+        (emit GLTF_ISLANDS_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @entity.rounds (fn r [@r.x, @r.y, @r.z]))) })
       GI_READ -> idle when (> (array/len @entity.rounds) 0)
         (set @entity.held (array/map (array/range 0 @entity.vertCount) (fn v (let ((x (/ (default (array/nth @entity.pq (* 3 @v)) 0) 100000)) (y (/ (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) 100000)) (z (/ (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0) 100000)))
           (array/some @entity.rounds (fn r (let ((dx (- @x @r.x)) (dy (- @y @r.y)) (dz (- @z @r.z)))
@@ -168,6 +188,17 @@ orbital GiOrbital {
         (set @entity.keep (let ((sizes (array/map (array/unique @entity.tl) (fn l { l: @l, n: (array/count @entity.tl (fn x (= @x @l))) })))) (let ((top (array/reduce @sizes 0 (fn acc p (math/max @acc @p.n))))) (array/map (array/filter @sizes (fn p (>= @p.n (* @top @config.keepShare)))) (fn p @p.l)))))
         (set @entity.kept (array/count @entity.tl (fn x (array/some @entity.keep (fn l (= @l @x))))))
         (emit GI_RESOLVED { })
+      GLTF_ISLANDS_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((none : bytes (bytes/from-string "")) (end : number (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12)))
+          (let ((middles : [bytes] (array/map (array/range 0 (array/len @entity.rounds)) (fn r (bytes/concat (array/map (array/range 0 3) (fn a (default (bytes/write-uint (default (array/nth ?bits (+ @a (* 3 @r))) 0) 4 "le") @none)))))))
+                (whole : number (array/count (array/range 0 @entity.triCount) (fn t (let ((a (default (array/nth @entity.into (default (array/nth @entity.idx (* 3 @t)) -1)) -1)) (b (default (array/nth @entity.into (default (array/nth @entity.idx (+ 1 (* 3 @t))) -1)) -1)) (c (default (array/nth @entity.into (default (array/nth @entity.idx (+ 2 (* 3 @t))) -1)) -1))) (and (>= @a 0) (and (= @a @b) (= @b @c))))))))
+            (emit GLTF_ISLANDS_DONE { tag: @entity.tag, kept: (- @entity.triCount @whole), dropped: @whole, data: (bytes/concat [(bytes/slice @entity.data 0 @entity.posBase),
+              (bytes/concat (array/map (array/range 0 @entity.vertCount) (fn v (let ((at : number (+ @entity.posBase (* @v @entity.posStride))) (k : number (default (array/nth @entity.into @v) -1)))
+                (let ((next : number (math/min @end (+ @at @entity.posStride))))
+                  (if (< @k 0) (bytes/slice @entity.data @at @next) (bytes/concat [(default (array/nth @middles @k) @none), (bytes/slice @entity.data (+ @at 12) @next)]))))))),
+              (bytes/slice @entity.data @end)]) })))
+      GLTF_ISLANDS_UNENCODED -> idle
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: (str/concat "the middle of a round is no 32 bit number: " ?reason) })
       GI_RESOLVED -> idle
         (emit GLTF_ISLANDS_DONE { tag: @entity.tag, data: (bytes/concat [(bytes/slice @entity.data 0 @entity.idxBase) (bytes/concat (array/map (array/range 0 @entity.triCount) (fn t (if (array/some @entity.keep (fn l (= @l (default (array/nth @entity.tl @t) 0)))) (bytes/slice @entity.data (+ @entity.idxBase (* 3 @t @entity.idxW)) (+ @entity.idxBase (* 3 (+ @t 1) @entity.idxW))) (let ((w (default (bytes/write-uint (default (array/nth @entity.idx (* 3 @t)) 0) @entity.idxW "le") (bytes/from-string "")))) (bytes/concat [@w @w @w])))))) (bytes/slice @entity.data (+ @entity.idxBase (* @entity.idxCount @entity.idxW)))]), kept: @entity.kept, dropped: (- @entity.triCount @entity.kept) })
     }
@@ -193,6 +224,9 @@ orbital GiOrbital {
         message : string!
       }
         @description "The file could not be read or its mesh is not an indexed float32 triangle mesh."
+        @tier "primary"
+      GLTF_ISLANDS_ENCODE -> external { tag : string!, values : [number]! }
+        @description "For a std-f32's F32_ENCODE: the middles of the rounds to fill."
         @tier "primary"
       GI_OPEN -> internal { }
       GI_LOAD -> internal { }
@@ -220,6 +254,17 @@ orbital GiOrbital {
       }
         @description "Cut round pieces out of mesh 0 primitive 0: without keep the model without them, with keep the pieces alone."
         @synonyms "separate the wheels of a car, take a wheel out of a model"
+      GLTF_FILL_ROUNDS {
+        tag : string!
+        data : bytes!
+        rounds : [GiRound]!
+      }
+        @description "Close narrow holes of mesh 0 primitive 0: what lies in a round is laid on its middle. Take the round a little wider than the hole and its middle level with the skin around it."
+        @synonyms "fill a hole in a mesh, close a tunnel, plug a pinhole in a face"
+      GLTF_ISLANDS_ENCODED { bits : [number]!, rounded : [number]!, tag : string }
+        @description "The std-f32's F32_ENCODED."
+      GLTF_ISLANDS_UNENCODED { index : number!, reason : string!, tag : string }
+        @description "The std-f32's F32_REFUSED."
       GLTF_DROP_BONE {
         tag : string!
         data : bytes!
