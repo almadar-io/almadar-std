@@ -80,6 +80,7 @@ orbital RasmStageFilmOrbital {
     left : boolean @description "Whether the film has already gone home." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
+    casting : Map string StageRole @description "Who plays a role instead of the one the film declares, as the last STAGE_CAST said." = {}
     driven : [StageDriven] @description "The driven parts whose memory is known, one row per part." = []
     told : number @description "The reel whose parts were handed to the physics." = -1
     stood : number @description "The reel whose physics stands, for a reel that waits for it." = -1
@@ -137,7 +138,7 @@ orbital RasmStageFilmOrbital {
         (when (!= @entity.waited @entity.reel) (emit STAGE_WAITS { id: @config.id, scene: (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") "") }))
         (when (!= @entity.waited @entity.reel) (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
           (let ((parts : [StagePart] (array/concat (array/flatten (array/map (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))) (fn s @s.parts))) (array/flatten (array/map @reels (fn r (default @r.parts [])))))) (cast : [StageActor] (array/flatten (array/map @reels (fn r @r.cast)))))
-            (emit STAGE_LOADING { id: (str/concat @config.id ":models"), urls: [], models: (array/unique (array/filter (array/concat (array/map @parts (fn p (if (= @p.shape "model") (default @p.url "") ""))) (array/map @cast (fn c (default @c.url (default (object/get (default (object/get @config.roles (default @c.role "") null) {}) "url") ""))))) (fn u (!= @u "")))) }))))
+            (emit STAGE_LOADING { id: (str/concat @config.id ":models"), urls: [], models: (array/unique (array/filter (array/concat (array/map @parts (fn p (if (= @p.shape "model") (default @p.url "") ""))) (array/map @cast (fn c (default @c.url (default (object/get (default (default (object/get @entity.casting (default @c.role "") null) (object/get @config.roles (default @c.role "") null)) {}) "url") ""))))) (fn u (!= @u "")))) }))))
         (set @entity.waited @entity.reel)
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
@@ -173,11 +174,13 @@ orbital RasmStageFilmOrbital {
         (emit STAGE_PAINT { n: @entity.paints })
       STAGE_SEEK -> playing when (< (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))) 0)
         (emit STAGE_SEEK_REFUSED { id: @config.id, scene: ?scene })
+      STAGE_CAST -> playing
+        (set @entity.casting ?roles)
       STAGE_BONES -> playing
         (set @entity.bones ?bones)
         (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
           (let ((cast : [StageActor] (array/flatten (array/map @reels (fn r @r.cast)))))
-            (let ((bad : StageBones? (array/find ?bones (fn b (not (array/some @cast (fn c (and (= @c.id @b.of) (or (= @b.thing null) (let ((ro : StageRole? (object/get @config.roles (default @c.role "") null))) (array/some (default @c.carries (if (= @ro null) [] (default @ro.carries []))) (fn q (= @q.id @b.thing))))))))))))
+            (let ((bad : StageBones? (array/find ?bones (fn b (not (array/some @cast (fn c (and (= @c.id @b.of) (or (= @b.thing null) (let ((ro : StageRole? (default (object/get @entity.casting (default @c.role "") null) (object/get @config.roles (default @c.role "") null)))) (array/some (default @c.carries (if (= @ro null) [] (default @ro.carries []))) (fn q (= @q.id @b.thing))))))))))))
                   (over (>= (- (time/epoch-ms @now) @entity.startMs) (+ 1000 (array/reduce @reels 0 (fn (a r) @r.ms))))))
               (do
                 (when (!= @bad null) (emit STAGE_BONES_REFUSED { of: @bad.of, thing: @bad.thing }))
@@ -275,7 +278,7 @@ orbital RasmStageFilmOrbital {
                         (playing (if @held { anchor: (- (+ @entity.startMs @film) (/ (+ (* (- @t @act.at) @act.speed) (* 1000 @act.skip)) 0.001)), loop: @act.loop, speed: 0.001, fadeMs: @act.fadeMs } (object/merge { anchor: (- (+ (+ @entity.startMs @stood) @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
                           (if (= @was null) {} { from: { animation: @was.clip, anchor: (- (+ (+ @entity.startMs @stood) @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } }))))
                         (rest : Map string number {})
-                        (role : StageRole? (if (= @c.role null) null (object/get @config.roles (default @c.role "") null)))
+                        (role : StageRole? (if (= @c.role null) null (default (object/get @entity.casting (default @c.role "") null) (object/get @config.roles (default @c.role "") null))))
                         (tint : string (default @c.tint (if (= @role null) "" (default @role.tint ""))))
                         (tinted (if (= @tint "") {} { tint: @tint }))
                         (shaped (if (= @c.faces null) {} { shapes: (array/reduce @shifts @rest (fn (acc q) (object/set @acc @q.name (math/max 0 (math/min 1 (+ (default (object/get @acc @q.name) 0) @q.by)))))) }))
@@ -403,6 +406,8 @@ fn shade(px: Pixel) -> vec4<f32> {
     listens {
       STAGE_SEEK { scene : string!  stay : boolean! }
         @description "Play the reel with this id from its start. With stay it starts over each time it ends, until the next STAGE_SEEK; without, the film goes on from there."
+      STAGE_CAST { roles : Map string StageRole! }
+        @description "From the next beat on these play their roles instead of the ones the film declares; the list replaces the one before, and an empty one gives every role back."
       STAGE_BONES { bones : [StageBones]! }
         @description "Draw these actors and things from their bone matrices instead of clips and hands, from the next beat on; the list replaces the one before, and an empty list gives everyone back."
       STAGE_DRIVEN { driven : [StageDriven]! }
