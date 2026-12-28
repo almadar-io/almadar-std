@@ -1,7 +1,7 @@
 app std-store-seed-run [
   version: "1.0.0",
   inbound: ["cli-store-seed"],
-  description: "std-store-seed-run — the seed logic of `orb store seed <app.lolo|app.orb> [--count N] [--seed S]`: it reads the app's program by its path, asks std-mock-seed to plan the app's whole declared mock dataset in one run (identity store first, every relation linked inside the run), then for each planned entity in store order ensures the typed Postgres table and upserts its rows, all as this command's own store session, with no viewer and no page visit. The destination is the Postgres database the app's own driver binds (its url); that driver must bind config.pgHost and config.pgPort. Re-running upserts the same ids."
+  description: "std-store-seed-run — the seed logic of `orb store seed <app.lolo|app.orb> [--count N] [--seed S]`: it reads the app's program by its path, asks std-mock-seed to plan the app's whole declared mock dataset in one run (identity store first, every relation linked inside the run), then for each planned entity in store order ensures the typed Postgres table and upserts its rows, all as this command's own store session, with no viewer and no page visit. The destination is the Postgres database the app's own driver binds (its url, or its user and database knobs when it declares no url); that driver must bind config.pgHost (literally, or as env config.pgHostEnv) and config.pgPort. Re-running upserts the same ids."
 ]
 uses Args from "std/behaviors/std-args"
 
@@ -27,7 +27,9 @@ orbital StoreSeedOrbital {
   type SeedResolved = { program : SeedProgramDecl? }
   type SeedColumn = { name : string!, type : string!, many : boolean! }
   type SeedTable = { name : string!, collection : string!, fields : [SeedColumn]!, indexes : [SeedIndex]! }
-  type SeedUpsert = { kind : "upsert", entityType : string!, data : SeedRow! }
+  type SeedKeyCell = string | number | boolean
+  type SeedRowQuery = { total : "exact" | "none"? }
+  type SeedUpsert = { kind : "upsert" | "create", entityType : string!, data : SeedRow! }
   type SeedBatch = { ops : [SeedUpsert]!, onFailure : "atomic" | "stop" }
 
   entity StoreSeedRun [runtime] {
@@ -47,6 +49,9 @@ orbital StoreSeedOrbital {
     writes : number = 0
     fails : number = 0
     lines : [string] = []
+    only : string = ""
+    keepBy : [string] = []
+    dryRun : boolean = false
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -67,6 +72,10 @@ orbital StoreSeedOrbital {
         @label "Postgres host"
         @description "The server the composed Postgres driver connects to (its host knob); the app's driver must bind the same host and port."
         @tier "infra"
+      pgHostEnv : string = ""
+        @label "Postgres host variable"
+        @description "The env name a hosted app's driver may read its host from (host: env NAME) when the server sets that variable to pgHost; empty admits a literal host only."
+        @tier "infra"
       pgPort : number = 5432
         @label "Postgres port"
         @description "The port the composed Postgres driver connects to (its port knob)."
@@ -76,17 +85,20 @@ orbital StoreSeedOrbital {
     state ready {
       INIT -> ready
       SEED_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
-        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>]" })
+        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>] [--only <Entity> [--keep-by <field,field> [--dry-run]]]" })
       SEED_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
         (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
-        (emit SEED_ARGS_PARSE { stage: "store-seed" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "count", aliases: [], takesValue: true, repeatable: false }, { name: "seed", aliases: [], takesValue: true, repeatable: false }] })
+        (emit SEED_ARGS_PARSE { stage: "store-seed" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "count", aliases: [], takesValue: true, repeatable: false }, { name: "seed", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: false }, { name: "keep-by", aliases: [], takesValue: true, repeatable: false }, { name: "dry-run", aliases: [], takesValue: false, repeatable: false }] })
     }
 
     state parsing {
       INIT -> parsing
-      SEED_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1))
-        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>]" })
-      SEED_ARGS_DONE -> reading when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1))
+      SEED_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1) (and (> (array/len (default (object/get @payload.flags "keep-by") [])) 0) (= (array/len (default (object/get @payload.flags "only") [])) 0)) (and (> (array/len (default (object/get @payload.flags "dry-run") [])) 0) (= (array/len (default (object/get @payload.flags "keep-by") [])) 0)) (and (> (array/len (default (object/get @payload.flags "only") [])) 0) (= (default (array/first (default (object/get @payload.flags "only") [])) "") "")) (and (> (array/len (default (object/get @payload.flags "keep-by") [])) 0) (= (array/len (array/filter (str/split (default (array/first (default (object/get @payload.flags "keep-by") [])) "") ",") (fn k (!= @k "")))) 0)))
+        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>] [--only <Entity> [--keep-by <field,field> [--dry-run]]]" })
+      SEED_ARGS_DONE -> reading when (not (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1) (and (> (array/len (default (object/get @payload.flags "keep-by") [])) 0) (= (array/len (default (object/get @payload.flags "only") [])) 0)) (and (> (array/len (default (object/get @payload.flags "dry-run") [])) 0) (= (array/len (default (object/get @payload.flags "keep-by") [])) 0)) (and (> (array/len (default (object/get @payload.flags "only") [])) 0) (= (default (array/first (default (object/get @payload.flags "only") [])) "") "")) (and (> (array/len (default (object/get @payload.flags "keep-by") [])) 0) (= (array/len (array/filter (str/split (default (array/first (default (object/get @payload.flags "keep-by") [])) "") ",") (fn k (!= @k "")))) 0))))
+        (set @entity.only (default (array/first (default (object/get @payload.flags "only") [])) ""))
+        (set @entity.keepBy (array/filter (str/split (default (array/first (default (object/get @payload.flags "keep-by") [])) "") ",") (fn k (!= @k ""))))
+        (set @entity.dryRun (> (array/len (default (object/get @payload.flags "dry-run") [])) 0))
         (set @entity.file (default (array/first @payload.positionals) ""))
         (set @entity.path (if (os/path-is-absolute @entity.file) @entity.file (str/concat @entity.cwd "/" @entity.file)))
         (set @entity.count (if (= (array/len (default (object/get @payload.flags "count") [])) 0) null (str/to-number (default (array/first (default (object/get @payload.flags "count") [])) ""))))
@@ -103,24 +115,26 @@ orbital StoreSeedOrbital {
         (program/read "" { resolve: true, text: false, path: @entity.path } { key: "app" emit: { success: SEED_RESOLVED, failure: SEED_READ_FAILED } })
       SEED_READ_FAILED -> ready
         (emit SEED_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "")) })
-      SEED_RESOLVED -> ready when (let ((prog (default (object/get (as @payload.value SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (not (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort)))))
+      SEED_RESOLVED -> ready when (let ((prog (default (object/get (as @payload.value SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (not (and (object/has @drv "url") (or (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (and (!= @config.pgHostEnv "") (= (object/get (object/get @drv "host" {}) "default.$env" "") @config.pgHostEnv))) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort)))))
         (emit SEED_ANSWERED { status: 500, body: (str/concat "store seed: " @entity.file " binds its store to no Postgres driver with a url on " @config.pgHost ":" @config.pgPort ", the server this command connects to") })
-      SEED_RESOLVED -> planning when (let ((prog (default (object/get (as @payload.value SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort))))
+      SEED_RESOLVED -> planning when (let ((prog (default (object/get (as @payload.value SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (and (object/has @drv "url") (or (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (and (!= @config.pgHostEnv "") (= (object/get (object/get @drv "host" {}) "default.$env" "") @config.pgHostEnv))) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort))))
         (let ((prog (default (object/get (as @payload.value SeedResolved) "program") {})))
           (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {})))
-            (set @entity.url (default (as (object/get (object/get @drv "url" {}) "default") string) ""))))
+            (set @entity.url (if (!= (default (as (object/get (object/get @drv "url" {}) "default") string) "") "") (default (as (object/get (object/get @drv "url" {}) "default") string) "") (str/concat "postgres://" (default (as (object/get (object/get @drv "user" {}) "default") string) "") "@" @config.pgHost ":" @config.pgPort "/" (default (as (object/get (object/get @drv "database" {}) "default") string) ""))))))
         (let ((ents (array/filter (array/map (array/flatten (array/map (object/get (default (object/get (as @payload.value SeedResolved) "program") {}) "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e (default (as @e SeedEntityDecl) {}))) (fn ent (and (= (object/get @ent "persistence" "") "persistent") (not (object/get @ent "browser" false)) (!= (object/get @ent "name" "") ""))))))
           (set @entity.tables (array/map (array/unique (array/map @ents (fn ent (object/get @ent "name" "")))) (fn nm
             (let ((ent (default (array/first (array/filter @ents (fn x (= (object/get @x "name" "") @nm)))) {})))
               { name: @nm, collection: (object/get @ent "collection" ""), indexes: (object/get @ent "indexes" []), fields: (array/map (array/filter (object/get @ent "fields" []) (fn f (and (!= (object/get @f "name") null) (!= (object/get @f "intrinsic" false) true) (= (object/get @f "derived") null)))) (fn f { name: (default (object/get @f "name") ""), type: (object/get @f "type" "string"), many: (array/includes ["many", "one-to-many", "many-to-many"] (object/get (object/get @f "relation" {}) "cardinality" "")) })) })))))
-        (emit SEED_PLAN { path: @entity.path, count: @entity.count, seed: @entity.seed, nowMs: @now })
+        (emit SEED_PLAN { path: @entity.path, count: @entity.count, seed: @entity.seed, nowMs: @now, entities: (if (= @entity.only "") [] [@entity.only]) })
     }
 
     state planning {
       INIT -> planning
-      SEED_PLANNED -> between
+      SEED_PLANNED -> ready when (and (!= @entity.only "") (or (not (array/some ?rows (fn p (= @p.entity @entity.only)))) (not (array/some @entity.tables (fn t (= @t.name @entity.only)))) (array/some @entity.keepBy (fn k (not (array/some @entity.tables (fn t (and (= @t.name @entity.only) (array/some @t.fields (fn f (= @f.name @k)))))))))))
+        (emit SEED_ANSWERED { status: 400, body: (str/concat "store seed: " @entity.only " has no planned rows, or lacks a --keep-by field" "\n") })
+      SEED_PLANNED -> between when (not (and (!= @entity.only "") (or (not (array/some ?rows (fn p (= @p.entity @entity.only)))) (not (array/some @entity.tables (fn t (= @t.name @entity.only)))) (array/some @entity.keepBy (fn k (not (array/some @entity.tables (fn t (and (= @t.name @entity.only) (array/some @t.fields (fn f (= @f.name @k))))))))))))
         (set @entity.lines (array/map ?skipped (fn k (str/concat @k.entity ": skipped, " @k.reason))))
-        (set @entity.planned (array/filter ?rows (fn p (array/some @entity.tables (fn t (= @t.name @p.entity))))))
+        (set @entity.planned (array/filter ?rows (fn p (and (or (= @entity.only "") (= @p.entity @entity.only)) (array/some @entity.tables (fn t (= @t.name @p.entity)))))))
         (set @entity.cursor 0)
         (emit SEED_TABLE_NEXT { cursor: 0 })
       SEED_PLAN_FAILED -> ready
@@ -131,19 +145,28 @@ orbital StoreSeedOrbital {
       INIT -> between
       SEED_TABLE_NEXT -> ready when (>= @entity.cursor (array/len @entity.planned))
         (emit SEED_ANSWERED { status: (if (> @entity.fails 0) 500 200), body: (str/concat (str/join @entity.lines "\n") "\n" "store seed: " @entity.writes " rows written to " (array/len @entity.planned) " tables" (if (> @entity.fails 0) (str/concat ", " @entity.fails " tables failed") "") "\n") })
-      SEED_TABLE_NEXT -> ensuring when (< @entity.cursor (array/len @entity.planned))
+      SEED_TABLE_NEXT -> ensuring when (and (< @entity.cursor (array/len @entity.planned)) (not @entity.dryRun))
         (let ((p (array/nth @entity.planned @entity.cursor)))
           (do
             (set @entity.table (default (array/find @entity.tables (fn t (= @t.name @p.entity))) { name: @p.entity, collection: "", fields: [], indexes: [] }))
             (set @entity.rows @p.rows)
             (set @entity.offset 0)))
         (emit PG_ENSURE { key: "ensure", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, fields: @entity.table.fields, indexes: @entity.table.indexes })
+      SEED_TABLE_NEXT -> keying when (and (< @entity.cursor (array/len @entity.planned)) @entity.dryRun)
+        (let ((p (array/nth @entity.planned @entity.cursor)))
+          (do
+            (set @entity.table (default (array/find @entity.tables (fn t (= @t.name @p.entity))) { name: @p.entity, collection: "", fields: [], indexes: [] }))
+            (set @entity.rows @p.rows)
+            (set @entity.offset 0)))
+        (emit PG_QUERY { key: "stored", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, query: { total: "none" }, project: "rows" })
     }
 
     state ensuring {
       INIT -> ensuring
-      PG_ENSURED -> writing
+      PG_ENSURED -> writing when (= (array/len @entity.keepBy) 0)
         (emit SEED_WRITE_NEXT {})
+      PG_ENSURED -> keying when (> (array/len @entity.keepBy) 0)
+        (emit PG_QUERY { key: "stored", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, query: { total: "none" }, project: "rows" })
       PG_FAILED -> between
         (set @entity.fails (+ @entity.fails 1))
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": table not ensured: " ?message)))
@@ -151,14 +174,35 @@ orbital StoreSeedOrbital {
         (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
     }
 
+    state keying {
+      INIT -> keying
+      PG_ROWS -> between when (or (array/some @entity.rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null))))) (array/some ?rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null))))))
+        (set @entity.fails (+ @entity.fails 1))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": not seeded, " (array/len (array/filter @entity.rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null)))))) " shipped and " (array/len (array/filter ?rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null)))))) " stored rows have no value in a --keep-by column (" (str/join @entity.keepBy ",") ")")))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+      PG_ROWS -> writing when (not (or (array/some @entity.rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null))))) (array/some ?rows (fn r (array/some @entity.keepBy (fn k (= (as (object/get @r @k) SeedKeyCell) null)))))))
+        (let ((have : [string] (array/map ?rows (fn s (str/join (array/map @entity.keepBy (fn k (str/concat "" (default (as (object/get @s @k) SeedKeyCell) "")))) "|")))))
+          (let ((add : [SeedRow] (array/map (array/filter @entity.rows (fn r (not (array/includes @have (str/join (array/map @entity.keepBy (fn k (str/concat "" (default (as (object/get @r @k) SeedKeyCell) "")))) "|"))))) (fn m (object/set @m "id" (str/join (array/map @entity.keepBy (fn k (str/concat "" (default (as (object/get @m @k) SeedKeyCell) "")))) "|"))))))
+            (do
+              (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " (array/len ?rows) " stored, " (- (array/len @entity.rows) (array/len @add)) " shipped already present, " (array/len @add) (if @entity.dryRun " missing (dry run, nothing written): " " missing: ") (str/join (array/map @add (fn a (str/concat "" (default (as (object/get @a "id") string) "")))) ", "))))
+              (set @entity.rows (if @entity.dryRun [] @add)))))
+        (emit SEED_WRITE_NEXT {})
+      PG_FAILED -> between
+        (set @entity.fails (+ @entity.fails 1))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": stored rows not read: " ?message)))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+    }
+
     state writing {
       INIT -> writing
       SEED_WRITE_NEXT -> between when (>= @entity.offset (array/len @entity.rows))
-        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " (array/len @entity.rows) " rows")))
+        (set @entity.lines (if @entity.dryRun @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " (array/len @entity.rows) " rows"))))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
       SEED_WRITE_NEXT -> writing when (< @entity.offset (array/len @entity.rows))
-        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)) (fn r { kind: "upsert", entityType: @entity.table.name, data: (object/pick @r (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.table.fields (fn c @c.name)))) })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
+        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)) (fn r { kind: (if (= (array/len @entity.keepBy) 0) "upsert" "create"), entityType: @entity.table.name, data: (object/pick @r (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.table.fields (fn c @c.name)))) })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
       PG_WRITTEN -> between when (array/some ?outcomes (fn o (not (array/includes ["created", "updated"] (default @o.kind "")))))
         (set @entity.fails (+ @entity.fails 1))
         (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write not applied: " (let ((bad (default (array/find ?outcomes (fn o (not (array/includes ["created", "updated"] (default @o.kind ""))))) {}))) (str/concat (default (object/get @bad "kind") "") " " (default (object/get @bad "message") ""))))))
@@ -195,6 +239,7 @@ orbital StoreSeedOrbital {
         count : number?
         seed : number?
         nowMs : instant!
+        entities : [string]!
       }
         @description "Ask std-mock-seed to plan the app's whole dataset from its path (DATASET_PLAN with path)."
         @tier "internal"
@@ -203,6 +248,16 @@ orbital StoreSeedOrbital {
       }
         @tier "internal"
       SEED_WRITE_NEXT -> internal { }
+        @tier "internal"
+      PG_QUERY -> external {
+        key : string!
+        url : string!
+        entityType : string!
+        collection : string
+        query : SeedRowQuery!
+        project : "rows" | "ids"!
+      }
+        @description "Ask the Postgres driver for the stored rows of the entity, for --keep-by."
         @tier "internal"
       PG_ENSURE -> external {
         key : string!
@@ -249,6 +304,8 @@ orbital StoreSeedOrbital {
         @description "std-mock-seed's DATASET_FAILED."
       PG_ENSURED { key : string! }
         @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+      PG_ROWS { key : string!  rows : [SeedRow]! }
+        @description "The Postgres driver's ROWS_PAGE."
       PG_WRITTEN { key : string!  outcomes : [SeedOutcome]! }
         @description "The Postgres driver's ROWS_WRITTEN."
       PG_FAILED { key : string!  message : string! }

@@ -13,6 +13,7 @@ orbital Seeder = SeedRun.orbitals.StoreSeedOrbital {
     StoreSeed {
       config {
         pgHost: "10.250.62.2"
+        pgHostEnv: "STORE_ADDRESS"
         pgPort: 5432
       }
         listens {
@@ -30,7 +31,7 @@ orbital Seeder = SeedRun.orbitals.StoreSeedOrbital {
             words : [string]!
           }
             @description "std-args's ARGS_PARSED."
-          SEED_RESOLVED { result : SeedResolved! }
+          SEED_RESOLVED { value : SeedResolved! }
             @description "The app program read and resolved by its path in the kernel."
           SEED_READ_FAILED { error : string }
             @description "The program could not be read or lowered."
@@ -40,6 +41,8 @@ orbital Seeder = SeedRun.orbitals.StoreSeedOrbital {
             @description "std-mock-seed's DATASET_FAILED."
           PG_ENSURED { key : string! }
             @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+          PG_ROWS { key : string!  rows : [SeedRow]! }
+            @description "The Postgres driver's ROWS_PAGE."
           PG_WRITTEN { key : string!  outcomes : [SeedOutcome]! }
             @description "The Postgres driver's ROWS_WRITTEN."
           PG_FAILED { key : string!  message : string! }
@@ -48,6 +51,7 @@ orbital Seeder = SeedRun.orbitals.StoreSeedOrbital {
           Data.MockSeed.DATASET_PLANNED -> SEED_PLANNED
           Data.MockSeed.DATASET_FAILED -> SEED_PLAN_FAILED
           Pg.RowStoreDriver.ROWS_INDEXES_ENSURED -> PG_ENSURED
+          Pg.RowStoreDriver.ROWS_PAGE -> PG_ROWS
           Pg.RowStoreDriver.ROWS_WRITTEN -> PG_WRITTEN
           Pg.RowStoreDriver.STORE_FAILED -> PG_FAILED
           Pg.RowStoreDriver.STORE_UNSUPPORTED -> PG_FAILED with { key: ?key, message: ?reason }
@@ -85,6 +89,7 @@ orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
         listens {
           Seeder.StoreSeed.PG_ENSURE -> ROWS_ENSURE_INDEXES
           Seeder.StoreSeed.PG_WRITE -> ROWS_WRITE
+          Seeder.StoreSeed.PG_QUERY -> ROWS_QUERY
           ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
           ROW_READ -> input {
             key : string!
