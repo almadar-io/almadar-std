@@ -89,8 +89,6 @@ orbital ClaimCheckOrbital {
 
     state critiquing {
       INIT -> idle
-      CLAIM_CHECK -> critiquing
-        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
       CRITIQUED -> searching when (!= (json/parse ?json ClaimCritique) null)
         (let ((c (json/parse ?json ClaimCritique)))
           (do
@@ -107,8 +105,6 @@ orbital ClaimCheckOrbital {
 
     state searching {
       INIT -> idle
-      CLAIM_CHECK -> searching
-        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
       PAPERS_FOUND -> scoring when (= (array/len ?results) 0)
         (emit CLAIM_OBSERVE_COUNTS { successes: 0, failures: 0 })
       PAPERS_FOUND -> weighing when (> (array/len ?results) 0)
@@ -123,8 +119,6 @@ orbital ClaimCheckOrbital {
 
     state weighing {
       INIT -> idle
-      CLAIM_CHECK -> weighing
-        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
       STANCES -> scoring
         (let ((kept (array/filter ?verdicts (fn v (and (!= @v.category "unrelated") (>= @v.confidence @config.minConfidence))))))
           (do
@@ -140,8 +134,6 @@ orbital ClaimCheckOrbital {
 
     state scoring {
       INIT -> idle
-      CLAIM_CHECK -> scoring
-        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
       BELIEF_SUPPORTED -> idle
         (emit CLAIM_CHECKED { key: @entity.key, statement: @entity.statement, query: @entity.query, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: "supported", mean: ?mean, hasInterval: true, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh })
       BELIEF_CONTRADICTED -> idle
@@ -155,8 +147,8 @@ orbital ClaimCheckOrbital {
         @description "The claim's verdict and everything that led to it: the query, the counterarguments, what would change one's mind, the biases, and each paper kept with its stance and the model's confidence."
         @synonyms "claim checked, evidence verdict, fact check result"
         @tier "primary"
-      CLAIM_CHECK_FAILED -> external { key : string!, stage : "busy" | "critique" | "search" | "stance"!, error : string! }
-        @description "The check could not finish: another check was running, the critique failed or came back out of shape, the paper search failed, or the stance call failed."
+      CLAIM_CHECK_FAILED -> external { key : string!, stage : "critique" | "search" | "stance"!, error : string! }
+        @description "The check could not finish: the critique failed or came back out of shape, the paper search failed, or the stance call failed."
         @tier "primary"
       CLAIM_EXTRACT -> external { text : string!, schema : string!, systemPrompt : string }
         @tier "internal"

@@ -1,6 +1,6 @@
 app std-save-slots [
   version: "1.0.0",
-  description: "std-save-slots — named save slots for a member and a game. Each slot is one row of the member's own, keyed `<member>|<game>|<slot>`, holding a label, the time it was saved and the game's own snapshot, whose type the composer binds (`:: data <Snapshot>`). SAVE_SLOT { slot, label, data } stores it and answers SAVE_STORED { slot }; LOAD_SLOT { slot } answers SAVE_LOADED { slot, data } or SAVE_MISSING { slot }; LIST_SLOTS answers SAVES_LISTED { slots: [{ slot, label, savedAt }] } for the member's slots of this game; DELETE_SLOT { slot } answers SAVE_DELETED { slot }; AUTOSAVE_SLOT { data } saves and LOAD_AUTOSAVE loads the slot named by config.autosaveSlot. A call asked while another runs answers SAVE_FAILED { slot, error: \"busy\" }; a slot that is empty, an anonymous viewer, or a store that cannot read or write answers SAVE_FAILED. A member reads, writes and deletes only their own rows. Headless."
+  description: "std-save-slots — named save slots for a member and a game. Each slot is one row of the member's own, keyed `<member>|<game>|<slot>`, holding a label, the time it was saved and the game's own snapshot, whose type the composer binds (`:: data <Snapshot>`). SAVE_SLOT { slot, label, data } stores it and answers SAVE_STORED { slot }; LOAD_SLOT { slot } answers SAVE_LOADED { slot, data } or SAVE_MISSING { slot }; LIST_SLOTS answers SAVES_LISTED { slots: [{ slot, label, savedAt }] } for the member's slots of this game; DELETE_SLOT { slot } answers SAVE_DELETED { slot }; AUTOSAVE_SLOT { data } saves and LOAD_AUTOSAVE loads the slot named by config.autosaveSlot. A call asked while another runs waits and is answered after it (EXEC-QUEUE-14); a slot that is empty, an anonymous viewer, or a store that cannot read or write answers SAVE_FAILED. A member reads, writes and deletes only their own rows. Headless."
 ]
 ;; @capabilities "named save slots, save game, load game, list saves, delete save, autosave, per-member save"
 
@@ -95,18 +95,6 @@ orbital SaveSlotsOrbital {
 
     state busy {
       INIT -> ready
-      SAVE_SLOT -> busy
-        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
-      AUTOSAVE_SLOT -> busy
-        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "busy" })
-      LOAD_SLOT -> busy
-        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
-      LOAD_AUTOSAVE -> busy
-        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "busy" })
-      LIST_SLOTS -> busy
-        (emit SAVE_FAILED { slot: "", error: "busy" })
-      DELETE_SLOT -> busy
-        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
       SlotWritten -> ready when (= @entity.op "save")
         (emit SAVE_STORED { slot: @entity.slot })
       SlotWritten -> ready

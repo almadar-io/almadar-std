@@ -1,6 +1,6 @@
 app std-daily-quota [
   version: "1.0.0",
-  description: "std-daily-quota — daily caps on something people start (a run, a question to an assistant): at most `cap` a day for each subject and at most `totalCap` a day for all subjects together, counted per UTC date (YYYY-MM-DD) in QuotaDay rows: `<date>|<subject>` for a subject and `<date>|*` for the total. QUOTA_PEEK { key, subject } answers QUOTA_LEFT { key, left }, how many the subject may still start today. QUOTA_CLAIM { key, subject } takes one: when the subject's count or the total has reached its cap it answers QUOTA_REFUSED { key, scope } (scope `subject` or `total`) and counts nothing; otherwise it counts one for the subject and one for the total and answers QUOTA_GRANTED { key, left }, what the subject may still start after this one. A subject that is empty or `*` answers QUOTA_FAILED, as does a count that cannot be read or saved. One peek or claim runs at a time; one asked while another runs answers QUOTA_REFUSED with scope `busy`. Two claims made at the same moment in different sessions may each read the count before the other saves it. The rows are readable and writable by any viewer and deleted by none (they hold counts and subject ids, nothing else); a composer that wants stricter policies retargets QuotaDay onto its own entity. Headless."
+  description: "std-daily-quota — daily caps on something people start (a run, a question to an assistant): at most `cap` a day for each subject and at most `totalCap` a day for all subjects together, counted per UTC date (YYYY-MM-DD) in QuotaDay rows: `<date>|<subject>` for a subject and `<date>|*` for the total. QUOTA_PEEK { key, subject } answers QUOTA_LEFT { key, left }, how many the subject may still start today. QUOTA_CLAIM { key, subject } takes one: when the subject's count or the total has reached its cap it answers QUOTA_REFUSED { key, scope } (scope `subject` or `total`) and counts nothing; otherwise it counts one for the subject and one for the total and answers QUOTA_GRANTED { key, left }, what the subject may still start after this one. A subject that is empty or `*` answers QUOTA_FAILED, as does a count that cannot be read or saved. One peek or claim runs at a time; one asked while another runs waits and is answered after it (EXEC-QUEUE-14). Two claims made at the same moment in different sessions may each read the count before the other saves it. The rows are readable and writable by any viewer and deleted by none (they hold counts and subject ids, nothing else); a composer that wants stricter policies retargets QuotaDay onto its own entity. Headless."
 ]
 
 type QuotaDayRow = { id : string!, runs : number! }
@@ -65,10 +65,6 @@ orbital DailyQuotaOrbital {
           filter: (= (object/get @entity id) ?id)
           limit: 1
         })
-      QUOTA_PEEK -> peeking
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
-      QUOTA_CLAIM -> peeking
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
       QuotaMineRead -> ready
         (emit QUOTA_LEFT { key: @entity.key, left: (math/max 0 (- @config.cap (default (array/first (array/map ?data (fn r @r.runs))) 0))) })
       QuotaUnread -> ready
@@ -83,10 +79,6 @@ orbital DailyQuotaOrbital {
           filter: (= (object/get @entity id) ?id)
           limit: 1
         })
-      QUOTA_PEEK -> claimingMine
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
-      QUOTA_CLAIM -> claimingMine
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
       QuotaMineRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.cap)
         (emit QUOTA_REFUSED { key: @entity.key, scope: "subject" })
       QuotaMineRead -> claimingTotal when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.cap)
@@ -104,10 +96,6 @@ orbital DailyQuotaOrbital {
           filter: (= (object/get @entity id) ?id)
           limit: 1
         })
-      QUOTA_PEEK -> claimingTotal
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
-      QUOTA_CLAIM -> claimingTotal
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
       QuotaTotalRead -> ready when (>= (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
         (emit QUOTA_REFUSED { key: @entity.key, scope: "total" })
       QuotaTotalRead -> savingMine when (< (default (array/first (array/map ?data (fn r @r.runs))) 0) @config.totalCap)
@@ -121,10 +109,6 @@ orbital DailyQuotaOrbital {
 
     state savingMine {
       INIT -> ready
-      QUOTA_PEEK -> savingMine
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
-      QUOTA_CLAIM -> savingMine
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
       QuotaMineSaved -> savingTotal
         (persist upsert QuotaDay { id: (str/concat @entity.day "|*"), runs: (+ @entity.total 1) } {
           emit: { success: QuotaTotalSaved, failure: QuotaUnsaved }
@@ -135,10 +119,6 @@ orbital DailyQuotaOrbital {
 
     state savingTotal {
       INIT -> ready
-      QUOTA_PEEK -> savingTotal
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
-      QUOTA_CLAIM -> savingTotal
-        (emit QUOTA_REFUSED { key: ?key, scope: "busy" })
       QuotaTotalSaved -> ready
         (emit QUOTA_GRANTED { key: @entity.key, left: (math/max 0 (- (- @config.cap @entity.mine) 1)) })
       QuotaUnsaved -> ready
@@ -170,9 +150,9 @@ orbital DailyQuotaOrbital {
         @tier "domain"
       QUOTA_REFUSED -> external {
         key : string!
-        scope : "subject" | "total" | "busy"!
+        scope : "subject" | "total"!
       }
-        @description "The claim is not counted: the subject's cap or the total cap is reached, or another peek or claim is running."
+        @description "The claim is not counted: the subject's cap or the total cap is reached."
         @tier "domain"
       QUOTA_FAILED -> external {
         key : string!

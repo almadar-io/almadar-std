@@ -1,6 +1,6 @@
 app std-room [
   version: "1.0.0",
-  description: "std-room — a room of seated members who take turns, joined by link, with the rules run once on the server. ROOM_OPEN { room, name, seats } makes the room and seats its host (ROOM_JOINED { room, seat, token, invite }: the member token stays with its holder, the invite is the link's token); ROOM_ENTER { room, invite, name } seats the next free seat for a holder of the invite; ROOM_RESUME { room, token } seats a returning member again with the same seat. Both tokens are std-opaque-token rows (the token's SHA-256 is a seat's member). A game composes its own rules trait: it hears its move event with the member token, emits ROOM_AUTH_ASK { room, token }, and this atom answers ROOM_AUTHED { room, seat, rev } when the token's seat holds the turn and the room is not over, else ROOM_DENIED; the game then runs its rules once, stores its own authoritative state, and answers ROOM_RULES_DONE { room, ok, next, over }, which advances the turn and the revision. Every write answers ROOM_SAVED, a persisted event the kernel relays to every other open window (EXEC-QUEUE-10), so each window asks ROOM_READ { room } and is answered ROOM_STATE with no polling. One row of RoomLine per room, so two rooms never mix and a room's steps run one at a time (EXEC-STEP-1a).",
+  description: "std-room — a room of seated members who take turns, joined by link, with the rules run once on the server. ROOM_OPEN { room, name, seats } makes the room and seats its host (ROOM_JOINED { room, seat, token, invite }: the member token stays with its holder, the invite is the link's token); ROOM_ENTER { room, invite, name } seats the next free seat for a holder of the invite; ROOM_RESUME { room, token } seats a returning member again with the same seat. Both tokens are std-opaque-token rows (the token's SHA-256 is a seat's member). A game composes its own rules trait: it hears its move event with the member token, emits ROOM_AUTH_ASK { room, token }, and this atom answers ROOM_AUTHED { room, seat, rev } when the token's seat holds the turn and the room is not over, else ROOM_DENIED; the game then runs its rules once, stores its own authoritative state, and answers ROOM_RULES_DONE { room, ok, next, over }, which advances the turn and the revision. Every write answers ROOM_SAVED, a persisted event the kernel relays to every other open window (EXEC-QUEUE-10), so each window asks ROOM_READ { room } and is answered ROOM_STATE with no polling. One row of RoomLine per room, so two rooms never mix and a room's steps run one at a time (EXEC-STEP-1a): a step asked while another runs waits and is answered after it (EXEC-QUEUE-14).",
   locales: [en]
 ]
 uses Opaque from "std/behaviors/std-opaque-token"
@@ -199,18 +199,6 @@ orbital RoomOrbital {
 
     state working {
       INIT -> idle
-      ROOM_OPEN -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
-      ROOM_ENTER -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
-      ROOM_RESUME -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
-      ROOM_AUTH_ASK -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
-      ROOM_RULES_DONE -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
-      ROOM_READ -> working
-        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
       TOKEN_MINTED -> working when (= @entity.purpose "host")
         (set @entity.token ?token)
         (persist create Room { id: ?key, seatCount: @entity.seatCount, seats: [{ seat: 1, name: @entity.name, member: ?id, userId: @entity.userId, online: true }], turn: 1, rev: 1, status: (if (> @entity.seatCount 1) "open" "playing") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
@@ -302,7 +290,7 @@ orbital RoomOrbital {
         @description "The token's seat holds the turn: the game's rules may run once for this move."
         @tier "primary"
       ROOM_DENIED -> external { room : string! code : string! message : string! }
-        @description "A step was refused: busy, full, not-playing, not-your-turn, rejected, store, or the ticket's refusal."
+        @description "A step was refused: full, not-setup, not-playing, not-your-turn, wrong-ticket, rejected, store, or the ticket's refusal."
         @tier "primary"
       ROOM_STATE -> external { room : string! seats : [RoomSeat]! turn : number! rev : number! status : string! seatCount : number! }
         @description "The room as it stands, answering ROOM_READ."
@@ -339,6 +327,7 @@ orbital RoomOrbital {
       RoomFind.TOKEN_RESOLVED -> TICKET_FOUND per @payload.key
       TICKET_REFUSED { key : string! code : string! message : string! }
       RoomFind.TOKEN_REFUSED -> TICKET_REFUSED per @payload.key
+      RoomMint.TOKEN_REFUSED -> TICKET_REFUSED per @payload.key
       ROOM_SAVED { id : string }
       ROOM_FETCHED { data : Room! }
       ROOM_FAILED { error : string code : string }

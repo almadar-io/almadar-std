@@ -1,7 +1,7 @@
 {
  "atom": "room/atoms/std-room.lolo",
  "trait": "RoomLine",
- "note": "A room is opened, entered by invite, resumed and read; every step is refused while another is in flight; a move runs the game rules once and advances the turn.",
+ "note": "A room is opened, entered by invite, resumed and read; a step asked while another is in flight is held, not refused; a move runs the game rules once and advances the turn.",
  "cases": [
   {
    "id": "the host opens a room and is handed a member token and an invite",
@@ -96,7 +96,7 @@
    ]
   },
   {
-   "id": "a room answering a step refuses every other step as busy",
+   "id": "a room answering a step refuses no other step",
    "steps": [
     {
      "event": "ROOM_OPEN",
@@ -132,142 +132,67 @@
     {
      "event": "ROOM_OPEN",
      "from": "working",
-     "payload": {
-      "room": "r1",
-      "name": "Bo",
-      "seats": 2
-     },
+     "payload": { "room": "r1", "name": "Bo", "seats": 2 },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     },
     {
      "event": "ROOM_ENTER",
      "from": "working",
-     "payload": {
-      "room": "r1",
-      "invite": "inv",
-      "name": "Bo"
-     },
+     "payload": { "room": "r1", "invite": "inv", "name": "Bo" },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     },
     {
      "event": "ROOM_RESUME",
      "from": "working",
-     "payload": {
-      "room": "r1",
-      "token": "t1"
-     },
+     "payload": { "room": "r1", "token": "t1" },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     },
     {
      "event": "ROOM_AUTH_ASK",
      "from": "working",
-     "payload": {
-      "room": "r1",
-      "token": "t1"
-     },
+     "payload": { "room": "r1", "token": "t1" },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     },
     {
      "event": "ROOM_RULES_DONE",
      "from": "working",
-     "payload": {
-      "room": "r1",
-      "ok": true,
-      "next": 2,
-      "over": false
-     },
+     "payload": { "room": "r1", "ok": true, "next": 2, "over": false },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     },
     {
      "event": "ROOM_READ",
      "from": "working",
-     "payload": {
-      "room": "r1"
-     },
+     "payload": { "room": "r1" },
      "expect": {
-      "fired": true,
+      "fired": false,
       "state": "working",
-      "emits": [
-       {
-        "event": "ROOM_DENIED",
-        "payload": {
-         "room": "r1",
-         "code": "busy",
-         "message": "the room is answering another step"
-        }
-       }
-      ]
+      "exactEmits": []
      }
     }
    ]
   },
   {
-   "id": "control-an-idle-room-takes-a-step-the-busy-room-refused",
+   "id": "control-an-idle-room-takes-a-step",
    "steps": [
     {
      "event": "ROOM_READ",
@@ -278,6 +203,34 @@
       "fired": true,
       "state": "working"
      }
+    }
+   ]
+  },
+  {
+   "id": "a ticket the mint refused frees the room for the next step",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": { "room": "r1", "name": "Ann", "seats": 2 },
+     "expect": { "fired": true, "state": "working" }
+    },
+    {
+     "event": "TICKET_REFUSED",
+     "from": "working",
+     "payload": { "key": "r1", "code": "store", "message": "disk full" },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       { "event": "ROOM_DENIED", "payload": { "room": "r1", "code": "store", "message": "disk full" } }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_READ",
+     "from": "idle",
+     "payload": { "room": "r1" },
+     "expect": { "fired": true, "state": "working" }
     }
    ]
   },

@@ -356,7 +356,7 @@
       ]
     },
     {
-      "id": "a-claim-while-another-runs-is-refused-as-busy-under-its-own-key",
+      "id": "a-claim-while-another-runs-is-not-refused",
       "config": {
         "cap": 2,
         "totalCap": 3
@@ -370,16 +370,37 @@
             "subject": "v2"
           },
           "expect": {
+            "fired": false,
             "state": "claimingTotal",
-            "emits": [
-              {
-                "event": "QUOTA_REFUSED",
-                "payload": {
-                  "key": "q3",
-                  "scope": "busy"
-                }
-              }
-            ]
+            "exactEmits": []
+          },
+          "entity": {
+            "key": "q1",
+            "subject": "v1",
+            "day": "d"
+          },
+          "trait": "DailyQuota"
+        }
+      ]
+    },
+    {
+      "id": "a-peek-while-another-runs-is-not-refused",
+      "config": {
+        "cap": 2,
+        "totalCap": 3
+      },
+      "steps": [
+        {
+          "from": "savingMine",
+          "event": "QUOTA_PEEK",
+          "payload": {
+            "key": "p3",
+            "subject": "v2"
+          },
+          "expect": {
+            "fired": false,
+            "state": "savingMine",
+            "exactEmits": []
           },
           "entity": {
             "key": "q1",
