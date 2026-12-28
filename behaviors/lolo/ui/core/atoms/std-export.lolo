@@ -1,7 +1,7 @@
 app std-export [
   version: "3.0.0",
   locales: [en, ar, sl],
-  description: "std-export — a dropdown format menu (CSV/XLSX/PDF defaults; caller can override via config.formats). Picking an entry fires the internal EXPORT_PICKED (each formats[].event); the menu trait answers by emitting EXPORT_REQUESTED { itemId, label } on the bus — itemId is the picked format id; host or sibling orbital generates the file. A format entry may carry `url`: the menu then downloads that file directly on pick (gesture-driven; EXPORT_REQUESTED still emits) — used for pre-baked artifacts like sprite sheets. tileId is a static per-instance config value, not echoed in the click payload. EXPORT_READY { file } shows the file a sibling built for download."
+  description: "std-export — a dropdown format menu (CSV/XLSX/PDF defaults; caller can override via config.formats). Picking an entry fires the internal EXPORT_PICKED (each formats[].event); the menu trait answers by emitting EXPORT_REQUESTED { itemId, label } on the bus — itemId is the picked format id; host or sibling orbital generates the file. A format entry may carry `url`: the menu then downloads that file directly on pick (gesture-driven; EXPORT_REQUESTED still emits) — used for pre-baked artifacts like sprite sheets. tileId is a static per-instance config value, not echoed in the click payload."
 ]
 orbital ExportOrbital {
     uses Menu from "std/behaviors/ui-menu"
@@ -10,7 +10,6 @@ orbital ExportOrbital {
 
   entity ExportPanel [runtime] {
     id : string!
-    exportFile : file? = null
   }
 
   trait Menu1 = Menu.traits.MenuRender -> ExportPanel {
@@ -35,11 +34,6 @@ orbital ExportOrbital {
         (render-ui main { children: [@trait.Menu1], type: box })
       EXPORT_PICKED -> idle
         (emit EXPORT_REQUESTED { itemId: ?itemId, label: ?label })
-      EXPORT_READY -> idle
-        (set @entity.exportFile ?file)
-        (render-ui modal { type: drawer, isOpen: true, position: right, title: @config.buttonLabel, closeEvent: EXPORT_CLOSED, children: [{ type: detail-panel, entity: @entity, fields: [{ name: "exportFile", label: (i18n/t "download") }], showActions: false, surface: none }] })
-      EXPORT_CLOSED -> idle
-        (render-ui modal null)
     }
 
     emits {
@@ -60,16 +54,6 @@ orbital ExportOrbital {
         @description "A format entry was picked from the menu. itemId is the picked format id; the trait answers by emitting EXPORT_REQUESTED."
         @synonyms "format selected, export format chosen"
         @tier "internal"
-      EXPORT_READY {
-        file : file!
-      }
-        @description "The requested file was built; the menu offers it for download."
-        @synonyms "export ready, file built"
-        @tier "domain"
-      EXPORT_CLOSED
-        @description "The download drawer was closed."
-        @synonyms "close, dismiss"
-        @tier "presentation"
     }
 
     config {
