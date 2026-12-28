@@ -5,7 +5,8 @@ app std-mesh-dress [
 ;; @capabilities "dress a skinned model, transfer skin weights to clothing, make a garment follow a skeleton, hide body triangles under clothes"
 
 type DrsLink = { bone : string!, at : number!, soft : number! }
-type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]? }
+type DrsSwing = { from : string!, to : string!, near : number! }
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]? }
 type DrsSkin = { joints : [number]!, weights : [number]! }
 type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
 type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
@@ -13,7 +14,7 @@ type DrsBufferView = { buffer : number!, byteOffset : number?, byteLength : numb
 type DrsPrim = { attributes : Map string number, indices : number?, mode : number? }
 type DrsMesh = { primitives : [DrsPrim]! }
 type DrsNode = { name : string?, mesh : number?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
-type DrsBones = { joints : [number]! }
+type DrsBones = { joints : [number]!, inverseBindMatrices : number? }
 type DrsDoc = { accessors : [DrsAccessor]?, bufferViews : [DrsBufferView]?, meshes : [DrsMesh]?, nodes : [DrsNode]?, skins : [DrsBones]? }
 type DrsRow = { from : number!, step : number!, wide : number!, kind : number!, count : number!, many : number! }
 type DrsShape = { p : [number]!, idx : [number]! }
@@ -25,6 +26,7 @@ type DrsTri = { t : number!, ax : number!, ay : number!, az : number!, ux : numb
 type DrsHit = { d2 : number!, t : number!, a : number!, b : number!, c : number! }
 type DrsEdge = { k : string!, a : number!, b : number! }
 type DrsLand = { m : Map string number!, push : [number]! }
+type DrsAlong = { at : number!, x : number!, y : number!, z : number!, share : number! }
 type DrsShare = { j : number!, w : number! }
 
 orbital MeshDressOrbital {
@@ -100,7 +102,7 @@ orbital MeshDressOrbital {
           (let ((wrap : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @bones (default (array/nth @names @j) "")))))
                 (led : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @follow (default (array/nth @names @j) "")))))
                 (chain : [string] (array/map (default (object/get @entity.options "chain") []) (fn l @l.bone))))
-           (let ((strange : [string] (array/filter (array/concat @bones @follow @chain) (fn b (not (array/includes @names @b))))))
+           (let ((strange : [string] (array/filter (array/concat @bones @follow @chain (array/flatten (array/map (default (object/get @entity.options "swing") []) (fn w [@w.from, @w.to])))) (fn b (not (array/includes @names @b))))))
             (do
               (set @entity.strung (array/map @chain (fn b (array/indexOf @names @b))))
               (set @entity.shapes (array/map (array/range 0 2) (fn m
@@ -116,12 +118,40 @@ orbital MeshDressOrbital {
               (set @entity.inside (if (= (array/len @wrap) 0) [] (array/map (array/range 0 @jo.count) (fn v (array/some [0, 1, 2, 3] (fn o
                 (and (array/includes @wrap (default (bytes/read-uint @body (+ @jo.from (* @v @jo.step) (* @jo.wide @o)) @jo.wide "le") 0)) (> (default (bytes/read-uint @body (+ @we.from (* @v @we.step) (* @we.wide @o)) @we.wide "le") 0) 0))))))))
               (set @entity.err (if (array/some @entity.shapes (fn s (array/some @s.idx (fn i (>= (* 3 @i) (array/len @s.p)))))) "dress: an index is past the point count"
-                (if (> (array/len @strange) 0) (str/concat "dress: the body has no bone " (default (array/first @strange) "")) "")))
+                (if (> (array/len @strange) 0) (str/concat "dress: the body has no bone " (default (array/first @strange) ""))
+                  (if (and (> (array/len (default (object/get @entity.options "swing") [])) 0) (= (object/get @rig "inverseBindMatrices") null)) "dress: swing needs the rest places of the bones" ""))))
               (emit DRS_READ { })))))))
       DRS_READ -> idle when (!= @entity.err "")
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
       DRS_READ -> idle
         (do
+          (when (> (array/len (default (object/get @entity.options "swing") [])) 0)
+            (let ((d : DrsDoc (default (array/first @entity.docs) { })) (f : bytes (default (array/first @entity.files) (bytes/from-string ""))) (cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })))
+              (let ((rig : DrsBones (default (array/first (default @d.skins [])) { joints: [] })) (nodes : [DrsNode] (default @d.nodes [])))
+                (let ((a : DrsAccessor (default (array/nth (default @d.accessors []) (default @rig.inverseBindMatrices 0)) { componentType: 0, count: 0, type: "" })) (names : [string] (array/map @rig.joints (fn n (default (object/get (default (array/nth @nodes @n) { }) "name") "")))))
+                  (let ((v : DrsBufferView (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 })))
+                    (let ((base (+ 28 (default (bytes/read-uint @f 12 4 "le") 0) (default @v.byteOffset 0) (default @a.byteOffset 0))) (step (default @v.byteStride 64)))
+                      (let ((spots : [[number]] (array/map (array/range 0 (array/len @names)) (fn i
+                              (let ((m : [number] (array/map (array/range 0 16) (fn k (let ((u (default (bytes/read-uint @f (+ @base (* @i @step) (* 4 @k)) 4 "le") 0)))
+                                      (let ((e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608)))
+                                        (if (or (= @e 255) (= @e 0)) 0 (* (if (>= @u 2147483648) -1 1) (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608))))))))))
+                                (array/map [0, 1, 2] (fn c (let ((x (default (array/nth @m (* 4 @c)) 0)) (y (default (array/nth @m (+ 1 (* 4 @c))) 0)) (z (default (array/nth @m (+ 2 (* 4 @c))) 0)))
+                                  (- 0 (default (/ (+ (* @x (default (array/nth @m 12) 0)) (* @y (default (array/nth @m 13) 0)) (* @z (default (array/nth @m 14) 0))) (+ (* @x @x) (* @y @y) (* @z @z))) 0))))))))))
+                        (set @entity.shapes (list (default (array/first @entity.shapes) { p: [], idx: [] }) { idx: @cloth.idx, p: (array/reduce (default (object/get @entity.options "swing") []) @cloth.p (fn (p w)
+                          (let ((s : DrsSwing @w) (points : [number] @p))
+                            (let ((o : [number] (default (array/nth @spots (array/indexOf @names @s.from)) [0, 0, 0])) (t : [number] (default (array/nth @spots (array/indexOf @names @s.to)) [0, 0, 0])))
+                              (let ((ox (default (array/nth @o 0) 0)) (oy (default (array/nth @o 1) 0)) (oz (default (array/nth @o 2) 0)))
+                                (let ((dx (- (default (array/nth @t 0) 0) @ox)) (dy (- (default (array/nth @t 1) 0) @oy)) (dz (- (default (array/nth @t 2) 0) @oz)))
+                                  (let ((far (+ (* @dx @dx) (* @dy @dy) (* @dz @dz))))
+                                    (let ((seen : [DrsAlong] (array/map (array/range 0 (/ (array/len @points) 3)) (fn v
+                                            (let ((x (- (default (array/nth @points (* 3 @v)) 0) @ox)) (y (- (default (array/nth @points (+ 1 (* 3 @v))) 0) @oy)) (z (- (default (array/nth @points (+ 2 (* 3 @v))) 0) @oz)))
+                                              (let ((at (default (/ (+ (* @x @dx) (* @y @dy) (* @z @dz)) @far) 0)))
+                                                (let ((x1 (- @x (* @at @dx))) (y1 (- @y (* @at @dy))) (z1 (- @z (* @at @dz))))
+                                                  { at: (math/clamp @at 0 1.3), x: @x1, y: @y1, z: @z1, share: (if (or (<= @at 0) (> @at 1.6)) 0 (math/clamp (* 2 (- 1 (default (/ (math/sqrt (+ (* @x1 @x1) (* @y1 @y1) (* @z1 @z1))) @s.near) 1))) 0 1)) })))))))
+                                      (let ((sum (array/sum (array/map @seen (fn q (* @q.share @q.at @q.at))))))
+                                        (let ((mx (default (/ (array/sum (array/map @seen (fn q (* @q.share @q.at @q.x)))) @sum) 0)) (my (default (/ (array/sum (array/map @seen (fn q (* @q.share @q.at @q.y)))) @sum) 0)) (mz (default (/ (array/sum (array/map @seen (fn q (* @q.share @q.at @q.z)))) @sum) 0)))
+                                          (array/flatten (array/map (array/range 0 (array/len @seen)) (fn v (let ((q : DrsAlong (default (array/nth @seen @v) { at: 0, x: 0, y: 0, z: 0, share: 0 })))
+                                            [(- (default (array/nth @points (* 3 @v)) 0) (* @q.share @q.at @mx)), (- (default (array/nth @points (+ 1 (* 3 @v))) 0) (* @q.share @q.at @my)), (- (default (array/nth @points (+ 2 (* 3 @v))) 0) (* @q.share @q.at @mz))])))))))))))))) })))))))))
           (set @entity.surfaces (array/map @entity.shapes (fn s
             (let ((n (/ (array/len @s.p) 3)))
               (let ((places : [DrsAt] (array/map (array/range 0 @n) (fn v { v: @v, k: (str/concat (+ 0 (math/round (* 100000 (default (array/nth @s.p (* 3 @v)) 0)))) "," (+ 0 (math/round (* 100000 (default (array/nth @s.p (+ 1 (* 3 @v))) 0)))) "," (+ 0 (math/round (* 100000 (default (array/nth @s.p (+ 2 (* 3 @v))) 0))))) }))))
@@ -344,7 +374,7 @@ orbital MeshDressOrbital {
 
     listens {
       GLTF_DRESS { tag : string!  body : bytes!  cloth : bytes!  options : DrsOptions! }
-        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. depth multiplies the third axis once more, for a garment that came out too flat. tight, 0 to 1, takes that share of the air between the ease and the garment out, less and less towards reach, so that a wide garment sits closer and keeps its folds. chain hangs the garment on a row of bones from the top down, each from the height at on, which its weight reaches over soft above and below; what lies above the first keeps its own weights. The inner wall of a garment keeps six tenths of the ease, so that it stays under the outer one."
+        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. swing lays a limb of the garment along the body's: garment points nearer than near to the line from one bone to the next are turned about the first until their middle lies on the line, all of it up to half of near and less and less beyond. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. depth multiplies the third axis once more, for a garment that came out too flat. tight, 0 to 1, takes that share of the air between the ease and the garment out, less and less towards reach, so that a wide garment sits closer and keeps its folds. chain hangs the garment on a row of bones from the top down, each from the height at on, which its weight reaches over soft above and below; what lies above the first keeps its own weights. The inner wall of a garment keeps six tenths of the ease, so that it stays under the outer one."
         @synonyms "dress a character, skin weight transfer, fit clothes to a skeleton"
     }
   }
