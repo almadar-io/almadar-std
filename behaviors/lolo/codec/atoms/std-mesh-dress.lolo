@@ -39,7 +39,7 @@ orbital MeshDressOrbital {
     weights : [number] @description "Four per body point." = []
     links : [[number]] @description "Per garment place its neighbours over the edges; empty for a point that is not the first of its place." = []
     sure : [boolean] = []
-    push : [[number]] @description "Per garment place how far it is moved out of the body; empty for a point that is not the first of its place." = []
+    push : [number] @description "Per garment point, three numbers: how far it is moved out of the body; 0 for a point that is not the first of its place." = []
     held : [Map string number] @description "Per garment place its weight per joint." = []
     done : number @description "Rounds of smoothing done." = 0
     err : string = ""
@@ -142,7 +142,7 @@ orbital MeshDressOrbital {
                         (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ax (math/min 0 @q.ux @q.wx)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ax (math/max 0 @q.ux @q.wx)) @cell) 0)))) (fn x
                           (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ay (math/min 0 @q.uy @q.wy)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ay (math/max 0 @q.uy @q.wy)) @cell) 0)))) (fn y
                             (array/map (array/range (math/floor (default (/ (+ @q.az (math/min 0 @q.uz @q.wz)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.az (math/max 0 @q.uz @q.wz)) @cell) 0)))) (fn z
-                              { k: (str/concat @x "," @y "," @z), t: @q.t })))))))))))  "k")))
+                              { k: (str/concat @x "," @y "," @z), q: @q })))))))))))  "k")))
                 (let ((side (array/range (- 0 @far) (+ @far 1))))
                   (let ((steps : [DrsStep] (array/flatten (array/map @side (fn x (array/flatten (array/map @side (fn y (array/map @side (fn z { x: @x, y: @y, z: @z }))))))))))
                     (let ((shells : [[DrsStep]] (array/map (array/range 0 (+ @far 1)) (fn r (array/filter @steps (fn s (= (math/max (math/abs @s.x) (math/abs @s.y) (math/abs @s.z)) @r)))))))
@@ -153,7 +153,7 @@ orbital MeshDressOrbital {
                                     (let ((best : DrsHit (array/reduce (array/range 0 (+ @far 1)) { d2: (* @reach @reach), t: -1, a: 0, b: 0, c: 0 } (fn (sofar r)
                                             (if (and (> @r 0) (<= (math/sqrt @sofar.d2) (* (- @r 1) @cell))) @sofar
                                               (array/reduce (array/flatten (array/map (default (array/nth @shells @r) []) (fn s (object/get @grid (str/concat (+ @cx @s.x) "," (+ @cy @s.y) "," (+ @cz @s.z)) [])))) @sofar (fn (hit cand)
-                                                (let ((q : DrsTri (default (array/nth @tris @cand.t) { t: 0, ax: 0, ay: 0, az: 0, ux: 0, uy: 0, uz: 0, wx: 0, wy: 0, wz: 0, size: 0 })))
+                                                (let ((q : DrsTri @cand.q))
                                                   (let ((apx (- @px @q.ax)) (apy (- @py @q.ay)) (apz (- @pz @q.az)))
                                                     (let ((d1 (+ (* @q.ux @apx) (* @q.uy @apy) (* @q.uz @apz))) (d2 (+ (* @q.wx @apx) (* @q.wy @apy) (* @q.wz @apz)))
                                                           (d3 (+ (* @q.ux (- @apx @q.ux)) (* @q.uy (- @apy @q.uy)) (* @q.uz (- @apz @q.uz)))) (d4 (+ (* @q.wx (- @apx @q.ux)) (* @q.wy (- @apy @q.uy)) (* @q.wz (- @apz @q.uz))))
@@ -188,7 +188,7 @@ orbital MeshDressOrbital {
                                                               (key (str/concat "" (default (array/nth @entity.joints @at) 0))))
                                                           (if (<= @share 0) @acc (object/set @acc @key (+ (default (object/get @acc @key) 0) @share)))))))))) })))))))))))))
                         (let ((found : [Map string number] (array/map @landed (fn l @l.m)))) (do
-                          (set @entity.push (array/map @landed (fn l @l.push)))
+                          (set @entity.push (array/flatten (array/map @landed (fn l (if (= (array/len @l.push) 3) @l.push [0, 0, 0])))))
                           (set @entity.held @found)
                           (set @entity.sure (array/map @found (fn m (> (array/len (object/keys @m)) 0))))
                           (let ((near (array/groupBy (array/flatten (array/map (array/range 0 (array/len @cloth.idx)) (fn i
@@ -216,14 +216,19 @@ orbital MeshDressOrbital {
         (let ((cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })))
           (let ((bare (array/len (array/filter (array/range 0 (array/len @cs.one)) (fn v (and (= (default (array/nth @cs.one @v) 0) @v) (= (array/len (object/keys (default (array/nth @entity.held @v) {}))) 0)))))))
             (do
-              (let ((cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })) (axis : [number] [0, 1, 2]) (soft : [[number]] (array/reduce [1, 2, 3] @entity.push (fn (soFar round) (array/map (array/range 0 (array/len @soFar)) (fn v
-                    (let ((own : [number] (default (array/nth @soFar @v) [])) (near : [number] (default (array/nth @entity.links @v) [])))
-                      (if (= (array/len @own) 0) [] (array/map [0, 1, 2] (fn a (+ (* 0.5 (default (array/nth @own @a) 0)) (* 0.5 (default (/ (array/sum (array/map @near (fn o (default (array/nth (default (array/nth @soFar @o) []) @a) 0)))) (array/len @near)) 0))))))))))))) 
-                (let ((moves : [[number]] (array/map (array/range 0 (array/len @soft)) (fn v
-                        (let ((a : [number] (default (array/nth @entity.push @v) [])) (b : [number] (default (array/nth @soft @v) [])))
-                          (if (>= (array/sum (array/map @a (fn x (* @x @x)))) (array/sum (array/map @b (fn x (* @x @x))))) @a @b))))))
-                  (set @entity.shapes (list (default (array/first @entity.shapes) { p: [], idx: [] })
-                    { p: (array/map (array/range 0 (array/len @cloth.p)) (fn j (+ (default (array/nth @cloth.p @j) 0) (default (array/nth (default (array/nth @moves (default (array/nth @cs.one (math/floor (/ @j 3))) 0)) []) (math/mod @j 3)) 0)))), idx: @cloth.idx }))))
+              (when (> (default (object/get @entity.options "ease") 0) 0)
+                (let ((cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })) (push : [number] @entity.push) (links : [[number]] @entity.links))
+                  (let ((soft : [number] (array/reduce [1, 2, 3] @push (fn (soFar round) (array/map (array/range 0 (array/len @soFar)) (fn j
+                          (let ((near : [number] (default (array/nth @links (math/floor (/ @j 3))) [])) (axis (math/mod @j 3)))
+                            (+ (* 0.5 (default (array/nth @soFar @j) 0)) (* 0.5 (default (/ (array/sum (array/map @near (fn o (default (array/nth @soFar (+ (* 3 @o) @axis)) 0)))) (array/len @near)) 0))))))))))
+                    (let ((moves : [number] (array/map (array/range 0 (array/len @push)) (fn j
+                            (let ((v (* 3 (default (array/nth @cs.one (math/floor (/ @j 3))) 0))) (axis (math/mod @j 3)))
+                              (let ((ax (default (array/nth @push @v) 0)) (ay (default (array/nth @push (+ @v 1)) 0)) (az (default (array/nth @push (+ @v 2)) 0)) (bx (default (array/nth @soft @v) 0)) (by (default (array/nth @soft (+ @v 1)) 0)) (bz (default (array/nth @soft (+ @v 2)) 0)))
+                                (if (>= (+ (* @ax @ax) (* @ay @ay) (* @az @az)) (+ (* @bx @bx) (* @by @by) (* @bz @bz)))
+                                  (default (array/nth @push (+ @v @axis)) 0)
+                                  (default (array/nth @soft (+ @v @axis)) 0))))))))
+                      (set @entity.shapes (list (default (array/first @entity.shapes) { p: [], idx: [] })
+                        { p: (array/map (array/range 0 (array/len @cloth.p)) (fn j (+ (default (array/nth @cloth.p @j) 0) (default (array/nth @moves @j) 0)))), idx: @cloth.idx }))))))
               (set @entity.err (if (> @bare 0) (str/concat "dress: " @bare " garment places got no weights; raise reach or rounds") ""))
               (emit DRS_WEIGHED { }))))
       DRS_WEIGHED -> idle when (!= @entity.err "")
@@ -246,14 +251,16 @@ orbital MeshDressOrbital {
                         (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ax (math/min 0 @q.ux @q.wx)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ax (math/max 0 @q.ux @q.wx)) @cell) 0)))) (fn x
                           (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ay (math/min 0 @q.uy @q.wy)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ay (math/max 0 @q.uy @q.wy)) @cell) 0)))) (fn y
                             (array/map (array/range (math/floor (default (/ (+ @q.az (math/min 0 @q.uz @q.wz)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.az (math/max 0 @q.uz @q.wz)) @cell) 0)))) (fn z
-                              { k: (str/concat @x "," @y "," @z), t: @q.t })))))))))))  "k")))
+                              { k: (str/concat @x "," @y "," @z), q: @q })))))))))))  "k")))
                 (let ((rims (array/groupBy (array/flatten (array/map (array/range 0 (array/len @open)) (fn i
                         (let ((e : DrsEdge (default (array/nth @open @i) { k: "", a: 0, b: 0 })))
                           (let ((lo : [number] (array/map [0, 1, 2] (fn o (math/floor (default (/ (math/min (default (array/nth @cloth.p (+ (* 3 @e.a) @o)) 0) (default (array/nth @cloth.p (+ (* 3 @e.b) @o)) 0)) @cell) 0)))))
                                 (hi : [number] (array/map [0, 1, 2] (fn o (math/floor (default (/ (math/max (default (array/nth @cloth.p (+ (* 3 @e.a) @o)) 0) (default (array/nth @cloth.p (+ (* 3 @e.b) @o)) 0)) @cell) 0))))))
                             (array/flatten (array/map (array/range (default (array/nth @lo 0) 0) (+ 1 (default (array/nth @hi 0) 0))) (fn x
                               (array/flatten (array/map (array/range (default (array/nth @lo 1) 0) (+ 1 (default (array/nth @hi 1) 0))) (fn y
-                                (array/map (array/range (default (array/nth @lo 2) 0) (+ 1 (default (array/nth @hi 2) 0))) (fn z { k: (str/concat @x "," @y "," @z), t: @i }))))))))))))) "k")))
+                                (array/map (array/range (default (array/nth @lo 2) 0) (+ 1 (default (array/nth @hi 2) 0))) (fn z { k: (str/concat @x "," @y "," @z),
+                                  ax: (default (array/nth @cloth.p (* 3 @e.a)) 0), ay: (default (array/nth @cloth.p (+ 1 (* 3 @e.a))) 0), az: (default (array/nth @cloth.p (+ 2 (* 3 @e.a))) 0),
+                                  bx: (default (array/nth @cloth.p (* 3 @e.b)) 0), by: (default (array/nth @cloth.p (+ 1 (* 3 @e.b))) 0), bz: (default (array/nth @cloth.p (+ 2 (* 3 @e.b))) 0) }))))))))))))) "k")))
                   (let ((under : [boolean] (array/map (array/range 0 (array/len @bs.one)) (fn v
                           (let ((px (default (array/nth @body.p (* 3 @v)) 0)) (py (default (array/nth @body.p (+ 1 (* 3 @v))) 0)) (pz (default (array/nth @body.p (+ 2 (* 3 @v))) 0))
                                 (nx (default (array/nth @bs.normal (* 3 @v)) 0)) (ny (default (array/nth @bs.normal (+ 1 (* 3 @v))) 0)) (nz (default (array/nth @bs.normal (+ 2 (* 3 @v))) 0)))
@@ -261,7 +268,7 @@ orbital MeshDressOrbital {
                                     (array/flatten (array/map (array/range (math/floor (default (/ (math/min @py (+ @py (* @cover @ny))) @cell) 0)) (+ 1 (math/floor (default (/ (math/max @py (+ @py (* @cover @ny))) @cell) 0)))) (fn y
                                       (array/flatten (array/map (array/range (math/floor (default (/ (math/min @pz (+ @pz (* @cover @nz))) @cell) 0)) (+ 1 (math/floor (default (/ (math/max @pz (+ @pz (* @cover @nz))) @cell) 0)))) (fn z
                                         (object/get @grid (str/concat @x "," @y "," @z) [])))))))))) (fn cand
-                                    (let ((q : DrsTri (default (array/nth @tris @cand.t) { t: 0, ax: 0, ay: 0, az: 0, ux: 0, uy: 0, uz: 0, wx: 0, wy: 0, wz: 0, size: 0 })))
+                                    (let ((q : DrsTri @cand.q))
                                       (let ((hx (- (* @ny @q.wz) (* @nz @q.wy))) (hy (- (* @nz @q.wx) (* @nx @q.wz))) (hz (- (* @nx @q.wy) (* @ny @q.wx))))
                                         (let ((det (+ (* @q.ux @hx) (* @q.uy @hy) (* @q.uz @hz))))
                                           (if (= @det 0) false
@@ -276,12 +283,11 @@ orbital MeshDressOrbital {
                                     (array/flatten (array/map (array/range (math/floor (default (/ (- @py @margin) @cell) 0)) (+ 1 (math/floor (default (/ (+ @py @margin) @cell) 0)))) (fn y
                                       (array/flatten (array/map (array/range (math/floor (default (/ (- @pz @margin) @cell) 0)) (+ 1 (math/floor (default (/ (+ @pz @margin) @cell) 0)))) (fn z
                                         (object/get @rims (str/concat @x "," @y "," @z) [])))))))))) (fn cand
-                                    (let ((e : DrsEdge (default (array/nth @open @cand.t) { k: "", a: 0, b: 0 })))
-                                      (let ((ax (default (array/nth @cloth.p (* 3 @e.a)) 0)) (ay (default (array/nth @cloth.p (+ 1 (* 3 @e.a))) 0)) (az (default (array/nth @cloth.p (+ 2 (* 3 @e.a))) 0)))
-                                        (let ((ux (- (default (array/nth @cloth.p (* 3 @e.b)) 0) @ax)) (uy (- (default (array/nth @cloth.p (+ 1 (* 3 @e.b))) 0) @ay)) (uz (- (default (array/nth @cloth.p (+ 2 (* 3 @e.b))) 0) @az)))
+                                    (let ((ax @cand.ax) (ay @cand.ay) (az @cand.az))
+                                        (let ((ux (- @cand.bx @ax)) (uy (- @cand.by @ay)) (uz (- @cand.bz @az)))
                                           (let ((s (math/clamp (default (/ (+ (* (- @px @ax) @ux) (* (- @py @ay) @uy) (* (- @pz @az) @uz)) (+ (* @ux @ux) (* @uy @uy) (* @uz @uz))) 0) 0 1)))
                                             (let ((dx (- @px (+ @ax (* @s @ux)))) (dy (- @py (+ @ay (* @s @uy)))) (dz (- @pz (+ @az (* @s @uz)))))
-                                              (<= (+ (* @dx @dx) (* @dy @dy) (* @dz @dz)) (* @margin @margin)))))))))))))))))
+                                              (<= (+ (* @dx @dx) (* @dy @dy) (* @dz @dz)) (* @margin @margin))))))))))))))))
                     (let ((covered : [number] (array/filter (array/range 0 (/ (array/len @body.idx) 3)) (fn t (array/every [0, 1, 2] (fn o (default (array/nth @under (default (array/nth @body.idx (+ (* 3 @t) @o)) 0)) false))))))
                           (skins : [DrsSkin] (array/map (array/range 0 (array/len @cs.one)) (fn v
                             (let ((m : Map string number (default (array/nth @entity.held (default (array/nth @cs.one @v) 0)) {})))
