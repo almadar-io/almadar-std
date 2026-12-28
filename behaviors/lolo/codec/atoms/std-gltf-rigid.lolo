@@ -1,6 +1,6 @@
 app std-gltf-rigid [
   version: "1.0.0",
-  description: "std-gltf-rigid — makes the hard parts of a rigged model (.glb) stay hard when it moves: armour plates, a helmet, a shell. GLTF_RIGID { tag, data, width, height, rgba, tones } reads mesh 0 primitive 0 and its colour picture as raw RGBA rows, each tone a colour and whether what is painted so is hard. A vertex is hard when most of the picture around its place is nearest to a hard tone. Hard vertices that touch make a plate, and a plate hangs whole on the one bone that holds most of it; a plate no bone holds to six tenths is cut where its bones meet. Soft vertices keep their bones, so joints still bend. Answers GLTF_RIGID_DONE { tag, data, plates, whole, hard } or GLTF_RIGID_FAILED { tag, message }. Only the joints and weights are rewritten, in place."
+  description: "std-gltf-rigid — makes the hard parts of a rigged model (.glb) stay hard when it moves: armour plates, a helmet, a shell. GLTF_RIGID { tag, data, width, height, rgba, tones } reads mesh 0 primitive 0 and its colour picture as raw RGBA rows, each tone a colour and whether what is painted so is hard. A vertex is hard when most of the picture around its place is nearest to a hard tone. Hard vertices that touch make a plate, and a plate hangs whole on the one bone that holds most of it; a plate no bone holds to three quarters is cut where its bones meet. Soft vertices keep their bones, so joints still bend. Answers GLTF_RIGID_DONE { tag, data, plates, whole, hard } or GLTF_RIGID_FAILED { tag, message }. Only the joints and weights are rewritten, in place."
 ]
 ;; @capabilities "rigid armour on a skinned model, hard plates that do not bend, robot skinning, one bone per plate"
 
@@ -133,7 +133,7 @@ orbital GltfRigidOrbital {
                       (let ((sizes : [number] (array/map (array/range 0 (array/len @runs)) (fn r (- (default (array/nth @runs (+ @r 1)) (array/len @of)) (default (array/nth @runs @r) 0))))))
                         (let ((top (default (array/max @sizes) 0)))
                           (let ((k (default (array/nth @of (default (array/nth @runs (array/indexOf @sizes @top)) 0)) 0)))
-                            { k: (math/floor (/ @k @big)), r: (if (>= (* 10 @top) (* 6 (array/len @of))) (math/mod @k @big) -1) })))))))))
+                            { k: (math/floor (/ @k @big)), r: (if (>= (* 4 @top) (* 3 (array/len @of))) (math/mod @k @big) -1) })))))))))
                 (let ((byPlate : Map string number (array/reduce @chosen {} (fn (acc c) (object/set @acc (str/concat "" @c.k) @c.r)))))
                   (do
                     (set @entity.plates (array/len @chosen))
