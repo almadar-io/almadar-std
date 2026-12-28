@@ -224,6 +224,7 @@ orbital NotificationPreferencesOrbital {
       ;; them; the modal idiom cannot stamp @now at submit time.
       DO_CREATE -> browsing when (and @config.ownOnly (not (array/includes @config.channels (object/get ?data channel))))
         (notify warning (i18n/t "channelUnavailable"))
+        (emit PreferenceRefused)
       DO_CREATE -> browsing when @config.ownOnly
         (persist batch [["create" "NotificationPreference" (object/merge ?data { personId: @user.id, id: (default (object/get ?data id) (str/concat @user.id ":" (default (object/get ?data eventKey) ""))) })] ["upsert" "NotificationMute" { id: (default (object/get ?data id) (str/concat @user.id ":" (default (object/get ?data eventKey) ""))), personId: @user.id, eventKey: (default (object/get ?data eventKey) ""), channel: (default (object/get ?data channel) "in_app"), mode: (default (object/get ?data mode) "instant"), quietHours: (default (object/get ?data quietHours) ""), level: (default (object/get ?data level) "all"), pausedUntil: (object/get ?data pausedUntil), utcOffsetMinutes: (default (object/get ?data utcOffsetMinutes) 0) }]] {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
@@ -234,6 +235,7 @@ orbital NotificationPreferencesOrbital {
         })
       DO_UPDATE -> browsing when (and @config.ownOnly (not (array/includes @config.channels (object/get ?data channel))))
         (notify warning (i18n/t "channelUnavailable"))
+        (emit PreferenceRefused)
       DO_UPDATE -> browsing when @config.ownOnly
         (persist batch [["update" "NotificationPreference" (object/get ?data id) (object/merge ?data { personId: @user.id })] ["upsert" "NotificationMute" { id: (object/get ?data id), personId: @user.id, eventKey: (default (object/get ?data eventKey) ""), channel: (default (object/get ?data channel) "in_app"), mode: (default (object/get ?data mode) "instant"), quietHours: (default (object/get ?data quietHours) ""), level: (default (object/get ?data level) "all"), pausedUntil: (object/get ?data pausedUntil), utcOffsetMinutes: (default (object/get ?data utcOffsetMinutes) 0) }]] {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
@@ -243,7 +245,6 @@ orbital NotificationPreferencesOrbital {
           emit: { failure: PreferenceSaveFailed, success: PreferenceSaved }
         })
       PreferenceSaved -> loading
-        (notify success (i18n/t "preferenceSaved"))
         (set @entity.page 1)
         (fetch NotificationPreference {
           filter: (or (not @config.ownOnly) (= (object/get @entity personId) @user.id))
@@ -330,6 +331,9 @@ orbital NotificationPreferencesOrbital {
     }
 
     emits {
+      PreferenceRefused -> internal
+        @description "The row names a delivery channel that is not offered."
+        @tier "internal"
       CREATE
         @description "Opens the blank preference modal."
         @synonyms "add, new, insert"
@@ -534,12 +538,17 @@ orbital NotificationPreferencesOrbital {
 
     config {
       mode: create
+      awaitSave: true
+      savedMessage: (i18n/t "preferenceSaved")
     }
 
     listens {
       PreferencesManage.CREATE -> CREATE
       PreferenceCreate.SAVE_PRESSED -> SUBMIT
       PreferenceCreate.CLOSE_PRESSED -> CLOSE
+      PreferencesManage.PreferenceSaved -> SAVED
+      PreferencesManage.PreferenceSaveFailed -> SAVE_REJECTED with { error: ?error, code: ?code }
+      PreferencesManage.PreferenceRefused -> SAVE_REJECTED with { error: "channelUnavailable", code: "invalid", reasonKey: "channelUnavailable" }
       CREATE {
         id : string
         row : NotificationPreference
@@ -580,12 +589,17 @@ orbital NotificationPreferencesOrbital {
 
     config {
       mode: edit
+      awaitSave: true
+      savedMessage: (i18n/t "preferenceSaved")
     }
 
     listens {
       PreferencesManage.EDIT -> EDIT
       PreferenceEdit.SAVE_PRESSED -> SUBMIT
       PreferenceEdit.CLOSE_PRESSED -> CLOSE
+      PreferencesManage.PreferenceSaved -> SAVED
+      PreferencesManage.PreferenceSaveFailed -> SAVE_REJECTED with { error: ?error, code: ?code }
+      PreferencesManage.PreferenceRefused -> SAVE_REJECTED with { error: "channelUnavailable", code: "invalid", reasonKey: "channelUnavailable" }
       EDIT {
         id : string
         row : NotificationPreference
@@ -1017,7 +1031,7 @@ orbital NotificationPreferencesOrbital {
               (set @entity.gateQueue (array/slice @entity.gateQueue 1))
               (fetch NotificationMute {
                 limit: @config.maxRows
-                filter: (array/includes (default (object/get (default (array/nth @entity.gateQueue 1) { recipients: [] }) "recipients") []) (object/get @entity personId))
+                filter: (array/includes (default (object/get (default (array/first @entity.gateQueue) { recipients: [] }) "recipients") []) (object/get @entity personId))
                 emit: { failure: GateLoadFailed, success: GateRowsLoaded }
               })))))
       GateRowsLoaded -> idle when (<= (array/len @entity.gateQueue) 1)

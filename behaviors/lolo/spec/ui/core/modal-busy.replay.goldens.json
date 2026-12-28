@@ -1,0 +1,213 @@
+{
+  "atom": "../ui/core/atoms/std-modal.lolo",
+  "trait": "ModalRecordModel",
+  "note": "While an awaited save runs the scene is busy and a second submit does nothing. Success and refusal are in modal-await-save.",
+  "cases": [
+    {
+      "id": "an-awaited-save-marks-the-scene-busy",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": ""
+          },
+          "event": "SUBMIT",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "name": "Draft"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "busy": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-submit-while-saving-does-nothing",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": true
+          },
+          "event": "SUBMIT",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "name": "Draft"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "neverEmits": [
+              "SAVE",
+              "MODAL_SCENE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "closing-while-saving-clears-the-in-flight-flag",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": true
+          },
+          "event": "CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "entity": {
+              "saveInFlight": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reopen-while-saving-states-busy",
+      "config": {
+        "reopenOnOpen": true,
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": true
+          },
+          "event": "OPEN",
+          "payload": {
+            "row": {
+              "id": "r2",
+              "name": "Second"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "busy": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-reopen-with-no-save-running-is-not-busy",
+      "config": {
+        "reopenOnOpen": true,
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": false
+          },
+          "event": "OPEN",
+          "payload": {
+            "row": {
+              "id": "r2",
+              "name": "Second"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "busy": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-busy-scene-keeps-the-row-fields-the-form-did-not-submit",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "r1",
+            "formRow": {
+              "id": "r1",
+              "name": "Old"
+            }
+          },
+          "event": "SUBMIT",
+          "payload": {
+            "data": {
+              "name": "New"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "busy": true,
+                  "rowText": {
+                    "id": "r1",
+                    "name": "New"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -187,6 +187,7 @@ orbital ModalRecordOrbital {
       ModalRecordLoadFailed -> open
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       INIT -> closed
+        (set @entity.saveInFlight false)
         (set @entity.sceneOverrides [])
         (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
       ;; reopenOnOpen: a second OPEN repaints the showing form with its own row
@@ -195,7 +196,7 @@ orbital ModalRecordOrbital {
         (set @entity.sceneOverrides (default ?fieldOverrides []))
         (set @entity.sceneHidden (default ?hiddenActions []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", busy: @entity.saveInFlight, mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
       ModalOptionsLoaded -> open
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -211,15 +212,19 @@ orbital ModalRecordOrbital {
       SEED -> open
         (set @entity.seedRow ?row)
       CLOSE -> closed
+        (set @entity.saveInFlight false)
         (set @entity.sceneOverrides [])
         (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
         (notify info Cancelled)
       ;; awaitSave: the form stays painted while the save is decided; a refusal comes back into it
+      SUBMIT -> open when (and @config.awaitSave @entity.saveInFlight)
       SUBMIT -> open when @config.awaitSave
         (set @entity.pendingRow ?data)
         (set @entity.saveError "")
         (set @entity.saveInFlight true)
         (emit SAVE { data: ?data })
+        (set @entity.formRow (object/merge (default @entity.formRow {}) (default @entity.pendingRow {})))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", busy: true, mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
       SUBMIT -> closed
         (set @entity.sceneOverrides [])
         (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
@@ -244,6 +249,7 @@ orbital ModalRecordOrbital {
         @tier "domain"
       MODAL_SCENE -> external {
         open : boolean!
+        busy : boolean
         row : ModalRecord?
         rowText : Map string string
         displayText : Map string string
@@ -421,6 +427,7 @@ orbital ModalRecordOrbital {
           }, { type: divider }, {
             cancelEvent: CLOSE
             entity: (default ?row {})
+            isLoading: (default ?busy false)
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
             relationsData: (default ?relations {})
@@ -482,6 +489,7 @@ orbital ModalRecordOrbital {
       MODAL_SCENE {
         open : boolean!
         row : ModalRecord?
+        busy : boolean
         error : string!
         code : string
         reasonKey : MessageKey?

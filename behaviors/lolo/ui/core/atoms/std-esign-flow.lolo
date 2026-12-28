@@ -327,12 +327,15 @@ orbital SignatureSessionOrbital {
 
     config {
       mode: create
+      awaitSave: true
     }
 
     listens {
       SignatureSessionBrowse.CREATE -> CREATE
       SignatureSessionCreate.SAVE_PRESSED -> SUBMIT
       SignatureSessionCreate.CLOSE_PRESSED -> CLOSE
+      SignatureSessionPersistor.SESSION_CREATED -> SAVED
+      SignatureSessionPersistor.SESSION_WRITE_FAILED -> SAVE_REJECTED with { error: ?error, code: ?code }
       CREATE {
         id : string
         row : SignatureSession
@@ -370,12 +373,16 @@ orbital SignatureSessionOrbital {
 
     config {
       nameOf: (default ?row.recipientName "")
+      awaitResult: true
     }
 
     listens {
       SignatureSessionDelete.CONFIRM_PRESSED -> CONFIRM_DELETE
       SignatureSessionDelete.CANCEL_PRESSED -> CANCEL
       SignatureSessionDelete.CLOSE_PRESSED -> CLOSE
+      SignatureSessionPersistor.SESSION_DELETED -> CONFIRM_DONE
+      SignatureSessionPersistor.SESSION_WRITE_FAILED -> CONFIRM_REJECTED with { error: ?error, code: ?code }
+      SignatureSessionPersistor.SESSION_DELETE_REFUSED -> CONFIRM_REJECTED with { error: "referenced", code: "refused" }
       SignatureSessionBrowse.REQUEST_DELETE -> DELETE
       DELETE {
         id : string
@@ -430,6 +437,7 @@ orbital SignatureSessionOrbital {
         (emit SESSION_DELETED { id: ?id })
       DELETE_REFUSED -> idle
         (notify error "This cannot be deleted while other rows still point at it")
+        (emit SESSION_DELETE_REFUSED)
       SESSION_WRITE_FAILED -> idle
         (notify error (str/concat (i18n/t "couldntSave") " " (default ?error "")))
     }
@@ -461,6 +469,9 @@ orbital SignatureSessionOrbital {
       }
         @description "Indicates a signature session has been removed or invalidated."
         @synonyms "removed, cleared, expired, terminated"
+        @tier "internal"
+      SESSION_DELETE_REFUSED -> internal
+        @description "The delete guard refused the delete."
         @tier "internal"
       SESSION_WRITE_FAILED {
         error : string

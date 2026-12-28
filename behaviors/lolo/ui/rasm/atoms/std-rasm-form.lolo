@@ -56,7 +56,7 @@ orbital RasmFormOrbital {
         (let ((next (default ?fields @entity.fields)) (all (array/concat @config.fields @entity.fields (default ?fields []))))
           (do
             (set @entity.fields @next)
-            (set @entity.texts (default ?texts {}))
+            (set @entity.texts (object/omit (default ?texts {}) (array/map (array/filter @next (fn f (and (= @f.kind "choice") (= (default (object/get (default ?texts {}) @f.name) "") "")))) (fn f @f.name))))
             (set @entity.numbers (default ?numbers {}))
             (set @entity.raw {})
             (set @entity.flags (default ?flags {}))
@@ -245,7 +245,7 @@ orbital RasmFormOrbital {
                 (emit FORM_UNMARK { i: 0, n: @entity.pushes })))
             (emit @config.submitted { id: @config.id,
               cleared: (if (= (array/len @gone) 0) null @gone),
-              texts: (array/reduce @entity.fields @texts (fn m f (if (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (object/set @m @f.name (default (object/get @entity.texts @f.name) "")) @m))),
+              texts: (array/reduce @entity.fields @texts (fn m f (if (or (= @f.kind "text") (and (= @f.kind "choice") (object/has @entity.texts @f.name)) (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (object/set @m @f.name (default (object/get @entity.texts @f.name) "")) @m))),
               numbers: (array/reduce @entity.fields @numbers (fn m f (if (= @f.kind "range") (object/set @m @f.name (default (object/get @entity.numbers @f.name) 0)) (if (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (object/set @m @f.name (default (str/to-number (str/trim (default (object/get @entity.raw @f.name) ""))) 0)) @m)))),
               flags: (array/reduce @entity.fields @flags (fn m f (if (= @f.kind "toggle") (object/set @m @f.name (default (object/get @entity.flags @f.name) false)) @m))) })))
       FORM_MARK -> ready when (< ?i (array/len @entity.fields))
@@ -371,7 +371,7 @@ orbital RasmFormOrbital {
         flags : Map string boolean!
         cleared : [string]?
       }
-        @description "The form was submitted and every active field is valid: the active fields' values by field name, typed by kind. cleared names the clearable fields left empty, which the program writes as null (absent when none)."
+        @description "The form was submitted and every active field is valid: the active fields' values by field name, typed by kind. A choice field with no value (never set, or empty in RASM_FORM_SET) has no key in texts; one the person picked as empty or cleared is submitted as empty text. cleared names the clearable fields left empty, which the program writes as null (absent when none)."
         @tier "primary"
       @config.invalid -> external {
         id : string!

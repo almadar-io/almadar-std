@@ -1,0 +1,90 @@
+{
+ "atom": "../ui/core/atoms/std-confirmation.lolo",
+ "trait": "ConfirmActionModel",
+ "cases": [
+  {
+   "id": "an awaited confirm keeps the dialog open and busy",
+   "config": { "awaitResult": true },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CONFIRM",
+     "payload": { "id": "c-1" },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "emits": [
+       { "event": "CONFIRM", "payload": { "id": "c-1" } },
+       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "", "message": "", "name": "N", "pendingId": "c-1", "busy": true } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a second press while the action runs does nothing",
+   "config": { "awaitResult": true },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "running",
+     "event": "CONFIRM",
+     "payload": { "id": "c-1" },
+     "expect": { "state": "running", "neverEmits": ["CONFIRM", "CONFIRM_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "success closes the dialog",
+   "config": { "awaitResult": true },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "running",
+     "event": "CONFIRM_DONE",
+     "payload": {},
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }] }
+    }
+   ]
+  },
+  {
+   "id": "a failure keeps the dialog open with the reason",
+   "config": { "awaitResult": true },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "running",
+     "event": "CONFIRM_REJECTED",
+     "payload": { "error": "raw", "code": "denied" },
+     "expect": { "fired": true, "state": "confirming", "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "", "message": "", "name": "N", "pendingId": "c-1", "busy": false, "failureKey": "actionDenied" } } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a refusal with no action running changes nothing",
+   "config": { "awaitResult": true },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CONFIRM_REJECTED",
+     "payload": { "error": "late" },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
+   "id": "control: without awaitResult the dialog closes on confirm",
+   "entity": { "id": "c", "pendingId": "c-1", "name": "N" },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CONFIRM",
+     "payload": { "id": "c-1" },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }] }
+    }
+   ]
+  }
+ ]
+}

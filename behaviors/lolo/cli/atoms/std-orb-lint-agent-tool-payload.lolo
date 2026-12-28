@@ -1,0 +1,179 @@
+app std-orb-lint-agent-tool-payload [
+  version: "1.0.0",
+  inbound: ["cli-lint-agent-tool-payload"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-agent-tool-payload — the `orb lint agent-tool-payload <file>` command. An assistant tool (the `tools` knob of a trait composed from std-agent-tool-loop) that states its own `payload` list is held to that list, so a list that leaves out a field its input needs gets every call refused at run time. For each such tool it looks up the input by its address (`Trait.EVENT` or `Orbital.Trait.EVENT`) and reports ORB_AGENT_TOOL_PAYLOAD_MISSING_FIELD naming the required fields, the CallKey fields the loop fills, and `dueOpen` for a `receivesDue: true` tool, that the list lacks. A tool without a `payload` list, an optional field left out, and an address naming no declared input are not reported. Clean answers `lint agent-tool-payload: clean` (status 200, exit 0); findings are status 500, exit 1; anything but one file argument is the usage (status 400, exit 2)."
+]
+uses Spec from "almadar-std/lint-agent-tool-payload"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type AtpField = { name : string, type : string, required : boolean }
+type AtpEvent = { key : string, payloadSchema : [AtpField] }
+type AtpMachine = { events : [AtpEvent] }
+type AtpParam = { name : string }
+type AtpTool = { event : string, payload : [AtpParam], receivesDue : boolean }
+type AtpToolsKnob = { default : [AtpTool] }
+type AtpConfig = { tools : AtpToolsKnob }
+type AtpSource = { behavior : string }
+type AtpTrait = { name : string, stateMachine : AtpMachine, config : AtpConfig, sourceBehavior : AtpSource }
+type AtpOrbital = { name : string, traits : [AtpTrait] }
+type AtpProgram = { orbitals : [AtpOrbital]! }
+type AtpHit = { oi : number!, ti : number!, orbital : string!, trait : AtpTrait! }
+type AtpNames = [string]
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintAgentToolPayloadCodes = { agentToolPayloadMissingField : LintCodeDecl }
+
+orbital OrbLintAgentToolPayloadOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintAgentToolPayloadRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintAgentToolPayload -> OrbLintAgentToolPayloadRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (let ((orbitals : [AtpOrbital] @payload.program.orbitals))
+          (let ((all : [AtpHit] (array/flatten (array/map @orbitals (fn (o oi)
+                  (array/map (default @o.traits []) (fn (t ti)
+                    { oi: @oi, ti: @ti, orbital: (default @o.name ""), trait: @t })))))))
+            (array/flatten (array/map (array/filter @all (fn h (= @h.trait.sourceBehavior.behavior "std/behaviors/std-agent-tool-loop"))) (fn h
+              (array/flatten (array/map (default @h.trait.config.tools.default []) (fn (tool k)
+                (if (or (= @tool.event null) (= @tool.payload null)) []
+                  (let ((address : string (default @tool.event "")))
+                    (let ((parts : [string] (str/split @address ".")))
+                      (if (< (array/len @parts) 2) []
+                        (let ((eventName (array/last @parts))
+                              (traitName (array/nth @parts (- (array/len @parts) 2)))
+                              (orbitalName (if (= (array/len @parts) 3) (array/first @parts) null))
+                              (listed (array/map (default @tool.payload []) (fn p (default @p.name ""))))
+                              (due (= @tool.receivesDue true)))
+                          (let ((named : [AtpHit] (array/filter @all (fn c (and (= @c.trait.name @traitName)
+                                          (or (= @orbitalName null) (= @c.orbital @orbitalName))
+                                          (array/some (default @c.trait.stateMachine.events []) (fn e (= @e.key @eventName))))))))
+                            (let ((own : [AtpHit] (array/filter @named (fn c (= @c.oi @h.oi)))))
+                              (let ((gaps : [AtpNames] (array/map (if (> (array/len @own) 0) @own @named) (fn c
+                                            (array/flatten (array/map (array/filter (default @c.trait.stateMachine.events []) (fn e (= @e.key @eventName))) (fn e
+                                              (array/map (array/filter (default @e.payloadSchema []) (fn f
+                                                (and (not (array/includes @listed (default @f.name "")))
+                                                     (or (= @f.required true)
+                                                         (= @f.type "CallKey")
+                                                         (and @due (= @f.name "dueOpen"))))))
+                                                (fn f (default @f.name ""))))))))))
+                                (if (array/some @gaps (fn g (= (array/len @g) 0))) []
+                                  (array/map (array/take @gaps 1) (fn g
+                                    (let ((missing : string (str/join @g ", ")))
+                                      { code: @config.codes.agentToolPayloadMissingField.code,
+                                        path: (str/concat "orbitals[" @h.oi " (" @h.orbital ")].traits[" @h.ti " (" (default @h.trait.name "") ")].config.tools[" @k "]"),
+                                        message: (str/concat "tool `" @address "` states a payload list without " @missing ", which its input needs, so every call of the tool is refused"),
+                                        suggestion: (str/concat "Add " @missing " to the tool's payload list, or remove the list"),
+                                        severity: "error" })))))))))))))))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "agent-tool-payload", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : AtpProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintAgentToolPayloadCodes = { agentToolPayloadMissingField: { code: "ORB_AGENT_TOOL_PAYLOAD_MISSING_FIELD", category: "lint", description: "An assistant tool's payload list leaves out a field its input needs, so every call of the tool is refused" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+  }
+
+  trait OrbLintAgentToolPayloadCli -> OrbLintAgentToolPayloadRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (or (= @a null) (!= (array/len (object/get @a "argv")) 1)))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint agent-tool-payload <file>" })
+      LINT_CALLED -> waiting when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @a null) (= (array/len (object/get @a "argv")) 1)))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint agent-tool-payload <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint agent-tool-payload <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "agent-tool-payload") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint agent-tool-payload: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "agent-tool-payload") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint agent-tool-payload: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-agent-tool-payload" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint agent-tool-payload` with its arguments and working directory."
+        @synonyms "orb lint agent-tool-payload"
+      OrbLintAgentToolPayload.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintAgentToolPayloadCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintAgentToolPayloadOrbitalStart -> OrbLintAgentToolPayload, OrbLintAgentToolPayloadCli, OrbLintInput, Packs, Versions
+}

@@ -45,6 +45,8 @@ orbital ConfirmActionOrbital {
     message : string
     name : string!
     pendingId : string!
+    busy : boolean
+    failureKey : MessageKey?
   }
 
   entity ConfirmActionView [runtime] {
@@ -83,20 +85,47 @@ orbital ConfirmActionOrbital {
         })
         (set @entity.pendingId ?id)
         (set @entity.name (if (= ?row null) "" @config.nameOf))
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: ?id } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: ?id } })
     }
 
     state confirming {
       ConfirmActionLoaded -> confirming when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
         (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: @entity.pendingId } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId } })
       ConfirmActionLoaded -> confirming
       ConfirmActionLoadFailed -> confirming
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       INIT -> idle
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
+      CONFIRM -> running when @config.awaitResult
+        (emit CONFIRM { id: ?id })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: true } })
       CONFIRM -> idle
         (emit CONFIRM { id: ?id })
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
+      CANCEL -> idle
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
+      CLOSE -> idle
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
+    }
+
+    state running {
+      ConfirmActionLoaded -> running when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
+        (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: true } })
+      ConfirmActionLoaded -> running
+      ConfirmActionLoadFailed -> running
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
+      CONFIRM -> running
+      CONFIRM_DONE -> idle
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
+      CONFIRM_REJECTED -> confirming when (= ?code "denied")
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: "actionDenied" } })
+      CONFIRM_REJECTED -> confirming when (!= ?reasonKey null)
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: ?reasonKey } })
+      CONFIRM_REJECTED -> confirming
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: "actionFailed" } })
+      INIT -> idle
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CANCEL -> idle
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
@@ -132,6 +161,16 @@ orbital ConfirmActionOrbital {
       ConfirmActionConfirmation.CLOSE_PRESSED -> CLOSE
       ConfirmActionRasm.CONFIRM_PRESSED -> CONFIRM
       ConfirmActionRasm.CANCEL_PRESSED -> CANCEL
+      CONFIRM_DONE
+        @description "The action the dialog is waiting on went through (awaitResult); the dialog closes."
+        @tier "domain"
+      CONFIRM_REJECTED {
+        error : string
+        code : string
+        reasonKey : MessageKey?
+      }
+        @description "The action the dialog is waiting on was refused (awaitResult); the dialog stays open with a sentence for the person: reasonKey is the app's own reason, code denied says no permission, anything else says it could not be done. The raw error is never painted."
+        @tier "domain"
       REQUEST {
         id : string!
         row : ConfirmAction
@@ -166,6 +205,11 @@ orbital ConfirmActionOrbital {
         @label "Alert message"
         @description "Literal body text carried in the scene; empty leaves the view to its own message"
         @tier "presentation"
+      awaitResult : boolean = false
+        @label "Keep the dialog open until the action answers?"
+        @description "false closes the dialog on Confirm. true keeps it open and busy until CONFIRM_DONE arrives, and CONFIRM_REJECTED puts the reason in the dialog."
+        @synonyms "wait for result, busy confirm, stay open on error"
+        @tier "domain"
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."
@@ -193,7 +237,7 @@ orbital ConfirmActionOrbital {
             gap: sm
             type: stack
           }, { type: divider }, {
-            message: (if (== @entity.scene.message "") @config.alertMessage @entity.scene.message)
+            message: (let ((why @entity.scene.failureKey)) (if (= @why null) (if (== @entity.scene.message "") @config.alertMessage @entity.scene.message) (i18n/t @why)))
             type: alert
             variant: error
           }, {
@@ -214,6 +258,7 @@ orbital ConfirmActionOrbital {
             }, {
               action: CONFIRM_CLICK
               icon: check
+              isLoading: (default @entity.scene.busy false)
               label: @config.confirmLabel
               type: button
               variant: danger
@@ -410,7 +455,7 @@ orbital ConfirmActionOrbital {
             (nameY (- @by (+ @gap @lh)))
             (tx : [RasmText] [
               { id: (str/concat @pid ":title"), key: (if (= @sc.title "") @config.titleKey null), text: (if (= @sc.title "") null @sc.title), x: (- @ex (if (= @al "right") @tw 0)), y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 },
-              { id: (str/concat @pid ":message"), key: (if (= @sc.message "") @config.messageKey null), text: (if (= @sc.message "") null @sc.message), x: (- @ex (if (= @al "right") @tw 0)), y: @messageY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+              { id: (str/concat @pid ":message"), key: (if (= @sc.failureKey null) (if (= @sc.message "") @config.messageKey null) @sc.failureKey), text: (if (and (= @sc.failureKey null) (!= @sc.message "")) @sc.message null), x: (- @ex (if (= @al "right") @tw 0)), y: @messageY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
               { id: (str/concat @pid ":name"), key: null, text: @sc.name, x: (- @ex (if (= @al "right") @tw 0)), y: @nameY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "text" },
               { id: (str/concat @cid ":label"), key: @config.cancelLabel, text: null, x: (- (+ @cancelX (/ @bw 2)) (/ (math/max 0 (- @bw 16)) 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @cL.textColor @base.textColor), font: (default @cL.font @base.font), spring: @cL.spring, role: "text" },
               { id: (str/concat @oid ":label"), key: @config.confirmLabel, text: null, x: (- (+ @confirmX (/ @bw 2)) (/ (math/max 0 (- @bw 16)) 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @oL.textColor @base.textColor), font: (default @oL.font @base.font), spring: @oL.spring, role: "text" }
@@ -424,7 +469,7 @@ orbital ConfirmActionOrbital {
               { type: draw-shape, id: (str/concat @pid ":scrim"), shape: "rect", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @vw, height: @vh, fill: @scrimL.fill, backdrop: @scrimL.backdrop, material: @scrimL.material, spring: @scrimL.spring, hit: true },
               { type: draw-shape, id: (str/concat @pid ":card"), shape: "rect", anchor: "top-left", position: { x: @cx, y: @cy, z: @config.z }, width: @cw, height: @ch, fill: @cardL.fill, backdrop: @cardL.backdrop, stroke: @cardL.stroke, strokeWidth: @cardL.strokeWidth, corners: @cardL.corners, shadow: @cardL.shadow, material: @cardL.material, spring: @cardL.spring, hit: true, semantic: { role: "dialog", labelledBy: (str/concat @pid ":title"), order: @config.order, focused: false } },
               { type: draw-shape, id: @cid, shape: "rect", anchor: "top-left", position: { x: @cancelX, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @cL.fill, stroke: @cL.stroke, strokeWidth: @cL.strokeWidth, corners: @cL.corners, shadow: @cL.shadow, backdrop: @cL.backdrop, material: @cL.material, spring: @cL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @cid) } },
-              { type: draw-shape, id: @oid, shape: "rect", anchor: "top-left", position: { x: @confirmX, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @oL.fill, stroke: @oL.stroke, strokeWidth: @oL.strokeWidth, corners: @oL.corners, shadow: @oL.shadow, backdrop: @oL.backdrop, material: @oL.material, spring: @oL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @oid ":label"), disabled: false, order: (+ @config.order 2), focused: (= @entity.focus @oid) } }
+              { type: draw-shape, id: @oid, shape: "rect", anchor: "top-left", position: { x: @confirmX, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @oL.fill, stroke: @oL.stroke, strokeWidth: @oL.strokeWidth, corners: @oL.corners, shadow: @oL.shadow, backdrop: @oL.backdrop, material: @oL.material, spring: @oL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @oid ":label"), disabled: (default @entity.scene.busy false), order: (+ @config.order 2), focused: (= @entity.focus @oid) } }
             ]
             texts: @tx
           }))

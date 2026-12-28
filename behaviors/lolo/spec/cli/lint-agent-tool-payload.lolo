@@ -1,0 +1,21 @@
+app lint-agent-tool-payload-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint agent-tool-payload <file>`: an assistant tool that states its own payload list names every required field of its input, every CallKey field the loop fills, and dueOpen when the tool receives it. Clean answers 200, findings 500, anything but one file argument 400."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintAgentToolPayloadSpec {
+  expects trait OrbLintAgentToolPayload {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintAgentToolPayloadCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintAgentToolPayload, OrbLintAgentToolPayloadCli
+}

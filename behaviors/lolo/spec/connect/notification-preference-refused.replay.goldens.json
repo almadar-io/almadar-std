@@ -1,0 +1,87 @@
+{
+  "atom": "connect/atoms/std-notification-preferences.lolo",
+  "trait": "PreferencesManage",
+  "cases": [
+    {
+      "id": "an unlisted channel answers the waiting form",
+      "config": {
+        "ownOnly": true,
+        "channels": [
+          "in_app"
+        ]
+      },
+      "entity": {
+        "id": "p",
+        "page": 1
+      },
+      "steps": [
+        {
+          "from": "browsing",
+          "identity": {
+            "id": "u1"
+          },
+          "event": "DO_CREATE",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "personId": "u1",
+              "eventKey": "",
+              "channel": "sms",
+              "mode": "instant",
+              "quietHours": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "PreferenceRefused",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a listed channel is not refused",
+      "config": {
+        "ownOnly": true,
+        "channels": [
+          "in_app"
+        ]
+      },
+      "entity": {
+        "id": "p",
+        "page": 1
+      },
+      "steps": [
+        {
+          "from": "browsing",
+          "identity": {
+            "id": "u1"
+          },
+          "event": "DO_CREATE",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "personId": "u1",
+              "eventKey": "",
+              "channel": "in_app",
+              "mode": "instant",
+              "quietHours": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "neverEmits": [
+              "PreferenceRefused"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

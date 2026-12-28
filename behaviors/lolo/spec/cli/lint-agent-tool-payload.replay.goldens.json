@@ -1,0 +1,50 @@
+{
+ "atom": "cli/atoms/std-orb-lint-agent-tool-payload.lolo",
+ "trait": "OrbLintAgentToolPayload",
+ "note": "The real fault of studio-coding-agent (a list without the CallKey and dueOpen), the fixed list, a tool with no list, and a list that leaves out only an optional field.",
+ "cases": [
+  {"id":"a-list-without-key-and-dueOpen-is-refused","steps":[
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_INPUT","from":"ready",
+     "payload":{"file":"a.lolo","raw":"","latin":true,"scope":"","program":{"name":"p","orbitals":[{"name":"Coding","traits":[
+       {"name":"AgentTools","sourceBehavior":{"behavior":"std/behaviors/std-agent-tool-loop"},"config":{"tools":{"type":"[AgentTool]","default":[{"roles":["member"],"event":"CodingTools.FIND","receivesDue":true,"payload":[{"name":"query","type":"string","required":true}]}]}}},
+       {"name":"CodingTools","stateMachine":{"states":[{"name":"ready","isInitial":true}],"transitions":[],"events":[{"key":"FIND","payloadSchema":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true},{"name":"limit","type":"number","nullable":true}]}]}}
+     ]}]}},
+     "expect":{"fired":true,"state":"ready","emits":[{"event":"LINT_FINISH","payload":{}}]}},
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_FINISH","payload":{},
+     "expect":{"emits":[{"event":"LINT_FOUND","payload":{"rule":"agent-tool-payload","scope":"","findings":[{"code":"ORB_AGENT_TOOL_PAYLOAD_MISSING_FIELD","path":"orbitals[0 (Coding)].traits[0 (AgentTools)].config.tools[0]","message":"tool `CodingTools.FIND` states a payload list without key, dueOpen, which its input needs, so every call of the tool is refused","suggestion":"Add key, dueOpen to the tool's payload list, or remove the list","severity":"error"}]}}]}}
+  ]}
+  ,
+  {"id":"the-fixed-list-is-clean","steps":[
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_INPUT","from":"ready",
+     "payload":{"file":"a.lolo","raw":"","latin":true,"scope":"","program":{"name":"p","orbitals":[{"name":"Coding","traits":[
+       {"name":"AgentTools","sourceBehavior":{"behavior":"std/behaviors/std-agent-tool-loop"},"config":{"tools":{"type":"[AgentTool]","default":[{"roles":["member"],"event":"CodingTools.FIND","receivesDue":true,"payload":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true},{"name":"limit","type":"number","nullable":true}]}]}}},
+       {"name":"CodingTools","stateMachine":{"states":[{"name":"ready","isInitial":true}],"transitions":[],"events":[{"key":"FIND","payloadSchema":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true},{"name":"limit","type":"number","nullable":true}]}]}}
+     ]}]}},
+     "expect":{"fired":true,"state":"ready","emits":[{"event":"LINT_FINISH","payload":{}}]}},
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_FINISH","payload":{},
+     "expect":{"emits":[{"event":"LINT_FOUND","payload":{"rule":"agent-tool-payload","scope":"","findings":[]}}]}}
+  ]}
+  ,
+  {"id":"a-tool-with-no-payload-list-is-clean","steps":[
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_INPUT","from":"ready",
+     "payload":{"file":"a.lolo","raw":"","latin":true,"scope":"","program":{"name":"p","orbitals":[{"name":"Coding","traits":[
+       {"name":"AgentTools","sourceBehavior":{"behavior":"std/behaviors/std-agent-tool-loop"},"config":{"tools":{"type":"[AgentTool]","default":[{"roles":["member"],"event":"CodingTools.FIND","receivesDue":true}]}}},
+       {"name":"CodingTools","stateMachine":{"states":[{"name":"ready","isInitial":true}],"transitions":[],"events":[{"key":"FIND","payloadSchema":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true},{"name":"limit","type":"number","nullable":true}]}]}}
+     ]}]}},
+     "expect":{"fired":true,"state":"ready","emits":[{"event":"LINT_FINISH","payload":{}}]}},
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_FINISH","payload":{},
+     "expect":{"emits":[{"event":"LINT_FOUND","payload":{"rule":"agent-tool-payload","scope":"","findings":[]}}]}}
+  ]}
+  ,
+  {"id":"an-optional-field-left-out-is-clean","steps":[
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_INPUT","from":"ready",
+     "payload":{"file":"a.lolo","raw":"","latin":true,"scope":"","program":{"name":"p","orbitals":[{"name":"Coding","traits":[
+       {"name":"AgentTools","sourceBehavior":{"behavior":"std/behaviors/std-agent-tool-loop"},"config":{"tools":{"type":"[AgentTool]","default":[{"roles":["member"],"event":"CodingTools.FIND","receivesDue":true,"payload":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true}]}]}}},
+       {"name":"CodingTools","stateMachine":{"states":[{"name":"ready","isInitial":true}],"transitions":[],"events":[{"key":"FIND","payloadSchema":[{"name":"key","type":"CallKey"},{"name":"dueOpen","type":"boolean","nullable":true},{"name":"query","type":"string","required":true},{"name":"limit","type":"number","nullable":true}]}]}}
+     ]}]}},
+     "expect":{"fired":true,"state":"ready","emits":[{"event":"LINT_FINISH","payload":{}}]}},
+    {"trait":"OrbLintAgentToolPayload","event":"LINT_FINISH","payload":{},
+     "expect":{"emits":[{"event":"LINT_FOUND","payload":{"rule":"agent-tool-payload","scope":"","findings":[]}}]}}
+  ]}
+ ]
+}

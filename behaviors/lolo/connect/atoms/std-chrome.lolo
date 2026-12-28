@@ -90,6 +90,7 @@ orbital ChromeOrbital {
     frameId : string @description "The frame Page.navigate reported for the navigation in flight; lifecycle events of other frames are ignored." = ""
     nodeId : number @description "The DOM node id DOM.querySelector found for the PAGE_ELEMENT_SHOT in flight." = 0
     selector : string @description "The CSS selector of the PAGE_ELEMENT_SHOT in flight." = ""
+    shotParams : string @description "The Page.captureScreenshot parameters of the PAGE_SCREENSHOT waiting for a painted frame." = ""
     shotMargin : number @description "The margin around the element of the PAGE_ELEMENT_SHOT in flight." = 0
     shotFormat : string @description "The image format of the PAGE_ELEMENT_SHOT in flight." = "png"
     shotQuality : number? @description "The jpeg quality of the PAGE_ELEMENT_SHOT in flight; absent when none was asked."
@@ -559,8 +560,9 @@ orbital ChromeOrbital {
         (emit CDP_COMMAND { key: "viewport" method: "Emulation.setDeviceMetricsOverride" sessionId: @entity.sessionId paramsJson: (json/stringify { width: (math/round (/ @payload.width @payload.textZoom)) height: (math/round (/ @payload.height @payload.textZoom)) deviceScaleFactor: (* @payload.deviceScaleFactor @payload.textZoom) mobile: @payload.mobile }) })
       PAGE_SCREENSHOT -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
-        (set @entity.op "screenshot") (set @entity.callerKey @payload.key) (set @entity.stage "screenshot")
-        (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: "png" captureBeyondViewport: @payload.fullPage } (if (!= @payload.clip null) { clip: { x: @payload.clip.x y: @payload.clip.y width: @payload.clip.width height: @payload.clip.height scale: (default @payload.clip.scale 1) } } {}))) })
+        (set @entity.op "screenshot") (set @entity.callerKey @payload.key) (set @entity.stage "paint")
+        (set @entity.shotParams (json/stringify (object/merge { format: "png" captureBeyondViewport: @payload.fullPage } (if (!= @payload.clip null) { clip: { x: @payload.clip.x y: @payload.clip.y width: @payload.clip.width height: @payload.clip.height scale: (default @payload.clip.scale 1) } } {}))))
+        (emit CDP_COMMAND { key: "paint" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @config.paintScript awaitPromise: true returnByValue: true }) })
       PAGE_AX_TREE -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "ax") (set @entity.callerKey @payload.key) (set @entity.stage "ax")
@@ -834,6 +836,11 @@ orbital ChromeOrbital {
         (emit PAGE_VIEWPORT_SET { key: @entity.callerKey })
       CHROME_REPLY -> ready when (= @payload.key "viewport")
         (emit PAGE_VIEWPORT_SET { key: @entity.callerKey })
+      CHROME_REPLY -> busy when (= @payload.key "paint")
+        (let ((r (json/parse @payload.frame EvalReply)))
+          (if (or (= @r null) (!= @r.result.exceptionDetails null))
+            (emit CHROME_FAIL { code: "script-error" error: "the page could not be asked for a painted frame" })
+            (do (set @entity.stage "screenshot") (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: @entity.shotParams }))))
       CHROME_REPLY -> ready when (= @payload.key "screenshot")
         (let ((r (json/parse @payload.frame DataReply)))
           (let ((b (bytes/from-base64 (default @r.result.data ""))))
@@ -1376,6 +1383,10 @@ orbital ChromeOrbital {
       linksScript : string = "((a)=>{const els=[...document.querySelectorAll(a.sel)];return JSON.stringify(els.map((e,i)=>{const isA=e.tagName==='A';const href=isA?e.href:'';const path=isA&&URL.canParse(href)?new URL(href).pathname:'';const ext=path.includes('.')?path.split('.').pop().toLowerCase():'';return {index:i,text:(e.innerText||'').trim()||e.getAttribute('aria-label')||'',href:href,download:isA&&(e.hasAttribute('download')||a.exts.includes(ext)),kind:isA?'link':'button'};}));})"
         @label "Links function"
         @description "Page function taking { sel, exts } that lists the clickable elements as a JSON string; measuring only."
+        @tier "infra"
+      paintScript : string = "(async()=>{const a=document.getAnimations().filter(x=>x.playState==='running'&&Number.isFinite(x.effect.getComputedTiming().endTime));await Promise.all(a.map(x=>x.finished.catch(()=>null)));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return 'painted'})()"
+        @label "Painted frame wait"
+        @description "Page expression PAGE_SCREENSHOT awaits before it captures: every running animation that ends has ended and two frames have been drawn after it."
         @tier "infra"
       clickScript : string = "((a)=>{const e=a.selector!==null?document.querySelector(a.selector):([...document.querySelectorAll(a.sel)][a.index]||null);if(!e){return JSON.stringify({found:false,url:location.href});}const u=location.href;if(e.focus)e.focus();e.click();return JSON.stringify({found:true,url:u});})"
         @label "Click function"

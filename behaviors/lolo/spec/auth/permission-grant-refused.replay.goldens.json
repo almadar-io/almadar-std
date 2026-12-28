@@ -1,0 +1,79 @@
+{
+  "atom": "auth/atoms/std-permission-matrix.lolo",
+  "trait": "PermissionGrantPersistor",
+  "cases": [
+    {
+      "id": "a refused create answers",
+      "config": {
+        "adminRoles": [
+          "admin"
+        ]
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "event": "DO_CREATE",
+          "payload": {
+            "data": {
+              "id": "g1",
+              "workspaceId": "w",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PermissionGrantRefused",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an admin's create is not refused",
+      "config": {
+        "adminRoles": [
+          "admin"
+        ]
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "identity": {
+            "id": "u1",
+            "role": "admin"
+          },
+          "event": "DO_CREATE",
+          "payload": {
+            "data": {
+              "id": "g1",
+              "workspaceId": "w",
+              "role": "member"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "PermissionGrantRefused"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

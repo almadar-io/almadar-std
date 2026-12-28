@@ -370,6 +370,47 @@
       ]
     },
     {
+      "id": "an untouched choice is left out of the submitted values",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": false, "errorId": "" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": false, "errorId": "" }
+      ], "texts": { "title": "Pump" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump" }, "numbers": {}, "flags": {} } }
+        ] } }
+      ]
+    },
+    {
+      "id": "a choice the program set empty is left out of the submitted values",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": false, "errorId": "" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": false, "errorId": "" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SET", "payload": { "id": "f", "texts": { "title": "", "status": "" } }, "expect": { "state": "ready" } },
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "" }, "numbers": {}, "flags": {} } }
+        ] } }
+      ]
+    },
+    {
+      "id": "control a choice picked as the empty value is submitted empty",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": false, "errorId": "" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": false, "errorId": "" }
+      ], "texts": { "title": "Pump" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_CHOICE_CHANGED", "payload": { "id": "f-status", "value": "" }, "expect": { "state": "ready" } },
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump", "status": "" }, "numbers": {}, "flags": {} } }
+        ] } }
+      ]
+    },
+    {
       "id": "a required text and choice without errorId are marked on their own controls",
       "config": { "id": "f" },
       "entity": { "id": "r", "fields": [
@@ -397,6 +438,34 @@
       ], "texts": { "title": "Pump", "status": "open" } },
       "steps": [
         { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "neverEmits": ["RASM_TEXTFIELD_SET", "RASM_CHOICE_SET", "FORM_UNMARK"] } }
+      ]
+    },
+    {
+      "id": "an untouched optional choice is left out of the submitted texts",
+      "config": { "id": "f" },
+      "steps": [
+        { "from": "ready",
+          "entity": { "id": "r", "fields": [
+            { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+            { "name": "priority", "control": "f-priority", "kind": "choice", "required": false, "errorId": "" }
+          ], "texts": { "title": "Pump" } },
+          "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+            { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump" }, "numbers": {}, "flags": {} } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control a choice that holds the empty value is still submitted",
+      "config": { "id": "f" },
+      "steps": [
+        { "from": "ready",
+          "entity": { "id": "r", "fields": [
+            { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+            { "name": "parent", "control": "f-parent", "kind": "choice", "required": false, "errorId": "" }
+          ], "texts": { "title": "Pump", "parent": "" } },
+          "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+            { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump", "parent": "" }, "numbers": {}, "flags": {} } }
+          ] } }
       ]
     }
   ]

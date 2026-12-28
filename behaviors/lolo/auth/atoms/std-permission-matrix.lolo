@@ -405,12 +405,16 @@ orbital PermissionMatrixOrbital {
 
     config {
       mode: create
+      awaitSave: true
     }
 
     listens {
       PermissionMatrixAdmin.NEW -> NEW
       PermissionGrantCreate.SAVE_PRESSED -> SUBMIT
       PermissionGrantCreate.CLOSE_PRESSED -> CLOSE
+      PermissionGrantPersistor.PermissionGrantSaved -> SAVED
+      PermissionGrantPersistor.PermissionGrantSaveFailed -> SAVE_REJECTED with { error: ?error, code: ?code }
+      PermissionGrantPersistor.PermissionGrantRefused -> SAVE_REJECTED with { error: "denied", code: "denied" }
       NEW
         @description "Opens the create-grant form."
         @synonyms "add grant, new permission, create grant"
@@ -447,12 +451,16 @@ orbital PermissionMatrixOrbital {
 
     config {
       mode: edit
+      awaitSave: true
     }
 
     listens {
       PermissionMatrixAdmin.EDIT -> EDIT
       PermissionGrantEdit.SAVE_PRESSED -> SUBMIT
       PermissionGrantEdit.CLOSE_PRESSED -> CLOSE
+      PermissionGrantPersistor.PermissionGrantSaved -> SAVED
+      PermissionGrantPersistor.PermissionGrantSaveFailed -> SAVE_REJECTED with { error: ?error, code: ?code }
+      PermissionGrantPersistor.PermissionGrantRefused -> SAVE_REJECTED with { error: "denied", code: "denied" }
       EDIT {
         id : string
         row : PermissionGrant
@@ -499,10 +507,14 @@ orbital PermissionMatrixOrbital {
         (persist create PermissionGrant ?data {
           emit: { failure: PermissionGrantSaveFailed, success: PermissionGrantSaved }
         })
+      DO_CREATE -> idle
+        (emit PermissionGrantRefused)
       DO_UPDATE -> idle when (or (= (array/len @config.adminRoles) 0) (array/includes @config.adminRoles @user.role))
         (persist update PermissionGrant ?data {
           emit: { failure: PermissionGrantSaveFailed, success: PermissionGrantSaved }
         })
+      DO_UPDATE -> idle
+        (emit PermissionGrantRefused)
       DO_DELETE -> idle when (or (= (array/len @config.adminRoles) 0) (array/includes @config.adminRoles @user.role))
         (persist delete PermissionGrant ?id {
           emit: { failure: PermissionGrantDeleteFailed, success: PermissionGrantDeleted }
@@ -514,6 +526,9 @@ orbital PermissionMatrixOrbital {
     }
 
     emits {
+      PermissionGrantRefused -> internal
+        @description "The viewer's role may not write grants."
+        @tier "internal"
       PermissionGrantSaved -> external {
         id : string!
       }
