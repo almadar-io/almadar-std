@@ -40,6 +40,7 @@ type RasmFxRun3D = { end : number!, start : number!, n : number!, x : number!, y
 type FxSprite = Map string string
 type RasmBodied3D = { url : string!, width : number!, tint : string }
 type RasmBodySlot3D = { of : string!, thing : string, offset : number! }
+type RasmHeld3D = { buffer : GpuBuffer?, slots : [RasmBodySlot3D]! }
 type RasmMesh3D = { url : string!, width : number!, yaw : number!, clips : Map string string!, jumpMs : number }
 
 orbital RasmBoard3DOrbital {
@@ -84,6 +85,7 @@ orbital RasmBoard3DOrbital {
     pinchFrom : number @description "The player's zoom when the pinch started." = 1
     fxRuns : [RasmFxRun3D] @description "The cue emitters drawn in the scene, each until its end (epoch ms)." = []
     wears : Map string [string] @description "What the last RASM_BOARD_WEAR put on each row of RASM_BOARD_BODIES." = {}
+    held : RasmHeld3D @description "The buffer and rows of the last RASM_BOARD_BODIES, whose models are in `bodied`; no rows when they must be built anew." = { buffer: null, slots: [] }
     bodied : [node] @description "The models of `bodied` whose bones or places the last RASM_BOARD_BODIES told, drawn where the solver left them." = []
     fxNext : number @description "Cue emitters started so far; added to each one's seed." = 0
     fxAt : instant? @description "When the next cue emitter ends; null without one, so nothing wakes." = null
@@ -166,10 +168,15 @@ orbital RasmBoard3DOrbital {
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_LIGHT -> ready
       RASM_BOARD_BODIES_GONE -> ready
+        (set @entity.held { buffer: null, slots: [] })
         (set @entity.bodied [])
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD_BODIES -> ready when (and (> (array/len @entity.held.slots) 0) (and (= ?buffer @entity.held.buffer) (= ?slots @entity.held.slots)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_BODIES -> ready
+        (set @entity.held { buffer: ?buffer, slots: ?slots })
         (set @entity.bodied (array/flatten (array/map ?slots (fn s (let ((key : string (if (= @s.thing null) @s.of (str/concat @s.of ":" @s.thing))) (none : [node] []))
           (array/flatten (array/map (array/concat [@key] (default (object/get @entity.wears @key) [])) (fn (look n) (let ((b : RasmBodied3D? (object/get @config.bodied @look null)))
             (if (= @b null) @none
@@ -178,6 +185,7 @@ orbital RasmBoard3DOrbital {
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_WEAR -> ready
         (set @entity.wears (object/set @entity.wears ?of ?looks))
+        (set @entity.held { buffer: null, slots: [] })
       RASM_BOARD3D_CLIP -> ready
         (set @entity.clip ?clip)
         (set @entity.paints (+ @entity.paints 1))

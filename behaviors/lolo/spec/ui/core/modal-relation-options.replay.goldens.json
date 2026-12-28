@@ -1,7 +1,7 @@
 {
  "atom": "../ui/core/atoms/std-modal.lolo",
- "trait": "ModalRecordModel",
- "note": "A form's relation picker is bound to the rows the modal reads itself: one fetch per config.relationFields entry (entityName), keyed by the field, answered as ModalOptionsLoaded.",
+ "trait": "ModalRecordModal",
+ "note": "A form's relation picker is bound to the rows the web view reads itself: one fetch per listed relation field (entityName), keyed by the field, answered as ModalOptionsLoaded.",
  "cases": [
   {
    "id": "rows-read-for-a-field-become-its-options-labelled-by-the-label-field",
@@ -20,7 +20,7 @@
    },
    "steps": [
     {
-     "from": "closed",
+     "from": "idle",
      "entity": {
       "id": "",
       "relationPlan": [
@@ -47,7 +47,7 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed",
+      "state": "idle",
       "entity": {
        "relationsData": {
         "customerId": [
@@ -83,7 +83,7 @@
    },
    "steps": [
     {
-     "from": "open",
+     "from": "idle",
      "entity": {
       "id": "",
       "relationPlan": [
@@ -106,7 +106,7 @@
      },
      "expect": {
       "fired": true,
-      "state": "open",
+      "state": "idle",
       "entity": {
        "relationsData": {
         "customerId": [
@@ -138,7 +138,7 @@
    },
    "steps": [
     {
-     "from": "closed",
+     "from": "idle",
      "entity": {
       "id": "",
       "relationPlan": [
@@ -160,7 +160,7 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed",
+      "state": "idle",
       "entity": {
        "relationsData": {
         "customerId": [
@@ -195,7 +195,7 @@
    },
    "steps": [
     {
-     "from": "closed",
+     "from": "idle",
      "entity": {
       "id": "",
       "relationPlan": [
@@ -223,7 +223,7 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed",
+      "state": "idle",
       "entity": {
        "relationsData": {
         "customerId": [
@@ -260,7 +260,7 @@
    },
    "steps": [
     {
-     "from": "closed",
+     "from": "idle",
      "entity": {
       "id": ""
      },
@@ -271,7 +271,7 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed",
+      "state": "idle",
       "entity": {
        "relationsData": {}
       }
@@ -301,21 +301,23 @@
    },
    "steps": [
     {
-     "from": "closed",
+     "from": "idle",
      "entity": {
       "id": ""
      },
-     "event": "OPEN",
-     "payload": {},
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": true,
+      "row": {},
+      "error": "",
+      "mode": "create"
+     },
      "expect": {
       "fired": true,
-      "state": "open",
+      "state": "idle",
       "emits": [
        {
-        "event": "MODAL_SCENE",
-        "payload": {
-         "open": true
-        }
+        "event": "ModalPlanOptions"
        },
        {
         "event": "ModalOptionsLoaded",
@@ -337,6 +339,128 @@
          }
         }
        }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a fresh scene plans the relation fetches and asks for the first",
+   "config": {
+    "relationFields": [
+     {
+      "field": "owner",
+      "entity": "ModalRecord",
+      "labelField": "name"
+     }
+    ],
+    "mode": "create"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": true,
+      "row": {},
+      "error": "",
+      "mode": "create"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ModalAskNext",
+        "payload": {
+         "remaining": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ModalAskNext with a queued relation fetches it and asks for the next",
+   "config": {},
+   "entity": {
+    "id": "",
+    "askQueue": [
+     {
+      "field": "owner",
+      "entity": "ModalRecord",
+      "labelField": "name"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ModalAskNext",
+     "payload": {
+      "remaining": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ModalAskNext",
+        "payload": {
+         "remaining": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: ModalAskNext with an empty queue fetches nothing",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ModalAskNext",
+     "payload": {
+      "remaining": 0
+     },
+     "expect": {
+      "neverEmits": [
+       "ModalAskNext",
+       "MODAL_SCENE"
+      ],
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed option load while open is taken and the view stays",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ModalOptionsFailed",
+     "payload": {
+      "error": "boom",
+      "key": "owner"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "MODAL_SCENE"
       ]
      }
     }

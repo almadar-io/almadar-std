@@ -5,9 +5,9 @@ app std-physics-cues [
 ;; @capabilities "animation timeline, clip cross fade, timed hits, aim for a physics figure"
 
 type PhysBlow = { body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
-type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string? }
+type PhysAim = { of : string!, clip : string!, seconds : number!, before : string!, beforeSeconds : number!, share : number!, hold : number!, muscle : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, blows : [PhysBlow]!, stand : boolean, on : string?, tilt : number? }
 type CuePlace = { hold : number!, muscle : number!, x : number!, y : number!, z : number!, yaw : number! }
-type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string? }
+type PhysCue = { at : number!, clip : string!, skip : number!, speed : number!, loop : boolean!, fadeMs : number!, hold : number!, muscle : number!, easeMs : number!, fresh : boolean!, x : number!, y : number!, z : number!, yaw : number!, held : [string]!, stand : boolean, on : string?, tilt : number? }
 type PhysHit = { at : number!, body : string!, px : number!, py : number!, pz : number!, x : number!, y : number!, z : number! }
 type CueClip = { name : string!, seconds : number! }
 type CueMark = { at : number!, ms : number!, x : number!, y : number!, z : number!, yaw : number!, steady : boolean? }
@@ -98,6 +98,7 @@ orbital PhysicsCuesOrbital {
                       held: @cue.held,
                       stand: (= @cue.stand true),
                       on: @cue.on,
+                      tilt: @cue.tilt,
                       blows: (if @back [] (array/map (array/filter @l.hits (fn h (and (<= @h.at @ms) (or (not @entity.asked) (> @h.at @entity.last))))) (fn h { body: @h.body, px: @h.px, py: @h.py, pz: @h.pz, x: @h.x, y: @h.y, z: @h.z })))
                     })) @aim)))))))))) })
         (set @entity.asked true)
@@ -116,7 +117,7 @@ orbital PhysicsCuesOrbital {
 
     listens {
       CUES_SET { lines : [CueLine]!, lifts : [CueLift], drivers : [CueDriver] }
-        @description "Load the timelines, one per figure. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw over easeMs from where the cue before had got to. hits push a body once when their time is passed. clips gives each clip's length in seconds. stand puts the place on whatever lies under it, on names the body the place is seen from. marks, where given, take the place of the cues' x, y, z and yaw. A lift starts at its place and turn; its runs add up. A driver needs a leg at 0."
+        @description "Load the timelines, one per figure. cues are in order of time; each plays clip from skip seconds at speed, looped or held at its end, fades from the clip before over fadeMs, and eases hold, muscle, place and yaw over easeMs from where the cue before had got to. hits push a body once when their time is passed. clips gives each clip's length in seconds. stand puts the place on whatever lies under it, on names the body the place is seen from, tilt leans the figure forwards by so many radians. marks, where given, take the place of the cues' x, y, z and yaw. A lift starts at its place and turn; its runs add up. A driver needs a leg at 0."
       CUES_AT { ms : number! }
         @description "Ask for the aims at this time of the timeline. A time earlier than the one before starts over from there."
     }
