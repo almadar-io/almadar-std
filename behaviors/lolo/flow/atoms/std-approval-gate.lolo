@@ -271,14 +271,15 @@ orbital ApprovalGateOrbital {
 
     ;; Every other event waits here until the decision is answered.
     state deciding {
+      INIT -> idle
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
       DecisionRead -> deciding when (and (= ?data.status "pending") (or (= @config.blockSelfApproval false) (!= (object/get ?data requestedBy) @user.id)) (validate/required (json/parse (default ?data.payload "") p)))
         (set @entity.id ?data.id)
-        (set @entity.requestedBy (object/get ?data requestedBy))
         (set @entity.payload (default ?data.payload ""))
         (set @entity.status approved)
         (set @entity.reviewer @user.id)
         (set @entity.decidedAt @now)
-        (persist update ApprovalRequest @entity {
+        (persist update ApprovalRequest { id: ?data.id, status: approved, reviewer: @user.id, decidedAt: @now } {
           emit: { failure: ApprovalRequestReviewFailed, success: ApprovalRequestReviewed }
         })
       ;; Nothing is approved that could never be carried out.
