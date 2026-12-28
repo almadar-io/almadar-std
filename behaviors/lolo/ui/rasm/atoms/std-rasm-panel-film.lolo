@@ -1,6 +1,6 @@
 app std-rasm-panel-film [
   version: "0.1.0",
-  description: "std-rasm-panel-film — a page of panels that plays like a film: panels arrive, grow, share the page, push each other aside and leave, each with its own camera over drawn layers, while lines write themselves underneath. Everything is declared in the reels knob, one reel after the other, each on its own clock in milliseconds. A panel's moves are its rect on the page over time, its shots where its camera looks and how near, its fades how lit it is (1 fully, 0 black); a layer has a depth (1 moves with the camera, less stays behind it), its own moves and its own fades, so a light can go out or a hand can reach inside a still panel. The first entry of every track is where it starts; each later entry leaves from the one before it at `at` and arrives `ms` later with a soft start and stop, and an `ms` of 1 is a cut. A line shows from `at` for `ms` and writes itself over `speakMs`, the length of its voice; textKey shows a translated line at once instead of text. A layer shows drawn marks, a picture, or both. The canvas plays a whole reel from one paint; when its time is over the next reel starts, and the last one stays. A press or the right arrow goes to the next line and after the last line to the next reel, or from the last reel back to the first; the left arrow goes to the line before, and before the first line to the reel before."
+  description: "std-rasm-panel-film — a page of panels that plays like a film: panels arrive, grow, share the page, push each other aside and leave, each with its own camera over drawn layers, while lines write themselves underneath. Everything is declared in the reels knob, one reel after the other, each on its own clock in milliseconds. A panel's moves are its rect on the page over time, its shots where its camera looks and how near, its fades how lit it is (1 fully, 0 black); a layer has a depth (1 moves with the camera, less stays behind it), its own moves and its own fades, so a light can go out or a hand can reach inside a still panel. The first entry of every track is where it starts; each later entry leaves from the one before it at `at` and arrives `ms` later with a soft start and stop, and an `ms` of 1 is a cut. A line shows from `at` for `ms` and writes itself over `speakMs`, the length of its voice; textKey shows a translated line at once instead of text. A layer shows drawn marks, a picture, or both. A storyboard needs no panels: each of its reels names a still, a picture with marks over it, that stands in frame, and strip shows the stills around it. The canvas plays a whole reel from one paint; when its time is over the next reel starts, and the last one stays. A press or the right arrow goes to the next line and after the last line to the next reel, or from the last reel back to the first; the left arrow goes to the line before, and before the first line to the reel before."
 ]
 ;; @capabilities "motion comic, animated storyboard, visual novel panels, panel transitions, camera moves, cinematic scene"
 
@@ -20,7 +20,11 @@ type FilmImage = { url : string!, x : number!, y : number!, w : number!, h : num
 type FilmLayer = { depth : number!, image : FilmImage?, marks : [FilmMark]!, moves : [FilmShot]!, fades : [FilmFade]! }
 type FilmPanel = { id : string!, z : number!, moves : [FilmMove]!, shots : [FilmShot]!, fades : [FilmFade]!, layers : [FilmLayer]! }
 type FilmLine = { at : number!, ms : number!, speakMs : number!, who : MessageKey?, text : string!, textKey : MessageKey?, subKey : MessageKey? }
-type FilmReel = { id : string!, ms : number!, panels : [FilmPanel]!, lines : [FilmLine]! }
+type FilmStill = { url : string!, marks : [FilmMark]! }
+type FilmFrame = { x : number!, y : number!, w : number!, h : number! }
+type FilmBox = { id : string!, z : number!, x : number!, y : number!, w : number!, h : number!, url : string?, marks : [FilmMark]! }
+type FilmStrip = { x : number!, y : number!, w : number!, h : number!, step : number!, count : number!, rim : number!, mark : string! }
+type FilmReel = { id : string!, ms : number!, still : FilmStill?, panels : [FilmPanel]!, lines : [FilmLine]! }
 
 orbital RasmPanelFilmOrbital {
   entity RasmPanelFilmRun [runtime] {
@@ -88,7 +92,20 @@ orbital RasmPanelFilmOrbital {
               (top (/ (- @entity.h (* @config.height @k)) 2))
               (reels : [FilmReel] @config.reels)
               (reel : FilmReel (default (array/nth @reels @entity.reel) { id: "", ms: 1, panels: [], lines: [] }))
-              (panels : [FilmPanel] @reel.panels)
+              (frame : FilmFrame? @config.frame)
+              (strip : FilmStrip? @config.strip)
+              (first (if (= @strip null) 0 (math/max 0 (math/min (- (array/len @reels) @strip.count) (- @entity.reel (math/floor (/ @strip.count 2)))))))
+              (boxes : [FilmBox] (array/concat
+                (let ((still : FilmStill? @reel.still)) (if (or (= @still null) (= @frame null)) [] [{ id: "still", z: 1, x: @frame.x, y: @frame.y, w: @frame.w, h: @frame.h, url: @still.url, marks: @still.marks }]))
+                (if (= @strip null) [] (array/flatten (array/map (array/take (array/drop @reels @first) @strip.count) (fn (other i)
+                  (let ((still : FilmStill? @other.still) (x (+ @strip.x (* @i @strip.step))) (w @strip.w) (h @strip.h) (rim @strip.rim))
+                    (if (= @still null) [] (array/concat
+                      (if (= (+ @first @i) @entity.reel) [{ id: "here", z: 2, x: (- @x @rim), y: (- @strip.y @rim), w: (+ @w (* 2 @rim)), h: (+ @h (* 2 @rim)), url: null, marks: [{ d: (str/concat "M" (- 0 @w) " " (- 0 @h) "L" @w " " (- 0 @h) "L" @w " " @h "L" (- 0 @w) " " @h "Z"), fill: @strip.mark, ink: @strip.mark, w: 1 }] }] [])
+                      [{ id: (str/concat "strip" @i), z: 3, x: @x, y: @strip.y, w: @w, h: @h, url: @still.url, marks: [] }])))))))))
+              (stills : [FilmPanel] (array/map @boxes (fn box
+                { id: @box.id, z: @box.z, moves: [{ at: 0, ms: 1, x: @box.x, y: @box.y, w: @box.w, h: @box.h }], shots: [{ at: 0, ms: 1, x: 0, y: 0, zoom: 1 }], fades: [{ at: 0, ms: 1, to: 1 }],
+                  layers: [{ depth: 1, image: (if (= @box.url null) null { url: @box.url, x: (/ @box.w -2), y: (/ @box.h -2), w: @box.w, h: @box.h }), marks: @box.marks, moves: [], fades: [] }] })))
+              (panels : [FilmPanel] (array/concat @stills @reel.panels))
               (lines : [FilmLine] @reel.lines)
               (total @reel.ms)
               (per (default (/ 1 @reel.ms) 1))
@@ -241,6 +258,14 @@ orbital RasmPanelFilmOrbital {
       homeLabel : string = "‹"
         @label "Way home"
         @description "What stands in the top left corner when the film goes home."
+        @tier "presentation"
+      frame : FilmFrame? = null
+        @label "Still frame"
+        @description "Where on the page a reel's still stands, for a storyboard whose reels are one picture each; null shows no stills."
+        @tier "presentation"
+      strip : FilmStrip? = null
+        @label "Strip"
+        @description "A row of the stills before and after the one playing: count small pictures of w by h from x and y, step apart, the one playing with a rim of rim in the colour mark; null draws none."
         @tier "presentation"
       reels : [FilmReel] = []
         @label "Reels"
