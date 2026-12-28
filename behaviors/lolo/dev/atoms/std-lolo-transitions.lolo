@@ -1,6 +1,6 @@
 app std-lolo-transitions [
   version: "0.1.0",
-  description: "std-lolo-transitions — the transitions a .lolo text declares, with where they sit in it. TRANSITIONS_OF { key, path, text } reads the text with program/read inspect (the kernel's own parse, lowering and source map; the text may be unsaved) and answers TRANSITIONS { key, path, items }: one item per transition written in this file (anchors of imported files are left out), in source-map order, each { pointer, trait, event, from, to, fromRow, fromCol, toRow, source } with zero-based rows from the arm's line to the end of its effects and source those lines of the text as written. A text that cannot be read answers TRANSITIONS_FAILED { key, path, error }. One read at a time: a request while reading waits, and only the latest waiting request runs next."
+  description: "std-lolo-transitions — the transitions a .lolo text declares, with where they sit in it. TRANSITIONS_OF { key, path, text } reads the text with program/read inspect (the kernel's own parse, lowering and source map; the text may be unsaved) and answers TRANSITIONS { key, path, items }: one item per transition written in this file (anchors of imported files are left out), in source-map order, each { pointer, trait, event, from, to, arm, fromRow, fromCol, toRow, source } with arm its zero-based place among the state's arms for that event (the arm a move of the kernel names), zero-based rows from the arm's line to the end of its effects and source those lines of the text as written. A text that cannot be read answers TRANSITIONS_FAILED { key, path, error }. One read at a time: a request while reading waits, and only the latest waiting request runs next."
 ]
 
 type LtExpr = string | number | boolean | [LtExpr?] | Map string LtExpr?
@@ -11,7 +11,7 @@ type LtOrbital = { name : string!, traits : [LtTrait]! }
 type LtProgram = { orbitals : [LtOrbital]! }
 type LtAnchor = { path : string!, line : number!, column : number!, endLine : number!, exact : boolean!, pointer : string!, scopeEndLine : number? }
 type LtInspect = { program : LtProgram!, sourceMap : [LtAnchor]! }
-type LtItem = { pointer : string!, trait : string!, event : string!, from : string!, to : string!, fromRow : number!, fromCol : number!, toRow : number!, source : string! }
+type LtItem = { pointer : string!, trait : string!, event : string!, from : string!, to : string!, arm : number!, fromRow : number!, fromCol : number!, toRow : number!, source : string! }
 type LtMatch = { start : number!, end : number!, text : string! }
 
 orbital LoloTransitionsOrbital {
@@ -52,10 +52,10 @@ orbital LoloTransitionsOrbital {
                           (if (= @o null) null
                             (let ((t (array/nth @o.traits (default (array/nth @ix 1) 0))))
                               (if (or (= @t null) (= @t.stateMachine null)) null
-                                { trait: @t.name, transition: (array/nth @t.stateMachine.transitions (default (array/nth @ix 2) 0)) }))))))
+                                { trait: @t.name, transition: (array/nth @t.stateMachine.transitions (default (array/nth @ix 2) 0)), earlier: (array/slice @t.stateMachine.transitions 0 (default (array/nth @ix 2) 0)) }))))))
                 (if (or (= @tr null) (= @tr.transition null)) []
                   (let ((x : LtTransition (default @tr.transition { from: "", to: "", event: "" })))
-                    [{ pointer: @a.pointer, trait: @tr.trait, event: @x.event, from: @x.from, to: @x.to, fromRow: (- @a.line 1), fromCol: (- @a.column 1), toRow: (- (default @a.scopeEndLine @a.endLine) 1),
+                    [{ pointer: @a.pointer, trait: @tr.trait, event: @x.event, from: @x.from, to: @x.to, arm: (array/len (array/filter @tr.earlier (fn e (and (= @e.from @x.from) (= @e.event @x.event))))), fromRow: (- @a.line 1), fromCol: (- @a.column 1), toRow: (- (default @a.scopeEndLine @a.endLine) 1),
                        source: (str/join (array/slice (str/split @entity.text "\n") (- @a.line 1) (default @a.scopeEndLine @a.endLine)) "\n") }])))))))) })
       LT_INSPECTED -> reading when (!= @entity.nextKey "")
         (set @entity.key @entity.nextKey)
