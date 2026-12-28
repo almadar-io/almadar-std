@@ -7,7 +7,7 @@ app std-store-migration [
 type StoreCell = string | number | boolean
 type StoreMigrationPair = { from : StoreCell?, to : StoreCell? }
 type StoreSampleCell = { entity : string!, field : string!, value : StoreCell? }
-type StoreSampleAnswer = { cells : [StoreSampleCell]! }
+type StoreSampleAnswer = { cells : [StoreSampleCell]!, hidden : number }
 type StoreMigrationRowCells = { id : string!, old : StoreCell? }
 type StoreLookupSpec = { entity : string, matchField : string, sourceField : string, targetField : string }
 type StoreLookupTarget = { id : string!, key : StoreCell? }
@@ -42,6 +42,8 @@ orbital StoreMigrationOrbital {
 
     state targets {
       INIT -> targets
+      TARGETS_SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
+        (emit MIGRATION_FAILED { error: (str/concat (default @payload.value.hidden 0) " stored rows are hidden from the program by the entity's @read, so nothing was converted; its @read must name the program"), ids: [] })
       TARGETS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 2) @config.limit)
         (emit MIGRATION_FAILED { error: (str/concat "the " @config.lookup.entity " table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
       TARGETS_SAMPLED -> matching when (< (/ (array/len @payload.value.cells) 2) @config.limit)
@@ -53,6 +55,8 @@ orbital StoreMigrationOrbital {
 
     state matching {
       INIT -> matching
+      ROWS_SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
+        (emit MIGRATION_FAILED { error: (str/concat (default @payload.value.hidden 0) " stored rows are hidden from the program by the entity's @read, so nothing was converted; its @read must name the program"), ids: [] })
       ROWS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 3) @config.limit)
         (emit MIGRATION_FAILED { error: (str/concat "the table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
       ROWS_SAMPLED -> ready when (< (/ (array/len @payload.value.cells) 3) @config.limit)
@@ -70,6 +74,8 @@ orbital StoreMigrationOrbital {
 
     state sampling {
       INIT -> sampling
+      SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
+        (emit MIGRATION_FAILED { error: (str/concat (default @payload.value.hidden 0) " stored rows are hidden from the program by the entity's @read, so nothing was converted; its @read must name the program"), ids: [] })
       SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 2) @config.limit)
         (emit MIGRATION_FAILED { error: (str/concat "the table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
       SAMPLED -> ready when (< (/ (array/len @payload.value.cells) 2) @config.limit)
@@ -124,6 +130,9 @@ orbital StoreMigrationOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @description "The conversion is the program's own work: one instance, whatever page places it and whoever is signed in. The entity it reads and writes states that the program may."
+        @tier "infra"
       field : string = ""
         @label "Field"
         @description "The stored field this migration converts."
