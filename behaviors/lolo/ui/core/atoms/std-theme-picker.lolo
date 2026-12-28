@@ -314,7 +314,7 @@ orbital ThemePickerOrbital {
 
 
   trait ThemeKeeper -> @rebindable ThemePick {
-    @description "Keeps a ThemePicker's picks on the server when its keep is on: reads the viewer's kept pick when the picker mounts and upserts each pick it binds. It steps only for its own picker, so a picker on a page the viewer is not on costs the server nothing. Compose it beside the ThemePicker it keeps for, bound to the same entity."
+    @description "Keeps a ThemePicker's picks on the server when its keep is on: reads the viewer's kept pick when the picker mounts and upserts each pick a signed-in viewer binds; a signed-out viewer's pick is not written here and stays in the browser (ThemeLocal). It steps only for its own picker, so a picker on a page the viewer is not on costs the server nothing. Compose it beside the ThemePicker it keeps for, bound to the same entity."
     initial: idle
 
     state idle {
@@ -325,7 +325,7 @@ orbital ThemePickerOrbital {
         (emit KEPT_PICKS_READ { data: ?data, totalCount: ?totalCount })
       READ_FAILED -> idle
         (emit KEPT_PICKS_UNREAD { error: (default ?error "the kept theme could not be read"), code: (default ?code "") })
-      PICK_KEEP -> idle
+      PICK_KEEP -> idle when (!= @user.role "anonymous")
         (persist upsert ThemePick { id: @user.id, theme: ?theme } { emit: { success: KEEP_DONE, failure: KEEP_FAILED } })
       KEEP_DONE -> idle
         (emit PICK_KEPT { id: @user.id })
