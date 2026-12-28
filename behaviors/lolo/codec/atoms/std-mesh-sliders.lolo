@@ -1,11 +1,12 @@
 app std-mesh-sliders [
   version: "1.0.0",
-  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, tall, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
+  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, tall, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. spots, when given, names places by points of the base mesh ({ name, points }), such as the tip of the nose; the model says where each lies after the sliders, { name, at: [x, y, z] }, in extras.spots of its mesh. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
 ]
 ;; @capabilities "character creator, morph targets, blend shapes, body sliders, shape a base mesh from parameters, skinned glb with a skeleton that grows with the body"
 
 type SlMove = { name : string!, text : string!, amount : number! }
 type SlBone = { name : string!, parent : string?, points : [number]!, takes : [string]! }
+type SlSpot = { name : string!, points : [number]! }
 type SlShares = { weights : Map string [[number]]! }
 type SlNode = { name : string!, mesh : number?, skin : number?, children : [number]!, translation : [number]! }
 type SlTie = { k : number!, w : number! }
@@ -21,6 +22,7 @@ orbital MeshSlidersOrbital {
     groups : [string] = []
     keep : [string] @description "The bones whose faces stay; empty for all." = []
     stands : [string] = []
+    spots : [SlSpot] @description "Places to report, each the mean of its points." = []
     scale : number = 1
     tall : number @description "The height asked for, 0 when scale counts." = 0
     color : [number] = []
@@ -51,6 +53,7 @@ orbital MeshSlidersOrbital {
         (set @entity.groups ?groups)
         (set @entity.keep (default ?keep []))
         (set @entity.stands ?stands)
+        (set @entity.spots (default ?spots []))
         (set @entity.scale ?scale)
         (set @entity.tall (default ?tall 0))
         (set @entity.color ?color)
@@ -131,7 +134,7 @@ orbital MeshSlidersOrbital {
                   asset: { version: "2.0" }, scene: 0,
                   scenes: [{ nodes: (array/concat [0] (array/map (array/filter (array/range 0 @b) (fn i (= (object/get (default (array/nth @entity.bones @i) { name: "", points: [], takes: [] }) "parent") null))) (fn i (+ @i 1)))) }],
                   nodes: @nodes,
-                  meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1, WEIGHTS_0: 2, JOINTS_0: 4 }, indices: 5, material: 0, mode: 4 }] }],
+                  meshes: [{ extras: { spots: (array/map @entity.spots (fn s { name: @s.name, at: (array/map @axis (fn a (default (/ (array/sum (array/map @s.points (fn v (default (array/nth (default (array/nth @entity.points @v) []) @a) 0)))) (array/len @s.points)) 0))) })) }, primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1, WEIGHTS_0: 2, JOINTS_0: 4 }, indices: 5, material: 0, mode: 4 }] }],
                   materials: [{ pbrMetallicRoughness: { baseColorFactor: @entity.color, metallicFactor: 0, roughnessFactor: 0.8 } }],
                   skins: [{ joints: (array/range 1 (+ @b 1)), inverseBindMatrices: 3 }],
                   accessors: (array/concat [{ bufferView: 0, componentType: 5126, count: @n, type: "VEC3",
@@ -163,7 +166,7 @@ orbital MeshSlidersOrbital {
     }
 
     listens {
-      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, keep : [string]?, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, tall : number?, color : [number]! }
+      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, keep : [string]?, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, spots : [SlSpot]?, weights : string!, scale : number!, tall : number?, color : [number]! }
         @description "Make this model. tall, when given, is the height the groups in stands get, instead of scale. keep, when given, names bones: only faces whose three points follow one of them most stay, so that a pair of legs can be had alone. color is red, green, blue and alpha, 0 to 1, linear."
       MESH_SLIDE_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."

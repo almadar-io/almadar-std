@@ -1,7 +1,7 @@
 app std-mesh-photo [
   version: "1.0.0",
   gpu: { "device:536870912": [open, compute, readback] },
-  description: "std-mesh-photo — paints a model from the pictures it was made after, soft and sharp as the pictures are, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often has pale eyes, a black back or washed out cloth while its drawings are right. MESH_PHOTO { tag, glb, width, height, rgba, side, views, foot? } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices, standing upright within 8 units of its origin), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 6 views { rgba, yaw, leads }: a square picture of side pixels on a plain ground, the direction it is seen from (0 the way the model faces, 90 the side of its left hand, 180 behind), and whether it leads. Each view's figure is laid on the model's outline from that side. foot is the height on the model, in its own units, where the pictures end, for a model that reaches lower than its pictures; without it they end where the model ends. Where a leading view sees a place well it alone paints it, the other views fill in what it cannot see, so an eye is never painted twice. A place no view sees keeps its own colour, or, if that is black, takes the colour of the painted places around it. Answers MESH_PHOTO_DONE { tag, width, height, rgba, seen }, seen the share of the used texels the views painted, 0 to 1, or MESH_PHOTO_FAILED { tag, message }. std-mesh-colour-fit is the one for flat colours from a small palette."
+  description: "std-mesh-photo — paints a model from the pictures it was made after, soft and sharp as the pictures are, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often has pale eyes, a black back or washed out cloth while its drawings are right. MESH_PHOTO { tag, glb, width, height, rgba, side, views, foot? } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices, standing upright within 8 units of its origin), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 6 views { rgba, yaw, leads }: a square picture of side pixels on a plain ground, the direction it is seen from (0 the way the model faces, 90 the side of its left hand, 180 behind), and whether it leads. Each view's figure is laid on the model's outline from that side. foot is the height on the model, in its own units, where the pictures end, for a model that reaches lower than its pictures; without it they end where the model ends. Where a leading view sees a place well it alone paints it, the other views fill in what it cannot see, so an eye is never painted twice. A place no view sees keeps its own colour, or, if that is less than half as bright as the painted places around it, takes theirs. Answers MESH_PHOTO_DONE { tag, width, height, rgba, seen }, seen the share of the used texels the views painted, 0 to 1, or MESH_PHOTO_FAILED { tag, message }. std-mesh-colour-fit is the one for flat colours from a small palette."
 ]
 ;; @capabilities "paint a 3d model from its drawings, project reference pictures on a mesh, repair a generated model texture, sharp faces on a generated head"
 
@@ -304,7 +304,6 @@ fn finalOf(i : u32) -> u32 {
   let own = unpack4x8unorm(A[(P(5u) >> 2u) + i]);
   let k = unpack4x8unorm(P(oTexel() + 2u * i));
   if (k.a >= 1.0) { return pack4x8unorm(vec4<f32>(k.rgb, own.a)); }
-  if (max(own.r, max(own.g, own.b)) >= 0.094) { return pack4x8unorm(vec4<f32>(mix(own.rgb, k.rgb, k.a), own.a)); }
   let c = (P(oTexel() + 2u * i + 1u) - 1u) / 4u;
   let g = vec3<i32>(vec3<u32>(c % CELLS, (c / CELLS) % CELLS, c / (CELLS * CELLS)));
   for (var r = 1; r < 7; r = r + 1) {
@@ -316,7 +315,10 @@ fn finalOf(i : u32) -> u32 {
       if (P(at + 3u) == 0u) { continue; }
       z = z + vec4<f32>(f32(P(at)), f32(P(at + 1u)), f32(P(at + 2u)), f32(P(at + 3u))) / f32(1 + u * u + v * v + w * w);
     } } }
-    if (z.w > 4.0) { return pack4x8unorm(vec4<f32>(mix(z.rgb / (255.0 * z.w), k.rgb, k.a), own.a)); }
+    if (z.w <= 4.0) { continue; }
+    let near = z.rgb / (255.0 * z.w);
+    if (dot(own.rgb, vec3<f32>(1.0)) >= 0.5 * dot(near, vec3<f32>(1.0))) { break; }
+    return pack4x8unorm(vec4<f32>(mix(near, k.rgb, k.a), own.a));
   }
   return pack4x8unorm(vec4<f32>(mix(own.rgb, k.rgb, k.a), own.a));
 }

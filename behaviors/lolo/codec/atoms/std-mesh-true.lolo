@@ -1,0 +1,247 @@
+app std-mesh-true [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-true — gives a model the proportions of the drawings it was made after, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often comes out squeezed: a chin too high, a face too narrow or too flat. MESH_TRUE { tag, glb, side, front, left, marks } takes a .glb (one mesh, its first primitive with POSITION as tight floats, standing upright within 8 units of its origin), the figure drawn from the front and from the side of its left hand, both on a plain ground, as raw 8-bit RGBA squares of side pixels, and up to 6 marks { model, drawing }: one place, such as the tip of the nose or the chin, by its height in shares of the whole, 0 at the top and 1 at the bottom, once on the model and once in the drawings, both rising. Every point moves up or down so that the marks meet, smoothly in between, and top and bottom stay where they are. Then every height gets the width of the front drawing and the depth and the lean of the side drawing, smoothly from height to height; below the last mark the correction of that mark goes on, because the cut end of a drawn neck is no measure. Answers MESH_TRUED { tag, data, wide, deep }, the model with only its points changed, and the mean factors of width and depth, or MESH_TRUE_FAILED { tag, message }. Normals in the file are not turned: smooth the model afterwards."
+]
+;; @capabilities "correct the proportions of a generated 3d model from its drawings, reshape a head to its turnaround, fix a squashed face, fit a model to front and side view"
+
+type MtMark = { model : number!, drawing : number! }
+type MtAsset = { version : string! }
+type MtAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, min : [number]?, max : [number]? }
+type MtBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MtPrimitive = { attributes : Map string number }
+type MtMesh = { primitives : [MtPrimitive]! }
+type MtDoc = { asset : MtAsset!, accessors : [MtAccessor]?, bufferViews : [MtBufferView]?, meshes : [MtMesh]? }
+
+orbital MtOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MtRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    glb : bytes = ""
+    doc : MtDoc?
+    points : number @description "The accessor that holds the points." = 0
+    from : number @description "Where the points begin in the binary part." = 0
+    start : number @description "Where the binary part begins in the file." = 0
+    count : number = 0
+    head : [number] @description "The parameters the program reads: sizes, places in the data, marks." = []
+    data : bytes = ""
+    side : number = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshTrue -> @rebindable MtRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_TRUE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.glb ?glb)
+        (set @entity.side ?side)
+        (set @entity.stepped false)
+        (set @entity.start (+ 28 (default (bytes/read-uint ?glb 12 4 "le") 0)))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (- @entity.start 8))) "") MtDoc))
+        (set @entity.points (let ((p : MtPrimitive (default (array/first (default (object/get (default (array/first (default @entity.doc.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} }))) (default (object/get (default @p.attributes {}) "POSITION") -1)))
+        (let ((a : MtAccessor (default (array/nth (default @entity.doc.accessors []) (math/max 0 @entity.points)) { componentType: 0, count: 0, type: "" })))
+          (let ((v : MtBufferView (default (array/nth (default @entity.doc.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 })) (bin : bytes (bytes/slice ?glb @entity.start (+ @entity.start (default (bytes/read-uint ?glb (- @entity.start 8) 4 "le") 0))))
+                (marks : [MtMark] (array/concat [{ model: 0, drawing: 0 }] (array/concat ?marks [{ model: 1, drawing: 1 }]))))
+            (let ((pad (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4)))
+              (do
+                (set @entity.count @a.count)
+                (set @entity.from (+ (default @v.byteOffset 0) (default @a.byteOffset 0)))
+                (set @entity.err (if (or (< @entity.points 0) (!= @a.componentType 5126) (!= @a.type "VEC3") (!= (default @v.byteStride 12) 12)) "mesh: the first primitive needs POSITION as tight floats"
+                  (if (or (< ?side 64) (> ?side 2048) (!= (bytes/length ?front) (* 4 ?side ?side)) (!= (bytes/length ?left) (* 4 ?side ?side))) "drawings: front and left are squares of side pixels, 64 to 2048, 4 bytes each"
+                  (if (> (array/len ?marks) 6) "marks: at most 6"
+                  (if (array/some (array/range 1 (array/len @marks)) (fn i (or (<= (object/get (default (array/nth @marks @i) { model: 0, drawing: 0 }) "model") (object/get (default (array/nth @marks (- @i 1)) { model: 0, drawing: 0 }) "model")) (<= (object/get (default (array/nth @marks @i) { model: 0, drawing: 0 }) "drawing") (object/get (default (array/nth @marks (- @i 1)) { model: 0, drawing: 0 }) "drawing"))))) "marks: both heights rise from mark to mark, between 0 and 1" "")))))
+                (set @entity.data (bytes/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?front, ?left]))
+                (set @entity.head (array/concat [@a.count, @entity.from, (+ @pad (bytes/length @bin)), ?side, (array/len @marks), 0, 0] (array/flatten (array/map @marks (fn m [(math/round (* 1000000 @m.model)), (math/round (* 1000000 @m.drawing))]))))))))) 
+        (emit MT_CHECKED { })
+      MT_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_TRUE_FAILED { tag: @entity.tag, message: @entity.err })
+      MT_CHECKED -> idle
+        (emit MT_OPEN { })
+      MT_OPENED -> idle
+        (emit MT_RUN { sizeB: (math/round (* 4 (+ 1152 (* 4 @entity.side)))), a: @entity.data, b: (bytes/concat (array/map (array/concat [1] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      MT_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MT_STEP { params: (array/map [2, 3, 4, 5, 6, 7] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MT_RESULT -> idle
+        (let ((d : MtDoc (default @entity.doc { asset: { version: "2.0" } })) (long (* 12 @entity.count)) (at (+ @entity.start @entity.from)))
+          (let ((told : [number] (array/map (array/range 0 8) (fn i (default (bytes/read-uint ?data (+ @long (* 4 @i)) 4 "le") 0)))))
+            (let ((ends : [number] (array/map @told (fn w (- (/ @w 100000000) 8)))))
+              (let ((json (bytes/from-string (json/stringify (object/merge @d {
+                  accessors: (array/map (default @d.accessors []) (fn (a i) (if (= @i @entity.points) (object/merge @a { min: (array/slice @ends 0 3), max: (array/slice @ends 3 6) }) @a)))
+                })))))
+                (let ((pad (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4)) (blen (- (bytes/length @entity.glb) @entity.start)))
+                  (emit MESH_TRUED { tag: @entity.tag, wide: (/ (default (array/nth @told 6) 0) 1000000), deep: (/ (default (array/nth @told 7) 0) 1000000),
+                    data: (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ @blen (+ @pad (bytes/length @json)))), (+ @pad (bytes/length @json)), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string ""))))
+                      [@json, (bytes/from-string (str/repeat " " @pad)), (bytes/slice @entity.glb (- @entity.start 8) @at), (bytes/slice ?data 0 @long), (bytes/slice @entity.glb (+ @at @long) (bytes/length @entity.glb))])) }))))))
+        (set @entity.glb (bytes/from-string ""))
+        (emit MT_CLOSE { })
+      MT_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_TRUE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MT_CLOSE { })
+    }
+
+    emits {
+      MESH_TRUED -> external { tag : string!, data : bytes!, wide : number!, deep : number! }
+        @description "The model in the proportions of its drawings, and how much wider and deeper it became on average."
+        @tier "primary"
+      MESH_TRUE_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MT_CHECKED -> internal { }
+      MT_OPEN -> internal { }
+      MT_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      MT_STEP -> internal { params : [bytes]! }
+      MT_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_TRUE { tag : string!, glb : bytes!, side : number!, front : bytes!, left : bytes!, marks : [MtMark]! }
+        @description "Give this model the proportions of these drawings."
+        @synonyms "correct proportions, reshape to reference, fit mesh to silhouette, fix a squashed face"
+      Gpu.GPU_OPENED -> MT_OPENED
+      MT_OPENED { }
+      Gpu.GPU_RESULT -> MT_RESULT
+      MT_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MT_FAILED
+      MT_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh true: word 0 of buffer b names the pass
+// A: the model's binary part, the front drawing, the side drawing;  O: the points, then their bounds and the mean factors
+// B: 32 parameters, from 32 bounds, from 64 the model's rows (4 pairs each), from 576 the gains and from 832 the smooth ones, from 1152 the drawings' rows
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const TOP = 4000000000u;
+const ROWS = 64u;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn F(i : u32) -> f32 { return bitcast<f32>(P(i)); }
+fn side() -> u32 { return P(4u); }
+fn marks() -> u32 { return P(5u); }
+fn point(i : u32) -> vec3<f32> { let o = (P(2u) >> 2u) + 3u * i; return vec3<f32>(bitcast<f32>(A[o]), bitcast<f32>(A[o + 1u]), bitcast<f32>(A[o + 2u])); }
+fn grow(at : u32, x : f32) { let q = u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); atomicMax(&B[at], TOP - q); atomicMax(&B[at + 1u], q); }
+fn low(at : u32) -> f32 { return f32(TOP - P(at)) / 100000000.0 - 8.0; }
+fn high(at : u32) -> f32 { return f32(P(at + 1u)) / 100000000.0 - 8.0; }
+fn tall() -> f32 { return max(high(32u) - low(32u), 1.0e-6); }
+fn mx(i : u32) -> f32 { return f32(P(8u + 2u * i)) * 1.0e-6; }
+fn my(i : u32) -> f32 { return f32(P(9u + 2u * i)) * 1.0e-6; }
+fn rise(i : u32) -> f32 { return (my(i + 1u) - my(i)) / (mx(i + 1u) - mx(i)); }
+fn slope(i : u32) -> f32 {
+  if (i == 0u) { return rise(0u); }
+  if (i == marks() - 1u) { return rise(i - 1u); }
+  let a = rise(i - 1u); let b = rise(i); return 2.0 * a * b / (a + b);
+}
+// the height in the drawing of a height on the model: through the marks, smooth, never turning back
+fn meet(s : f32) -> f32 {
+  var i = 0u;
+  for (var k = 1u; k < marks() - 1u; k = k + 1u) { if (s > mx(k)) { i = k; } }
+  let h = mx(i + 1u) - mx(i); let t = clamp((s - mx(i)) / h, 0.0, 1.0); let t2 = t * t; let t3 = t2 * t;
+  return (2.0 * t3 - 3.0 * t2 + 1.0) * my(i) + (t3 - 2.0 * t2 + t) * h * slope(i) + (3.0 * t2 - 2.0 * t3) * my(i + 1u) + (t3 - t2) * h * slope(i + 1u);
+}
+// where a point stands once the marks meet, in shares of the height
+fn stand(i : u32) -> vec3<f32> { let p = point(i); return vec3<f32>(p.x / tall(), meet((high(32u) - p.y) / tall()), p.z / tall()); }
+
+// 2: how wide and deep the model is at each height
+fn passRows(i : u32) {
+  let q = stand(i); let u = q.y * f32(ROWS) - 0.5;
+  for (var k = max(0, i32(floor(u))); k <= min(i32(ROWS) - 1, i32(floor(u)) + 1); k = k + 1) {
+    if (abs(u - f32(k)) < 0.9) { grow(64u + 8u * u32(k), q.x); grow(66u + 8u * u32(k), q.z); }
+  }
+}
+fn seen(v : u32, x : u32, y : u32) -> vec3<f32> { return unpack4x8unorm(A[(P(3u) >> 2u) + v * side() * side() + y * side() + x]).rgb; }
+// 3: from where to where the figure reaches in each row of the drawings
+fn passDrawn(i : u32) {
+  let v = i / (side() * side()); let y = (i / side()) % side(); let x = i % side();
+  if (x < 3u || x + 3u >= side()) { return; }
+  let d = abs(seen(v, x, y) - seen(v, 2u, y));
+  if (d.x + d.y + d.z < 0.235) { return; }
+  let at = 1152u + 2u * (v * side() + y);
+  atomicMax(&B[at], TOP - x); atomicMax(&B[at + 1u], x + 1u);
+}
+fn broad(v : u32, y : u32) -> u32 { let at = 1152u + 2u * (v * side() + y); if (P(at) == 0u) { return 0u; } return P(at + 1u) + P(at) - TOP; }
+// from where to where the drawn figure reaches at a height, in shares of its height, 0 in the middle of the picture
+fn drawn(v : u32, s : f32) -> vec2<f32> {
+  var a = side(); var b = 0u;
+  for (var y = 0u; y < side(); y = y + 1u) { if (broad(v, y) * 40u > side()) { a = min(a, y); b = y + 1u; } }
+  let h = f32(b) - f32(a); let y = min(b - 1u, u32(f32(a) + s * h)); let at = 1152u + 2u * (v * side() + y); let mid = 0.5 * f32(side());
+  return vec2<f32>(f32(TOP - P(at)) - mid, f32(P(at + 1u)) - mid) / max(h, 1.0);
+}
+// gains of a height: width, depth, the model's middle, the way of the middle to where the drawing has it
+fn put(at : u32, k : u32, g : vec4<f32>) { for (var c = 0u; c < 4u; c = c + 1u) { atomicStore(&B[at + 4u * k + c], bitcast<u32>(g[c])); } }
+fn gain(at : u32, k : u32) -> vec4<f32> { return vec4<f32>(F(at + 4u * k), F(at + 4u * k + 1u), F(at + 4u * k + 2u), F(at + 4u * k + 3u)); }
+fn hold() -> u32 { if (marks() < 3u) { return ROWS - 1u; } return min(ROWS - 1u, u32(my(marks() - 2u) * f32(ROWS))); }
+// 4: raw gains of each height
+fn passGain(k : u32) {
+  let s = (f32(k) + 0.5) / f32(ROWS); let at = 64u + 8u * k; let f = drawn(0u, s); let g = drawn(1u, s);
+  let x = vec2<f32>(low(at), high(at)); let z = vec2<f32>(low(at + 2u), high(at + 2u));
+  put(576u, k, vec4<f32>((f.y - f.x) / max(x.y - x.x, 1.0e-4), (g.y - g.x) / max(z.y - z.x, 1.0e-4), 0.5 * (z.x + z.y), -0.5 * (g.x + g.y) - 0.5 * (z.x + z.y)));
+}
+// 5: the same, smooth from height to height; the ragged top and what lies below the last mark take their neighbours'
+fn passSmooth(k : u32) {
+  var lean = 0.0; let last = hold();
+  for (var i = 3u; i <= last; i = i + 1u) { lean = lean + gain(576u, i).w / f32(last - 2u); }
+  var sum = vec4<f32>(0.0); var all = 0.0;
+  for (var i = -5; i <= 5; i = i + 1) {
+    let e = exp(-f32(i * i) / 6.0); sum = sum + e * gain(576u, u32(clamp(i32(k) + i, 3, i32(last)))); all = all + e;
+  }
+  let g = sum / all; put(832u, k, vec4<f32>(g.xyz, g.w - lean));
+}
+fn moved(i : u32) -> vec3<f32> {
+  let q = stand(i); let u = clamp(q.y * f32(ROWS) - 0.5, 0.0, f32(ROWS) - 1.001); let k = u32(floor(u));
+  let g = mix(gain(832u, k), gain(832u, k + 1u), u - f32(k));
+  return vec3<f32>(q.x * g.x * tall(), high(32u) - q.y * tall(), (g.z + g.w + (q.z - g.z) * g.y) * tall());
+}
+// 6: the points
+fn passPoint(i : u32) {
+  let p = moved(i); let o = 3u * i;
+  O[o] = bitcast<u32>(p.x); O[o + 1u] = bitcast<u32>(p.y); O[o + 2u] = bitcast<u32>(p.z);
+  grow(34u, p.x); grow(36u, p.y); grow(38u, p.z);
+}
+// 7: their bounds and the mean factors
+fn passEnds() {
+  let o = 3u * P(1u); let last = hold(); var g = vec4<f32>(0.0);
+  for (var k = 0u; k <= last; k = k + 1u) { g = g + gain(832u, k) / f32(last + 1u); }
+  for (var c = 0u; c < 3u; c = c + 1u) { O[o + c] = TOP - P(34u + 2u * c); O[o + 3u + c] = P(35u + 2u * c); }
+  O[o + 6u] = u32(g.x * 1000000.0); O[o + 7u] = u32(g.y * 1000000.0);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 1u) { for (var i = gid.x; i < P(1u); i = i + st) { grow(32u, point(i).y); } }
+  if (pass_ == 2u) { for (var i = gid.x; i < P(1u); i = i + st) { passRows(i); } }
+  if (pass_ == 3u) { for (var i = gid.x; i < 2u * side() * side(); i = i + st) { passDrawn(i); } }
+  if (pass_ == 4u && gid.x < ROWS) { passGain(gid.x); }
+  if (pass_ == 5u && gid.x < ROWS) { passSmooth(gid.x); }
+  if (pass_ == 6u) { for (var i = gid.x; i < P(1u); i = i + st) { passPoint(i); } }
+  if (pass_ == 7u && gid.x == 0u) { passEnds(); }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshTrue.MT_OPEN -> GPU_OPEN
+      MeshTrue.MT_RUN -> GPU_RUN
+      MeshTrue.MT_STEP -> GPU_STEP
+      MeshTrue.MT_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshTruePage -> MeshTrue, Gpu
+}
