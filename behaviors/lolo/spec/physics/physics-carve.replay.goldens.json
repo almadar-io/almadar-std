@@ -1,0 +1,354 @@
+{
+ "atom": "physics/atoms/std-physics-carve.lolo",
+ "trait": "PhysicsCarve",
+ "cases": [
+  {
+   "id": "the sheet and its blows become the numbers the program reads",
+   "config": {
+    "side": 4,
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0.05
+     }
+    ],
+    "corner": {
+     "x": 4,
+     "y": 2,
+     "z": -1
+    },
+    "wide": {
+     "x": 0,
+     "y": 0,
+     "z": 2
+    },
+    "tall": {
+     "x": 0,
+     "y": -2,
+     "z": 0
+    },
+    "limit": 0.5,
+    "chunk": 0.25,
+    "rough": 0.125,
+    "edge": 0.75
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "encoding",
+      "emits": [
+       {
+        "event": "CARVE_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "from": "encoding",
+     "event": "CARVE_CHECKED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "encoding",
+      "emits": [
+       {
+        "event": "CARVE_ENCODE",
+        "payload": {
+         "tag": "carve",
+         "values": [
+          0,
+          4,
+          1,
+          0.125,
+          4,
+          2,
+          -1,
+          0.25,
+          0,
+          0,
+          2,
+          0.75,
+          0,
+          -2,
+          0,
+          0.5,
+          4,
+          1,
+          0.5,
+          1,
+          0.2,
+          0.05,
+          0,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "more corners than the program walks are refused",
+   "config": {
+    "side": 257
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "encoding",
+      "emits": [
+       {
+        "event": "CARVE_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "from": "encoding",
+     "event": "CARVE_CHECKED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "CARVE_FAILED",
+        "payload": {
+         "message": "side: from 2 to 256 corners"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a blow without depth is refused",
+   "config": {
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "encoding",
+      "emits": [
+       {
+        "event": "CARVE_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "from": "encoding",
+     "event": "CARVE_CHECKED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "failed",
+      "emits": [
+       {
+        "event": "CARVE_FAILED",
+        "payload": {
+         "message": "blows: r and depth are more than 0"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "before a blow nothing is solved",
+   "now": 1700000000500,
+   "config": {
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0.05
+     }
+    ]
+   },
+   "entity": {
+    "id": "g",
+    "startMs": 1700000000000,
+    "shown": 0.2,
+    "next": 0,
+    "plan": "",
+    "err": ""
+   },
+   "steps": [
+    {
+     "from": "standing",
+     "event": "CARVE_BEAT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "standing",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "while a blow lands the surface is solved again",
+   "now": 1700000001040,
+   "config": {
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0.05
+     }
+    ]
+   },
+   "entity": {
+    "id": "g",
+    "startMs": 1700000000000,
+    "shown": 0.9,
+    "next": 0,
+    "plan": "",
+    "err": ""
+   },
+   "steps": [
+    {
+     "from": "standing",
+     "event": "CARVE_BEAT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "standing",
+      "emits": [
+       {
+        "event": "CARVE_TIME",
+        "payload": {
+         "tag": "time",
+         "values": [
+          1.04
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: once a blow has landed the surface rests",
+   "now": 1700000003000,
+   "config": {
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0.05
+     }
+    ]
+   },
+   "entity": {
+    "id": "g",
+    "startMs": 1700000000000,
+    "shown": 2,
+    "next": 0,
+    "plan": "",
+    "err": ""
+   },
+   "steps": [
+    {
+     "from": "standing",
+     "event": "CARVE_BEAT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "standing",
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "gone back before a blow, the surface is whole again",
+   "now": 1700000000500,
+   "config": {
+    "blows": [
+     {
+      "at": 1,
+      "x": 4,
+      "y": 1,
+      "z": 0.5,
+      "r": 0.2,
+      "depth": 0.05
+     }
+    ]
+   },
+   "entity": {
+    "id": "g",
+    "startMs": 1700000000000,
+    "shown": 2,
+    "next": 0,
+    "plan": "",
+    "err": ""
+   },
+   "steps": [
+    {
+     "from": "standing",
+     "event": "CARVE_BEAT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "standing",
+      "emits": [
+       {
+        "event": "CARVE_TIME",
+        "payload": {
+         "tag": "time",
+         "values": [
+          0.5
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -65,6 +65,8 @@ orbital RasmGestureOrbital {
         (emit RASM_PAINT { n: @entity.paints, id: @config.id, z: @config.z, nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @entity.rect.x, y: @entity.rect.y, z: @config.z }, width: @entity.rect.w, height: @entity.rect.h, hit: true, wheel: @config.wheel }] })
 
       RASM_POINTER -> idle when (and (= ?id @config.id) (= ?kind "leave"))
+      RASM_POINTER -> idle when (and (and (= @config.swipeOn "travel") (= ?id @config.id)) (and (= ?kind "move") (>= (math/max (math/abs (- ?x @entity.startX)) (math/abs (- ?y @entity.startY))) @config.swipeMinPx)))
+        (emit @config.swipe { id: @config.id, direction: (if (>= (math/abs (- ?x @entity.startX)) (math/abs (- ?y @entity.startY))) (if (> (- ?x @entity.startX) 0) "right" "left") (if (> (- ?y @entity.startY) 0) "down" "up")), dx: (- ?x @entity.startX), dy: (- ?y @entity.startY) })
       RASM_POINTER -> tracking when (and (= ?id @config.id) (= ?kind "move"))
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
@@ -182,6 +184,10 @@ orbital RasmGestureOrbital {
       swipeMinPx : number = 40
         @label "Swipe distance"
         @description "The least travel along the dominant axis, in px, that counts as a swipe."
+        @tier "policy"
+      swipeOn : "release" | "travel" = "release"
+        @label "Swipe told on"
+        @description "When a swipe is told: on the release, or on travel, as soon as the finger has gone swipeMinPx (for a game that must answer at once; a swipe told on travel is never also a fling)."
         @tier "policy"
       flingMinSpeed : number = 0.6
         @label "Fling speed"

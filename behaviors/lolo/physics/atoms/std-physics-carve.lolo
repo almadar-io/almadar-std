@@ -1,0 +1,250 @@
+app std-physics-carve [
+  version: "0.1.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-physics-carve - a surface that breaks where it is struck: a drilled rock face, a wall under a pick, ice under a boot. The surface is a sheet of side x side corners; every blow takes whole angular pieces out of it around its place, and blows on one place go deeper, down to limit. Solved on the GPU as a function of the time alone, and only while a blow lands, so a film can start anywhere in it. Takes the film's clock on CARVE_CLOCK and hands its corners to a drawing once with CARVE_SHOWN; what falls out is std-physics-grains' work."
+]
+;; @capabilities "breaking wall, drilled rock, crater, broken surface, deforming mesh, destruction, chipped stone, mining"
+
+type CarveBlow = { at : number!, x : number!, y : number!, z : number!, r : number!, depth : number! }
+type CarveDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
+type CarvePoint = { x : number!, y : number!, z : number! }
+
+orbital PhysicsCarveOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+  uses F32 from "std/behaviors/std-f32"
+
+  entity CarveRun [runtime] {
+    id : string!
+    startMs : number @description "The epoch ms the surface's time counts from; 0 before the clock is known." = 0
+    shown : number @description "The second the surface is drawn at." = -1
+    next : number @description "The second it is being solved for." = 0
+    plan : bytes = ""
+    err : string = ""
+  }
+
+  trait PhysicsCarve -> @rebindable CarveRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> encoding
+        (set @entity.err (if (or (< @config.side 2) (> @config.side 256)) "side: from 2 to 256 corners" (if (<= @config.chunk 0) "chunk: must be more than 0" (if (<= @config.limit 0) "limit: must be more than 0" (if (array/some @config.blows (fn b (or (<= @b.r 0) (<= @b.depth 0)))) "blows: r and depth are more than 0" "")))))
+        (emit CARVE_CHECKED { })
+      CARVE_CLOCK -> idle
+        (set @entity.startMs @payload.startMs)
+    }
+
+    state encoding {
+      INIT -> encoding
+      CARVE_CLOCK -> encoding
+        (set @entity.startMs @payload.startMs)
+      CARVE_CHECKED -> failed when (!= @entity.err "")
+        (emit CARVE_FAILED { message: @entity.err })
+      CARVE_CHECKED -> encoding when (= @entity.err "")
+        (emit CARVE_ENCODE { tag: "carve", values: (array/concat
+          (list 0 @config.side (array/len @config.blows) @config.rough
+            @config.corner.x @config.corner.y @config.corner.z @config.chunk
+            @config.wide.x @config.wide.y @config.wide.z @config.edge
+            @config.tall.x @config.tall.y @config.tall.z @config.limit)
+          (array/flatten (array/map @config.blows (fn b (list @b.x @b.y @b.z @b.at @b.r @b.depth 0 0))))) })
+      CARVE_ENCODED -> opening
+        (set @entity.plan (bytes/concat (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+        (emit CARVE_OPEN { })
+      CARVE_REFUSED -> failed
+        (emit CARVE_FAILED { message: (str/concat "a value is too large for the graphics card, at " @payload.index) })
+    }
+
+    state opening {
+      INIT -> opening
+      CARVE_CLOCK -> opening
+        (set @entity.startMs @payload.startMs)
+      CARVE_OPENED -> opening
+        (emit CARVE_LOAD { a: (bytes/from-string ""), b: @entity.plan, size: (math/round (* 32 (* @config.side @config.side))), sizeB: (bytes/length @entity.plan) })
+      CARVE_ON_CARD -> standing
+        (emit CARVE_SHOWN { driven: [{ part: @config.part, buffer: @payload.buffer, offset: 0 }] })
+      CARVE_FAULT -> failed
+        (emit CARVE_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit CARVE_CLOSE { })
+    }
+
+    state standing {
+      INIT -> standing
+      CARVE_CLOCK -> standing
+        (set @entity.startMs @payload.startMs)
+      CARVE_BEAT -> standing when (> @entity.startMs 0)
+        (let ((second (/ (- (time/epoch-ms @now) @entity.startMs) 1000)))
+          (when (array/some @config.blows (fn b (!= (math/clamp (/ (- @second @b.at) 0.08) 0 1) (math/clamp (/ (- @entity.shown @b.at) 0.08) 0 1))))
+            (do
+              (set @entity.next @second)
+              (emit CARVE_TIME { tag: "time", values: [@second] }))))
+      CARVE_ENCODED -> solving
+        (emit CARVE_RUN { params: [(default (bytes/write-uint (default (array/first @payload.bits) 0) 4 "le") (bytes/from-string ""))] })
+    }
+
+    state solving {
+      INIT -> solving
+      CARVE_CLOCK -> solving
+        (set @entity.startMs @payload.startMs)
+      CARVE_BEAT -> solving
+      CARVE_ON_CARD -> standing
+        (set @entity.shown @entity.next)
+      CARVE_FAULT -> failed
+        (emit CARVE_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
+        (emit CARVE_CLOSE { })
+    }
+
+    state failed {
+      INIT -> failed
+      CARVE_CLOCK -> failed
+      CARVE_FAULT -> failed
+    }
+
+    ticks {
+      carveTick every 16ms in standing
+        (emit CARVE_BEAT { })
+    }
+
+    emits {
+      CARVE_SHOWN -> external { driven : [CarveDriven]! }
+        @description "The memory that holds the surface's corners (place and facing: 32 bytes each), once, when it is loaded. It stays the same memory while the surface breaks."
+        @tier "primary"
+      CARVE_FAILED -> external { message : string! }
+        @description "The surface could not be made or solved, and why."
+        @tier "primary"
+      CARVE_CHECKED -> internal { }
+      CARVE_BEAT -> internal { }
+      CARVE_ENCODE -> external { values : [number]!, tag : string }
+        @tier "internal"
+      CARVE_TIME -> external { values : [number]!, tag : string }
+        @tier "internal"
+      CARVE_OPEN -> external { }
+        @tier "internal"
+      CARVE_LOAD -> external { a : bytes!, b : bytes!, size : int, sizeB : int }
+        @tier "internal"
+      CARVE_RUN -> external { params : [bytes]! }
+        @tier "internal"
+      CARVE_CLOSE -> external { }
+        @description "The graphics card is given back after a fault."
+        @tier "internal"
+    }
+
+    listens {
+      CARVE_CLOCK { reel : number, startMs : number! }
+        @description "The film's clock: the epoch ms the surface's first moment counts from."
+      F32.F32_ENCODED -> CARVE_ENCODED
+      CARVE_ENCODED { bits : [number]! }
+      F32.F32_REFUSED -> CARVE_REFUSED
+      CARVE_REFUSED { index : number! }
+      Gpu.GPU_OPENED -> CARVE_OPENED
+      CARVE_OPENED { }
+      Gpu.GPU_STEPPED -> CARVE_ON_CARD
+      CARVE_ON_CARD { buffer : GpuBuffer! }
+      Gpu.GPU_ERROR -> CARVE_FAULT
+      CARVE_FAULT { error : string!, kind : string! }
+    }
+
+    config {
+      part : string = "carve"
+        @label "Part"
+        @description "The id of the film's plane that takes the surface's shape; it has side - 1 segments."
+        @tier "domain"
+      side : int = 128
+        @label "Side"
+        @description "Corners along each side of the sheet, up to 256."
+        @tier "domain"
+      corner : CarvePoint = { x: 0, y: 1, z: 0 }
+        @label "Corner"
+        @description "The upper left corner as you face the surface, in metres, y up."
+        @tier "domain"
+      wide : CarvePoint = { x: 1, y: 0, z: 0 }
+        @label "Wide"
+        @description "From that corner along the whole width."
+        @tier "domain"
+      tall : CarvePoint = { x: 0, y: -1, z: 0 }
+        @label "Tall"
+        @description "From that corner along the whole height."
+        @tier "domain"
+      blows : [CarveBlow] = []
+        @label "Blows"
+        @description "Each blow's second, its place in metres, how far around it pieces come off (r) and how deep it goes in its middle."
+        @tier "domain"
+      limit : number = 0.2
+        @label "Limit"
+        @description "The depth no blow gets past, in metres."
+        @tier "domain"
+      chunk : number = 0.06
+        @label "Chunk"
+        @description "How wide a piece is that comes off, in metres."
+        @tier "domain"
+      rough : number = 0.004
+        @label "Rough"
+        @description "How uneven the untouched surface is, in metres."
+        @tier "domain"
+      edge : number = 0
+        @label "Edge"
+        @description "How far the outermost corners are bent back, so that a slab shows its sides, in metres."
+        @tier "domain"
+    }
+  }
+
+  trait F32 = F32.traits.F32Encode {
+    listens {
+      PhysicsCarve.CARVE_ENCODE -> F32_ENCODE
+      PhysicsCarve.CARVE_TIME -> F32_ENCODE
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute [client] {
+    config {
+      entry: "main"
+      workgroups: [1024, 1, 1]
+      readback: false
+      outputUsage: ["storage", "copy-src", "vertex"]
+      wgsl: "// A sheet of corners with pieces broken out of it.
+// plan, f32: 0 second, corners along a side, blows, roughness | 1 upper left corner, width of a piece | 2 along the width, how far the edge is bent back | 3 along the height, greatest depth | then per blow: place, second | reach, depth
+// out: 8 words per corner (place, facing)
+@group(0) @binding(0) var<storage, read_write> spare : array<f32>;
+@group(0) @binding(1) var<storage, read> plan : array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> out : array<f32>;
+fn mixBits(x : u32) -> u32 { var h = x; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
+fn dice(c : vec2<i32>, k : u32) -> f32 { return f32(mixBits(bitcast<u32>(c.x) * 73856093u ^ bitcast<u32>(c.y) * 19349663u ^ (k * 83492791u + 11u)) >> 8u) / 16777216.0; }
+fn wave(p : vec2<f32>, k : u32) -> f32 { let c = vec2<i32>(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(dice(c, k), dice(c + vec2(1, 0), k), u.x), mix(dice(c + vec2(0, 1), k), dice(c + vec2(1, 1), k), u.x), u.y); }
+// the piece a point belongs to: its middle in xy, its number in zw
+fn piece(p : vec2<f32>, wide : f32, k : u32) -> vec4<f32> {
+  let q = p / wide; let c = vec2<i32>(floor(q)); var best = vec4(0.0); var near = 1e9;
+  for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) { let n = c + vec2(x, y); let m = vec2<f32>(n) + 0.1 + 0.8 * vec2(dice(n, k), dice(n, k + 1u)); let d = dot(m - q, m - q); if (d < near) { near = d; best = vec4(m * wide, vec2<f32>(n)); } } }
+  return best;
+}
+fn deep(p : vec2<f32>) -> f32 {
+  let across = normalize(plan[2].xyz); let down = normalize(plan[3].xyz); let limit = plan[3].w; var sum = 0.0;
+  for (var b = 0u; b < u32(plan[0].z); b = b + 1u) {
+    let at = plan[4u + 2u * b]; let how = plan[5u + 2u * b]; let came = clamp((plan[0].x - at.w) / 0.08, 0.0, 1.0); if (came <= 0.0) { continue; }
+    let g = at.xyz - plan[1].xyz; let m = vec2(dot(g, across), dot(g, down)); if (length(p - m) > how.x * 2.0 + plan[1].w * 2.0) { continue; }
+    // large pieces, and small ones out of their broken faces
+    for (var s = 0u; s < 2u; s = s + 1u) {
+      let wide = plan[1].w * select(0.4, 1.0, s == 0u); let o = piece(p, wide, 7u * b + 31u * s + 3u); let n = vec2<i32>(o.zw); let reach = how.x * (0.55 + 0.75 * dice(n, 100u + b)); let t = 1.0 - length(o.xy - m) / reach;
+      if (t > 0.0) { let lean = (vec2(dice(n, 200u + b), dice(n, 300u + b)) - 0.5) * 1.1; sum = sum + came * select(0.3, 1.0, s == 0u) * max(how.y * (0.3 + 0.7 * t) + dot(p - o.xy, lean), 0.0); }
+    }
+  }
+  let own = plan[0].w * (wave(p * 9.0, 1u) + 0.5 * wave(p * 23.0, 2u) - 0.75);
+  return own + limit * (1.0 - exp(-sum / limit));
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id : vec3<u32>) {
+  let m = u32(plan[0].y); let i = id.x; if (i >= m * m) { return; } if (i == 0u) { spare[0] = 0.0; }
+  let w = plan[2].xyz; let h = plan[3].xyz; let c = vec2(i % m, i / m); let step = vec2(length(w), length(h)) / f32(m - 1u); let p = vec2<f32>(c) * step; let face = normalize(cross(h, w));
+  let rim = c.x == 0u || c.y == 0u || c.x == m - 1u || c.y == m - 1u; let d = deep(p); let dx = deep(p + vec2(step.x, 0.0)) - deep(p - vec2(step.x, 0.0)); let dy = deep(p + vec2(0.0, step.y)) - deep(p - vec2(0.0, step.y));
+  let across = normalize(w); let down = normalize(h); let q = plan[1].xyz + across * p.x + down * p.y - face * select(d, plan[2].w, rim); let n = normalize(face + across * dx / (2.0 * step.x) + down * dy / (2.0 * step.y));
+  let words = array(q.x, q.y, q.z, 0.0, n.x, n.y, n.z, 0.0); for (var k = 0u; k < 8u; k = k + 1u) { out[8u * i + k] = words[k]; }
+}
+"
+    }
+    listens {
+      PhysicsCarve.CARVE_OPEN -> GPU_OPEN
+      PhysicsCarve.CARVE_LOAD -> GPU_RUN
+      PhysicsCarve.CARVE_RUN -> GPU_STEP
+      PhysicsCarve.CARVE_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PhysicsCarvePage -> PhysicsCarve, F32, Gpu
+}

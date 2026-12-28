@@ -52,7 +52,7 @@ orbital RasmPinOrbital {
       RASM_EXTENT -> ready
       PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (not (let ((c @config.corner)) (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom"))))) (> @entity.viewH 0)))
         (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch0 (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin)) (ci (default (if (= @sh null) null @sh.inset) @config.inset)) (c @config.corner)) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @ci)))) (ch (if (and (!= @config.measureId "") @entity.measured) @entity.measuredH @ch0)) (bot (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom")))) (isEnd (if (= @c "") (= @config.side "end") (or (= @c "tr") (= @c "br")))) (mid (or (= @c "top") (= @c "bottom"))))
-          (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if @mid (+ @r.x (/ (- @r.w @w) 2)) (if (= (= @entity.dir "rtl") @isEnd) (+ @r.x (+ @cm @ci)) (- (+ @r.x @r.w) (+ @w (+ @cm @ci))))), y: (if @bot (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @w 0), h: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @ch 0) } }] }))))
+          (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if @mid (+ @r.x (/ (- @r.w @w) 2)) (if (= (and @config.mirror (= @entity.dir "rtl")) @isEnd) (+ @r.x (+ @cm @ci)) (- (+ @r.x @r.w) (+ @w (+ @cm @ci))))), y: (if @bot (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @w 0), h: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @ch 0) } }] }))))
       PIN_PLACE -> ready
     }
 
@@ -114,6 +114,10 @@ orbital RasmPinOrbital {
       corner : "" | "tl" | "tr" | "bl" | "br" | "top" | "bottom" = ""
         @label "Corner"
         @description "Where the child sits in the anchor: tl and bl at the reading start, tr and br at the reading end (RTL mirrors them), top and bottom centred on the top or bottom edge of the view. Empty takes `edge` and `side`. The anchor rect stays `anchor`."
+        @tier "presentation"
+      mirror : boolean = true
+        @label "Mirror"
+        @description "On, right-to-left reading swaps the left and right corners. Off, the child keeps its side in every language, as a thumb control does."
         @tier "presentation"
       measureId : string = ""
         @label "Measure id"
