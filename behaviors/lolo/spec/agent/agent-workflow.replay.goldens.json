@@ -1268,10 +1268,12 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
-            "runId": "run-1"
+            "runId": "run-1",
+            "ownerId": "u1"
           },
           "payload": {
             "runId": "run-1"
@@ -1319,10 +1321,12 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
             "runId": "run-1",
+            "ownerId": "u1",
             "heldIndex": 2
           },
           "payload": {
@@ -2247,6 +2251,7 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "idle",
           "entity": {
             "id": "w",
@@ -2302,6 +2307,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "idle",
           "entity": {
             "id": "w",
@@ -2387,6 +2393,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "idle",
           "entity": {
             "id": "w",
@@ -2442,6 +2449,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "idle",
           "entity": {
             "id": "w",
@@ -2560,6 +2568,7 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
@@ -2615,6 +2624,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
@@ -2700,6 +2710,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
@@ -2755,6 +2766,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
@@ -2873,6 +2885,7 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -2928,6 +2941,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -3013,6 +3027,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -3068,6 +3083,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -4787,6 +4803,7 @@
       "steps": [
         {
           "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -5097,6 +5114,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "idle",
           "entity": {
             "id": "w",
@@ -5158,6 +5176,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "running",
           "entity": {
             "id": "w",
@@ -5241,6 +5260,7 @@
       "steps": [
         {
           "event": "RunToClose",
+          "identity": { "id": "u1", "role": "member" },
           "from": "awaitingApproval",
           "entity": {
             "id": "w",
@@ -5700,6 +5720,52 @@
           }
         }
       ]
-    }
+    },
+    {
+      "id": "another-person-cannot-stop-a-run-in-progress",
+      "config": { "othersMayStop": "@user.colleague" },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u2", "role": "member", "colleague": false },
+          "from": "running",
+          "entity": { "id": "w", "runId": "run-1", "ownerId": "u1" },
+          "payload": { "runId": "run-1" },
+          "expect": { "fired": true, "state": "running", "entity": { "runId": "run-1" }, "neverEmits": ["TASK_CANCEL", "WORKFLOW_CANCELLED"] }
+        }
+      ]
+    },
+    {
+      "id": "another-person-cannot-stop-a-run-that-waits-for-approval",
+      "config": { "othersMayStop": "@user.colleague" },
+      "steps": [
+        {
+          "event": "WORKFLOW_CANCEL",
+          "identity": { "id": "u2", "role": "member", "colleague": false },
+          "from": "awaitingApproval",
+          "entity": { "id": "w", "runId": "run-1", "ownerId": "u1", "heldIndex": 2 },
+          "payload": { "runId": "run-1" },
+          "expect": { "fired": true, "state": "awaitingApproval", "entity": { "runId": "run-1" }, "neverEmits": ["TASK_CANCEL", "WORKFLOW_CANCELLED"] }
+        }
+      ]
+    },
+    {
+      "id": "another-persons-record-is-never-closed-by-the-runner",
+      "config": { "othersMayStop": "@user.colleague" },
+      "steps": [
+        {
+          "event": "RunToClose",
+          "identity": { "id": "u2", "role": "member", "colleague": false },
+          "from": "idle",
+          "entity": { "id": "w", "runId": "" },
+          "payload": { "data": { "id": "run-9", "status": "running", "ownerId": "u1" } },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "WORKFLOW_FAILED", "payload": { "runId": "run-9", "index": -1, "error": "no run is in progress" } }], "neverEmits": ["WORKFLOW_CANCELLED"] }
+        }
+      ]
+    },
+    {"id":"a-colleague-stops-a-run-in-progress","config":{"othersMayStop":"@user.colleague"},"steps":[{"event":"WORKFLOW_CANCEL","identity":{"id":"u2","role":"member","colleague":true},"from":"running","entity":{"id":"w","runId":"run-1","ownerId":"u1"},"payload":{"runId":"run-1"},"expect":{"fired":true,"state":"idle","emits":[{"event":"TASK_CANCEL","payload":{"taskId":"run-1"}}]}}]},
+    {"id":"a-colleague-stops-a-run-that-waits-for-approval","config":{"othersMayStop":"@user.colleague"},"steps":[{"event":"WORKFLOW_CANCEL","identity":{"id":"u2","role":"member","colleague":true},"from":"awaitingApproval","entity":{"id":"w","runId":"run-1","ownerId":"u1","heldIndex":2},"payload":{"runId":"run-1"},"expect":{"fired":true,"state":"idle","emits":[{"event":"TASK_CANCEL","payload":{"taskId":"run-1"}}]}}]},
+    {"id":"a-colleague-closes-the-record-of-another-persons-run","config":{"othersMayStop":"@user.colleague"},"steps":[{"event":"RunToClose","identity":{"id":"u2","role":"member","colleague":true},"from":"idle","entity":{"id":"w","runId":""},"payload":{"data":{"id":"run-9","status":"running","ownerId":"u1"}},"expect":{"fired":true,"state":"idle","neverEmits":["WORKFLOW_FAILED"]}}]},
+    {"id":"by-default-only-the-starter-stops-a-run","steps":[{"event":"WORKFLOW_CANCEL","identity":{"id":"u2","role":"member","colleague":true},"from":"running","entity":{"id":"w","runId":"run-1","ownerId":"u1"},"payload":{"runId":"run-1"},"expect":{"fired":true,"state":"running","entity":{"runId":"run-1"},"neverEmits":["TASK_CANCEL","WORKFLOW_CANCELLED"]}}]}
   ]
 }

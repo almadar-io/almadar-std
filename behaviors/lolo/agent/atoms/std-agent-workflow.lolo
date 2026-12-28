@@ -1,6 +1,6 @@
 app std-agent-workflow [
   version: "1.0.0",
-  description: "std-agent-workflow — one business process as declared data, run step by step by an agent through a composed std-agent-coordinator. The knobs name the process (name, instructions), the fields a run asks for (inputFields, each with a name, a label and whether it is required) and the ordered steps: each step has a title, its instructions, the configured tools it may use (event addresses and entity names of the coordinator's tools; an empty list is a step that only reasons and writes its result), and whether a person must approve its result before the run goes on. WORKFLOW_RUN { runId, input } refuses a workflow with no steps and a run whose required field is missing (WORKFLOW_FAILED, index -1, naming the fields), otherwise stores a WorkflowRun row and emits TASK_START { taskId = runId, task, steps } for the coordinator: the task is the name, the instructions and the input, and the steps are the declared ones, each limited to its tools, the step after an approval step held. The plan is never a model's. A run may carry the workflow itself, WORKFLOW_RUN { runId, input, workflow: { id, name, instructions, steps } }: a composer that keeps workflows as rows runs the carried one in place of the configured one, under the same checks, and the run row keeps its id (workflowId). A step that runs after an approval is told so: the approvedNote knob is put before its instruction. The coordinator's TASK_PROGRESS is reported as WORKFLOW_STEP { runId, index, total, title, status started | done }. When the coordinator stops before a held step (TASK_HELD), the run waits in awaitingApproval and emits WORKFLOW_APPROVAL_NEEDED { runId, index, title, result } for the step before; In the same step it opens an ApprovalRequest row of std-approval-gate (id runId:heldIndex, the step title as its subject, the run's starter as requestedBy, the held run and index as its payload), so who decides, when and why is the gate's record and the runner takes no approval of its own. The gate's ApprovalGranted for that run and index releases the held step (TASK_RELEASE, then TASK_START again once TASK_RELEASED answers) and its ApprovalDenied for that request ends the run denied (WORKFLOW_FAILED with the step's index and `denied:` and the reason). A last step marked approval waits the same way on the coordinator's answer before the run is done. TASK_DONE ends the run with WORKFLOW_DONE { runId, answer }; TASK_FAILED with WORKFLOW_FAILED { runId, index, error }. WORKFLOW_CANCEL { runId } ends the run cancelled and withdraws a request still open (saved denied, with the note that the run was stopped); a request that cannot be saved fails the run by name; the coordinator finishes the step it is on and its later answers are ignored. One run at a time: a WORKFLOW_RUN while another runs or waits is refused by name, never queued. The WorkflowRun row keeps all the run needs to go on (its status, input, step, task text, plan, held step and what waits for approval) and its answer and error, saved at every change. At INIT with no run in flight the newest row still running or awaiting approval is read back: a running one is handed to the coordinator again (TASK_START with no steps, which goes on from its stored steps) and a waiting one asks for its approval again (WORKFLOW_APPROVAL_NEEDED), so a restart loses no run. A composer that wants one runner for the whole program states stepOwner program. Headless: the composer wires TASK_START and TASK_RELEASE to its coordinator and the coordinator's TASK_PROGRESS, TASK_HELD, TASK_RELEASED, TASK_DONE and TASK_FAILED back (TaskProgress, TaskHeld, TaskReleased, TaskDone, TaskFailed), gives the coordinator the tools the steps name, composes std-approval-gate's ApprovalGateModel with the payload type WorkflowHeld and wires its ApprovalGranted and ApprovalDenied to the runner, and states who may approve by that gate's approverRoles and blockSelfApproval; a workflow is composed into the program whose records it works on, so its tools are that program's own declared inputs."
+  description: "std-agent-workflow — one business process as declared data, run step by step by an agent through a composed std-agent-coordinator. The knobs name the process (name, instructions), the fields a run asks for (inputFields, each with a name, a label and whether it is required) and the ordered steps: each step has a title, its instructions, the configured tools it may use (event addresses and entity names of the coordinator's tools; an empty list is a step that only reasons and writes its result), and whether a person must approve its result before the run goes on. WORKFLOW_RUN { runId, input } refuses a workflow with no steps and a run whose required field is missing (WORKFLOW_FAILED, index -1, naming the fields), otherwise stores a WorkflowRun row and emits TASK_START { taskId = runId, task, steps } for the coordinator: the task is the name, the instructions and the input, and the steps are the declared ones, each limited to its tools, the step after an approval step held. The plan is never a model's. A run may carry the workflow itself, WORKFLOW_RUN { runId, input, workflow: { id, name, instructions, steps } }: a composer that keeps workflows as rows runs the carried one in place of the configured one, under the same checks, and the run row keeps its id (workflowId). A step that runs after an approval is told so: the approvedNote knob is put before its instruction. The coordinator's TASK_PROGRESS is reported as WORKFLOW_STEP { runId, index, total, title, status started | done }. When the coordinator stops before a held step (TASK_HELD), the run waits in awaitingApproval and emits WORKFLOW_APPROVAL_NEEDED { runId, index, title, result } for the step before; In the same step it opens an ApprovalRequest row of std-approval-gate (id runId:heldIndex, the step title as its subject, the run's starter as requestedBy, the held run and index as its payload), so who decides, when and why is the gate's record and the runner takes no approval of its own. The gate's ApprovalGranted for that run and index releases the held step (TASK_RELEASE, then TASK_START again once TASK_RELEASED answers) and its ApprovalDenied for that request ends the run denied (WORKFLOW_FAILED with the step's index and `denied:` and the reason). A last step marked approval waits the same way on the coordinator's answer before the run is done. TASK_DONE ends the run with WORKFLOW_DONE { runId, answer }; TASK_FAILED with WORKFLOW_FAILED { runId, index, error }. WORKFLOW_CANCEL { runId }, from the run's starter or a viewer the othersMayStop knob admits, ends the run cancelled and withdraws a request still open (saved denied, with the note that the run was stopped); a request that cannot be saved fails the run by name; the coordinator finishes the step it is on and its later answers are ignored. One run at a time: a WORKFLOW_RUN while another runs or waits is refused by name, never queued. The WorkflowRun row keeps all the run needs to go on (its status, input, step, task text, plan, held step and what waits for approval) and its answer and error, saved at every change. At INIT with no run in flight the newest row still running or awaiting approval is read back: a running one is handed to the coordinator again (TASK_START with no steps, which goes on from its stored steps) and a waiting one asks for its approval again (WORKFLOW_APPROVAL_NEEDED), so a restart loses no run. A composer that wants one runner for the whole program states stepOwner program. Headless: the composer wires TASK_START and TASK_RELEASE to its coordinator and the coordinator's TASK_PROGRESS, TASK_HELD, TASK_RELEASED, TASK_DONE and TASK_FAILED back (TaskProgress, TaskHeld, TaskReleased, TaskDone, TaskFailed), gives the coordinator the tools the steps name, composes std-approval-gate's ApprovalGateModel with the payload type WorkflowHeld and wires its ApprovalGranted and ApprovalDenied to the runner, and states who may approve by that gate's approverRoles and blockSelfApproval; a workflow is composed into the program whose records it works on, so its tools are that program's own declared inputs."
 ]
 ;; @capabilities "run a declared business process step by step with an agent, limit each step to named tools, stop for a person's approval, resume, record each run"
 uses Spec from "almadar-std/agent-workflow"
@@ -70,6 +70,10 @@ orbital AgentWorkflowOrbital {
   trait AgentWorkflow -> WorkflowView {
     config {
       stepOwner : "viewer" | "program" | "row" = viewer
+      othersMayStop : boolean = false
+        @label "May someone else stop a run?"
+        @description "Whether the person asking may stop a run another person started; the composer states it from the viewer (othersMayStop: @user.<field>). False: only the starter."
+        @tier "domain"
       name : string = ""
         @label "What is this workflow called?"
         @description "The process's name, shown to people and told to the agent."
@@ -151,11 +155,11 @@ orbital AgentWorkflowOrbital {
         (emit WORKFLOW_FAILED { runId: ?payload.runId, index: -1, error: "no run is waiting for approval" })
       WORKFLOW_CANCEL -> idle
         (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
-      RunToClose -> idle when (= ?data.status "running")
+      RunToClose -> idle when (and (= ?data.status "running") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
-      RunToClose -> idle when (= ?data.status "awaitingApproval")
+      RunToClose -> idle when (and (= ?data.status "awaitingApproval") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
@@ -222,7 +226,7 @@ orbital AgentWorkflowOrbital {
         })
         (emit WORKFLOW_FAILED { runId: @entity.runId, index: ?index, error: ?error })
         (set @entity.runId "")
-      WORKFLOW_CANCEL -> idle when (= ?runId @entity.runId)
+      WORKFLOW_CANCEL -> idle when (and (= ?runId @entity.runId) (or (= @entity.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: @entity.runId, status: "cancelled", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
@@ -230,11 +234,11 @@ orbital AgentWorkflowOrbital {
         (set @entity.runId "")
       WORKFLOW_CANCEL -> running
         (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
-      RunToClose -> running when (= ?data.status "running")
+      RunToClose -> running when (and (= ?data.status "running") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
-      RunToClose -> running when (= ?data.status "awaitingApproval")
+      RunToClose -> running when (and (= ?data.status "awaitingApproval") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
@@ -297,7 +301,7 @@ orbital AgentWorkflowOrbital {
         (emit WORKFLOW_FAILED { runId: @entity.runId, index: (- @entity.heldIndex 1), error: (str/concat "the approval request could not be saved: " (default ?error "")) })
         (emit TASK_CANCEL { taskId: @entity.runId })
         (set @entity.runId "")
-      WORKFLOW_CANCEL -> idle when (= ?runId @entity.runId)
+      WORKFLOW_CANCEL -> idle when (and (= ?runId @entity.runId) (or (= @entity.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: @entity.runId, status: "cancelled", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
@@ -308,11 +312,11 @@ orbital AgentWorkflowOrbital {
         (set @entity.runId "")
       WORKFLOW_CANCEL -> awaitingApproval
         (fetch WorkflowRun { id: ?runId, emit: { success: RunToClose, failure: RunCloseFailed } })
-      RunToClose -> awaitingApproval when (= ?data.status "running")
+      RunToClose -> awaitingApproval when (and (= ?data.status "running") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
-      RunToClose -> awaitingApproval when (= ?data.status "awaitingApproval")
+      RunToClose -> awaitingApproval when (and (= ?data.status "awaitingApproval") (or (= ?data.ownerId @user.id) (= @config.othersMayStop true)))
         (persist update WorkflowRun { id: ?data.id, status: "cancelled", error: "the run stopped before it finished and was closed", finishedAt: (time/now) } {
           emit: { success: RunCancelled, failure: RunSaveFailed }
         })
