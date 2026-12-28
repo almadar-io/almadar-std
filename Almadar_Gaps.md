@@ -451,11 +451,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
-- **G-STD-810** [mechanical] — An untouched choice submits `""`: `std-rasm-form` puts every choice field into the submitted `texts` with `""` as its default (`ui/rasm/atoms/std-rasm-form.lolo:247`) and value mappers default only a missing key, so a create saves an empty string into a literal-union field (first seen on a trading form; class). Class fix: omit empty choice keys or seed the field default. Prevention rung: (3) goldens on the submit.
-  Pillar: none. Severity: high.
-  Root cause: one-off.
-  Evidence: finding.
-  Validate-preventable: no.
 - **G-STD-811** [architectural] — `std-graphs` `categoryLabels : Map string string` is filled with catalog keys and the atom casts the looked-up text to a key type (`std-graphs.lolo:354,405-406,439`). Apps use two treatments (paired `std-rasm-chart` `labels` [ValueLabel], or the map). Pick the list and converge the composers. Prevention rung: (1) types (A3 map-of-keys rule).
   Pillar: none. Severity: medium.
   Root cause: periphery.
