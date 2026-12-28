@@ -1,0 +1,367 @@
+app std-mesh-photo [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-photo — paints a model from the pictures it was made after, soft and sharp as the pictures are, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often has pale eyes, a black back or washed out cloth while its drawings are right. MESH_PHOTO { tag, glb, width, height, rgba, side, views } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices, standing upright within 8 units of its origin), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 6 views { rgba, yaw, leads }: a square picture of side pixels on a plain ground, the direction it is seen from (0 the way the model faces, 90 the side of its left hand, 180 behind), and whether it leads. Each view's figure is laid on the model's outline from that side. Where a leading view sees a place well it alone paints it, the other views fill in what it cannot see, so an eye is never painted twice. A place no view sees keeps its own colour, or, if that is black, takes the colour of the painted places around it. Answers MESH_PHOTO_DONE { tag, width, height, rgba, seen }, seen the share of the used texels the views painted, 0 to 1, or MESH_PHOTO_FAILED { tag, message }. std-mesh-colour-fit is the one for flat colours from a small palette."
+]
+;; @capabilities "paint a 3d model from its drawings, project reference pictures on a mesh, repair a generated model texture, sharp faces on a generated head"
+
+type MpView = { rgba : bytes!, yaw : number!, leads : boolean! }
+type MpAsset = { version : string! }
+type MpAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MpBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MpPrimitive = { attributes : Map string number, indices : number? }
+type MpMesh = { primitives : [MpPrimitive]! }
+type MpDoc = { asset : MpAsset!, accessors : [MpAccessor]?, bufferViews : [MpBufferView]?, meshes : [MpMesh]? }
+
+orbital MpOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MpRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The model's binary part, its picture, then the views." = ""
+    head : [number] @description "The parameters the program reads: sizes, places in the data, views." = []
+    sizeB : number @description "Bytes of the working buffer." = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshPhoto -> @rebindable MpRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_PHOTO -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (let ((none : bytes (bytes/from-string "")) (long (default (bytes/read-uint ?glb 12 4 "le") 0)))
+          (let ((d : MpDoc (default (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @long))) "") MpDoc) { asset: { version: "" } })) (bin : bytes (bytes/slice ?glb (+ 28 @long) (+ 28 @long (default (bytes/read-uint ?glb (+ 20 @long) 4 "le") 0)))))
+            (let ((p : MpPrimitive (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })))
+              (let ((places : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)] (fn n (if (< @n 0) -1
+                      (let ((a : MpAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (+ (default @a.byteOffset 0) (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteOffset") 0)))))))
+                    (strides : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") 0), (default (object/get (default @p.attributes {}) "TEXCOORD_0") 0)] (fn n
+                      (let ((a : MpAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteStride") (if (= @a.type "VEC2") 8 12))))))
+                    (points : MpAccessor (default (array/nth (default @d.accessors []) (default (object/get (default @p.attributes {}) "POSITION") 0)) { componentType: 0, count: 0, type: "" }))
+                    (corners : MpAccessor (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }))
+                    (pad (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4)) (n (array/len ?views)))
+                (do
+                  (set @entity.data (bytes/concat (array/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?rgba] (array/map ?views (fn v @v.rgba)))))
+                  (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< @n 1) (> @n 6)) "views: 1 to 6 views" (if (or (< ?side 64) (> ?side 2048) (array/some ?views (fn v (!= (bytes/length @v.rgba) (* 4 ?side ?side))))) "views: every view is a square of side pixels, 64 to 2048, 4 bytes each" (if (array/some @places (fn q (< @q 0))) "mesh: the first primitive needs POSITION, TEXCOORD_0 and indices" (if (not (or (= @corners.componentType 5123) (= @corners.componentType 5125))) "mesh: indices are 16 or 32 bits wide" "")))))))
+                  (set @entity.sizeB (* 4 (+ 128 (* 4 (+ 1 (* 2 @points.count))) (* 3 @n ?side ?side) (* 2 ?width ?height) 442368 (* 4 @n ?side))))
+                  (set @entity.head (array/concat [?width, ?height, (math/floor (default (/ @corners.count 3) 0)), @n, (+ @pad (bytes/length @bin)), (if (= @corners.componentType 5123) 2 4), @points.count] (array/concat (array/concat @places @strides) (array/concat [?side, 0, 0]
+                    (array/flatten (array/map ?views (fn v [(math/mod (+ 360000 (math/round (* 1000 @v.yaw))) 360000), (if @v.leads 1 0)]))))))))))))
+        (emit MP_CHECKED { })
+      MP_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_PHOTO_FAILED { tag: @entity.tag, message: @entity.err })
+      MP_CHECKED -> idle
+        (emit MP_OPEN { })
+      MP_OPENED -> idle
+        (emit MP_RUN { sizeB: (math/round @entity.sizeB), a: @entity.data, b: (bytes/concat (array/map (array/concat [1] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      MP_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MP_STEP { params: (array/map [2, 3, 4, 5, 6, 7, 8] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MP_RESULT -> idle
+        (let ((long (* 4 @entity.width @entity.height)))
+          (emit MESH_PHOTO_DONE { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/slice ?data 0 @long), seen: (default (/ (default (bytes/read-uint ?data @long 4 "le") 0) (math/max 1 (default (bytes/read-uint ?data (+ @long 4) 4 "le") 0))) 0) }))
+        (emit MP_CLOSE { })
+      MP_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_PHOTO_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MP_CLOSE { })
+    }
+
+    emits {
+      MESH_PHOTO_DONE -> external { tag : string!, width : number!, height : number!, rgba : bytes!, seen : number! }
+        @description "The colour picture painted from the views, raw RGBA of the same size."
+        @tier "primary"
+      MESH_PHOTO_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MP_CHECKED -> internal { }
+      MP_OPEN -> internal { }
+      MP_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      MP_STEP -> internal { params : [bytes]! }
+      MP_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_PHOTO { tag : string!, glb : bytes!, width : number!, height : number!, rgba : bytes!, side : number!, views : [MpView]! }
+        @description "Paint this model's colour picture from these views."
+        @synonyms "texture projection, paint a mesh from photographs, repair a generated texture, project drawings on a 3d model"
+      Gpu.GPU_OPENED -> MP_OPENED
+      MP_OPENED { }
+      Gpu.GPU_RESULT -> MP_RESULT
+      MP_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MP_FAILED
+      MP_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh photo: word 0 of buffer b names the pass
+// A: the model's binary part, its picture, the views;  O: the picture, then texels painted and texels used
+// B: 16 parameters, 2 words a view, from 64 bounds, from 128 normals by place, then ground distances and depths of the views, the texels, the cells, the spans
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const TOP = 4000000000u;
+const CELLS = 48u;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn nPix() -> u32 { return P(1u) * P(2u); }
+fn side() -> u32 { return P(13u); }
+fn sheet() -> u32 { return side() * side(); }
+fn slots() -> u32 { return 2u * P(7u) + 1u; }
+fn oRow() -> u32 { return 128u + 4u * slots(); }
+fn oFar() -> u32 { return oRow() + P(4u) * sheet(); }
+fn oDepth() -> u32 { return oFar() + P(4u) * sheet(); }
+fn oTexel() -> u32 { return oDepth() + P(4u) * sheet(); }
+fn oCell() -> u32 { return oTexel() + 2u * nPix(); }
+fn oSpan() -> u32 { return oCell() + 4u * CELLS * CELLS * CELLS; }
+fn f(at : u32) -> f32 { return bitcast<f32>(A[at >> 2u]); }
+fn corner(k : u32) -> u32 {
+  let at = P(10u) + k * P(6u);
+  if (P(6u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn placeOf(v : u32) -> vec3<f32> { let o = P(8u) + v * P(11u); return vec3<f32>(f(o), f(o + 4u), f(o + 8u)); }
+fn uvOf(v : u32) -> vec2<f32> { let o = P(9u) + v * P(12u); return vec2<f32>(f(o) * f32(P(1u)), f(o + 4u) * f32(P(2u))); }
+fn cross2(a : vec2<f32>, b : vec2<f32>) -> f32 { return a.x * b.y - a.y * b.x; }
+fn yawOf(v : u32) -> f32 { return f32(P(16u + 2u * v)) * 0.001 * 0.017453292519943295; }
+fn toward(v : u32, p : vec3<f32>) -> f32 { return p.x * sin(yawOf(v)) + p.z * cos(yawOf(v)); }
+fn across(v : u32, p : vec3<f32>) -> f32 { return p.x * cos(yawOf(v)) - p.z * sin(yawOf(v)); }
+fn grow(at : u32, q : u32) { atomicMax(&B[at], TOP - q); atomicMax(&B[at + 1u], q); }
+fn wide(x : f32) -> u32 { return u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); }
+fn low(at : u32) -> f32 { return f32(TOP - P(at)) / 100000000.0 - 8.0; }
+fn high(at : u32) -> f32 { return f32(P(at + 1u)) / 100000000.0 - 8.0; }
+fn extent() -> f32 { return max(high(112u) - low(112u), max(high(114u) - low(114u), high(116u) - low(116u))); }
+
+// points at one place share one normal, whatever seams the picture has
+fn slotOf(p : vec3<f32>, make : bool) -> u32 {
+  let w = bitcast<vec3<u32>>(p + vec3<f32>(0.0));
+  var h = w.x * 73856093u; h = (h ^ (h >> 15u)) + w.y * 19349663u; h = (h ^ (h >> 13u)) * 83492791u + w.z * 2654435761u; h = h ^ (h >> 16u); h = max(h * 2246822519u, 1u);
+  var s = h % slots();
+  for (var i = 0u; i < slots(); i = i + 1u) {
+    let at = 128u + 4u * s;
+    var k = P(at);
+    if (k == 0u && make) { let r = atomicCompareExchangeWeak(&B[at], 0u, h); if (r.exchanged) { return at; } k = r.old_value; if (k == 0u) { continue; } }
+    if (k == h || k == 0u) { return at; }
+    s = (s + 1u) % slots();
+  }
+  return 128u;
+}
+
+// 1: normals by place, bounds of the model from every side
+fn passShape(t : u32) {
+  let a = placeOf(corner(3u * t)); let b = placeOf(corner(3u * t + 1u)); let c = placeOf(corner(3u * t + 2u));
+  let n = vec3<i32>(cross(b - a, c - a) * 10000000.0);
+  let pts = array<vec3<f32>, 3>(a, b, c);
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    let p = pts[k];
+    let s = slotOf(p, true);
+    atomicAdd(&B[s + 1u], bitcast<u32>(n.x)); atomicAdd(&B[s + 2u], bitcast<u32>(n.y)); atomicAdd(&B[s + 3u], bitcast<u32>(n.z));
+    grow(112u, wide(p.x)); grow(114u, wide(p.y)); grow(116u, wide(p.z));
+    for (var v = 0u; v < P(4u); v = v + 1u) { grow(64u + 8u * v, wide(across(v, p))); }
+  }
+}
+fn normalAt(v : u32) -> vec3<f32> {
+  let s = slotOf(placeOf(v), false);
+  let n = vec3<f32>(f32(bitcast<i32>(P(s + 1u))), f32(bitcast<i32>(P(s + 2u))), f32(bitcast<i32>(P(s + 3u))));
+  return n / max(length(n), 1.0e-9);
+}
+
+fn seenAt(v : u32, x : i32, y : i32) -> vec3<f32> { return unpack4x8unorm(A[(P(5u) >> 2u) + nPix() + v * sheet() + u32(y) * side() + u32(x)]).rgb; }
+fn offGround(v : u32, x : i32, y : i32) -> f32 { let d = abs(seenAt(v, x, y) - seenAt(v, 0, 0)); return d.x + d.y + d.z; }
+fn figure(v : u32, x : i32, y : i32) -> bool {
+  let e = i32(side());
+  if (x < 6 || y < 6 || x >= e - 6 || y >= e - 6) { return false; }
+  let d = offGround(v, x, y);
+  if (d > 0.1765) { return true; }
+  if (d < 0.02) { return false; }
+  let r = oSpan() + 4u * (v * side() + u32(y)); let c = oSpan() + 4u * (v * side() + u32(x)) + 2u;
+  return x > i32(TOP - max(P(r), 1u)) && x < i32(P(r + 1u)) && y > i32(TOP - max(P(c), 1u)) && y < i32(P(c + 1u));
+}
+// 2: from where to where the clear part of the figure reaches in every row and column; pale cloth within it is figure too
+fn passSpan(i : u32) {
+  let v = i / sheet(); let j = i % sheet(); let x = j % side(); let y = j / side(); let e = side() - 6u;
+  if (x < 6u || y < 6u || x >= e || y >= e || offGround(v, i32(x), i32(y)) <= 0.1765) { return; }
+  grow(oSpan() + 4u * (v * side() + y), x); grow(oSpan() + 4u * (v * side() + x) + 2u, y);
+}
+// 3: how far the ground is along the row, up to 26; and where the figure stands in its view
+fn passRow(i : u32) {
+  let v = i / sheet(); let j = i % sheet(); let x = i32(j % side()); let y = i32(j / side());
+  if (!figure(v, x, y)) { return; }
+  grow(66u + 8u * v, u32(x)); grow(68u + 8u * v, u32(y));
+  var r = 26;
+  for (var d = 1; d < 26; d = d + 1) { if (!figure(v, x - d, y) || !figure(v, x + d, y)) { r = d; break; } }
+  atomicStore(&B[oRow() + i], u32(r));
+}
+// 4: how far the ground is at all
+fn passFar(i : u32) {
+  let j = i % sheet(); let y = i32(j / side());
+  var r = i32(P(oRow() + i));
+  for (var d = 1; d < r; d = d + 1) {
+    if (y - d >= 0) { r = min(r, d + i32(P(oRow() + i - u32(d) * side()))); }
+    if (y + d < i32(side())) { r = min(r, d + i32(P(oRow() + i + u32(d) * side()))); }
+  }
+  atomicStore(&B[oFar() + i], u32(r));
+}
+
+// a place in the view: x, y in pixels, z towards the eye
+fn into(v : u32, p : vec3<f32>) -> vec3<f32> {
+  let m = 64u + 8u * v;
+  let x0 = f32(TOP - P(m + 2u)); let x1 = f32(P(m + 3u)); let y0 = f32(TOP - P(m + 4u)); let y1 = f32(P(m + 5u));
+  return vec3<f32>(x0 + (across(v, p) - low(m)) * (x1 - x0) / max(high(m) - low(m), 1.0e-6), y1 - (p.y - low(114u)) * (y1 - y0) / max(high(114u) - low(114u), 1.0e-6), toward(v, p));
+}
+fn depth(z : f32) -> u32 { return u32(clamp(z + 16.0, 0.0, 32.0) * 100000000.0); }
+// 5: what each view sees first
+fn passDepth(t : u32) {
+  for (var v = 0u; v < P(4u); v = v + 1u) {
+    let a = into(v, placeOf(corner(3u * t))); let b = into(v, placeOf(corner(3u * t + 1u))); let c = into(v, placeOf(corner(3u * t + 2u)));
+    let area = cross2(b.xy - a.xy, c.xy - a.xy);
+    if (abs(area) < 1.0e-9) { continue; }
+    let lo = vec2<i32>(max(floor(min(a.xy, min(b.xy, c.xy))), vec2<f32>(0.0)));
+    let hi = vec2<i32>(min(ceil(max(a.xy, max(b.xy, c.xy))), vec2<f32>(f32(side()) - 1.0)));
+    for (var y = lo.y; y <= hi.y; y = y + 1) {
+      for (var x = lo.x; x <= hi.x; x = x + 1) {
+        let q = vec2<f32>(f32(x), f32(y)) - a.xy;
+        let s = cross2(q, c.xy - a.xy) / area; let r = cross2(b.xy - a.xy, q) / area;
+        if (s < -0.02 || r < -0.02 || s + r > 1.02) { continue; }
+        atomicMax(&B[oDepth() + v * sheet() + u32(y) * side() + u32(x)], depth(a.z * (1.0 - s - r) + b.z * s + c.z * r));
+      }
+    }
+  }
+}
+
+fn cellOf(p : vec3<f32>) -> vec3<i32> { return vec3<i32>(floor((p - vec3<f32>(low(112u), low(114u), low(116u))) * 40.0 / max(extent(), 1.0e-6))) + vec3<i32>(3); }
+fn cellAt(c : vec3<i32>) -> u32 { return oCell() + 4u * (u32(c.x) + CELLS * (u32(c.y) + CELLS * u32(c.z))); }
+// 6: what the views say about every texel; a leading view goes before the others
+fn passTexel(t : u32) {
+  let i = vec3<u32>(corner(3u * t), corner(3u * t + 1u), corner(3u * t + 2u));
+  let a = uvOf(i.x); let b = uvOf(i.y); let c = uvOf(i.z);
+  let area = cross2(b - a, c - a);
+  if (abs(area) < 1.0e-9) { return; }
+  let pa = placeOf(i.x); let pb = placeOf(i.y); let pc = placeOf(i.z);
+  let na = normalAt(i.x); let nb = normalAt(i.y); let nc = normalAt(i.z);
+  let lo = vec2<i32>(max(floor(min(a, min(b, c)) - 0.5), vec2<f32>(0.0)));
+  let hi = vec2<i32>(min(ceil(max(a, max(b, c))), vec2<f32>(f32(P(1u)) - 1.0, f32(P(2u)) - 1.0)));
+  for (var y = lo.y; y <= hi.y; y = y + 1) {
+    for (var x = lo.x; x <= hi.x; x = x + 1) {
+      let q = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5) - a;
+      let s = cross2(q, c - a) / area; let r = cross2(b - a, q) / area;
+      if (s < -0.02 || r < -0.02 || s + r > 1.02) { continue; }
+      let p = pa * (1.0 - s - r) + pb * s + pc * r;
+      let n = normalize(na * (1.0 - s - r) + nb * s + nc * r + vec3<f32>(0.0, 1.0e-9, 0.0));
+      var sum = vec3<f32>(0.0); var all = 0.0; var led = 0.0;
+      for (var turn = 0u; turn < 2u; turn = turn + 1u) {
+        let lead = 1u - turn;
+        for (var v = 0u; v < P(4u); v = v + 1u) {
+          if (P(17u + 2u * v) != lead) { continue; }
+          let facing = toward(v, n);
+          if (facing < 0.12) { continue; }
+          let e = into(v, p); let ex = i32(round_(e.x)); let ey = i32(round_(e.y)); let top = i32(side()) - 1;
+          if (ex < 1 || ey < 1 || ex >= top || ey >= top) { continue; }
+          let o = v * sheet() + u32(ey) * side() + u32(ex);
+          if (f32(P(oDepth() + o)) / 100000000.0 - 16.0 - e.z > 0.012 * extent()) { continue; }
+          let rim = clamp((f32(P(oFar() + o)) - 9.0) / 16.0, 0.0, 1.0);
+          var w = facing * facing * rim * (1.0 - led);
+          if (lead == 1u) { led = max(led, smoothstep(0.28, 0.48, facing) * rim); w = smoothstep(0.18, 0.48, facing) * rim; }
+          sum = sum + w * seenAt(v, ex, ey); all = all + w;
+        }
+      }
+      let at = oTexel() + 2u * (u32(y) * P(1u) + u32(x));
+      let g = clamp(cellOf(p), vec3<i32>(0), vec3<i32>(47));
+      atomicStore(&B[at], pack4x8unorm(vec4<f32>(sum / max(all, 1.0e-6), min(1.0, all / 0.05))));
+      atomicStore(&B[at + 1u], cellAt(g) - oCell() + 1u);
+    }
+  }
+}
+fn round_(x : f32) -> f32 { return floor(x + 0.5); }
+
+// 7: the painted colours by place, for what nobody saw
+fn passCell(i : u32) {
+  let c = P(oTexel() + 2u * i + 1u); let k = P(oTexel() + 2u * i);
+  if (c == 0u || (k >> 24u) < 255u) { return; }
+  let at = oCell() + c - 1u;
+  atomicAdd(&B[at], k & 255u); atomicAdd(&B[at + 1u], (k >> 8u) & 255u); atomicAdd(&B[at + 2u], (k >> 16u) & 255u); atomicAdd(&B[at + 3u], 1u);
+}
+
+fn finalOf(i : u32) -> u32 {
+  let own = unpack4x8unorm(A[(P(5u) >> 2u) + i]);
+  let k = unpack4x8unorm(P(oTexel() + 2u * i));
+  if (k.a >= 1.0) { return pack4x8unorm(vec4<f32>(k.rgb, own.a)); }
+  if (max(own.r, max(own.g, own.b)) >= 0.094) { return pack4x8unorm(vec4<f32>(mix(own.rgb, k.rgb, k.a), own.a)); }
+  let c = (P(oTexel() + 2u * i + 1u) - 1u) / 4u;
+  let g = vec3<i32>(vec3<u32>(c % CELLS, (c / CELLS) % CELLS, c / (CELLS * CELLS)));
+  for (var r = 1; r < 7; r = r + 1) {
+    var z = vec4<f32>(0.0);
+    for (var u = -r; u <= r; u = u + 1) { for (var v = -r; v <= r; v = v + 1) { for (var w = -r; w <= r; w = w + 1) {
+      let h = g + vec3<i32>(u, v, w);
+      if (any(h < vec3<i32>(0)) || any(h > vec3<i32>(47))) { continue; }
+      let at = cellAt(h);
+      if (P(at + 3u) == 0u) { continue; }
+      z = z + vec4<f32>(f32(P(at)), f32(P(at + 1u)), f32(P(at + 2u)), f32(P(at + 3u))) / f32(1 + u * u + v * v + w * w);
+    } } }
+    if (z.w > 4.0) { return pack4x8unorm(vec4<f32>(mix(z.rgb / (255.0 * z.w), k.rgb, k.a), own.a)); }
+  }
+  return pack4x8unorm(vec4<f32>(mix(own.rgb, k.rgb, k.a), own.a));
+}
+// 8: the picture; a texel of no triangle takes the nearest one that has a colour
+fn passOut(i : u32) {
+  if (i == 0u) {
+    var seen = 0u; var used = 0u;
+    for (var j = 0u; j < nPix(); j = j + 16u) { if (P(oTexel() + 2u * j + 1u) != 0u) { used = used + 1u; if ((P(oTexel() + 2u * j) >> 24u) == 255u) { seen = seen + 1u; } } }
+    O[nPix()] = seen; O[nPix() + 1u] = used;
+  }
+  if (P(oTexel() + 2u * i + 1u) != 0u) { O[i] = finalOf(i); return; }
+  let x = i32(i % P(1u)); let y = i32(i / P(1u));
+  var best = 1000; var near = 0u;
+  for (var v = -6; v <= 6; v = v + 1) {
+    for (var u = -6; u <= 6; u = u + 1) {
+      let d = u * u + v * v;
+      if (d >= best || x + u < 0 || y + v < 0 || x + u >= i32(P(1u)) || y + v >= i32(P(2u))) { continue; }
+      let j = u32(y + v) * P(1u) + u32(x + u);
+      if (P(oTexel() + 2u * j + 1u) != 0u) { best = d; near = j; }
+    }
+  }
+  if (best == 1000) { O[i] = A[(P(5u) >> 2u) + i]; return; }
+  O[i] = finalOf(near);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u); let pix = P(4u) * sheet();
+  if (pass_ == 1u) { for (var t = gid.x; t < P(3u); t = t + st) { passShape(t); } }
+  if (pass_ == 2u) { for (var i = gid.x; i < pix; i = i + st) { passSpan(i); } }
+  if (pass_ == 3u) { for (var i = gid.x; i < pix; i = i + st) { passRow(i); } }
+  if (pass_ == 4u) { for (var i = gid.x; i < pix; i = i + st) { passFar(i); } }
+  if (pass_ == 5u) { for (var t = gid.x; t < P(3u); t = t + st) { passDepth(t); } }
+  if (pass_ == 6u) { for (var t = gid.x; t < P(3u); t = t + st) { passTexel(t); } }
+  if (pass_ == 7u) { for (var i = gid.x; i < nPix(); i = i + st) { passCell(i); } }
+  if (pass_ == 8u) { for (var i = gid.x; i < nPix(); i = i + st) { passOut(i); } }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshPhoto.MP_OPEN -> GPU_OPEN
+      MeshPhoto.MP_RUN -> GPU_RUN
+      MeshPhoto.MP_STEP -> GPU_STEP
+      MeshPhoto.MP_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshPhotoPage -> MeshPhoto, Gpu
+}
