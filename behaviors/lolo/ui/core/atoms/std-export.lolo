@@ -1,7 +1,7 @@
 app std-export [
   version: "3.0.0",
   locales: [en, ar, sl],
-  description: "std-export — a dropdown format menu (CSV/XLSX/PDF defaults; caller can override via config.formats). Picking an entry fires the internal EXPORT_PICKED (each formats[].event); the menu trait answers by emitting EXPORT_REQUESTED { itemId, label } on the bus — itemId is the picked format id; host or sibling orbital generates the file. A format entry may carry `url`: the menu then downloads that file directly on pick (gesture-driven; EXPORT_REQUESTED still emits) — used for pre-baked artifacts like sprite sheets. tileId is a static per-instance config value, not echoed in the click payload."
+  description: "std-export — a dropdown format menu (CSV/XLSX/PDF defaults; caller can override via config.formats). Picking an entry fires the internal EXPORT_PICKED (each formats[].event); the menu trait answers by emitting EXPORT_REQUESTED { itemId, label } on the bus — itemId is the picked format id; host or sibling orbital generates the file. A format entry may carry `url`: the menu then downloads that file directly on pick (gesture-driven; EXPORT_REQUESTED still emits) — used for pre-baked artifacts like sprite sheets. tileId is a static per-instance config value, not echoed in the click payload. The sibling ExportDrawer owns the download overlay: EXPORT_READY { file } shows the file a consumer built, in a modal drawer, so the menu in main is never repainted."
 ]
 orbital ExportOrbital {
     uses Menu from "std/behaviors/ui-menu"
@@ -10,6 +10,7 @@ orbital ExportOrbital {
 
   entity ExportPanel [runtime] {
     id : string!
+    exportFile : file? = null
   }
 
   trait Menu1 = Menu.traits.MenuRender -> ExportPanel {
@@ -85,5 +86,40 @@ orbital ExportOrbital {
     }
   }
 
-  page "/exports/menu" as ExportMenuPage -> ExportMenu, Menu1 [access: public]
+  trait ExportDrawer -> ExportPanel [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui modal null)
+      EXPORT_READY -> idle
+        (set @entity.exportFile ?file)
+        (render-ui modal { type: drawer, isOpen: true, position: right, title: @config.title, closeEvent: EXPORT_CLOSED, children: [{ type: detail-panel, entity: @entity, fields: [{ name: "exportFile", label: (i18n/t "download") }], showActions: false, surface: none }] })
+      EXPORT_CLOSED -> idle
+        (render-ui modal null)
+    }
+
+    listens {
+      EXPORT_READY {
+        file : file!
+      }
+        @description "The requested file was built; the drawer offers it for download."
+        @synonyms "export ready, file built"
+        @tier "domain"
+      EXPORT_CLOSED
+        @description "The download drawer was closed."
+        @synonyms "close, dismiss"
+        @tier "presentation"
+    }
+
+    config {
+      title : string = (i18n/t "export")
+        @label "Drawer title"
+        @description "Heading of the download drawer."
+        @synonyms "download panel title, export drawer heading"
+        @tier "presentation"
+    }
+  }
+
+  page "/exports/menu" as ExportMenuPage -> ExportMenu, Menu1, ExportDrawer [access: public]
 }
