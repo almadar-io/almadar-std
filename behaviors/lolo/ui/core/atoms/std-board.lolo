@@ -998,11 +998,11 @@ orbital BoardOrbital {
               type: button
               variant: ghost
             }, { name: credit-card, size: lg, type: icon }, {
-              content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardTitleBinding))) "")
+              content: (if (validate/required @entity.currentRow) (default (array/first (array/map [@entity.currentRow] (fn item @config.cardTitleBinding))) "") "")
               type: typography
               variant: h3
             }, {
-              label: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "")
+              label: (if (validate/required @entity.currentRow) (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "") "")
               type: badge
               variant: primary
             }]
@@ -1017,7 +1017,7 @@ orbital BoardOrbital {
                 type: typography
                 variant: caption
               }, {
-                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardDescriptionBinding))) "")
+                content: (if (validate/required @entity.currentRow) (default (array/first (array/map [@entity.currentRow] (fn item @config.cardDescriptionBinding))) "") "")
                 type: typography
                 variant: body
               }, { type: divider }, {
@@ -1026,7 +1026,7 @@ orbital BoardOrbital {
                 type: typography
                 variant: caption
               }, {
-                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardNotesBinding))) "")
+                content: (if (validate/required @entity.currentRow) (default (array/first (array/map [@entity.currentRow] (fn item @config.cardNotesBinding))) "") "")
                 type: typography
                 variant: body
               }]
@@ -1040,7 +1040,7 @@ orbital BoardOrbital {
             action: MOVE_PICKED
             label: (i18n/t "moveToStage")
             placeholder: (i18n/t "pickAStage")
-            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) ""))))
+            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value (if (validate/required @entity.currentRow) (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "") ""))))
             type: select
           }, @config.cardActionsContent]
           direction: vertical
