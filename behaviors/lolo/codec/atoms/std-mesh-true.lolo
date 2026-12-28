@@ -1,7 +1,7 @@
 app std-mesh-true [
   version: "1.0.0",
   gpu: { "device:536870912": [open, compute, readback] },
-  description: "std-mesh-true — gives a model the proportions of the drawings it was made after, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often comes out squeezed: a chin too high, a face too narrow or too flat. MESH_TRUE { tag, glb, side, front, left, marks } takes a .glb (one mesh, its first primitive with POSITION as tight floats, standing upright within 8 units of its origin), the figure drawn from the front and from the side of its left hand, both on a plain ground, as raw 8-bit RGBA squares of side pixels, and up to 6 marks { model, drawing }: one place, such as the tip of the nose or the chin, by its height in shares of the whole, 0 at the top and 1 at the bottom, once on the model and once in the drawings, both rising. Every point moves up or down so that the marks meet, smoothly in between, and top and bottom stay where they are. Then every height gets the width of the front drawing and the depth and the lean of the side drawing, smoothly from height to height; below the last mark the correction of that mark goes on, because the cut end of a drawn neck is no measure. Answers MESH_TRUED { tag, data, wide, deep }, the model with only its points changed, and the mean factors of width and depth, or MESH_TRUE_FAILED { tag, message }. Normals in the file are not turned: smooth the model afterwards."
+  description: "std-mesh-true — gives a model the proportions of the drawings it was made after, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated model often comes out squeezed: a chin too high, a face too narrow or too flat. MESH_TRUE { tag, glb, side, front, left, marks, foot? } takes a .glb (one mesh, its first primitive with POSITION as tight floats, standing upright within 8 units of its origin), the figure drawn from the front and from the side of its left hand, both on a plain ground, as raw 8-bit RGBA squares of side pixels, and up to 6 marks { model, drawing }: one place, such as the tip of the nose or the chin, by its height in shares of the whole, 0 at the top and 1 at the bottom, once on the model and once in the drawings, both rising. foot is the height on the model, in its own units, where the drawings end, for a model that reaches lower than they do: the shares then count down to there, and what lies below keeps its height. Every point moves up or down so that the marks meet, smoothly in between, and top and bottom stay where they are. Then every height gets the width of the front drawing and the depth and the lean of the side drawing, smoothly from height to height; below the last mark the correction of that mark goes on, because the cut end of a drawn neck is no measure. Answers MESH_TRUED { tag, data, wide, deep }, the model with only its points changed, and the mean factors of width and depth, or MESH_TRUE_FAILED { tag, message }. Normals in the file are not turned: smooth the model afterwards."
 ]
 ;; @capabilities "correct the proportions of a generated 3d model from its drawings, reshape a head to its turnaround, fix a squashed face, fit a model to front and side view"
 
@@ -57,7 +57,7 @@ orbital MtOrbital {
                   (if (> (array/len ?marks) 6) "marks: at most 6"
                   (if (array/some (array/range 1 (array/len @marks)) (fn i (or (<= (object/get (default (array/nth @marks @i) { model: 0, drawing: 0 }) "model") (object/get (default (array/nth @marks (- @i 1)) { model: 0, drawing: 0 }) "model")) (<= (object/get (default (array/nth @marks @i) { model: 0, drawing: 0 }) "drawing") (object/get (default (array/nth @marks (- @i 1)) { model: 0, drawing: 0 }) "drawing"))))) "marks: both heights rise from mark to mark, between 0 and 1" "")))))
                 (set @entity.data (bytes/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?front, ?left]))
-                (set @entity.head (array/concat [@a.count, @entity.from, (+ @pad (bytes/length @bin)), ?side, (array/len @marks), 0, 0] (array/flatten (array/map @marks (fn m [(math/round (* 1000000 @m.model)), (math/round (* 1000000 @m.drawing))]))))))))) 
+                (set @entity.head (array/concat [@a.count, @entity.from, (+ @pad (bytes/length @bin)), ?side, (array/len @marks), (if (= ?foot null) 0 (math/round (* 100000000 (+ 8 (default ?foot 0))))), 0] (array/flatten (array/map @marks (fn m [(math/round (* 1000000 @m.model)), (math/round (* 1000000 @m.drawing))]))))))))) 
         (emit MT_CHECKED { })
       MT_CHECKED -> idle when (!= @entity.err "")
         (set @entity.data (bytes/from-string ""))
@@ -104,7 +104,7 @@ orbital MtOrbital {
     }
 
     listens {
-      MESH_TRUE { tag : string!, glb : bytes!, side : number!, front : bytes!, left : bytes!, marks : [MtMark]! }
+      MESH_TRUE { tag : string!, glb : bytes!, side : number!, front : bytes!, left : bytes!, marks : [MtMark]!, foot : number? }
         @description "Give this model the proportions of these drawings."
         @synonyms "correct proportions, reshape to reference, fit mesh to silhouette, fix a squashed face"
       Gpu.GPU_OPENED -> MT_OPENED
@@ -138,7 +138,7 @@ fn point(i : u32) -> vec3<f32> { let o = (P(2u) >> 2u) + 3u * i; return vec3<f32
 fn grow(at : u32, x : f32) { let q = u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); atomicMax(&B[at], TOP - q); atomicMax(&B[at + 1u], q); }
 fn low(at : u32) -> f32 { return f32(TOP - P(at)) / 100000000.0 - 8.0; }
 fn high(at : u32) -> f32 { return f32(P(at + 1u)) / 100000000.0 - 8.0; }
-fn tall() -> f32 { return max(high(32u) - low(32u), 1.0e-6); }
+fn tall() -> f32 { let ends = select(low(32u), f32(P(6u)) / 100000000.0 - 8.0, P(6u) != 0u); return max(high(32u) - ends, 1.0e-6); }
 fn mx(i : u32) -> f32 { return f32(P(8u + 2u * i)) * 1.0e-6; }
 fn my(i : u32) -> f32 { return f32(P(9u + 2u * i)) * 1.0e-6; }
 fn rise(i : u32) -> f32 { return (my(i + 1u) - my(i)) / (mx(i + 1u) - mx(i)); }
@@ -149,6 +149,7 @@ fn slope(i : u32) -> f32 {
 }
 // the height in the drawing of a height on the model: through the marks, smooth, never turning back
 fn meet(s : f32) -> f32 {
+  if (s >= 1.0) { return s; }
   var i = 0u;
   for (var k = 1u; k < marks() - 1u; k = k + 1u) { if (s > mx(k)) { i = k; } }
   let h = mx(i + 1u) - mx(i); let t = clamp((s - mx(i)) / h, 0.0, 1.0); let t2 = t * t; let t3 = t2 * t;
@@ -185,22 +186,23 @@ fn drawn(v : u32, s : f32) -> vec2<f32> {
 // gains of a height: width, depth, the model's middle, the way of the middle to where the drawing has it
 fn put(at : u32, k : u32, g : vec4<f32>) { for (var c = 0u; c < 4u; c = c + 1u) { atomicStore(&B[at + 4u * k + c], bitcast<u32>(g[c])); } }
 fn gain(at : u32, k : u32) -> vec4<f32> { return vec4<f32>(F(at + 4u * k), F(at + 4u * k + 1u), F(at + 4u * k + 2u), F(at + 4u * k + 3u)); }
-fn hold() -> u32 { if (marks() < 3u) { return ROWS - 1u; } return min(ROWS - 1u, u32(my(marks() - 2u) * f32(ROWS))); }
+fn hold() -> u32 { if (marks() < 3u) { return ROWS - 1u; } return clamp(u32(my(marks() - 2u) * f32(ROWS)), 7u, ROWS - 1u) - 3u; }
 // 4: raw gains of each height
 fn passGain(k : u32) {
   let s = (f32(k) + 0.5) / f32(ROWS); let at = 64u + 8u * k; let f = drawn(0u, s); let g = drawn(1u, s);
   let x = vec2<f32>(low(at), high(at)); let z = vec2<f32>(low(at + 2u), high(at + 2u));
   put(576u, k, vec4<f32>((f.y - f.x) / max(x.y - x.x, 1.0e-4), (g.y - g.x) / max(z.y - z.x, 1.0e-4), 0.5 * (z.x + z.y), -0.5 * (g.x + g.y) - 0.5 * (z.x + z.y)));
 }
-// 5: the same, smooth from height to height; the ragged top and what lies below the last mark take their neighbours'
+// 5: the same, smooth from height to height, and never far from the mean, because a braid or a brim sits a little higher or lower than drawn; the ragged top and what lies below the chin take their neighbours'
 fn passSmooth(k : u32) {
-  var lean = 0.0; let last = hold();
-  for (var i = 3u; i <= last; i = i + 1u) { lean = lean + gain(576u, i).w / f32(last - 2u); }
+  var mean = vec4<f32>(0.0); let last = hold();
+  for (var i = 3u; i <= last; i = i + 1u) { mean = mean + gain(576u, i) / f32(last - 2u); }
   var sum = vec4<f32>(0.0); var all = 0.0;
-  for (var i = -5; i <= 5; i = i + 1) {
-    let e = exp(-f32(i * i) / 6.0); sum = sum + e * gain(576u, u32(clamp(i32(k) + i, 3, i32(last)))); all = all + e;
+  for (var i = -9; i <= 9; i = i + 1) {
+    let e = exp(-f32(i * i) / 18.0); let h = gain(576u, u32(clamp(i32(k) + i, 3, i32(last))));
+    sum = sum + e * vec4<f32>(clamp(h.xy, 0.88 * mean.xy, 1.12 * mean.xy), h.z, clamp(h.w, mean.w - 0.03, mean.w + 0.03)); all = all + e;
   }
-  let g = sum / all; put(832u, k, vec4<f32>(g.xyz, g.w - lean));
+  let g = sum / all; put(832u, k, vec4<f32>(g.xyz, g.w - mean.w));
 }
 fn moved(i : u32) -> vec3<f32> {
   let q = stand(i); let u = clamp(q.y * f32(ROWS) - 0.5, 0.0, f32(ROWS) - 1.001); let k = u32(floor(u));
