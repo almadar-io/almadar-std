@@ -14,11 +14,11 @@ type TraceHop = { seq : number!, op : TraceOpId?, boot : string!, cause : TraceO
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
 type TraceBar = { seq : number!, kind : string!, offsetNs : number!, durNs : number! }
-type TraceBehaviorCell = { id : string!, behavior : string!, side : string!, ops : number!, failed : number!, slow : number!, tail : string!, worst : string!, worstNs : number!, detail : string! }
+type TraceBehaviorCell = { id : string!, behavior : string!, side : string!, ops : number!, failed : number!, slow : number!, tail : string!, worst : string!, worstNs : number!, detail : string!, since : string! }
 type TracePlace = { kind : string!, band : string!, column : string! }
 type TraceColumn = { band : string!, column : string!, title : string! }
-type TracePairRow = { pair : string!, from : string!, to : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
-type TraceLink = { id : string!, from : string!, to : string!, count : number!, totalNs : number!, total : number!, failed : number!, typical : string!, tail : string!, worst : string! }
+type TracePairRow = { pair : string!, from : string!, to : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number!, since : instant? }
+type TraceLink = { id : string!, from : string!, to : string!, count : number!, totalNs : number!, total : number!, failed : number!, typical : string!, tail : string!, worst : string!, since : string! }
 type TracePoint = { label : string!, timed : number!, ops : number!, failed : number!, slow : number!, p50 : number!, p99 : number! }
 type TraceRank = { name : string!, worstMs : number!, totalMs : number! }
 type TraceSlice = { label : string!, value : number! }
@@ -46,6 +46,7 @@ orbital LaunchpadTracesOrbital {
     side : "server" | "browser"!
     clientRef : string?
     bars : [TraceBar]
+    startedAt : instant?
   }
 
   expects entity TraceFigure [persistent] {
@@ -65,6 +66,7 @@ orbital LaunchpadTracesOrbital {
     errors : Map string number!
     otherErrors : number!
     lastAt : instant
+    since : instant?
   }
 
   expects entity TraceBehavior [persistent] {
@@ -84,6 +86,7 @@ orbital LaunchpadTracesOrbital {
     origins : number?
     worstEvent : string?
     worstEventNs : number?
+    since : instant?
   }
 
   expects entity TraceEdge [persistent] {
@@ -98,6 +101,7 @@ orbital LaunchpadTracesOrbital {
     worstNs : number!
     buckets : [number]!
     failed : number!
+    since : instant?
   }
 
   expects entity TraceMinute [persistent] {
@@ -506,15 +510,15 @@ orbital LaunchpadTracesOrbital {
                       (let ((cell : TraceBehaviorCell { id: @name, behavior: @name, side: @r.side, ops: @r.ops, failed: @r.failed, slow: @r.slow,
                           tail: (if (= @r.timed 0) "not timed" (str/concat "<= " (/ (math/round (/ @r.p99Ns 10000)) 100) " ms")),
                           worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms"), worstNs: @r.worstNs,
-                          detail: (if (array/some @own (fn w (!= (default @w.detail true) false))) "" "summary only") }))
+                          detail: (if (array/some @own (fn w (!= (default @w.detail true) false))) "" "summary only"), since: (if (== @r.since null) "not recorded" (time/format (default @r.since @now) "YYYY-MM-DD HH:mm")) }))
                         @cell))))) "worstNs" "desc"),
-                columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "side", field: "side", label: "Side" }, { key: "ops", field: "ops", label: "Operations" }, { key: "failed", field: "failed", label: "Failed" }, { key: "slow", field: "slow", label: "Slow" }, { key: "tail", field: "tail", label: "Tail (p99)" }, { key: "worst", field: "worst", label: "Worst" }, { key: "detail", field: "detail", label: "Detail" }] })]
+                columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "side", field: "side", label: "Side" }, { key: "ops", field: "ops", label: "Operations" }, { key: "failed", field: "failed", label: "Failed" }, { key: "slow", field: "slow", label: "Slow" }, { key: "tail", field: "tail", label: "Tail (p99)" }, { key: "worst", field: "worst", label: "Worst" }, { key: "detail", field: "detail", label: "Detail" }, { key: "since", field: "since", label: "Since" }] })]
             []) },
           { type: stack, direction: vertical, gap: md, children: (if (and (array/some @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (not (array/some @entity.behaviors (fn b (and (= @b.behavior @entity.behavior) (!= (default @b.detail true) false))))))
             (array/concat
               (array/map (array/sort (array/filter @entity.behaviors (fn b (= @b.behavior @entity.behavior))) "side" "desc") (fn b
                 { type: typography, variant: body2, content: (str/concat @b.side " · " @b.ops " operations · " @b.failed " failed · " @b.slow " slow · worst " (/ (math/round (/ @b.worstNs 10000)) 100) " ms · p99 <= " (/ (math/round (/ @b.p99Ns 10000)) 100) " ms · " (default @b.origins 0) " without a trait"
-                  (if (= (default @b.worstEvent "") "") "" (str/concat " · worst event " (default @b.worstEvent "") " " (/ (math/round (/ (default @b.worstEventNs 0) 10000)) 100) " ms"))) }))
+                  (if (= (default @b.worstEvent "") "") "" (str/concat " · worst event " (default @b.worstEvent "") " " (/ (math/round (/ (default @b.worstEventNs 0) 10000)) 100) " ms")) " · since " (if (== @b.since null) "not recorded" (time/format (default @b.since @now) "YYYY-MM-DD HH:mm"))) }))
               [{ type: typography, variant: caption, color: muted, content: (str/concat "Its detail left when " @config.detailBehaviors " newer behaviors were traced.") }])
             []) },
           { type: stack, direction: vertical, gap: none, children: (if (or (= @entity.behavior "") (and (array/some @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (not (array/some @entity.behaviors (fn b (and (= @b.behavior @entity.behavior) (!= (default @b.detail true) false)))))))
@@ -534,7 +538,7 @@ orbital LaunchpadTracesOrbital {
                           (array/map @shownDeps (fn sd
                             (let ((cells : [TracePairRow] (array/map (array/filter @entity.edges (fn ed (and (= @ed.behavior @entity.behavior) (= @ed.side @sd) (!= @ed.kind "kernel-stage")))) (fn ed
                                     (let ((target : string (if (= @ed.to "browser") "frames" @ed.to)))
-                                      (let ((cell : TracePairRow { pair: (str/concat @ed.from "|" @target), from: @ed.from, to: @target, count: @ed.count, totalNs: @ed.totalNs, worstNs: @ed.worstNs, buckets: @ed.buckets, failed: @ed.failed }))
+                                      (let ((cell : TracePairRow { pair: (str/concat @ed.from "|" @target), from: @ed.from, to: @target, count: @ed.count, totalNs: @ed.totalNs, worstNs: @ed.worstNs, buckets: @ed.buckets, failed: @ed.failed, since: @ed.since }))
                                         @cell))))))
                               (let ((pairs : Map string [TracePairRow] (array/groupBy @cells "pair")))
                                 (let ((links : [TraceLink] (array/sort (array/map (object/keys @pairs) (fn pk
@@ -551,14 +555,14 @@ orbital LaunchpadTracesOrbital {
                                                     failed: (array/sum (array/map @mine (fn c @c.failed))),
                                                     typical: (if (= @timed 0) "not timed" (if (< @mid (array/len @config.bucketsMs)) (str/concat "up to " (default (array/nth @config.bucketsMs @mid) 0) " ms") (str/concat "over " (default (array/nth @config.bucketsMs (- @mid 1)) 0) " ms"))),
                                                     tail: (if (= @timed 0) "" (if (< @top (array/len @config.bucketsMs)) (str/concat "up to " (default (array/nth @config.bucketsMs @top) 0) " ms") (str/concat "over " (default (array/nth @config.bucketsMs (- @top 1)) 0) " ms"))),
-                                                    worst: (str/concat (/ (math/round (/ @worstNs 10000)) 100) " ms") }))
+                                                    worst: (str/concat (/ (math/round (/ @worstNs 10000)) 100) " ms"), since: (if (array/some @mine (fn c (== @c.since null))) "not recorded" (time/format (default (let ((earliest (array/first (array/sort @mine "since" "asc")))) @earliest.since) @now) "YYYY-MM-DD HH:mm")) }))
                                                   @link)))))))
                                         "totalNs" "desc")))
                                   { type: stack, direction: vertical, gap: sm, children: [
                                     { type: typography, variant: h4, weight: semibold, content: (str/concat "Dependencies · " @sd) },
                                     { type: stack, direction: vertical, gap: none, children: (if (= (array/len @links) 0) [{ type: typography, variant: caption, color: muted, content: "No dependency is recorded" }] []) },
                                     { type: stack, direction: vertical, gap: none, children: (if (= (array/len @links) 0) [] [{ type: table-view, look: dense, itemClickEvent: DEPENDENCY_PICKED, entity: @links,
-                                        columns: [{ key: "from", field: "from", label: "From" }, { key: "to", field: "to", label: "To" }, { key: "count", field: "count", label: "Calls", format: number, align: right }, { key: "typical", field: "typical", label: "Typical", align: right }, { key: "tail", field: "tail", label: "p99", align: right }, { key: "worst", field: "worst", label: "Worst", align: right }, { key: "total", field: "total", label: "Total (ms)", format: number, align: right }, { key: "failed", field: "failed", label: "Failed", format: number, emptyOnZero: true, align: right }] }]) }
+                                        columns: [{ key: "from", field: "from", label: "From" }, { key: "to", field: "to", label: "To" }, { key: "count", field: "count", label: "Calls", format: number, align: right }, { key: "typical", field: "typical", label: "Typical", align: right }, { key: "tail", field: "tail", label: "p99", align: right }, { key: "worst", field: "worst", label: "Worst", align: right }, { key: "total", field: "total", label: "Total (ms)", format: number, align: right }, { key: "failed", field: "failed", label: "Failed", format: number, emptyOnZero: true, align: right }, { key: "since", field: "since", label: "Since" }] }]) }
                                   ] }))))))) },
                       { type: simple-grid, minChildWidth: 360, maxCols: 2, gap: md, children: (let ((chartSides : [string] (array/filter ["server", "browser"] (fn sd (or (array/some @entity.minutes (fn mm (and (= @mm.behavior @entity.behavior) (= @mm.side @sd)))) (array/some @entity.figures (fn ff (and (= @ff.behavior @entity.behavior) (= @ff.side @sd)))))))))
                         (let ((shownCharts : [string] (if (= (array/len @chartSides) 0) ["server"] @chartSides))
@@ -597,7 +601,7 @@ orbital LaunchpadTracesOrbital {
                                           (fn sl (> @sl.value 0)))))
                                     { type: stack, direction: vertical, gap: md, children: [
                                       { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
-                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Latency distribution (ms) · " @sd) },
+                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Latency distribution (ms) · " @sd (if (= (array/len @whole) 0) "" (if (array/some @whole (fn ff (== @ff.since null))) " · since not recorded" (let ((oldest (array/first (array/sort @whole "since" "asc")))) (str/concat " · since " (time/format (default @oldest.since @now) "YYYY-MM-DD HH:mm")))))) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/sum @dist) 0) [{ type: typography, variant: caption, color: muted, content: "No timed operation is recorded" }] []) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/sum @dist) 0) [] [{ type: chart, look: "bar-vertical", showLegend: false, height: 180, data: (array/map (array/range (array/len @dist)) (fn j { label: (default (array/nth @bounds @j) ""), value: (default (array/nth @dist @j) 0) })) }]) }
                                       ] }] },
@@ -621,19 +625,19 @@ orbital LaunchpadTracesOrbital {
                                           { name: "slow", data: (array/map @recent (fn pt { label: @pt.label, value: @pt.slow })) }] }]) }
                                       ] }] },
                                       { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
-                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Slowest traits and events, worst time (ms) · " @sd) },
+                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Slowest traits and events, worst time (ms) · " @sd (if (= (array/len @parts) 0) "" (if (array/some @parts (fn ff (== @ff.since null))) " · since not recorded" (let ((oldest (array/first (array/sort @parts "since" "asc")))) (str/concat " · since " (time/format (default @oldest.since @now) "YYYY-MM-DD HH:mm")))))) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @worstTop) 0) [{ type: typography, variant: caption, color: muted, content: "No trait or event figure is kept" }] []) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @worstTop) 0) [] [{ type: chart, look: "bar-horizontal", showLegend: false, height: (+ 40 (* 26 (array/len @worstTop))), data: (array/map (array/range (array/len @worstTop)) (fn i { label: (str/concat "#" (+ @i 1)), value: (default (array/nth (array/map @worstTop (fn r @r.worstMs)) @i) 0) })) }]) },
                                         { type: stack, direction: vertical, gap: xs, children: (array/map (array/range (array/len @worstTop)) (fn i { type: typography, variant: caption, content: (str/concat "#" (+ @i 1) " " (default (array/nth (array/map @worstTop (fn r @r.name)) @i) "") " · " (default (array/nth (array/map @worstTop (fn r @r.worstMs)) @i) 0) " ms") })) }
                                       ] }] },
                                       { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
-                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Slowest traits and events, total time (ms) · " @sd) },
+                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Slowest traits and events, total time (ms) · " @sd (if (= (array/len @parts) 0) "" (if (array/some @parts (fn ff (== @ff.since null))) " · since not recorded" (let ((oldest (array/first (array/sort @parts "since" "asc")))) (str/concat " · since " (time/format (default @oldest.since @now) "YYYY-MM-DD HH:mm")))))) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @totalTop) 0) [{ type: typography, variant: caption, color: muted, content: "No trait or event figure is kept" }] []) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @totalTop) 0) [] [{ type: chart, look: "bar-horizontal", showLegend: false, height: (+ 40 (* 26 (array/len @totalTop))), data: (array/map (array/range (array/len @totalTop)) (fn i { label: (str/concat "#" (+ @i 1)), value: (default (array/nth (array/map @totalTop (fn r @r.totalMs)) @i) 0) })) }]) },
                                         { type: stack, direction: vertical, gap: xs, children: (array/map (array/range (array/len @totalTop)) (fn i { type: typography, variant: caption, content: (str/concat "#" (+ @i 1) " " (default (array/nth (array/map @totalTop (fn r @r.name)) @i) "") " · " (default (array/nth (array/map @totalTop (fn r @r.totalMs)) @i) 0) " ms") })) }
                                       ] }] },
                                       { type: card, children: [{ type: stack, direction: vertical, gap: sm, children: [
-                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Where the time goes (ms per layer) · " @sd) },
+                                        { type: typography, variant: body, weight: semibold, content: (str/concat "Where the time goes (ms per layer) · " @sd (if (array/some @own (fn b (and (= @b.side @sd) (== @b.since null)))) " · since not recorded" (str/join (array/map (array/filter @own (fn b (= @b.side @sd))) (fn b (str/concat " · since " (time/format (default @b.since @now) "YYYY-MM-DD HH:mm")))) ""))) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @shares) 0) [{ type: typography, variant: caption, color: muted, content: "No layer time is recorded" }] []) },
                                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @shares) 0) [] [{ type: chart, look: "donut", height: 200, data: @shares }]) },
                                         { type: typography, variant: caption, color: muted, content: "Layers overlap: a step's time includes its effects and their dependencies." }
@@ -796,7 +800,8 @@ orbital LaunchpadTracesOrbital {
                                            { type: typography, variant: caption, color: muted, content: (str/concat "count " @f.count) },
                                            { type: typography, variant: caption, color: muted, content: (str/concat "typical " (if (= @f.timed 0) "untimed" (if (< @mid (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @mid) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @mid 1)) 0) "ms")))) },
                                            { type: typography, variant: caption, color: muted, content: (str/concat "tail " (if (= @f.timed 0) "untimed" (if (< @top (array/len @config.bucketsMs)) (str/concat "<=" (default (array/nth @config.bucketsMs @top) 0) "ms") (str/concat ">" (default (array/nth @config.bucketsMs (- @top 1)) 0) "ms")))) },
-                                           { type: typography, variant: caption, color: muted, content: (str/concat "worst " (/ (math/round (/ @f.maxNs 10000)) 100) " ms") }
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "worst " (/ (math/round (/ @f.maxNs 10000)) 100) " ms") },
+                                           { type: typography, variant: caption, color: muted, content: (str/concat "since " (if (== @f.since null) "not recorded" (time/format (default @f.since @now) "YYYY-MM-DD HH:mm"))) }
                                          ] }))) } }]))
                               (array/map @ranked (fn g
                               { id: @g.id, title: (str/concat @g.title " · worst " (/ (math/round (/ @g.worst 10000)) 100) " ms"),
@@ -821,12 +826,13 @@ orbital LaunchpadTracesOrbital {
                                         [{ type: badge, size: sm, label: "browser", variant: "info" }]
                                         (if (or (> @f.slow 0) (> (array/len (object/keys @f.errors)) 0) (> @f.otherErrors 0))
                                           [{ type: badge, size: sm, variant: "danger", label: "flagged" }]
-                                          [])) }
+                                          [])) },
+                                      { type: typography, variant: caption, color: muted, content: (str/concat "since " (if (== @f.since null) "not recorded" (time/format (default @f.since @now) "YYYY-MM-DD HH:mm"))) }
                                     ] }))) } }))) })
                         ])))
                   (let ((totals (array/flatten (array/map (array/filter @entity.behaviors (fn b (= @b.behavior @entity.behavior))) (fn b
                           (array/map (array/filter (object/values @b.hops) (fn h (> @h.undeclared 0))) (fn h
-                            { id: (str/concat @b.side "|" @h.kind), kind: @h.kind, side: @b.side, count: @h.undeclared }))))))
+                            { id: (str/concat @b.side "|" @h.kind), kind: @h.kind, side: @b.side, count: @h.undeclared, since: (if (== @b.since null) "not recorded" (time/format (default @b.since @now) "YYYY-MM-DD HH:mm")) }))))))
                         (kept (array/flatten (array/map (array/filter @entity.ops (fn o (= @o.behavior @entity.behavior))) (fn o
                           (array/map (array/filter @o.hops (fn h (= @h.declaredBy.kind "none"))) (fn h
                             { key: (str/concat @h.kind "|" (default @h.trait "")), kind: @h.kind, trait: (default @h.trait "") })))))))
@@ -838,9 +844,13 @@ orbital LaunchpadTracesOrbital {
                         { type: stack, direction: vertical, gap: xs, children: (array/map (array/sort @totals "count" "desc") (fn t
                             { type: stack, direction: horizontal, justify: between, align: center, gap: sm, children: [
                               { type: typography, variant: body2, content: (str/concat @t.kind " · " @t.side) },
-                              { type: typography, variant: caption, color: muted, content: (str/concat "all recorded " @t.count) }
+                              { type: typography, variant: caption, color: muted, content: (str/concat "all recorded " @t.count " since " @t.since) }
                             ] })) },
-                        { type: typography, variant: body, weight: semibold, content: "By trait, in the kept operations" },
+                        { type: typography, variant: body, weight: semibold, content: (str/concat "By trait, in the kept operations"
+                          (let ((mine : [TraceOp] (array/filter @entity.ops (fn o (= @o.behavior @entity.behavior)))))
+                            (if (or (= (array/len @mine) 0) (array/some @mine (fn o (== @o.startedAt null)))) ""
+                              (let ((oldest (array/first (array/sort @mine "startedAt" "asc"))))
+                                (str/concat " since " (time/format (default @oldest.startedAt @now) "YYYY-MM-DD HH:mm")))))) },
                         { type: stack, direction: vertical, gap: none, children: (if (= (array/len @kept) 0)
                           [{ type: typography, variant: caption, color: muted, content: "No undeclared hop in the kept operations" }] []) },
                         { type: stack, direction: vertical, gap: xs, children: (array/map (array/sort (array/map (object/keys @byKey) (fn k

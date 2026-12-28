@@ -22,6 +22,7 @@ orbital TraceLayersOrbital {
     worstNs : number!
     buckets : [number]!
     failed : number!
+    since : instant?
   }
 
   entity TraceLayersPanel [runtime] {
@@ -66,7 +67,9 @@ orbital TraceLayersOrbital {
       TRACE_LAYERS_UNGOT -> idle
         (emit TRACE_LAYERS_UNREAD { error: (str/concat "kernel stages: " ?error) })
       TRACE_LAYERS_GOT -> idle when (or (= @entity.asked "") (not (array/some ?data (fn d (!= @d.behavior @entity.asked)))))
-        (emit TRACE_LAYERS_FOLDED { behavior: @entity.asked, rows: (let ((picked : string @entity.asked)
+        (emit TRACE_LAYERS_FOLDED { behavior: @entity.asked, since: (let ((summed : [TraceEdge] (array/filter ?data (fn e (and (= @e.kind "kernel-stage") (or (= @entity.asked "") (= @e.behavior @entity.asked)))))))
+              (let ((head : TraceEdge? (array/first (array/sort @summed "since" "asc"))))
+                (if (or (== @head null) (array/some @summed (fn e (== @e.since null)))) "not recorded" (time/format (default @head.since @now) "YYYY-MM-DD HH:mm")))), rows: (let ((picked : string @entity.asked)
               (stageEdges : [TraceEdge] (array/filter ?data (fn e (and (= @e.kind "kernel-stage") (!= @e.from "asks"))))))
           (let ((edges : [TraceEdge] (array/filter @stageEdges (fn e (or (= @picked "") (= @e.behavior @picked))))))
             (array/filter (array/map @config.layers (fn l
@@ -97,8 +100,9 @@ orbital TraceLayersOrbital {
       TRACE_LAYERS_FOLDED -> external {
         rows : [TraceLayerRow]!
         behavior : string!
+        since : string!
       }
-        @description "The layer rows of the folded edge rows."
+        @description "The layer rows of the folded edge rows, and since when their edges count."
         @tier "domain"
       TRACE_LAYERS_UNREAD -> external {
         error : string!
@@ -144,7 +148,7 @@ orbital TraceLayersOrbital {
                         { type: typography, variant: h4, weight: semibold, content: "Where the time goes" },
                         { type: typography, variant: body2, content: (str/concat @lead.layer " takes the most time. Typical " @lead.typical ", slowest " @lead.worst ", over " @lead.calls " recorded calls" (if (= @picked "") (str/concat ", mostly in " @lead.slowestIn) "") ".") },
                         { type: chart, look: "bar-horizontal", showLegend: false, showValues: true, xAxisLabel: "Total seconds", height: (* 28 (array/len @rows)), data: (array/map @rows (fn r { label: @r.layer, value: (/ (math/round (/ @r.totalNs 10000000)) 100), color: (if (= @r.id @lead.id) "var(--color-primary)" "var(--color-muted-foreground)") })) },
-                        { type: typography, variant: caption, color: muted, content: "Top is upstream. Seconds added up over every call on record, older visits and tests included; calls that ran at the same time each count in full. A wait includes the layers under it, so the bars overlap and do not add up." },
+                        { type: typography, variant: caption, color: muted, content: (str/concat "Top is upstream. Seconds added up since " ?since " over every call on record, older visits and tests included; calls that ran at the same time each count in full. A wait includes the layers under it, so the bars overlap and do not add up.") },
                         { type: table-view, look: dense, itemClickEvent: TRACE_LAYER_PICKED, entity: @rows,
                           columns: (array/concat
                             [{ key: "layer", field: "layer", label: "Layer", wrap: true, width: "minmax(10rem, 1.2fr)" },
@@ -171,6 +175,7 @@ orbital TraceLayersOrbital {
       TRACE_LAYERS_SHOW {
         rows : [TraceLayerRow]!
         behavior : string!
+        since : string!
       }
         @description "Draw these layer rows; an empty behavior means all behaviors."
       TRACE_LAYERS_CLEAR { }

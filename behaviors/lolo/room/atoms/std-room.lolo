@@ -125,11 +125,11 @@ orbital RoomOrbital {
     state idle {
       INIT -> idle
       ROOM_OPEN -> idle
-        (emit ROOM_OPEN_SENT { room: ?room, name: ?name, seats: ?seats, userId: (if (validate/required @user.id) @user.id "") })
+        (emit ROOM_OPEN_SENT { room: ?room, name: ?name, seats: ?seats, userId: (if (= @user.role "anonymous") "" (default @user.id "")) })
       ROOM_ENTER -> idle
-        (emit ROOM_ENTER_SENT { room: ?room, invite: ?invite, name: ?name, userId: (if (validate/required @user.id) @user.id "") })
+        (emit ROOM_ENTER_SENT { room: ?room, invite: ?invite, name: ?name, userId: (if (= @user.role "anonymous") "" (default @user.id "")) })
       ROOM_RESUME -> idle
-        (emit ROOM_RESUME_SENT { room: ?room, token: ?token, userId: (if (validate/required @user.id) @user.id "") })
+        (emit ROOM_RESUME_SENT { room: ?room, token: ?token, userId: (if (= @user.role "anonymous") "" (default @user.id "")) })
       ROOM_READ -> idle
         (emit ROOM_READ_SENT { room: ?room })
     }

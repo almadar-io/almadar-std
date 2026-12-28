@@ -28,13 +28,13 @@ type TraceOpRecord = { id : string!, op : TraceOpId!, boot : string!, behavior :
 
 type TraceSplit = { queueNs : number!, stepNs : number!, effectNs : number!, callNs : number!, publishNs : number! }
 type TraceSample = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, ns : number!, timed : boolean!, slow : boolean!, error : string!, split : TraceSplit? }
-type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant! }
+type TraceFigureRow = { key : string!, side : "server" | "browser"!, level : "behavior" | "page" | "trait" | "event" | "origin"!, behavior : string!, page : string!, trait : string!, event : string!, count : number!, timed : number!, avgNs : number!, maxNs : number!, buckets : [number]!, split : TraceSplit?, slow : number!, errors : Map string number!, otherErrors : number!, lastAt : instant!, since : instant? }
 type TraceHopFigure = { kind : string!, count : number!, timed : number!, undeclared : number!, totalNs : number!, worstNs : number!, p50Ns : number!, p99Ns : number!, buckets : [number]! }
 type TraceSpike = { atMs : number!, at : instant!, slow : number!, failed : number! }
-type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant!, detail : boolean?, evictedAt : instant?, origins : number?, worstEvent : string?, worstEventNs : number? }
+type TraceBehaviorRow = { key : string!, side : "server" | "browser"!, behavior : string!, ops : number!, timed : number!, failed : number!, slow : number!, worstNs : number!, p99Ns : number!, buckets : [number]!, hops : Map string TraceHopFigure!, spikes : [TraceSpike]!, lastAt : instant!, detail : boolean?, evictedAt : instant?, origins : number?, worstEvent : string?, worstEventNs : number?, since : instant? }
 ;; what an evicted behavior's summary keeps of the detail that left, one per side
 type TraceGone = { key : string!, origins : number!, worstEvent : string!, worstEventNs : number! }
-type TraceEdgeRow = { key : string!, side : "server" | "browser"!, behavior : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number! }
+type TraceEdgeRow = { key : string!, side : "server" | "browser"!, behavior : string!, from : string!, to : string!, kind : string!, count : number!, totalNs : number!, worstNs : number!, buckets : [number]!, failed : number!, since : instant? }
 type TraceMinuteRow = { key : string!, side : "server" | "browser"!, behavior : string!, minute : number!, ops : number!, failed : number!, slow : number!, totalNs : number!, buckets : [number]! }
 type TraceEdgeHit = { from : string!, to : string!, kind : string!, ns : number!, timed : boolean! }
 type TraceEdgeNote = { key : string!, name : string!, ns : number! }
@@ -588,7 +588,7 @@ orbital TraceCostOrbital {
                     (let ((s : TraceSample (default (array/first @group) @blankSample)))
                     (if (!= (object/get @full (str/concat "no|" @k)) null) @acc
                       (let ((noErrors : Map string number {}))
-                      (let ((blank : TraceFigureRow { key: @s.key, side: @s.side, level: @s.level, behavior: @s.behavior, page: @s.page, trait: @s.trait, event: @s.event, count: 0, timed: 0, avgNs: 0, maxNs: 0, buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0)), split: null, slow: 0, errors: @noErrors, otherErrors: 0, lastAt: @now }))
+                      (let ((blank : TraceFigureRow { key: @s.key, side: @s.side, level: @s.level, behavior: @s.behavior, page: @s.page, trait: @s.trait, event: @s.event, count: 0, timed: 0, avgNs: 0, maxNs: 0, buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0)), split: null, slow: 0, errors: @noErrors, otherErrors: 0, lastAt: @now, since: @now }))
                       (let ((was : TraceFigureRow (default @found @blank))
                             (times : [TraceSample] (array/filter @group (fn x @x.timed)))
                             (faults : [TraceSample] (array/filter @group (fn x (!= @x.error "")))))
@@ -620,7 +620,8 @@ orbital TraceCostOrbital {
                             slow: (+ @was.slow (array/len (array/filter @group (fn x @x.slow)))),
                             errors: @errors,
                             otherErrors: (+ @was.otherErrors (- (array/len @faults) (- (array/sum (object/values @errors)) (array/sum (object/values @was.errors))))),
-                            lastAt: @now
+                            lastAt: @now,
+                            since: @was.since
                           })) (object/set @acc @k @row))))))))))))
                 (set @entity.overflow (+ @entity.overflow (array/len (array/filter @samples (fn s (and (= @s.side "server") (== (object/get @entity.rows @s.key) null)))))))
                 (set @entity.overflowBy (array/reduce (array/filter @samples (fn s (== (object/get @entity.rows @s.key) null))) @entity.overflowBy (fn acc s
@@ -718,7 +719,7 @@ orbital TraceCostOrbital {
                 (let ((noKinds : Map string TraceHopFigure {})
                       (noSpikes : [TraceSpike] [])
                       (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
-                  (let ((blank : TraceBehaviorRow { key: @key, side: @side, behavior: @behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now }))
+                  (let ((blank : TraceBehaviorRow { key: @key, side: @side, behavior: @behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now, since: @now }))
                     (let ((was : TraceBehaviorRow (default @found @blank)))
                       (let ((kinds : Map string TraceHopFigure (array/reduce @owned @was.hops (fn acc h
                               (let ((had (object/get @acc @h.kind)))
@@ -758,7 +759,7 @@ orbital TraceCostOrbital {
                         (let ((noKinds : Map string TraceHopFigure {})
                               (noSpikes : [TraceSpike] [])
                               (zeros : [number] (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i 0))))
-                          (let ((blank : TraceBehaviorRow { key: @key, side: @o.side, behavior: @o.behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now }))
+                          (let ((blank : TraceBehaviorRow { key: @key, side: @o.side, behavior: @o.behavior, ops: 0, timed: 0, failed: 0, slow: 0, worstNs: 0, p99Ns: 0, buckets: @zeros, hops: @noKinds, spikes: @noSpikes, lastAt: @now, since: @now }))
                             (let ((was : TraceBehaviorRow (default @found @blank))
                                   (timedOp (not @o.incomplete))
                                   (bad (!= @o.failed ""))
@@ -783,7 +784,8 @@ orbital TraceCostOrbital {
                                           buckets: @buckets,
                                           hops: @was.hops,
                                           spikes: (array/sort (array/filter @all (fn s (> @s.atMs (- @newest (* @width @config.spikeBuckets))))) "atMs" "asc"),
-                                          lastAt: @now
+                                          lastAt: @now,
+                                          since: @was.since
                                         })) (object/set @acc @key @row)))))))))))))))
                 (let ((noKeys : Map string number {}))
                 (let ((touched : Map string number (array/reduce @counted @noKeys (fn keys o (object/set @keys (str/concat (if (= @o.side "browser") "browser|" "") @o.behavior) 1)))))
@@ -960,7 +962,7 @@ orbital TraceCostOrbital {
                                                                 totalNs: (+ (if (== @was null) 0 (default @was.totalNs 0)) @one.ns),
                                                                 worstNs: (math/max (if (== @was null) 0 (default @was.worstNs 0)) @one.ns),
                                                                 buckets: (array/map (array/range (+ (array/len @config.bucketsMs) 1)) (fn i (+ (if (== @was null) 0 (default (array/nth (default @was.buckets []) @i) 0)) (if (and @one.timed (= @i @slot)) 1 0)))),
-                                                                failed: (+ (if (== @was null) 0 (default @was.failed 0)) (if (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) 1 0))
+                                                                failed: (+ (if (== @was null) 0 (default @was.failed 0)) (if (array/some @config.failedOutcomes (fn x (= @x @h.outcome))) 1 0)), since: (if (== @was null) @now @was.since)
                                                               })) (object/set @a.rows @rowKey @row)))))
                                                         (let ((tallied : TraceEdgeAcc {
                                                           rows: @rows, pend: @a.pend, order: @a.order,

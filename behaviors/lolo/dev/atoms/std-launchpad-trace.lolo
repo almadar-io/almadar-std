@@ -7,7 +7,7 @@ app std-launchpad-trace [
 
 uses Layers from "std/behaviors/std-trace-layers"
 
-type TraceStripRow = { id : string!, behavior : string!, ops : number!, failed : number!, slow : number!, worstNs : number!, worst : string! }
+type TraceStripRow = { id : string!, behavior : string!, ops : number!, failed : number!, slow : number!, worstNs : number!, worst : string!, since : string! }
 
 orbital LaunchpadTraceOrbital {
   expects entity TraceBehavior [persistent] {
@@ -20,6 +20,7 @@ orbital LaunchpadTraceOrbital {
     worstNs : number!
     lastAt : instant
     detail : boolean?
+    since : instant?
   }
 
   expects entity TraceEdge [persistent] {
@@ -34,6 +35,7 @@ orbital LaunchpadTraceOrbital {
     worstNs : number!
     buckets : [number]!
     failed : number!
+    since : instant?
   }
 
   entity TraceStripPanel [runtime] {
@@ -134,7 +136,7 @@ orbital LaunchpadTraceOrbital {
       TRACE_STRIP_SHOWN -> ready
         (render-ui main { type: stack, direction: vertical, gap: none, children: [(let ((rows : [TraceStripRow] (array/sort (array/map (object/keys (array/groupBy (array/filter @entity.behaviors (fn b (!= (default @b.detail true) false))) "behavior")) (fn name
                 (let ((r (array/first (array/sort (array/filter @entity.behaviors (fn b (and (= @b.behavior @name) (!= (default @b.detail true) false)))) "side" "desc"))))
-                  (let ((row : TraceStripRow { id: @name, behavior: @name, ops: @r.ops, failed: @r.failed, slow: @r.slow, worstNs: @r.worstNs, worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms") }))
+                  (let ((row : TraceStripRow { id: @name, behavior: @name, ops: @r.ops, failed: @r.failed, slow: @r.slow, worstNs: @r.worstNs, worst: (str/concat (/ (math/round (/ @r.worstNs 10000)) 100) " ms"), since: (if (== @r.since null) "not recorded" (time/format (default @r.since @now) "YYYY-MM-DD HH:mm")) }))
                     @row)))) "worstNs" "desc")))
           { type: stack, direction: vertical, gap: xs, children: (array/concat
             [{ type: typography, variant: h3, weight: bold, content: "Traces" }]
@@ -144,7 +146,7 @@ orbital LaunchpadTraceOrbital {
             (if (= (array/len @rows) 0) [] [{ type: stack, direction: vertical, gap: xs, children: (array/concat
               [{ type: typography, variant: h4, weight: semibold, content: "Slowest behaviors" },
                { type: table-view, look: dense, itemClickEvent: STRIP_ROW_PICKED, entity: (array/take @rows @config.slowestShown),
-                 columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "ops", field: "ops", label: "Operations", format: number, align: right }, { key: "failed", field: "failed", label: "Failed", format: number, align: right }, { key: "slow", field: "slow", label: "Slow", format: number, align: right }, { key: "worst", field: "worst", label: "Worst", align: right }] }]
+                 columns: [{ key: "behavior", field: "behavior", label: "Behavior" }, { key: "ops", field: "ops", label: "Operations", format: number, align: right }, { key: "failed", field: "failed", label: "Failed", format: number, align: right }, { key: "slow", field: "slow", label: "Slow", format: number, align: right }, { key: "worst", field: "worst", label: "Worst", align: right }, { key: "since", field: "since", label: "Since" }] }]
               (if (> (array/len @rows) @config.slowestShown) [{ type: typography, variant: caption, color: muted, content: (str/concat (array/len @rows) " behaviors are traced; the Traces page lists all.") }] [])) }])) })] })
     }
 

@@ -91,7 +91,7 @@ orbital ConfirmActionOrbital {
     state confirming {
       ConfirmActionLoaded -> confirming when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
         (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId "") } })
       ConfirmActionLoaded -> confirming
       ConfirmActionLoadFailed -> confirming
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
@@ -99,7 +99,7 @@ orbital ConfirmActionOrbital {
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CONFIRM -> running when @config.awaitResult
         (emit CONFIRM { id: ?id })
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: true } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId ""), busy: true } })
       CONFIRM -> idle
         (emit CONFIRM { id: ?id })
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
@@ -112,7 +112,7 @@ orbital ConfirmActionOrbital {
     state running {
       ConfirmActionLoaded -> running when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
         (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: true } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId ""), busy: true } })
       ConfirmActionLoaded -> running
       ConfirmActionLoadFailed -> running
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
@@ -120,11 +120,11 @@ orbital ConfirmActionOrbital {
       CONFIRM_DONE -> idle
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CONFIRM_REJECTED -> confirming when (= ?code "denied")
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: "actionDenied" } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId ""), busy: false, failureKey: @config.deniedKey } })
       CONFIRM_REJECTED -> confirming when (!= ?reasonKey null)
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: ?reasonKey } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId ""), busy: false, failureKey: ?reasonKey } })
       CONFIRM_REJECTED -> confirming
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: @entity.pendingId, busy: false, failureKey: "actionFailed" } })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: (default @entity.name ""), pendingId: (default @entity.pendingId ""), busy: false, failureKey: @config.failedKey } })
       INIT -> idle
         (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CANCEL -> idle
@@ -210,6 +210,16 @@ orbital ConfirmActionOrbital {
         @description "false closes the dialog on Confirm. true keeps it open and busy until CONFIRM_DONE arrives, and CONFIRM_REJECTED puts the reason in the dialog."
         @synonyms "wait for result, busy confirm, stay open on error"
         @tier "domain"
+      deniedKey : MessageKey = "actionDenied"
+        @label "Text when permission is missing"
+        @description "The sentence the dialog shows when the awaited action is refused with code denied (awaitResult)."
+        @synonyms "no permission text, denied message"
+        @tier "presentation"
+      failedKey : MessageKey = "actionFailed"
+        @label "Text when the action fails"
+        @description "The sentence the dialog shows when the awaited action fails and the app gives no reason of its own (awaitResult)."
+        @synonyms "error text, failure message"
+        @tier "presentation"
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."
