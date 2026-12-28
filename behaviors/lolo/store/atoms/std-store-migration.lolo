@@ -12,6 +12,12 @@ type StoreMigrationRowCells = { id : string!, old : StoreCell? }
 type StoreLookupSpec = { entity : string, matchField : string, sourceField : string, targetField : string }
 type StoreLookupTarget = { id : string!, key : StoreCell? }
 type StoreLookupRow = { id : string!, source : StoreCell?, target : StoreCell?, hits : [StoreLookupTarget]! }
+type StoreIdMove = { from : string!, to : string! }
+type StoreIdList = [string]
+type StoreIdCell = string | [string]
+type StoreIdSampleCell = { entity : string!, field : string!, value : StoreIdCell? }
+type StoreIdAnswer = { cells : [StoreIdSampleCell]!, hidden : number }
+type StoreIdRow = { id : string!, old : StoreIdCell? }
 
 orbital StoreMigrationOrbital {
   entity StoreMigrationRow [persistent: store_migration_rows] {
@@ -22,6 +28,10 @@ orbital StoreMigrationOrbital {
     id : string!
     lookupTargets : [StoreLookupTarget] @intrinsic = []
     unmatchedCount : number @intrinsic = 0
+    moves : [StoreIdMove] @intrinsic = []
+    idCells : [StoreIdSampleCell] @intrinsic = []
+    cursor : number @intrinsic = 0
+    written : number @intrinsic = 0
   }
 
   trait StoreMigration -> @rebindable StoreMigrationRow {
@@ -33,8 +43,11 @@ orbital StoreMigrationOrbital {
       WRITTEN -> ready
         (emit MIGRATED { changed: (default @payload.completedCount 0), unmatched: @entity.unmatchedCount })
       WRITE_FAILED -> ready
+        (log (str/concat "store-migration.write-failed: " (default @payload.error "")) warn)
         (emit MIGRATION_FAILED { error: (str/concat "the converted rows could not be written: " (default @payload.error "")), ids: [] })
-      MIGRATE -> sampling when (!= @config.kind "lookup")
+      MIGRATE -> claiming when (or (= @config.kind "ids") (= @config.kind "idList"))
+        (store/sample { entity: @config.claimsEntity, fields: ["id", @config.claimsField], limit: 1000000 } { emit: { success: CLAIMS_SAMPLED, failure: SAMPLE_REFUSED } })
+      MIGRATE -> sampling when (and (!= @config.kind "lookup") (!= @config.kind "ids") (!= @config.kind "idList"))
         (store/sample { entity: "StoreMigrationRow", fields: ["id", @config.field], limit: @config.limit } { emit: { success: SAMPLED, failure: SAMPLE_REFUSED } })
       MIGRATE -> targets when (= @config.kind "lookup")
         (store/sample { entity: @config.lookup.entity, fields: ["id", @config.lookup.matchField], limit: @config.limit } { emit: { success: TARGETS_SAMPLED, failure: SAMPLE_REFUSED } })
@@ -72,6 +85,62 @@ orbital StoreMigrationOrbital {
         (emit MIGRATION_FAILED { error: (str/concat "the rows could not be read: " (default @payload.error "")), ids: [] })
     }
 
+    state claiming {
+      INIT -> claiming
+      CLAIMS_SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
+        (log "store-migration.claims-hidden: the claim records are hidden from the program" warn)
+        (emit MIGRATION_FAILED { error: "claim records are hidden from the program, so no id was moved", ids: [] })
+      CLAIMS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 2) 1000000)
+        (emit MIGRATION_FAILED { error: "the claim table holds 1000000 rows or more", ids: [] })
+      CLAIMS_SAMPLED -> ready when (and (< (/ (array/len @payload.value.cells) 2) 1000000) (not (array/some (array/range 0 (/ (array/len @payload.value.cells) 2)) (fn r (validate/required (object/get (default (array/nth @payload.value.cells (+ (* @r 2) 1)) { entity: "", field: "" }) "value"))))))
+        (emit MIGRATED { changed: 0, unmatched: 0 })
+      CLAIMS_SAMPLED -> rewriting when (and (< (/ (array/len @payload.value.cells) 2) 1000000) (array/some (array/range 0 (/ (array/len @payload.value.cells) 2)) (fn r (validate/required (object/get (default (array/nth @payload.value.cells (+ (* @r 2) 1)) { entity: "", field: "" }) "value")))))
+        (set @entity.moves (array/map (array/filter (array/range 0 (/ (array/len @payload.value.cells) 2)) (fn r (validate/required (object/get (default (array/nth @payload.value.cells (+ (* @r 2) 1)) { entity: "", field: "" }) "value")))) (fn r { from: (default (as (object/get (default (array/nth @payload.value.cells (* @r 2)) { entity: "", field: "" }) "value") string) ""), to: (default (as (object/get (default (array/nth @payload.value.cells (+ (* @r 2) 1)) { entity: "", field: "" }) "value") string) "") })))
+        (store/sample { entity: "StoreMigrationRow", fields: ["id", @config.field], limit: @config.limit } { emit: { success: IDS_SAMPLED, failure: SAMPLE_REFUSED } })
+      SAMPLE_REFUSED -> ready
+        (log (str/concat "store-migration.read-failed: " (default @payload.error "")) warn)
+        (emit MIGRATION_FAILED { error: (str/concat "the claim records could not be read: " (default @payload.error "")), ids: [] })
+    }
+
+    state rewriting {
+      INIT -> rewriting
+      IDS_SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
+        (log "store-migration.rows-hidden: stored rows are hidden from the program" warn)
+        (emit MIGRATION_FAILED { error: (str/concat (default @payload.value.hidden 0) " stored rows are hidden from the program by the entity's @read, so nothing was converted; its @read must name the program"), ids: [] })
+      IDS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 2) @config.limit)
+        (emit MIGRATION_FAILED { error: (str/concat "the table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
+      IDS_SAMPLED -> rewriting when (< (/ (array/len @payload.value.cells) 2) @config.limit)
+        (set @entity.idCells @payload.value.cells)
+        (set @entity.cursor 0)
+        (set @entity.written 0)
+        (emit PORTION_ASKED { cursor: @entity.cursor })
+      PORTION_ASKED -> ready when (>= @entity.cursor (/ (array/len @entity.idCells) 2))
+        (set @entity.idCells [])
+        (emit MIGRATED { changed: @entity.written, unmatched: 0 })
+      PORTION_ASKED -> rewriting when (< @entity.cursor (/ (array/len @entity.idCells) 2))
+        (let ((rows : [StoreIdRow] (array/map (array/range @entity.cursor (math/min (+ @entity.cursor @config.portion) (/ (array/len @entity.idCells) 2))) (fn r { id: (default (as (object/get (default (array/nth @entity.idCells (* @r 2)) { entity: "", field: "" }) "value") string) ""), old: (object/get (default (array/nth @entity.idCells (+ (* @r 2) 1)) { entity: "", field: "" }) "value") }))))
+          (let ((todo : [StoreIdRow] (array/filter @rows (fn w (if (= @config.kind "idList")
+                  (array/some (default (as @w.old StoreIdList) []) (fn x (array/some @entity.moves (fn m (= @m.from @x)))))
+                  (array/some @entity.moves (fn m (= @m.from (default (as @w.old string) "")))))))))
+            (do (set @entity.cursor (+ @entity.cursor @config.portion))
+            (if (= (array/len @todo) 0)
+              (emit PORTION_ASKED { cursor: @entity.cursor })
+              (if (= @config.kind "idList")
+                (persist batch (array/map @todo (fn w ["update" "StoreMigrationRow" @w.id (object/fromEntries [[@config.field, (array/unique (array/map (default (as @w.old StoreIdList) []) (fn x (default (object/get (default (array/find @entity.moves (fn m (= @m.from @x))) { from: @x, to: @x }) "to") @x))))]])])) { emit: { success: WRITTEN, failure: WRITE_FAILED } })
+                (persist batch (array/map @todo (fn w ["update" "StoreMigrationRow" @w.id (object/fromEntries [[@config.field, (default (object/get (default (array/find @entity.moves (fn m (= @m.from (default (as @w.old string) "")))) { from: "", to: "" }) "to") "")]])])) { emit: { success: WRITTEN, failure: WRITE_FAILED } }))))))
+      WRITTEN -> rewriting
+        (set @entity.written (+ @entity.written (default @payload.completedCount 0)))
+        (emit PORTION_WRITTEN { changed: (default @payload.completedCount 0) })
+        (emit PORTION_ASKED { cursor: @entity.cursor })
+      WRITE_FAILED -> ready
+        (set @entity.idCells [])
+        (log (str/concat "store-migration.write-failed: " (default @payload.error "")) warn)
+        (emit MIGRATION_FAILED { error: (str/concat "a portion could not be written, earlier portions stay: " (default @payload.error "")), ids: [] })
+      SAMPLE_REFUSED -> ready
+        (log (str/concat "store-migration.read-failed: " (default @payload.error "")) warn)
+        (emit MIGRATION_FAILED { error: (str/concat "the rows could not be read: " (default @payload.error "")), ids: [] })
+    }
+
     state sampling {
       INIT -> sampling
       SAMPLED -> ready when (> (default @payload.value.hidden 0) 0)
@@ -105,10 +174,16 @@ orbital StoreMigrationOrbital {
       MIGRATE { }
         @description "Internal: runOnBoot starts the conversion when the boot page opens."
         @tier "internal"
+      PORTION_ASKED { cursor : number! }
+        @description "Internal: ids and idList write `portion` rows per step."
+        @tier "internal"
+      PORTION_WRITTEN -> external { changed : number! }
+        @description "One portion of an ids or idList conversion was written."
+        @tier "internal"
       MIGRATED -> external { changed : number!  unmatched : number! }
         @description "The conversion ran; `changed` is how many rows it wrote; `unmatched` is how many lookup rows found no single exact match and stayed unchanged (0 for the other kinds)."
       MIGRATION_FAILED -> external { error : string!  ids : [string]! }
-        @description "Nothing was written: the read or write failed, the table is too big, or the named rows hold values the step cannot convert."
+        @description "The conversion stopped (ids and idList keep the portions already written; other kinds wrote nothing): the read or write failed, the table is too big, or the named rows hold values the step cannot convert."
     }
 
     listens {
@@ -117,6 +192,12 @@ orbital StoreMigrationOrbital {
         @synonyms "migrate, run migration, convert stored rows"
       SAMPLED { value : StoreSampleAnswer! }
         @description "Internal: store/sample's answer."
+      CLAIMS_SAMPLED { value : StoreSampleAnswer! }
+        @description "Internal: store/sample's answer for the claim records."
+      PORTION_ASKED { cursor : number! }
+        @description "Internal: write the next portion of an ids or idList conversion."
+      IDS_SAMPLED { value : StoreIdAnswer! }
+        @description "Internal: store/sample's answer for the rows whose stored ids move."
       SAMPLE_REFUSED { error : string }
         @description "Internal: store/sample refused the read."
       TARGETS_SAMPLED { value : StoreSampleAnswer! }
@@ -136,9 +217,21 @@ orbital StoreMigrationOrbital {
       field : string = ""
         @label "Field"
         @description "The stored field this migration converts."
-      kind : "map" | "date" | "rename" | "lookup" = map
+      portion : number = 1000
+        @label "Rows written per step"
+        @description "For ids and idList: how many sampled rows one step converts."
+        @tier "policy"
+      claimsEntity : string = ""
+        @label "Claim entity"
+        @description "For ids and idList: the entity whose rows state which id became which."
+        @tier "policy"
+      claimsField : string = ""
+        @label "Became field"
+        @description "For ids and idList: the field of claimsEntity holding the id the row's own id became; empty on a row that became nothing."
+        @tier "policy"
+      kind : "map" | "date" | "rename" | "lookup" | "ids" | "idList" = map
         @label "Conversion"
-        @description "map: replace listed values; date: keep the date of a datetime text; rename: copy into `renameTo` and clear the field; lookup: set `lookup.targetField` to the id of the `lookup.entity` row whose `lookup.matchField` equals the row's `lookup.sourceField`."
+        @description "map: replace listed values; date: keep the date of a datetime text; rename: copy into `renameTo` and clear the field; lookup: set `lookup.targetField` to the id of the `lookup.entity` row whose `lookup.matchField` equals the row's `lookup.sourceField`; ids: replace a claimed id held in the field; idList: the same inside a list, without duplicates, order kept."
       values : [StoreMigrationPair] = []
         @label "Value map"
         @description "For map: each stored value and what it becomes."
