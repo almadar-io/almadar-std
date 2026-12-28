@@ -1,0 +1,219 @@
+{
+ "atom": "../ui/game/flow/atoms/std-game-settings.lolo",
+ "trait": "GameSettings",
+ "note": "What a player sets in a game's options, worn at once and kept.",
+ "cases": [
+  {
+   "id": "the-kept-settings-are-worn-at-the-start",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SETTINGS_READ",
+     "payload": {
+      "value": {
+       "found": true,
+       "value": {
+        "muted": true,
+        "volume": 0.4,
+        "language": ""
+       }
+      },
+      "key": "game"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SOUND_OFF",
+        "payload": {}
+       },
+       {
+        "event": "SOUND_VOLUME",
+        "payload": {
+         "volume": 0.4
+        }
+       }
+      ],
+      "entity": {
+       "muted": true,
+       "volume": 0.4
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-sound-row-turns-the-sound-off-and-on",
+   "entity": {
+    "id": "s",
+    "muted": false,
+    "volume": 1,
+    "language": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "sound"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SOUND_OFF",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "muted": true
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "sound"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SOUND_ON",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "muted": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "louder-and-quieter-go-by-a-step-and-stop-at-the-ends",
+   "entity": {
+    "id": "s",
+    "muted": false,
+    "volume": 0.8,
+    "language": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "louder"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "volume": 1
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "louder"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "volume": 1
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "quieter"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "volume": 0.8
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-row-that-is-no-setting-changes-nothing",
+   "entity": {
+    "id": "s",
+    "muted": false,
+    "volume": 0.8,
+    "language": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "back"
+     },
+     "expect": {
+      "state": "ready",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-language-row-switches-to-the-language-it-names",
+   "config": {
+    "languages": [
+     "ar",
+     "en"
+    ]
+   },
+   "entity": {
+    "id": "s",
+    "muted": false,
+    "volume": 1,
+    "language": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "en"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LANGUAGE_PICKED",
+        "payload": {
+         "id": "en"
+        }
+       }
+      ],
+      "entity": {
+       "language": "en"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "GAME_TOLD",
+     "payload": {
+      "id": "fr"
+     },
+     "expect": {
+      "state": "ready",
+      "exactEmits": [],
+      "entity": {
+       "language": "en"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

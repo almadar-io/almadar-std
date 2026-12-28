@@ -10,6 +10,7 @@ type GameMenuRow = { id : string!, titleKey : MessageKey!, titleParams : GameMen
 type GameMenuScreen = { id : string!, titleKey : MessageKey!, bodyKey : MessageKey!, list : "none" | "levels" | "difficulties"!, rows : [GameMenuRow]! }
 type GameMenuHead = { titleKey : MessageKey!, bodyKey : MessageKey! }
 type GameMenuChoice = { id : string!, titleKey : MessageKey! }
+type GameMenuSaid = { titleKey : MessageKey!, params : GameMenuParams! }
 type GameMenuListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : GameMenuParams?, mark : string, selected : boolean }
 
 orbital GameMenuOrbital {
@@ -17,14 +18,16 @@ orbital GameMenuOrbital {
     id : string!
     screen : string = "title"
     back : string = "title"
+    trail : [string] @description "The screens behind back, the nearest last." = []
     level : number = 0
     difficulty : number = 1
     cursor : number = 0
     score : number = 0
     rows : [GameMenuRow] = []
-    gameTitle : MessageKey = "menu_title"
+    gameTitle : MessageKey? @description "What GAME_NAMES called the game; until then the title screen reads its own titleKey."
     levelNames : [MessageKey] = []
     best : Map string number = {}
+    said : Map string GameMenuSaid @description "The rows the game gave another text (GAME_ROW_SAY), by row id." = {}
   }
 
   trait GameMenu -> GameMenuRun [client] {
@@ -62,7 +65,7 @@ orbital GameMenuOrbital {
                   (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (if (and @config.quitLeaves (= @r.command "quit")) { id: "leave", titleKey: @config.leaveKey, command: "leave", target: "" } (if (and @config.nextNamesLevel (= @r.command "next")) { id: @r.id, titleKey: (default (array/nth @entity.levelNames (+ @entity.level 1)) @r.titleKey), command: "next", target: "" } (default (as @r GameMenuRow) @blank)))))))
               (do
                 (set @entity.rows (array/concat @extra @own))
-                (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") @entity.gameTitle @head.titleKey) })
+                (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") (default @entity.gameTitle @head.titleKey) @head.titleKey) })
                 (emit RASM_TEXT_SET { id: @config.bodyId, key: (if (and @config.keepBest (= @head.bodyKey @config.scoreKey)) @config.scoreBestKey (if (= @entity.screen "howto") @config.howtoKey @head.bodyKey)), params: (if @config.keepBest (object/fromEntries [["score", (str/concat "" @entity.score)], ["best", (str/concat "" (default (object/get @entity.best (str/concat "" @entity.level ":" (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) ""))) 0))]]) (object/fromEntries [["score", (str/concat "" @entity.score)]])) })
                 (if (!= @config.artId "") (emit RASM_IMAGE { id: @config.artId, url: (default (object/get @config.arts @entity.screen) "") }) null)
                 (emit MENU_DRAW { })
@@ -70,7 +73,7 @@ orbital GameMenuOrbital {
       MENU_SHOW -> ready
         (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
       MENU_DRAW -> ready
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" ""), selected: (= @i @entity.cursor) }))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: (default (object/get (default (object/get @entity.said @r.id) {}) "titleKey") @r.titleKey), titleParams: (default (object/get (default (object/get @entity.said @r.id) {}) "params") @r.titleParams), mark: (if (= @i @entity.cursor) "primary" ""), selected: (= @i @entity.cursor) }))) })
       MENU_ROW -> ready when (!= @entity.screen "playing")
         (let ((r (array/find @entity.rows (fn x (= @x.id ?id)))))
           (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
@@ -128,12 +131,15 @@ orbital GameMenuOrbital {
         (emit MENU_SHOW { })
       LEVEL_CLEARED -> ready
       MENU_COMMAND -> ready when (= ?command "open")
+        (set @entity.trail (array/append @entity.trail @entity.back))
         (set @entity.back @entity.screen)
         (set @entity.screen ?target)
         (set @entity.cursor 0)
         (emit MENU_SHOW { })
       MENU_COMMAND -> ready when (= ?command "back")
         (set @entity.screen @entity.back)
+        (set @entity.back (default (array/last @entity.trail) @entity.back))
+        (set @entity.trail (array/take @entity.trail (math/max 0 (- (array/len @entity.trail) 1))))
         (set @entity.cursor 0)
         (emit MENU_SHOW { })
       MENU_COMMAND -> ready when (= ?command "level")
@@ -156,13 +162,20 @@ orbital GameMenuOrbital {
       MENU_COMMAND -> ready when (= ?command "quit")
         (set @entity.screen "title")
         (set @entity.back "title")
+        (set @entity.trail [])
         (set @entity.cursor 0)
         (emit GAME_QUIT { })
         (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "tell")
+        (emit GAME_TOLD { id: ?target })
+      GAME_ROW_SAY -> ready
+        (set @entity.said (object/set @entity.said ?id { titleKey: ?titleKey, params: ?params }))
+        (when (!= @entity.screen "playing") (emit MENU_DRAW { }))
       MENU_COMMAND -> ready when (= ?command "leave")
         (emit GAME_LEFT { from: @entity.screen, level: @entity.level, score: @entity.score })
       MENU_COMMAND -> ready
       MENU_PLAY -> ready
+        (set @entity.trail [])
         (set @entity.screen "playing")
         (emit GAME_START { level: @entity.level, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) "") })
         (emit GAME_LIVE { live: true })
@@ -192,6 +205,9 @@ orbital GameMenuOrbital {
       GAME_LEFT -> external { from : string!  level : number!  score : number! }
         @description "A row whose command is leave was pressed: the player wants out of the game altogether. `from` is the screen it was pressed on (won, lost, pause, title); the composer decides where to go."
         @tier "domain"
+      GAME_TOLD -> external { id : string! }
+        @description "A row whose command is tell was picked, by press or by key: id is its target. The screen stays; a game changes the row's text with GAME_ROW_SAY."
+        @tier "domain"
       GAME_ADVANCE -> external { level : number!  difficulty : string! }
         @description "With autoAdvance, the level was cleared and this next one starts while play goes on; unlike GAME_START, the run's score carries."
         @tier "domain"
@@ -215,6 +231,8 @@ orbital GameMenuOrbital {
         @description "A row of the dialog's list was pressed."
       GAME_NAMES { title : MessageKey!  levels : [MessageKey]! }
         @description "The game's own name and its levels' names, in play order."
+      GAME_ROW_SAY { id : string!  titleKey : MessageKey!  params : Map string string! }
+        @description "The row with this id reads this from now on, on every screen that has it: a setting shows its value."
       MENU_PAUSE { }
         @description "The pause button was pressed."
       RASM_HOTKEY { code : string! }

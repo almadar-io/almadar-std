@@ -1,0 +1,138 @@
+app std-game-settings [
+  version: "0.1.0",
+  locales: [en, ar, sl],
+  kv: { settings: [read, write] },
+  description: "std-game-settings — what a player sets in a game's options: sound on or off, the volume, the language. Headless. The rows of a std-game-menu screen name it by their target (sound, louder, quieter, or the code of a language) with the command tell; it takes GAME_TOLD, wears the new value at once (SOUND_ON, SOUND_OFF and SOUND_VOLUME for std-audio-cue, LANGUAGE_PICKED for std-language-picker's LanguageSwitch), words the row with its value (GAME_ROW_SAY) and keeps everything in one kv record that it reads when the page mounts. The app grants kv: { settings: [read, write] }."
+]
+;; @capabilities "game settings, options menu, sound on off, volume, game language, remember settings"
+
+type GameSettingsKept = { muted : boolean!, volume : number!, language : string! }
+
+orbital GameSettingsKit {
+  entity GameSettingsRun [runtime] {
+    id : string!
+    muted : boolean = false
+    volume : number @description "0 to 1." = 1
+    language : string @description "The language the player picked, empty while none was." = ""
+  }
+
+  trait GameSettings -> GameSettingsRun [client] {
+    @description "Wears and keeps what the player sets in the options."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.volume @config.volume)
+        (emit SETTINGS_WORDS { })
+        (kv/get @config.store "game" { key: "game", emit: { success: SETTINGS_READ, failure: SETTINGS_UNREAD } })
+      SETTINGS_READ -> ready when ?value.found
+        (let ((k : GameSettingsKept (default ?value.value { muted: false, volume: @config.volume, language: "" })))
+          (do
+            (set @entity.muted @k.muted)
+            (set @entity.volume (math/clamp @k.volume 0 1))
+            (set @entity.language @k.language)
+            (when @k.muted (emit SOUND_OFF { }))
+            (when (not @k.muted) (emit SOUND_ON { }))
+            (emit SOUND_VOLUME { volume: (math/clamp @k.volume 0 1) })
+            (emit SETTINGS_WORDS { })
+            (when (!= @k.language "") (locale/set @k.language { ifUnbound: true, emit: { success: SETTINGS_SPOKEN, failure: SETTINGS_UNREAD } }))))
+      SETTINGS_READ -> ready when (not ?value.found)
+      SETTINGS_UNREAD -> ready
+        (emit SETTINGS_NOT_KEPT { error: (default ?error "") })
+      SETTINGS_KEPT -> ready
+      SETTINGS_SPOKEN -> ready
+      GAME_TOLD -> ready when (= ?id "sound")
+        (set @entity.muted (not @entity.muted))
+        (when @entity.muted (emit SOUND_OFF { }))
+        (when (not @entity.muted) (emit SOUND_ON { }))
+        (emit SETTINGS_KEEP { })
+      GAME_TOLD -> ready when (or (= ?id "louder") (= ?id "quieter"))
+        (set @entity.volume (math/clamp (/ (math/round (* (+ @entity.volume (if (= ?id "louder") @config.step (- 0 @config.step))) 100)) 100) 0 1))
+        (emit SOUND_VOLUME { volume: @entity.volume })
+        (emit SETTINGS_KEEP { })
+      GAME_TOLD -> ready when (array/includes @config.languages ?id)
+        (set @entity.language ?id)
+        (emit SETTINGS_KEEP { })
+        (emit LANGUAGE_PICKED { id: ?id })
+      GAME_TOLD -> ready
+      SETTINGS_KEEP -> ready
+        (emit SETTINGS_WORDS { })
+        (kv/put @config.store "game" { muted: @entity.muted, volume: @entity.volume, language: @entity.language } { emit: { success: SETTINGS_KEPT, failure: SETTINGS_UNREAD } })
+      SETTINGS_WORDS -> ready
+        (emit GAME_ROW_SAY { id: "sound", titleKey: (if @entity.muted @config.soundOffKey @config.soundOnKey), params: {} })
+        (emit GAME_ROW_SAY { id: "louder", titleKey: @config.louderKey, params: { percent: (str/concat "" (math/round (* @entity.volume 100))) } })
+        (emit GAME_ROW_SAY { id: "quieter", titleKey: @config.quieterKey, params: { percent: (str/concat "" (math/round (* @entity.volume 100))) } })
+    }
+
+    emits {
+      SETTINGS_KEEP -> internal { }
+        @tier "internal"
+      SETTINGS_WORDS -> internal { }
+        @tier "internal"
+      SOUND_ON -> external { }
+        @description "Sound is on; std-audio-cue's UNMUTE."
+        @tier "domain"
+      SOUND_OFF -> external { }
+        @description "Sound is off; std-audio-cue's MUTE."
+        @tier "domain"
+      SOUND_VOLUME -> external { volume : number! }
+        @description "The volume, 0 to 1; std-audio-cue's SET_VOLUME."
+        @tier "domain"
+      LANGUAGE_PICKED -> external { id : string! }
+        @description "The language to switch to, by its code; the page is entered again in it."
+        @tier "domain"
+      GAME_ROW_SAY -> external { id : string!  titleKey : MessageKey!  params : Map string string! }
+        @description "What a setting's row reads now."
+        @tier "presentation"
+      SETTINGS_NOT_KEPT -> external { error : string! }
+        @description "The settings could not be read or kept; what is worn stays until the game is closed."
+        @tier "secondary"
+    }
+
+    listens {
+      GAME_TOLD { id : string! }
+        @description "A settings row was picked."
+        @tier "domain"
+      SETTINGS_READ { value : { found : boolean!  value : GameSettingsKept }!  key : string }
+        @tier "internal"
+      SETTINGS_UNREAD { error : string, kind : string }
+        @tier "internal"
+      SETTINGS_SPOKEN { locale : string! }
+        @tier "internal"
+      SETTINGS_KEPT { }
+        @tier "internal"
+    }
+
+    config {
+      volume : number = 1
+        @label "First volume"
+        @description "The volume, 0 to 1, until the player sets one."
+        @tier "policy"
+      step : number = 0.2
+        @label "Volume step"
+        @tier "policy"
+      languages : [string] = []
+        @label "Languages"
+        @description "The codes a row may name to switch the game to that language, each one the app declares in locales."
+        @tier "domain"
+      soundOnKey : MessageKey = "settings_sound_on"
+        @label "Sound row, on"
+        @tier "presentation"
+      soundOffKey : MessageKey = "settings_sound_off"
+        @label "Sound row, off"
+        @tier "presentation"
+      louderKey : MessageKey = "settings_louder"
+        @label "Louder row"
+        @tier "presentation"
+      quieterKey : MessageKey = "settings_quieter"
+        @label "Quieter row"
+        @tier "presentation"
+      store : string = "settings"
+        @label "Store"
+        @description "The kv store the settings are kept in, declared in the app's kv grant."
+        @tier "infra"
+    }
+  }
+
+  page boot as GameSettingsPage -> GameSettings
+}

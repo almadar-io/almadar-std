@@ -1,0 +1,412 @@
+{
+ "atom": "../ui/game/flow/atoms/std-game-menu.lolo",
+ "trait": "GameMenu",
+ "cases": [
+  {
+   "id": "a-pressed-tell-row-tells-the-game-and-the-screen-stays",
+   "config": {
+    "listId": "list"
+   },
+   "entity": {
+    "id": "m",
+    "screen": "options",
+    "rows": [
+     {
+      "id": "sound",
+      "titleKey": "k.on",
+      "command": "tell",
+      "target": "sound"
+     },
+     {
+      "id": "back",
+      "titleKey": "k.back",
+      "command": "back",
+      "target": ""
+     }
+    ],
+    "cursor": 0
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MENU_ROW",
+     "payload": {
+      "index": 0,
+      "id": "sound"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "GAME_TOLD",
+        "payload": {
+         "id": "sound"
+        }
+       }
+      ],
+      "entity": {
+       "screen": "options"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-go-key-on-a-tell-row-tells-the-game-too",
+   "config": {
+    "listId": "list"
+   },
+   "entity": {
+    "id": "m",
+    "screen": "options",
+    "rows": [
+     {
+      "id": "sound",
+      "titleKey": "k.on",
+      "command": "tell",
+      "target": "sound"
+     },
+     {
+      "id": "back",
+      "titleKey": "k.back",
+      "command": "back",
+      "target": ""
+     }
+    ],
+    "cursor": 0
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "Enter"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "GAME_TOLD",
+        "payload": {
+         "id": "sound"
+        }
+       }
+      ],
+      "entity": {
+       "screen": "options"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-row-the-game-reworded-shows-its-new-text",
+   "config": {
+    "listId": "list"
+   },
+   "entity": {
+    "id": "m",
+    "screen": "options",
+    "rows": [
+     {
+      "id": "sound",
+      "titleKey": "k.on",
+      "command": "tell",
+      "target": "sound"
+     },
+     {
+      "id": "back",
+      "titleKey": "k.back",
+      "command": "back",
+      "target": ""
+     }
+    ],
+    "cursor": 0
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GAME_ROW_SAY",
+     "payload": {
+      "id": "sound",
+      "titleKey": "k.off",
+      "params": {
+       "n": "1"
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "list",
+         "rows": [
+          {
+           "id": "sound",
+           "title": "",
+           "titleKey": "k.off",
+           "titleParams": {
+            "n": "1"
+           },
+           "mark": "primary",
+           "selected": true
+          },
+          {
+           "id": "back",
+           "title": "",
+           "titleKey": "k.back",
+           "mark": "",
+           "selected": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-back-row-tells-nothing",
+   "config": {
+    "listId": "list"
+   },
+   "entity": {
+    "id": "m",
+    "screen": "options",
+    "rows": [
+     {
+      "id": "sound",
+      "titleKey": "k.on",
+      "command": "tell",
+      "target": "sound"
+     },
+     {
+      "id": "back",
+      "titleKey": "k.back",
+      "command": "back",
+      "target": ""
+     }
+    ],
+    "cursor": 1,
+    "back": "title"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "Enter"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "screen": "title"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "back-goes-back-one-screen-at-a-time-from-two-deep",
+   "config": {
+    "screens": [
+     {
+      "id": "title",
+      "titleKey": "k.title",
+      "bodyKey": "k.b",
+      "list": "none",
+      "rows": [
+       {
+        "id": "options",
+        "titleKey": "k.options",
+        "command": "open",
+        "target": "options"
+       }
+      ]
+     },
+     {
+      "id": "options",
+      "titleKey": "k.options",
+      "bodyKey": "k.b",
+      "list": "none",
+      "rows": [
+       {
+        "id": "language",
+        "titleKey": "k.language",
+        "command": "open",
+        "target": "language"
+       },
+       {
+        "id": "back",
+        "titleKey": "k.back",
+        "command": "back"
+       }
+      ]
+     },
+     {
+      "id": "language",
+      "titleKey": "k.language",
+      "bodyKey": "k.b",
+      "list": "none",
+      "rows": [
+       {
+        "id": "back",
+        "titleKey": "k.back",
+        "command": "back"
+       }
+      ]
+     }
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "screen": "title",
+    "rows": [
+     {
+      "id": "options",
+      "titleKey": "k.options",
+      "command": "open",
+      "target": "options"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MENU_ROW",
+     "payload": {
+      "index": 0,
+      "id": "options"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "screen": "options"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "MENU_ROW",
+     "payload": {
+      "index": 0,
+      "id": "language"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "screen": "language"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "MENU_ROW",
+     "payload": {
+      "index": 0,
+      "id": "back"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "screen": "options"
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "MENU_ROW",
+     "payload": {
+      "index": 0,
+      "id": "back"
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "screen": "title"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-title-screen-reads-its-own-title-until-the-game-names-itself",
+   "config": {
+    "titleId": "t",
+    "screens": [
+     {
+      "id": "title",
+      "titleKey": "k.mine",
+      "bodyKey": "k.b",
+      "list": "none",
+      "rows": []
+     }
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "screen": "title"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MENU_SHOW",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_TEXT_SET",
+        "payload": {
+         "id": "t",
+         "key": "k.mine"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-game-that-named-itself-is-shown-by-that-name",
+   "config": {
+    "titleId": "t",
+    "screens": [
+     {
+      "id": "title",
+      "titleKey": "k.mine",
+      "bodyKey": "k.b",
+      "list": "none",
+      "rows": []
+     }
+    ]
+   },
+   "entity": {
+    "id": "m",
+    "screen": "title",
+    "gameTitle": "k.named"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MENU_SHOW",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_TEXT_SET",
+        "payload": {
+         "id": "t",
+         "key": "k.named"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
