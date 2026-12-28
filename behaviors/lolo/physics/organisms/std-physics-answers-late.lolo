@@ -1,0 +1,21 @@
+app std-physics-answers-late [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  stdio: [out],
+  sys: [self-signal],
+  description: "std-physics-answers-late - the answers of std-physics-answers again, with steps that cover exactly the time that passed while every eighth one comes 12 ms late, as in a game on a busy machine. The answers must be the same. Run it with `orb run`."
+]
+;; @capabilities "check the physics solver against known answers when steps come late"
+
+uses Answers from "std/behaviors/std-physics-answers"
+
+orbital PhysicsAnswersOrbital = Answers.orbitals.PhysicsAnswersOrbital {
+  traits {
+    Answers {
+      config { lateMs: 12 }
+    }
+    Phys {
+      config { exactTime: true }
+    }
+  }
+}

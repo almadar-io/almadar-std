@@ -882,6 +882,80 @@
       ]
     },
     {
+      "id": "commit-nothing-staged-while-another-file-changed",
+      "steps": [
+        {
+          "event": "GIT_STEP",
+          "payload": {
+            "requestId": "r1",
+            "cwd": "/repo",
+            "op": "commit",
+            "args": [
+              "x"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_STEPS_RUN",
+                "payload": {
+                  "requestId": "r1",
+                  "steps": [
+                    {
+                      "scope": "repo",
+                      "args": [
+                        "commit",
+                        "--no-verify",
+                        "-m",
+                        "x"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [],
+                  "env": {
+                    "LC_ALL": "C",
+                    "GIT_TERMINAL_PROMPT": "0"
+                  },
+                  "rootDir": "/repo",
+                  "repoDir": "/repo",
+                  "dirFlag": "-C",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "GIT_STEPS_FAILED",
+          "payload": {
+            "requestId": "r1",
+            "index": 0,
+            "code": "step_failed",
+            "stderr": "",
+            "stdout": "On branch main\nChanges not staged for commit:\n\tmodified:   other.txt\n\nno changes added to commit (use \"git add\" and/or \"git commit -a\")\n"
+          },
+          "from": "running",
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_FAILED",
+                "payload": {
+                  "requestId": "r1",
+                  "op": "commit",
+                  "code": "git_nothing_to_commit",
+                  "stderr": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "tag-created",
       "steps": [
         {
