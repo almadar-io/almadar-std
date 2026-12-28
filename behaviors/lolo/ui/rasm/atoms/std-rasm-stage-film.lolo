@@ -76,6 +76,7 @@ orbital RasmStageFilmOrbital {
     startMs : number @description "The epoch ms the film's clock counts from." = 0
     w : number @description "The canvas width." = 0
     h : number @description "The canvas height." = 0
+    stays : boolean @description "Whether the reel playing starts over when its time is over, as the last STAGE_SEEK asked." = false
     left : boolean @description "Whether the film has already gone home." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
@@ -141,6 +142,13 @@ orbital RasmStageFilmOrbital {
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
+      STAGE_TICK -> playing when (and (or (= @entity.stays true) (and (= @config.repeats true) (>= (+ @entity.reel 1) (array/len (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))))))) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms))))
+        (set @entity.bones [])
+        (set @entity.reel (if (= @entity.stays true) @entity.reel 0))
+        (set @entity.startMs (time/epoch-ms @now))
+        (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAGE_PAINT { n: @entity.paints })
       STAGE_TICK -> playing when (and (< (+ @entity.reel 1) (array/len (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))))) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms))))
         (set @entity.bones [])
         (set @entity.reel (+ @entity.reel 1))
@@ -155,6 +163,16 @@ orbital RasmStageFilmOrbital {
         (set @entity.left true)
         (navigate @config.home)
       STAGE_TICK -> playing
+      STAGE_SEEK -> playing when (>= (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))) 0)
+        (set @entity.stays ?stay)
+        (set @entity.bones [])
+        (set @entity.reel (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))))
+        (set @entity.startMs (time/epoch-ms @now))
+        (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAGE_PAINT { n: @entity.paints })
+      STAGE_SEEK -> playing when (< (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))) 0)
+        (emit STAGE_SEEK_REFUSED { id: @config.id, scene: ?scene })
       STAGE_BONES -> playing
         (set @entity.bones ?bones)
         (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
@@ -371,6 +389,9 @@ fn shade(px: Pixel) -> vec4<f32> {
       STAGE_LOADED -> external { id : string!  failed : number!  scene : string! }
         @description "The waiting of the reel scene is over: its physics stands, or, with failed 1, will not come and the film plays without it."
         @tier "primary"
+      STAGE_SEEK_REFUSED -> external { id : string!  scene : string! }
+        @description "STAGE_SEEK named a reel this film does not have; the film plays on."
+        @tier "primary"
       STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]!  moments : [StageMoment]!  lifts : [StageLift]!  drivers : [StageDriver]!  cars : [StageCar]! }
         @description "A reel starts in which some part is solid: everything on the stage as declared, and the deeds of the reel (when somebody lets go of a clip or is struck, when lifts run, where cars drive), for std-physics-scenery, so that the physics never needs it told again."
         @tier "primary"
@@ -380,6 +401,8 @@ fn shade(px: Pixel) -> vec4<f32> {
     }
 
     listens {
+      STAGE_SEEK { scene : string!  stay : boolean! }
+        @description "Play the reel with this id from its start. With stay it starts over each time it ends, until the next STAGE_SEEK; without, the film goes on from there."
       STAGE_BONES { bones : [StageBones]! }
         @description "Draw these actors and things from their bone matrices instead of clips and hands, from the next beat on; the list replaces the one before, and an empty list gives everyone back."
       STAGE_DRIVEN { driven : [StageDriven]! }
@@ -514,6 +537,10 @@ fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<
       only : string = ""
         @label "Only this reel"
         @description "The id of the one reel to play; empty plays them all, one after the other."
+        @tier "domain"
+      repeats : boolean = false
+        @label "Starts over"
+        @description "Whether the film starts again from its first reel when its last one is over; off stays on the last picture, or goes home when leaves is on."
         @tier "domain"
       leaves : boolean = false
         @label "Goes home"
