@@ -1,0 +1,196 @@
+app std-anim-hang [
+  version: "1.0.0",
+  description: "std-anim-hang — lets chains of bones hang and swing while a body moves: a cloak, a cape, a plait, a strap. Pure arithmetic, no I/O; the swing is worked out once and stored as keys, so it costs nothing when it plays. HANG { tag, nodes, animations, chains, balls, floor, once } takes the nodes of a rigged .glb (std-gltf-read's GLTF_READ_DONE), its animations in model space units and seconds (std-anim-retarget's RETARGET_DONE), chains { bones, tail } from the top bone down, each bone the child of the one before and without a rest rotation, tail the end of the last one in its own frame, balls { bone, at, r } the chains cannot pass, floor the height of the ground, and once the names of the clips that do not repeat. Each chain is a row of points with fixed distances that fall with config gravity, keep the share config keep of their speed from frame to frame (config fps) and are pushed out of the balls and the ground. Before a clip is kept it is held on its first frame until the chain rests, and one that repeats is played once more, so that its end meets its beginning. Answers HANG_DONE { tag, animations }, every clip with a rotation channel more for each bone of each chain, or HANG_FAILED { tag, message }."
+]
+;; @capabilities "cloak physics, cape simulation, hair and strap secondary motion, baked cloth swing for skeletal animation"
+
+type HangNode = { name : string?, mesh : number?, skin : number?, children : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type HangTrack = { node : number!, path : string!, times : [number]!, values : [number]! }
+type HangClip = { name : string!, channels : [HangTrack]! }
+type HangChain = { bones : [string]!, tail : [number]! }
+type HangBall = { bone : string!, at : [number]!, r : number! }
+type HangRow = { nodes : [number]!, under : number!, steps : [[number]]! }
+type HangPose = { q : [number]!, p : [number]! }
+type HangSolid = { slot : number!, at : [number]!, r : number! }
+type HangMid = { c : [number]!, r : number! }
+type HangSwing = { p : [[number]]!, was : [[number]]!, out : [[[number]]]! }
+type HangTurn = { w : [number]!, out : [[number]]! }
+
+orbital AnimHangOrbital {
+  entity HangRun [runtime] {
+    id : string!
+    tag : string = ""
+    err : string = ""
+    nodes : [HangNode] = []
+    clips : [HangClip] = []
+    ups : [number] @description "The parent of every node; -1 for a root." = []
+    order : [number] @description "The nodes that carry a chain or a ball and all their parents, a parent before its children." = []
+    rows : [HangRow] @description "Each chain: its nodes, the place in order of the bone it hangs on, and the way from each point to the next." = []
+    solids : [HangSolid] = []
+    floor : number = 0
+    once : [string] = []
+    at : number = 0
+    poses : [[HangPose]] @description "For each frame of the clip in hand, where the nodes in order stand." = []
+    swings : [[[[number]]]] @description "For each chain and frame, its points from the top." = []
+    out : [HangClip] = []
+  }
+
+  trait AnimHang -> @rebindable HangRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HANG -> idle
+        (set @entity.tag ?tag)
+        (set @entity.nodes ?nodes)
+        (set @entity.clips ?animations)
+        (set @entity.floor ?floor)
+        (set @entity.once ?once)
+        (set @entity.at 0)
+        (set @entity.out [])
+        (set @entity.ups (array/map (array/range 0 (array/len ?nodes)) (fn i (array/findIndex ?nodes (fn n (array/includes (default @n.children []) @i))))))
+        (let ((names (array/map ?nodes (fn n (default @n.name "")))))
+          (let ((lost (default (array/find (array/concat (array/flatten (array/map ?chains (fn c @c.bones))) (array/map ?balls (fn b @b.bone))) (fn b (not (array/includes @names @b)))) ""))
+                (rows (array/map ?chains (fn c (array/map @c.bones (fn b (array/indexOf @names @b)))))))
+            (do
+              (set @entity.err (if (!= @lost "") (str/concat "hang: the model has no bone " @lost)
+                (if (array/some ?chains (fn c (= (array/len @c.bones) 0))) "hang: a chain without bones"
+                  (if (array/some @rows (fn r (array/some (array/range 1 (array/len @r)) (fn i (!= (default (array/nth @entity.ups (default (array/nth @r @i) 0)) -1) (default (array/nth @r (- @i 1)) 0)))))) "hang: a bone of a chain is not the child of the one before"
+                    (if (array/some @rows (fn r (< (default (array/nth @entity.ups (default (array/first @r) 0)) -1) 0))) "hang: a chain hangs on nothing"
+                      (if (array/some (array/flatten @rows) (fn i (array/some (array/slice (default (object/get (default (array/nth ?nodes @i) { }) "rotation") [0, 0, 0, 1]) 0 3) (fn x (!= @x 0))))) "hang: a bone of a chain has a rest rotation" ""))))))
+              (when (= @entity.err "")
+                (let ((held (array/concat (array/map @rows (fn r (default (array/nth @entity.ups (default (array/first @r) 0)) 0))) (array/map ?balls (fn b (array/indexOf @names @b.bone))))))
+                  (do
+                    (set @entity.order (array/unique (array/flatten (array/map @held (fn h (array/reduce (array/range 0 (array/len ?nodes)) [@h] (fn (line k) (let ((up (default (array/nth @entity.ups (default (array/first @line) 0)) -1))) (if (< @up 0) @line (array/concat [@up] @line))))))))))
+                    (set @entity.rows (array/map (array/range 0 (array/len @rows)) (fn c (let ((r (default (array/nth @rows @c) [])))
+                      { nodes: @r, under: (array/indexOf @entity.order (default (array/nth @held @c) 0)),
+                        steps: (array/concat (array/map @r (fn i (default (object/get (default (array/nth ?nodes @i) { }) "translation") [0, 0, 0]))) [(default (object/get (default (array/nth ?chains @c) { bones: [], tail: [0, 0, 0] }) "tail") [0, 0, 0])]) }))))
+                    (set @entity.solids (array/map ?balls (fn b { slot: (array/indexOf @entity.order (array/indexOf @names @b.bone)), at: @b.at, r: @b.r })))))))))
+        (emit HANG_CLIP { })
+      HANG_CLIP -> idle when (!= @entity.err "")
+        (emit HANG_FAILED { tag: @entity.tag, message: @entity.err })
+      HANG_CLIP -> idle when (>= @entity.at (array/len @entity.clips))
+        (emit HANG_DONE { tag: @entity.tag, animations: @entity.out })
+      HANG_CLIP -> idle
+        (let ((clip : HangClip (default (array/nth @entity.clips @entity.at) { name: "", channels: [] })))
+          (let ((long (array/reduce @clip.channels 0 (fn (m c) (math/max @m (default (array/last @c.times) 0))))))
+            (set @entity.poses (array/map (array/range 0 (+ 1 (math/max 1 (math/round (* @long @config.fps))))) (fn f
+              (let ((t (math/min @long (default (/ @f @config.fps) 0))) (none : [HangPose] []))
+                (array/reduce @entity.order @none (fn (done i)
+                  (let ((local (array/map ["rotation", "translation"] (fn path
+                          (let ((c : HangTrack (default (array/find @clip.channels (fn c (and (= @c.node @i) (= @c.path @path)))) { node: -1, path: "", times: [], values: [] })) (wide (if (= @path "rotation") 4 3)))
+                            (if (= (array/len @c.times) 0) (if (= @path "rotation") (default (object/get (default (array/nth @entity.nodes @i) { }) "rotation") [0, 0, 0, 1]) (default (object/get (default (array/nth @entity.nodes @i) { }) "translation") [0, 0, 0]))
+                              (let ((after (array/findIndex @c.times (fn x (> @x @t)))))
+                                (let ((hi (if (< @after 0) (- (array/len @c.times) 1) @after)))
+                                  (let ((lo (math/max 0 (if (< @after 0) @hi (- @hi 1)))))
+                                    (let ((a (array/slice @c.values (* @wide @lo) (* @wide (+ @lo 1)))) (b (array/slice @c.values (* @wide @hi) (* @wide (+ @hi 1)))) (u (if (= @hi @lo) 0 (default (/ (- @t (default (array/nth @c.times @lo) 0)) (- (default (array/nth @c.times @hi) 0) (default (array/nth @c.times @lo) 0))) 0))))
+                                      (let ((way (if (and (= @wide 4) (< (array/sum (array/map (array/range 0 4) (fn k (* (default (array/nth @a @k) 0) (default (array/nth @b @k) 0))))) 0)) -1 1)))
+                                        (let ((mix (array/map (array/range 0 @wide) (fn k (+ (* (- 1 @u) (default (array/nth @a @k) 0)) (* @u @way (default (array/nth @b @k) 0)))))))
+                                          (let ((size (if (= @wide 4) (default (math/sqrt (array/sum (array/map @mix (fn x (* @x @x))))) 1) 1)))
+                                            (array/map @mix (fn x (default (/ @x @size) 0)))))))))))))))
+                        (up : HangPose (default (array/nth @done (let ((above (array/indexOf @entity.order (default (array/nth @entity.ups @i) -1)))) (if (< @above 0) (array/len @done) @above))) { q: [0, 0, 0, 1], p: [0, 0, 0] })))
+                    (let ((lq (default (array/nth @local 0) [0, 0, 0, 1])) (lp (default (array/nth @local 1) [0, 0, 0])))
+                      (array/append @done { q: [(- (+ (* (default (array/nth @up.q 3) 0) (default (array/nth @lq 0) 0)) (* (default (array/nth @up.q 0) 0) (default (array/nth @lq 3) 0)) (* (default (array/nth @up.q 1) 0) (default (array/nth @lq 2) 0))) (* (default (array/nth @up.q 2) 0) (default (array/nth @lq 1) 0))), (- (+ (* (default (array/nth @up.q 3) 0) (default (array/nth @lq 1) 0)) (* (default (array/nth @up.q 1) 0) (default (array/nth @lq 3) 0)) (* (default (array/nth @up.q 2) 0) (default (array/nth @lq 0) 0))) (* (default (array/nth @up.q 0) 0) (default (array/nth @lq 2) 0))), (- (+ (* (default (array/nth @up.q 3) 0) (default (array/nth @lq 2) 0)) (* (default (array/nth @up.q 2) 0) (default (array/nth @lq 3) 0)) (* (default (array/nth @up.q 0) 0) (default (array/nth @lq 1) 0))) (* (default (array/nth @up.q 1) 0) (default (array/nth @lq 0) 0))), (- (* (default (array/nth @up.q 3) 0) (default (array/nth @lq 3) 0)) (+ (* (default (array/nth @up.q 0) 0) (default (array/nth @lq 0) 0)) (* (default (array/nth @up.q 1) 0) (default (array/nth @lq 1) 0)) (* (default (array/nth @up.q 2) 0) (default (array/nth @lq 2) 0))))], p: (let ((cx (- (* (default (array/nth @up.q 1) 0) (default (array/nth @lp 2) 0)) (* (default (array/nth @up.q 2) 0) (default (array/nth @lp 1) 0)))) (cy (- (* (default (array/nth @up.q 2) 0) (default (array/nth @lp 0) 0)) (* (default (array/nth @up.q 0) 0) (default (array/nth @lp 2) 0)))) (cz (- (* (default (array/nth @up.q 0) 0) (default (array/nth @lp 1) 0)) (* (default (array/nth @up.q 1) 0) (default (array/nth @lp 0) 0)))))
+                [(+ (default (array/nth @up.p 0) 0) (default (array/nth @lp 0) 0) (* 2 (default (array/nth @up.q 3) 0) @cx) (* 2 (- (* (default (array/nth @up.q 1) 0) @cz) (* (default (array/nth @up.q 2) 0) @cy)))), (+ (default (array/nth @up.p 1) 0) (default (array/nth @lp 1) 0) (* 2 (default (array/nth @up.q 3) 0) @cy) (* 2 (- (* (default (array/nth @up.q 2) 0) @cx) (* (default (array/nth @up.q 0) 0) @cz)))), (+ (default (array/nth @up.p 2) 0) (default (array/nth @lp 2) 0) (* 2 (default (array/nth @up.q 3) 0) @cz) (* 2 (- (* (default (array/nth @up.q 0) 0) @cy) (* (default (array/nth @up.q 1) 0) @cx))))]) })))))))))))
+        (emit HANG_SWING { })
+      HANG_SWING -> idle
+        (let ((name (object/get (default (array/nth @entity.clips @entity.at) { name: "", channels: [] }) "name")) (count (array/len @entity.poses)) (drop (default (/ @config.gravity (* @config.fps @config.fps)) 0)))
+          (let ((frames (array/concat (array/map (array/range 0 @config.settle) (fn k 0)) (if (array/includes @entity.once @name) [] (array/range 0 (- @count 1))) (array/range 0 @count))))
+            (set @entity.swings (array/map @entity.rows (fn row
+              (let ((lens (array/map (array/drop @row.steps 1) (fn s (default (math/sqrt (array/sum (array/map @s (fn x (* @x @x))))) 0))))
+                    (tops (array/map @entity.poses (fn all (let ((h : HangPose (default (array/nth @all @row.under) { q: [0, 0, 0, 1], p: [0, 0, 0] })) (s (default (array/first @row.steps) [0, 0, 0]))) (let ((cx (- (* (default (array/nth @h.q 1) 0) (default (array/nth @s 2) 0)) (* (default (array/nth @h.q 2) 0) (default (array/nth @s 1) 0)))) (cy (- (* (default (array/nth @h.q 2) 0) (default (array/nth @s 0) 0)) (* (default (array/nth @h.q 0) 0) (default (array/nth @s 2) 0)))) (cz (- (* (default (array/nth @h.q 0) 0) (default (array/nth @s 1) 0)) (* (default (array/nth @h.q 1) 0) (default (array/nth @s 0) 0)))))
+                [(+ (default (array/nth @h.p 0) 0) (default (array/nth @s 0) 0) (* 2 (default (array/nth @h.q 3) 0) @cx) (* 2 (- (* (default (array/nth @h.q 1) 0) @cz) (* (default (array/nth @h.q 2) 0) @cy)))), (+ (default (array/nth @h.p 1) 0) (default (array/nth @s 1) 0) (* 2 (default (array/nth @h.q 3) 0) @cy) (* 2 (- (* (default (array/nth @h.q 2) 0) @cx) (* (default (array/nth @h.q 0) 0) @cz)))), (+ (default (array/nth @h.p 2) 0) (default (array/nth @s 2) 0) (* 2 (default (array/nth @h.q 3) 0) @cz) (* 2 (- (* (default (array/nth @h.q 0) 0) @cy) (* (default (array/nth @h.q 1) 0) @cx))))])))))
+                    (mids (array/map @entity.poses (fn all (array/map @entity.solids (fn s (let ((h : HangPose (default (array/nth @all @s.slot) { q: [0, 0, 0, 1], p: [0, 0, 0] }))) { c: (let ((cx (- (* (default (array/nth @h.q 1) 0) (default (array/nth @s.at 2) 0)) (* (default (array/nth @h.q 2) 0) (default (array/nth @s.at 1) 0)))) (cy (- (* (default (array/nth @h.q 2) 0) (default (array/nth @s.at 0) 0)) (* (default (array/nth @h.q 0) 0) (default (array/nth @s.at 2) 0)))) (cz (- (* (default (array/nth @h.q 0) 0) (default (array/nth @s.at 1) 0)) (* (default (array/nth @h.q 1) 0) (default (array/nth @s.at 0) 0)))))
+                [(+ (default (array/nth @h.p 0) 0) (default (array/nth @s.at 0) 0) (* 2 (default (array/nth @h.q 3) 0) @cx) (* 2 (- (* (default (array/nth @h.q 1) 0) @cz) (* (default (array/nth @h.q 2) 0) @cy)))), (+ (default (array/nth @h.p 1) 0) (default (array/nth @s.at 1) 0) (* 2 (default (array/nth @h.q 3) 0) @cy) (* 2 (- (* (default (array/nth @h.q 2) 0) @cx) (* (default (array/nth @h.q 0) 0) @cz)))), (+ (default (array/nth @h.p 2) 0) (default (array/nth @s.at 2) 0) (* 2 (default (array/nth @h.q 3) 0) @cz) (* 2 (- (* (default (array/nth @h.q 0) 0) @cy) (* (default (array/nth @h.q 1) 0) @cx))))]), r: @s.r }))))))
+                    (first : HangPose (default (array/nth (default (array/first @entity.poses) []) @row.under) { q: [0, 0, 0, 1], p: [0, 0, 0] })))
+                (let ((start (array/reduce (array/drop @row.steps 1) [(default (array/first @tops) [0, 0, 0])] (fn (sofar s) (let ((b (default (array/last @sofar) [0, 0, 0]))) (array/append @sofar (let ((cx (- (* (default (array/nth @first.q 1) 0) (default (array/nth @s 2) 0)) (* (default (array/nth @first.q 2) 0) (default (array/nth @s 1) 0)))) (cy (- (* (default (array/nth @first.q 2) 0) (default (array/nth @s 0) 0)) (* (default (array/nth @first.q 0) 0) (default (array/nth @s 2) 0)))) (cz (- (* (default (array/nth @first.q 0) 0) (default (array/nth @s 1) 0)) (* (default (array/nth @first.q 1) 0) (default (array/nth @s 0) 0)))))
+                [(+ (default (array/nth @b 0) 0) (default (array/nth @s 0) 0) (* 2 (default (array/nth @first.q 3) 0) @cx) (* 2 (- (* (default (array/nth @first.q 1) 0) @cz) (* (default (array/nth @first.q 2) 0) @cy)))), (+ (default (array/nth @b 1) 0) (default (array/nth @s 1) 0) (* 2 (default (array/nth @first.q 3) 0) @cy) (* 2 (- (* (default (array/nth @first.q 2) 0) @cx) (* (default (array/nth @first.q 0) 0) @cz)))), (+ (default (array/nth @b 2) 0) (default (array/nth @s 2) 0) (* 2 (default (array/nth @first.q 3) 0) @cz) (* 2 (- (* (default (array/nth @first.q 0) 0) @cy) (* (default (array/nth @first.q 1) 0) @cx))))])))))))
+                  (let ((swung : HangSwing (array/reduce @frames { p: @start, was: @start, out: [] } (fn (st f)
+                          (let ((free (array/map (array/range 0 (array/len @st.p)) (fn i (let ((a (default (array/nth @st.p @i) [0, 0, 0])) (b (default (array/nth @st.was @i) [0, 0, 0])))
+                                  (if (= @i 0) (default (array/nth @tops @f) [0, 0, 0]) (array/map [0, 1, 2] (fn k (- (+ (default (array/nth @a @k) 0) (* @config.keep (- (default (array/nth @a @k) 0) (default (array/nth @b @k) 0)))) (if (= @k 1) @drop 0)))))))))
+                                (solid : [HangMid] (default (array/nth @mids @f) [])))
+                            (let ((next (array/reduce (array/range 0 @config.rounds) @free (fn (pts round)
+                                    (array/reduce (array/range 1 (array/len @pts)) [(default (array/first @pts) [0, 0, 0])] (fn (done i)
+                                      (let ((out : [number] (array/reduce @solid (default (array/nth @pts @i) [0, 0, 0]) (fn (q s)
+                                              (let ((d (array/map [0, 1, 2] (fn k (- (default (array/nth @q @k) 0) (default (array/nth @s.c @k) 0))))))
+                                                (let ((far (default (math/sqrt (array/sum (array/map @d (fn x (* @x @x))))) 0)))
+                                                  (if (or (>= @far @s.r) (= @far 0)) @q (array/map [0, 1, 2] (fn k (+ (default (array/nth @s.c @k) 0) (default (/ (* (default (array/nth @d @k) 0) @s.r) @far) 0))))))))))
+                                            (b (default (array/last @done) [0, 0, 0])))
+                                        (let ((d [(- (default (array/nth @out 0) 0) (default (array/nth @b 0) 0)), (- (math/max @entity.floor (default (array/nth @out 1) 0)) (default (array/nth @b 1) 0)), (- (default (array/nth @out 2) 0) (default (array/nth @b 2) 0))]))
+                                          (let ((far (default (math/sqrt (array/sum (array/map @d (fn x (* @x @x))))) 0)) (len (default (array/nth @lens (- @i 1)) 0)))
+                                            (array/append @done (array/map [0, 1, 2] (fn k (+ (default (array/nth @b @k) 0) (default (/ (* (default (array/nth @d @k) 0) @len) @far) 0)))))))))))))) 
+                              { p: @next, was: @st.p, out: (array/append @st.out @next) }))))))
+                    (array/slice @swung.out (- (array/len @frames) @count) (array/len @frames))))))))))
+        (emit HANG_TURN { })
+      HANG_TURN -> idle
+        (let ((clip : HangClip (default (array/nth @entity.clips @entity.at) { name: "", channels: [] })) (count (array/len @entity.poses)))
+          (let ((long (array/reduce @clip.channels 0 (fn (m c) (math/max @m (default (array/last @c.times) 0))))))
+            (let ((turns : [[[[number]]]] (array/map (array/range 0 (array/len @entity.rows)) (fn c (let ((row : HangRow (default (array/nth @entity.rows @c) { nodes: [], under: 0, steps: [] })))
+                    (array/map (array/range 0 @count) (fn f
+                      (let ((pts (default (array/nth (default (array/nth @entity.swings @c) []) @f) [])) (h : HangPose (default (array/nth (default (array/nth @entity.poses @f) []) @row.under) { q: [0, 0, 0, 1], p: [0, 0, 0] })))
+                        (let ((turned : HangTurn (array/reduce (array/range 0 (array/len @row.nodes)) { w: @h.q, out: [] } (fn (st i)
+                                (let ((s (default (array/nth @row.steps (+ @i 1)) [0, 0, 0])) (zero [0, 0, 0]) (w : [number] @st.w))
+                                  (let ((a (let ((cx (- (* (default (array/nth @w 1) 0) (default (array/nth @s 2) 0)) (* (default (array/nth @w 2) 0) (default (array/nth @s 1) 0)))) (cy (- (* (default (array/nth @w 2) 0) (default (array/nth @s 0) 0)) (* (default (array/nth @w 0) 0) (default (array/nth @s 2) 0)))) (cz (- (* (default (array/nth @w 0) 0) (default (array/nth @s 1) 0)) (* (default (array/nth @w 1) 0) (default (array/nth @s 0) 0)))))
+                [(+ (default (array/nth @zero 0) 0) (default (array/nth @s 0) 0) (* 2 (default (array/nth @w 3) 0) @cx) (* 2 (- (* (default (array/nth @w 1) 0) @cz) (* (default (array/nth @w 2) 0) @cy)))), (+ (default (array/nth @zero 1) 0) (default (array/nth @s 1) 0) (* 2 (default (array/nth @w 3) 0) @cy) (* 2 (- (* (default (array/nth @w 2) 0) @cx) (* (default (array/nth @w 0) 0) @cz)))), (+ (default (array/nth @zero 2) 0) (default (array/nth @s 2) 0) (* 2 (default (array/nth @w 3) 0) @cz) (* 2 (- (* (default (array/nth @w 0) 0) @cy) (* (default (array/nth @w 1) 0) @cx))))])) (b (array/map [0, 1, 2] (fn k (- (default (array/nth (default (array/nth @pts (+ @i 1)) [0, 0, 0]) @k) 0) (default (array/nth (default (array/nth @pts @i) [0, 0, 0]) @k) 0))))))
+                                    (let ((sizes (default (math/sqrt (* (array/sum (array/map @a (fn x (* @x @x)))) (array/sum (array/map @b (fn x (* @x @x)))))) 0)))
+                                      (let ((raw [(- (* (default (array/nth @a 1) 0) (default (array/nth @b 2) 0)) (* (default (array/nth @a 2) 0) (default (array/nth @b 1) 0))), (- (* (default (array/nth @a 2) 0) (default (array/nth @b 0) 0)) (* (default (array/nth @a 0) 0) (default (array/nth @b 2) 0))), (- (* (default (array/nth @a 0) 0) (default (array/nth @b 1) 0)) (* (default (array/nth @a 1) 0) (default (array/nth @b 0) 0))), (+ @sizes (* (default (array/nth @a 0) 0) (default (array/nth @b 0) 0)) (* (default (array/nth @a 1) 0) (default (array/nth @b 1) 0)) (* (default (array/nth @a 2) 0) (default (array/nth @b 2) 0)))]))
+                                        (let ((size (default (math/sqrt (array/sum (array/map @raw (fn x (* @x @x))))) 0)))
+                                          (let ((arc (if (<= @size 0) [1, 0, 0, 0] (array/map @raw (fn x (default (/ @x @size) 0))))) (back [(- 0 (default (array/nth @w 0) 0)), (- 0 (default (array/nth @w 1) 0)), (- 0 (default (array/nth @w 2) 0)), (default (array/nth @w 3) 0)]))
+                                            (let ((new [(- (+ (* (default (array/nth @arc 3) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @arc 0) 0) (default (array/nth @w 3) 0)) (* (default (array/nth @arc 1) 0) (default (array/nth @w 2) 0))) (* (default (array/nth @arc 2) 0) (default (array/nth @w 1) 0))), (- (+ (* (default (array/nth @arc 3) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @arc 1) 0) (default (array/nth @w 3) 0)) (* (default (array/nth @arc 2) 0) (default (array/nth @w 0) 0))) (* (default (array/nth @arc 0) 0) (default (array/nth @w 2) 0))), (- (+ (* (default (array/nth @arc 3) 0) (default (array/nth @w 2) 0)) (* (default (array/nth @arc 2) 0) (default (array/nth @w 3) 0)) (* (default (array/nth @arc 0) 0) (default (array/nth @w 1) 0))) (* (default (array/nth @arc 1) 0) (default (array/nth @w 0) 0))), (- (* (default (array/nth @arc 3) 0) (default (array/nth @w 3) 0)) (+ (* (default (array/nth @arc 0) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @arc 1) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @arc 2) 0) (default (array/nth @w 2) 0))))]))
+                                              { w: @new, out: (array/append @st.out [(- (+ (* (default (array/nth @back 3) 0) (default (array/nth @new 0) 0)) (* (default (array/nth @back 0) 0) (default (array/nth @new 3) 0)) (* (default (array/nth @back 1) 0) (default (array/nth @new 2) 0))) (* (default (array/nth @back 2) 0) (default (array/nth @new 1) 0))), (- (+ (* (default (array/nth @back 3) 0) (default (array/nth @new 1) 0)) (* (default (array/nth @back 1) 0) (default (array/nth @new 3) 0)) (* (default (array/nth @back 2) 0) (default (array/nth @new 0) 0))) (* (default (array/nth @back 0) 0) (default (array/nth @new 2) 0))), (- (+ (* (default (array/nth @back 3) 0) (default (array/nth @new 2) 0)) (* (default (array/nth @back 2) 0) (default (array/nth @new 3) 0)) (* (default (array/nth @back 0) 0) (default (array/nth @new 1) 0))) (* (default (array/nth @back 1) 0) (default (array/nth @new 0) 0))), (- (* (default (array/nth @back 3) 0) (default (array/nth @new 3) 0)) (+ (* (default (array/nth @back 0) 0) (default (array/nth @new 0) 0)) (* (default (array/nth @back 1) 0) (default (array/nth @new 1) 0)) (* (default (array/nth @back 2) 0) (default (array/nth @new 2) 0))))]) })))))))))))
+                          @turned.out)))))))))
+              (set @entity.out (array/append @entity.out { name: @clip.name, channels: (array/concat @clip.channels (array/flatten (array/map (array/range 0 (array/len @entity.rows)) (fn c (let ((row : HangRow (default (array/nth @entity.rows @c) { nodes: [], under: 0, steps: [] })))
+                (array/map (array/range 0 (array/len @row.nodes)) (fn i { node: (default (array/nth @row.nodes @i) 0), path: "rotation", times: (array/map (array/range 0 @count) (fn f (math/min @long (default (/ @f @config.fps) 0)))), values: (array/flatten (array/map (default (array/nth @turns @c) []) (fn all (default (array/nth @all @i) [0, 0, 0, 1])))) }))))))) })))))
+        (set @entity.at (+ @entity.at 1))
+        (emit HANG_CLIP { })
+    }
+
+    emits {
+      HANG_CLIP -> internal { }
+        @description "Take the next clip."
+        @tier "internal"
+      HANG_SWING -> internal { }
+        @description "The body's places are known: let the chains fall."
+        @tier "internal"
+      HANG_TURN -> internal { }
+        @description "The chains have fallen: turn their bones."
+        @tier "internal"
+      HANG_DONE -> external { tag : string!, animations : [HangClip]! }
+        @description "Every clip, with a rotation channel more for each bone of the chains."
+        @tier "primary"
+      HANG_FAILED -> external { tag : string!, message : string! }
+        @description "Why the chains cannot hang."
+        @tier "primary"
+    }
+
+    listens {
+      HANG { tag : string!, nodes : [HangNode]!, animations : [HangClip]!, chains : [HangChain]!, balls : [HangBall]!, floor : number!, once : [string]! }
+        @description "Let the chains hang and swing in every clip."
+    }
+
+    config {
+      fps : number = 30
+        @label "Frames per second"
+        @description "How finely the swing is worked out and stored."
+        @tier "domain"
+      gravity : number = 9.8
+        @label "Gravity"
+        @description "The pull down, in model units per second twice."
+        @tier "domain"
+      keep : number = 0.9
+        @label "Speed kept"
+        @description "The share of its speed a chain keeps from one frame to the next: 1 swings for ever, 0 only follows."
+        @tier "domain"
+      rounds : number = 4
+        @label "Rounds"
+        @description "How often in each frame the distances, the balls and the ground are put right."
+        @tier "domain"
+      settle : number = 45
+        @label "Frames to rest"
+        @description "How many frames the first pose is held before a clip starts."
+        @tier "domain"
+    }
+  }
+
+  page boot as AnimHangStart -> AnimHang
+}
