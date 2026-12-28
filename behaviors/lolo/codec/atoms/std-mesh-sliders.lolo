@@ -19,6 +19,7 @@ orbital MeshSlidersOrbital {
     bones : [SlBone] = []
     shares : string = ""
     groups : [string] = []
+    keep : [string] @description "The bones whose faces stay; empty for all." = []
     stands : [string] = []
     scale : number = 1
     tall : number @description "The height asked for, 0 when scale counts." = 0
@@ -48,6 +49,7 @@ orbital MeshSlidersOrbital {
         (set @entity.bones ?bones)
         (set @entity.shares ?weights)
         (set @entity.groups ?groups)
+        (set @entity.keep (default ?keep []))
         (set @entity.stands ?stands)
         (set @entity.scale ?scale)
         (set @entity.tall (default ?tall 0))
@@ -102,9 +104,11 @@ orbital MeshSlidersOrbital {
                   (let ((best : [SlTie] (array/take (array/sort (array/map (array/unique (array/map @mine (fn r @r.k))) (fn k { k: (- (math/mod @k @big) 1), w: (array/sum (array/map (array/filter @mine (fn r (= @r.k @k))) (fn r @r.w))) })) "w" "desc") 4)))
                     (let ((all (array/sum (array/map @best (fn r @r.w)))))
                       (array/map (array/range 0 4) (fn i (let ((r : SlTie (default (array/nth @best @i) { k: 0, w: 0 }))) { k: @r.k, w: (if (> @all 0) (/ @r.w @all) 0) }))))))))))))
+        (when (> (array/len @entity.keep) 0) (set @entity.order (let ((in : [boolean] (array/map @entity.ties (fn t (array/includes @entity.keep (object/get (default (array/nth @entity.bones (object/get (default (array/first @t) { k: 0, w: 0 }) "k")) { name: "", points: [], takes: [] }) "name"))))))
+          (array/flatten (array/map (array/filter (array/range 0 (/ (array/len @entity.order) 3)) (fn f (array/every [0, 1, 2] (fn o (default (array/nth @in (default (array/nth @entity.order (+ @o (* 3 @f))) 0)) false))))) (fn f (array/slice @entity.order (* 3 @f) (+ 3 (* 3 @f)))))))))
         (set @entity.shares "")
         (set @entity.height (default (array/max (array/map @entity.owner (fn v (default (array/nth (default (array/nth @entity.points @v) []) 1) 0)))) 0))
-        (set @entity.err (let ((loose (array/count @entity.ties (fn t (= (array/sum (array/map @t (fn r @r.w))) 0))))) (if (> @loose 0) (str/concat "sliders: " @loose " points follow no bone") "")))
+        (set @entity.err (let ((loose (array/count @entity.ties (fn t (= (array/sum (array/map @t (fn r @r.w))) 0))))) (if (> @loose 0) (str/concat "sliders: " @loose " points follow no bone") (if (= (array/len @entity.order) 0) "sliders: the bones in keep hold no whole face" ""))))
         (emit SLIDE_TIED { })
       SLIDE_TIED -> idle when (!= @entity.err "")
         (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: @entity.err })
@@ -159,8 +163,8 @@ orbital MeshSlidersOrbital {
     }
 
     listens {
-      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, tall : number?, color : [number]! }
-        @description "Make this model. tall, when given, is the height the groups in stands get, instead of scale. color is red, green, blue and alpha, 0 to 1, linear."
+      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, keep : [string]?, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, tall : number?, color : [number]! }
+        @description "Make this model. tall, when given, is the height the groups in stands get, instead of scale. keep, when given, names bones: only faces whose three points follow one of them most stay, so that a pair of legs can be had alone. color is red, green, blue and alpha, 0 to 1, linear."
       MESH_SLIDE_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."
       MESH_SLIDE_REFUSED { tag : string!, index : number!, reason : string! }

@@ -26,7 +26,7 @@ type DrsStep = { x : number!, y : number!, z : number! }
 type DrsTri = { t : number!, ax : number!, ay : number!, az : number!, ux : number!, uy : number!, uz : number!, wx : number!, wy : number!, wz : number!, size : number! }
 type DrsHit = { d2 : number!, t : number!, a : number!, b : number!, c : number! }
 type DrsEdge = { k : string!, a : number!, b : number! }
-type DrsLand = { m : Map string number!, push : [number]! }
+type DrsLand = { m : Map string number!, push : [number]!, away : boolean? }
 type DrsAlong = { at : number!, x : number!, y : number!, z : number!, share : number! }
 type DrsShare = { j : number!, w : number! }
 
@@ -48,6 +48,7 @@ orbital MeshDressOrbital {
     push : [number] @description "Per garment point, three numbers: how far it is moved out of the body; 0 for a point that is not the first of its place." = []
     strung : [number] @description "The joints of options.chain." = []
     held : [Map string number] @description "Per garment place its weight per joint." = []
+    spare : [Map string number] @description "The weights under the places that face away from the body, for a crumb that no neighbour reaches." = []
     done : number @description "Rounds of smoothing done." = 0
     err : string = ""
   }
@@ -224,7 +225,7 @@ orbital MeshDressOrbital {
                                                   (dot (array/sum (array/map [0, 1, 2] (fn axis (* (default (array/nth @nb @axis) 0) (default (array/nth @cs.normal (+ (* 3 @v) @axis)) 0)))))))
                                               (let ((out (default (/ (array/sum (array/map [0, 1, 2] (fn axis (* (default (array/nth @nb @axis) 0) (- (default (array/nth [@px, @py, @pz] @axis) 0) (array/sum (array/map [0, 1, 2] (fn o (* (default (array/nth @bary @o) 0) (default (array/nth @body.p (+ (* 3 (default (array/nth @ids @o) 0)) @axis)) 0)))))))))) @len) 0)))
                                                { push: (if (or (<= @len 0) (= (object/get @entity.options "ease") null)) [0, 0, 0] (let ((air (- (* (default (object/get @entity.options "ease") 0) (if (< @dot 0) 0.6 1)) @out))) (let ((far (if (>= @air 0) @air (* @air (default (object/get @entity.options "tight") 0) (math/max 0 (- 1 (default (/ @best.d2 (* @reach @reach)) 1))))))) (array/map @nb (fn x (default (/ (* @x @far) @len) 0)))))),
-                                                 m: (if (or (<= @len 0) (<= @dot (* @turn @len))) {}
+                                                 away: (<= @dot (* @turn @len)), m: (if (<= @len 0) {}
                                                 (array/reduce (array/range 0 12) {} (fn (acc i)
                                                   (let ((corner (math/floor (/ @i 4))))
                                                     (let ((bv (default (array/nth @ids @corner) 0)))
@@ -232,7 +233,8 @@ orbital MeshDressOrbital {
                                                         (let ((share (default (/ (* (default (array/nth @bary @corner) 0) (default (array/nth @entity.weights @at) 0)) @total) 0))
                                                               (key (str/concat "" (default (array/nth @entity.joints @at) 0))))
                                                           (if (<= @share 0) @acc (object/set @acc @key (+ (default (object/get @acc @key) 0) @share)))))))))) })))))))))))))
-                        (let ((found : [Map string number] (array/map @landed (fn l @l.m)))) (do
+                        (let ((found : [Map string number] (array/map @landed (fn l (if (default @l.away false) {} @l.m))))) (do
+                          (set @entity.spare (array/map @landed (fn l (if (default @l.away false) @l.m {}))))
                           (set @entity.push (array/flatten (array/map @landed (fn l (if (= (array/len @l.push) 3) @l.push [0, 0, 0])))))
                           (set @entity.held @found)
                           (set @entity.sure (array/map @found (fn m (> (array/len (object/keys @m)) 0))))
@@ -258,6 +260,7 @@ orbital MeshDressOrbital {
             (set @entity.done (+ @entity.done 1))
             (emit DRS_ROUNDED { })))
       DRS_SMOOTHED -> idle
+        (set @entity.held (array/map (array/range 0 (array/len @entity.held)) (fn v (let ((own : Map string number (default (array/nth @entity.held @v) {}))) (if (= (array/len (object/keys @own)) 0) (default (array/nth @entity.spare @v) {}) @own)))))
         (let ((cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })))
           (let ((bare (array/len (array/filter (array/range 0 (array/len @cs.one)) (fn v (and (= (default (array/nth @cs.one @v) 0) @v) (= (array/len (object/keys (default (array/nth @entity.held @v) {}))) 0)))))))
             (do
