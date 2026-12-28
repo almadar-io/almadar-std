@@ -63,6 +63,7 @@ orbital ModalRecordOrbital {
 
     type ModalOptionsFailed = Event { error : string, code : string, key : string! } "Internal: the rows of one relation field's target entity could not be read."
 
+    type ModalPlanOptions = Event { } "Internal: the form opened; plan which relation lists it needs."
     type ModalAskNext = Event { remaining : number } "Internal: ask for the next relation field's options."
 
     type ModalSection = {
@@ -131,9 +132,6 @@ orbital ModalRecordOrbital {
     state closed {
       INIT -> closed
         (set @entity.relationsData @config.relationsData)
-        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (array/includes @config.fields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (default @r.display "id") }))))
-        (set @entity.askQueue @entity.relationPlan)
-        (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
       ModalOptionsLoaded -> closed
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -145,16 +143,6 @@ orbital ModalRecordOrbital {
               (if (= @scope "") @option (object/set @option "scope" @scope))))))))
       ModalOptionsFailed -> closed
         (notify error (str/concat (i18n/t "loadFailedShort") " " (default ?error "")))
-      ModalAskNext -> closed when (> (array/len @entity.askQueue) 0)
-        (let ((head : ModalRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
-          (fetch ModalRecord {
-            entityName: @head.entity
-            key: @head.field
-            limit: @config.maxRows
-            emit: { failure: ModalOptionsFailed, success: ModalOptionsLoaded }
-          }))
-        (set @entity.askQueue (array/drop @entity.askQueue 1))
-        (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
       SAVE -> closed
       ModalRecordLoadFailed -> closed
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
@@ -179,6 +167,7 @@ orbital ModalRecordOrbital {
         (set @entity.sceneHidden (default ?hiddenActions []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
         (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (emit ModalPlanOptions { })
     }
 
     state open {
@@ -197,6 +186,7 @@ orbital ModalRecordOrbital {
         (set @entity.sceneHidden (default ?hiddenActions []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
         (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", busy: @entity.saveInFlight, mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (emit ModalPlanOptions { })
       ModalOptionsLoaded -> open
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -208,6 +198,24 @@ orbital ModalRecordOrbital {
               (if (= @scope "") @option (object/set @option "scope" @scope))))))))
       ModalOptionsFailed -> open
         (notify error (str/concat (i18n/t "loadFailedShort") " " (default ?error "")))
+      ;; the form is already drawn; its lists are planned in a step of their own
+      ModalPlanOptions -> open
+        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (or (= (array/len @config.fields) 0) (array/includes @config.fields @r.field)))) (fn r { field: @r.field, entity: @r.entity, labelField: (default @r.display "id") }))))
+        (set @entity.askQueue @entity.relationPlan)
+        (when (> (array/len @entity.askQueue) 0) (emit ModalAskNext { remaining: (array/len @entity.askQueue) }))
+      ModalAskNext -> open when (> (array/len @entity.askQueue) 0)
+        (let ((head : ModalRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch ModalRecord {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: ModalOptionsFailed, success: ModalOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
+      ;; every list has answered: the form is drawn with them
+      ModalAskNext -> open
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", busy: @entity.saveInFlight, mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
       ;; a refetch echo while the modal is open refreshes the stash in place
       SEED -> open
         (set @entity.seedRow ?row)
@@ -285,6 +293,9 @@ orbital ModalRecordOrbital {
       }
         @description "Internal: the rows of one relation field's target entity could not be read."
         @tier "internal"
+      ModalPlanOptions { }
+        @description "Internal: the form opened; plan which relation lists it needs."
+        @tier "internal"
       ModalAskNext {
         remaining : number
       }
@@ -314,6 +325,9 @@ orbital ModalRecordOrbital {
         code : string
         key : string!
       }
+      ModalPlanOptions { }
+        @description "Internal: the form opened; plan which relation lists it needs."
+        @tier "internal"
       ModalAskNext {
         remaining : number
       }
@@ -382,7 +396,7 @@ orbital ModalRecordOrbital {
         @tier "domain"
       relationFields : [ModalRelationField] = []
         @label "Which relation fields does the form pick from?"
-        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields`, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."
+        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields` (every relation field when this half of the form states no `fields`), read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."
         @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
         @tier "domain"
       relationsData : Map string [ModalRelationOption] = {}
