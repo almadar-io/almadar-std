@@ -10,6 +10,9 @@ uses Pdf from "std/behaviors/std-pdf-text"
 type DirEntry = { name : string!, kind : string! }
 type DirEntrySize = { name : string!, kind : string!, size : number! }
 type PdfPage = { page : number!, text : string! }
+type StoredUse = { from : string! }
+type StoredOrbital = { uses : [StoredUse]? }
+type StoredProgram = { orbitals : [StoredOrbital]! }
 
 orbital AgentFileToolsOrbital {
   entity AgentFileCall [runtime] {
@@ -25,6 +28,8 @@ orbital AgentFileToolsOrbital {
     toLine : number @description "The last line of a line read." = 1
     oldText : string @description "The text an edit replaces." = ""
     newText : string @description "The text an edit puts in its place." = ""
+    content : string @description "The text a write or edit is about to store." = ""
+    roots : [string] @description "The folders a stored program may use files from; empty leaves its uses unchecked." = []
     scope : [string] @description "The workspace files a write or an edit may touch, as SCOPE_SET named them; empty lets every workspace file be written. Reads are limited by it only when readsInScope is set." = []
   }
 
@@ -76,7 +81,7 @@ orbital AgentFileToolsOrbital {
         @tier "policy"
       readsInScope : boolean = false
         @label "Reads stay in the scope's folder"
-        @description "When true and SCOPE_SET named files, read_file, search_file, read_lines, list_files and glob answer only paths in the folders of those files; a composer serving several people sets it so one person's run cannot read another's files."
+        @description "When true and SCOPE_SET named files, read_file, search_file, read_lines, list_files and glob answer only paths in the folders of those files, and write_file and edit_file store no .lolo or .orb program whose uses name a file outside them; a composer serving several people sets it so one person's run cannot read another's files."
         @tier "policy"
       writeScope : "open" | "each" = open
         @label "Each write needs its own scope"
@@ -129,8 +134,11 @@ orbital AgentFileToolsOrbital {
       FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "lines"))
         (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n")))
           (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map (array/range (if (< @entity.fromLine 1) 0 (- @entity.fromLine 1)) (if (< @entity.toLine (array/len @lines)) @entity.toLine (array/len @lines))) (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n") }))
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
+      FILE_READ -> ready when (and (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2)) (= (array/len @entity.roots) 0))
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      FILE_READ -> ready when (and (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2)) (> (array/len @entity.roots) 0))
+        (set @entity.content (str/join (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText) @entity.newText))
+        (program/read @entity.content { emit: { success: IMPORTS_READ, failure: IMPORTS_UNREAD } })
       FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 1))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is not in " @entity.path) })
       FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
@@ -160,15 +168,36 @@ orbital AgentFileToolsOrbital {
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.scope [])
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
-      WRITE_FILE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "open") (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
+      WRITE_FILE -> ready when (and (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "open") (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb")))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op read)
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } (bytes/from-string @payload.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
-      WRITE_FILE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "each") (> (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
+      WRITE_FILE -> ready when (and (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "open") (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))) (and @config.readsInScope (> (array/len @entity.scope) 0) (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb"))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.op read)
+        (set @entity.path @payload.path)
+        (set @entity.content @payload.content)
+        (set @entity.roots (array/map @entity.scope (fn s (os/path-dir @s))))
+        (program/read @entity.content { emit: { success: IMPORTS_READ, failure: IMPORTS_UNREAD } })
+      WRITE_FILE -> ready when (and (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "each") (> (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb")))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op read)
         (set @entity.scope [])
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } (bytes/from-string @payload.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      WRITE_FILE -> ready when (and (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "each") (> (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))) (and @config.readsInScope (> (array/len @entity.scope) 0) (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb"))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.op read)
+        (set @entity.path @payload.path)
+        (set @entity.content @payload.content)
+        (set @entity.roots (array/map @entity.scope (fn s (os/path-dir @s))))
+        (set @entity.scope [])
+        (program/read @entity.content { emit: { success: IMPORTS_READ, failure: IMPORTS_UNREAD } })
+      IMPORTS_READ -> ready when (or (= (as @payload.value StoredProgram) null) (array/some (default (object/get (as @payload.value StoredProgram) "orbitals") []) (fn o (array/some (default (object/get @o "uses") []) (fn u (let ((spec (object/get @u "from" "")) (target (os/path-normalize (os/path-join (os/path-dir @entity.path) @spec)))) (or (os/path-is-absolute @spec) (= @target "..") (str/startsWith @target "../") (not (array/some @entity.roots (fn r (or (= @r "") (= @r ".") (str/startsWith @target (str/concat @r "/")))))))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the program uses a file outside the folder this run works in" })
+      IMPORTS_READ -> ready when (not (or (= (as @payload.value StoredProgram) null) (array/some (default (object/get (as @payload.value StoredProgram) "orbitals") []) (fn o (array/some (default (object/get @o "uses") []) (fn u (let ((spec (object/get @u "from" "")) (target (os/path-normalize (os/path-join (os/path-dir @entity.path) @spec)))) (or (os/path-is-absolute @spec) (= @target "..") (str/startsWith @target "../") (not (array/some @entity.roots (fn r (or (= @r "") (= @r ".") (str/startsWith @target (str/concat @r "/"))))))))))))))
+        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string @entity.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      IMPORTS_UNREAD -> ready
+        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string @entity.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
       FILE_WROTE -> ready when (!= @entity.op "edit")
         (emit TOOL_RESULT { callId: @entity.callId, result: "written" })
       FILE_WROTE -> ready when (= @entity.op "edit")
@@ -225,6 +254,7 @@ orbital AgentFileToolsOrbital {
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
       EDIT_FILE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "open") (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.roots (if (and @config.readsInScope (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb"))) (array/map @entity.scope (fn s (os/path-dir @s))) []))
         (set @entity.op edit)
         (set @entity.path @payload.path)
         (set @entity.oldText @payload.oldText)
@@ -232,6 +262,7 @@ orbital AgentFileToolsOrbital {
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
       EDIT_FILE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../") (array/some @config.closedNames (fn c (array/includes (str/split (os/path-normalize @payload.path) "/") @c))))) (= @config.writeScope "each") (> (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.roots (if (and @config.readsInScope (or (str/endsWith (str/lower @payload.path) ".lolo") (str/endsWith (str/lower @payload.path) ".orb"))) (array/map @entity.scope (fn s (os/path-dir @s))) []))
         (set @entity.scope [])
         (set @entity.op edit)
         (set @entity.path @payload.path)
@@ -308,6 +339,16 @@ orbital AgentFileToolsOrbital {
         value : { data : bytes! }!
       }
         @description "Internal: the os/read-file answer."
+        @tier "internal"
+      IMPORTS_READ -> internal {
+        value : SExpr!
+      }
+        @description "Internal: the program a write is about to store, read for its uses."
+        @tier "internal"
+      IMPORTS_UNREAD -> internal {
+        error : string
+      }
+        @description "Internal: the text a write is about to store does not read as a program, so it names no file to load."
         @tier "internal"
       FILE_WROTE -> internal {
       }
