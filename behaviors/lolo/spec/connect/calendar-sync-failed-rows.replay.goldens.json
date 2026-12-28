@@ -1,15 +1,45 @@
 {
  "atom": "connect/atoms/std-calendar-sync.lolo",
  "trait": "CalendarSync",
+ "store": "memory",
  "cases": [
   {
    "id": "a-row-the-calendar-refuses-is-passed-over",
+   "note": "r1 is refused; r2, stored behind it, is sent. The replay has no network, so r2's own call then fails.",
    "config": {
     "enabled": true
    },
    "entity": {
     "headId": "r1"
    },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "r1",
+      "title": "First",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     },
+     {
+      "id": "r2",
+      "title": "Second",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
+   },
+   "defaults": [
+    "CalendarSyncApi",
+    "CalendarSyncCall",
+    "CalendarSyncRetry",
+    "CalendarSyncKeyed",
+    "CalendarSyncTimeout",
+    "CalendarSyncHttp"
+   ],
    "steps": [
     {
      "from": "pushing",
@@ -26,8 +56,76 @@
        ],
        "skipError": "Invalid value"
       },
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "Second"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-row-with-nothing-behind-it-is-reported-when-the-pass-ends",
+   "config": {
+    "enabled": true
+   },
+   "entity": {
+    "headId": "r1"
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "r1",
+      "title": "First",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
+   },
+   "defaults": [
+    "CalendarSyncApi",
+    "CalendarSyncCall",
+    "CalendarSyncRetry",
+    "CalendarSyncKeyed",
+    "CalendarSyncTimeout",
+    "CalendarSyncHttp"
+   ],
+   "steps": [
+    {
+     "from": "pushing",
+     "event": "CAL_CALENDAR_FAILED",
+     "payload": {
+      "code": "INVALID_EVENT",
+      "message": "Invalid value"
+     },
+     "expect": {
+      "state": "pushing",
+      "entity": {
+       "skipped": [
+        "r1"
+       ],
+       "skipError": "Invalid value"
+      },
+      "emits": [
+       {
+        "event": "CAL_SYNC_FAILED",
+        "payload": {
+         "error": "Invalid value"
+        }
+       },
+       {
+        "event": "CALENDAR_LIST_EVENTS",
+        "payload": {}
+       }
+      ],
       "neverEmits": [
-       "CAL_SYNC_FAILED"
+       "CALENDAR_CREATE_EVENT"
       ]
      }
     }
@@ -66,15 +164,39 @@
   },
   {
    "id": "the-next-cycle-tries-the-passed-over-rows-again",
+   "note": "The tick runs once per stored run row (EXEC-TICK-5).",
    "config": {
     "enabled": true
    },
-   "entity": {
-    "skipped": [
-     "r1"
+   "held": {
+    "CalendarSyncRun": [
+     {
+      "id": "run1",
+      "skipped": [
+       "r1"
+      ],
+      "skipError": "Invalid value"
+     }
     ],
-    "skipError": "Invalid value"
+    "CalendarEvent": [
+     {
+      "id": "r1",
+      "title": "First",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
    },
+   "defaults": [
+    "CalendarSyncApi",
+    "CalendarSyncCall",
+    "CalendarSyncRetry",
+    "CalendarSyncKeyed",
+    "CalendarSyncTimeout",
+    "CalendarSyncHttp"
+   ],
    "steps": [
     {
      "from": "idle",
@@ -83,7 +205,15 @@
       "entity": {
        "skipped": [],
        "skipError": ""
-      }
+      },
+      "emits": [
+       {
+        "event": "CALENDAR_CREATE_EVENT",
+        "payload": {
+         "summary": "First"
+        }
+       }
+      ]
      }
     }
    ]
