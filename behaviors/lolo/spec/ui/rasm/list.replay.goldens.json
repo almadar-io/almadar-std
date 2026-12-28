@@ -5630,6 +5630,237 @@
           }
         }
       ]
+    },
+    {
+      "id": "with-a-focus-anchor-the-painted-rows-and-enabled-actions-are-reported-to-focus",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "gap": 0,
+        "overscan": 0,
+        "focusAnchor": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LIST_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "entity": {
+            "id": "l",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 600,
+              "h": 200
+            },
+            "viewH": 400,
+            "rows": [
+              {
+                "id": "a",
+                "title": "A",
+                "actions": [
+                  {
+                    "id": "play",
+                    "label": "Play"
+                  },
+                  {
+                    "id": "stop",
+                    "label": "Stop",
+                    "disabled": true
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "title": "B"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_FOCUS_GROUP",
+                "payload": {
+                  "owner": "l",
+                  "anchor": "l",
+                  "ids": [
+                    "l:row:0",
+                    "l:row:0:act:0",
+                    "l:row:1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-same-rows-painted-again-are-not-reported-twice",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "gap": 0,
+        "overscan": 0,
+        "focusAnchor": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LIST_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "entity": {
+            "id": "l",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 600,
+              "h": 200
+            },
+            "viewH": 400,
+            "rows": [
+              {
+                "id": "a",
+                "title": "A",
+                "actions": [
+                  {
+                    "id": "play",
+                    "label": "Play"
+                  },
+                  {
+                    "id": "stop",
+                    "label": "Stop",
+                    "disabled": true
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "title": "B"
+              }
+            ],
+            "focusIds": [
+              "l:row:0",
+              "l:row:0:act:0",
+              "l:row:1"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_FOCUS_GROUP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rows-that-are-gone-leave-the-focus-order",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "gap": 0,
+        "overscan": 0,
+        "focusAnchor": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LIST_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "entity": {
+            "id": "l",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 600,
+              "h": 200
+            },
+            "viewH": 400,
+            "rows": [],
+            "focusIds": [
+              "l:row:0",
+              "l:row:0:act:0",
+              "l:row:1"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_FOCUS_GROUP",
+                "payload": {
+                  "owner": "l",
+                  "anchor": "l",
+                  "ids": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-a-focus-anchor-nothing-is-reported",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "gap": 0,
+        "overscan": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LIST_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "entity": {
+            "id": "l",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 600,
+              "h": 200
+            },
+            "viewH": 400,
+            "rows": [
+              {
+                "id": "a",
+                "title": "A",
+                "actions": [
+                  {
+                    "id": "play",
+                    "label": "Play"
+                  },
+                  {
+                    "id": "stop",
+                    "label": "Stop",
+                    "disabled": true
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "title": "B"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_FOCUS_GROUP"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

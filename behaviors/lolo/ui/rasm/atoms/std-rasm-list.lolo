@@ -78,6 +78,7 @@ orbital RasmListOrbital {
     hideMeta : boolean @description "The variant hides meta lines." = false
     reduced : boolean @description "The viewer's reduced-motion preference, carried on RASM_THEME." = false
     motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    focusIds : [string] @description "With focusAnchor set: the row and row-action ids last reported to the page's focus." = []
     enteredMs : number @description "The epoch-ms instant the first rows began to enter, 0 before." = 0
     enterFrom : number @description "The first row index that enters." = 0
     enterTo : number @description "One past the last row index that enters." = 0
@@ -333,6 +334,8 @@ orbital RasmListOrbital {
             (do
               (set @entity.winFrom 0)
               (set @entity.winTo 0)
+              (when (> (array/len @entity.focusIds) 0)
+                (do (set @entity.focusIds []) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: [] })))
               (emit RASM_EXTENT { n: ?n, id: @config.id, w: @raw.w, h: (- (* @count @pitch) @config.gap) })
               (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, texts: [], hitRegions: [], nodes: (array/map (array/range (if (> @raw.w (* 2 @pd)) @count 0)) (fn i { type: draw-shape, shape: "rect", id: (str/concat @config.id ":skeleton:" @i), anchor: "top-left", position: { x: (+ @raw.x @o.x @pd), y: (+ @raw.y @o.y (* @i @pitch) (/ @rh 4)), z: @config.z }, width: (math/max 1 (- @raw.w (* 2 @pd))), height: (/ @rh 2), fill: (default @sk.fill "muted"), corners: @sk.corners, animation: @pulse, hit: false })) }))))
       LIST_PAINT -> ready when (and (!= @entity.rect null) (and (not @entity.loading) (and @entity.heard (and (= (array/len @entity.rows) 0) (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null))))))
@@ -340,6 +343,8 @@ orbital RasmListOrbital {
           (let ((line : RasmText { id: (str/concat @config.id ":empty"), key: @key, text: null, x: (- (if @rtl (+ @r.x @r.w) @r.x) (if @rtl @r.w 0)), y: (+ @r.y 24), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: (default @look.textColor "muted-foreground"), font: (default @look.font "400 15px body"), width: @r.w }))
             (let ((lines : [RasmText] (if (<= @r.w 0) [] [@line])))
               (do
+                (when (> (array/len @entity.focusIds) 0)
+                  (do (set @entity.focusIds []) (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: [] })))
                 (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 48 })
                 (emit RASM_PAINT { n: ?n, origin: "", hitRegions: [], id: @config.id, z: @config.z, nodes: [], texts: @lines })))))
       LIST_PAINT -> ready when (and (!= @entity.rect null) (and (not @entity.loading) (not (and @entity.heard (and (= (array/len @entity.rows) 0) (let ((ek : MessageKey? @config.emptyKey)) (!= @ek null)))))))
@@ -352,6 +357,12 @@ orbital RasmListOrbital {
                 (do
                   (set @entity.winFrom @from)
                   (set @entity.winTo @last)
+                  (when (!= @config.focusAnchor "")
+                    (let ((ids : [string] (array/flatten (array/map (array/range (- @last @from)) (fn k (let ((i (+ @from @k))) (let ((rw (default (array/nth @entity.rows @i) { id: "", title: "" })) (pid (str/concat @config.id ":row:" @i))) (array/concat [@pid] (array/map (array/filter (array/range (array/len (default @rw.actions []))) (fn j (let ((a (default (array/nth (default @rw.actions []) @j) { id: "" }))) (and (not (default @a.hidden false)) (not (default @a.disabled false)))))) (fn j (str/concat @pid ":act:" @j)))))))))))
+                      (when (!= @ids @entity.focusIds)
+                        (do
+                          (set @entity.focusIds @ids)
+                          (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: @ids })))))
                   (when (and (> @n 0) (!= (if (and @px (>= @entity.total 0)) @entity.total @n) @entity.nearEndLen) (>= (+ (if @px @entity.first 0) @last @config.nearEndAhead) (if (and @px (>= @entity.total 0)) @entity.total @n)))
                     (do
                       (set @entity.nearEndLen (if (and @px (>= @entity.total 0)) @entity.total @n))
@@ -517,6 +528,13 @@ orbital RasmListOrbital {
       }
         @description "The whole list's height: every row plus the gaps, painted or not. A parent stack measures the list by it and grows."
         @tier "primary"
+      RASM_FOCUS_GROUP -> external {
+        owner : string!
+        anchor : string!
+        ids : [string]!
+      }
+        @description "With focusAnchor set: the ids of the rows now painted and of their enabled actions, in order, for std-rasm-focus to visit after the anchor (empty when the rows are gone). Sent only when they change."
+        @tier "domain"
     }
 
     listens {
@@ -551,6 +569,10 @@ orbital RasmListOrbital {
     }
 
     config {
+      focusAnchor : string = ""
+        @label "Focus anchor"
+        @description "The id in the page's focus order after which the rows are visited. Set, the list reports its painted rows and their enabled actions as RASM_FOCUS_GROUP when they change, so the keyboard and assistive technology reach rows that come and go with the data; empty, it reports nothing."
+        @tier "domain"
       id : string = "list"
         @label "Id"
         @description "The list's RASM_PLACE key, paint id and RASM_LIST_ROWS address."
