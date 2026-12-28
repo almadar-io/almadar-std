@@ -643,7 +643,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-943`
+Next code: `G-STD-944`
+
+- **G-STD-943** [mechanical] — A painted 3D head shows small black dots in a close-up, where a paint patch of a few texels has no room around it and the texture filter mixes in the unpainted black beside it. Owner: packages/almadar-std (`codec/atoms/std-mesh-colour-fit.lolo`: it colours the texels a triangle covers and fills uncertain ones, but not the texels just outside a patch). Seen 2026-12-28 on two of 28 Trait Wars heads (Zaytona at the hairline, Tariq between the brows); the meshes have no open edges there. That the filter mixing is the cause is read from the texture sheet, not yet proven by a fix. Reproduction: open `/cast/tariq` in the Trait Wars gallery and press Face. Prevention rung: (3) a golden that counts black texels next to a covered texel after the fill.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
