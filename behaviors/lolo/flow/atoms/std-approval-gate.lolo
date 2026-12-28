@@ -234,19 +234,10 @@ orbital ApprovalGateOrbital {
       ;; transition guards, for the button and for a bus-delivered event
       ;; alike): empty approverRoles = ungated, otherwise the viewer's role
       ;; must be listed or the decision does not fire. blockSelfApproval
-      ;; additionally blocks APPROVE when ?row.requestedBy is the viewer.
-      APPROVE -> reviewing when (and (or (= (array/len @config.approverRoles) 0) (array/includes @config.approverRoles @user.role)) (or (= @config.blockSelfApproval false) (!= (object/get ?row requestedBy) @user.id)))
-        (set @entity.id ?id)
-        (set @entity.status approved)
-        (set @entity.reviewer @user.id)
-        (set @entity.decidedAt @now)
-        (persist update ApprovalRequest @entity {
-          emit: { failure: ApprovalRequestReviewFailed, success: ApprovalRequestReviewed }
-        })
-        (let ((held (json/parse (default ?row.payload "") p)))
-          (if (validate/required @held)
-            (emit ApprovalGranted { payload: @held, requestId: ?id })
-            (emit ApprovalRequestReviewFailed { error: "the approved request's payload could not be read", code: "PAYLOAD_UNREADABLE" })))
+      ;; additionally blocks APPROVE of the viewer's own request. Both that
+      ;; and the payload are judged on the saved request, never on ?row.
+      APPROVE -> deciding when (or (= (array/len @config.approverRoles) 0) (array/includes @config.approverRoles @user.role))
+        (fetch ApprovalRequest { id: ?id, emit: { success: DecisionRead, failure: ApprovalRequestReviewFailed } })
       ;; Deny is a two-step: capture the written reason first, commit second.
       DENY -> denying when (or (= (array/len @config.approverRoles) 0) (array/includes @config.approverRoles @user.role))
         (set @entity.id ?id)
@@ -276,6 +267,45 @@ orbital ApprovalGateOrbital {
         (notify error (i18n/t "approvalNotApplied"))
       CLOSE -> idle
         (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
+    }
+
+    ;; Every other event waits here until the decision is answered.
+    state deciding {
+      DecisionRead -> deciding when (and (= ?data.status "pending") (or (= @config.blockSelfApproval false) (!= (object/get ?data requestedBy) @user.id)) (validate/required (json/parse (default ?data.payload "") p)))
+        (set @entity.id ?data.id)
+        (set @entity.requestedBy (object/get ?data requestedBy))
+        (set @entity.payload (default ?data.payload ""))
+        (set @entity.status approved)
+        (set @entity.reviewer @user.id)
+        (set @entity.decidedAt @now)
+        (persist update ApprovalRequest @entity {
+          emit: { failure: ApprovalRequestReviewFailed, success: ApprovalRequestReviewed }
+        })
+      ;; Nothing is approved that could never be carried out.
+      DecisionRead -> reviewing when (and (= ?data.status "pending") (or (= @config.blockSelfApproval false) (!= (object/get ?data requestedBy) @user.id)))
+        (emit ApprovalRequestReviewFailed { error: "the approved request's payload could not be read", code: "PAYLOAD_UNREADABLE" })
+      DecisionRead -> reviewing when (= ?data.status "pending")
+      DecisionRead -> loading
+        (set @entity.page 1)
+        (fetch ApprovalRequest {
+          filter: (= (object/get @entity status) "pending")
+          emit: { failure: ApprovalRequestLoadFailed, success: ApprovalRequestLoaded }
+          limit: @config.pageSize
+          offset: 0
+        })
+      ApprovalRequestReviewed -> loading
+        (let ((held (json/parse @entity.payload p)))
+          (when (validate/required @held)
+            (emit ApprovalGranted { payload: @held, requestId: @entity.id })))
+        (set @entity.page 1)
+        (fetch ApprovalRequest {
+          filter: (= (object/get @entity status) "pending")
+          emit: { failure: ApprovalRequestLoadFailed, success: ApprovalRequestLoaded }
+          limit: @config.pageSize
+          offset: 0
+        })
+      ApprovalRequestReviewFailed -> reviewing
+        (emit APPROVAL_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: (default ?error "") } })
     }
 
     state denying {
@@ -380,6 +410,11 @@ orbital ApprovalGateOrbital {
       }
         @description "Indicates failure to load an approval request."
         @synonyms "load error, failed load, request failure"
+        @tier "internal"
+      DecisionRead {
+        data : ApprovalRequest!
+      }
+        @description "The saved request an approval is judged on."
         @tier "internal"
       ApprovalRequestReviewed
         @description "Signals that an approval request has been reviewed."
@@ -488,6 +523,11 @@ orbital ApprovalGateOrbital {
       }
         @description "Indicates failure to load an approval request."
         @synonyms "load error, failed load, request failure"
+        @tier "internal"
+      DecisionRead {
+        data : ApprovalRequest!
+      }
+        @description "The saved request an approval is judged on."
         @tier "internal"
       ApprovalRequestReviewed
         @description "Indicates an approval request has been reviewed."

@@ -2,6 +2,10 @@
  "atom": "flow/atoms/std-approval-gate.lolo",
  "trait": "ApprovalGateModel",
  "cases": [
+  {"id":"an approve grants nothing from the row the sender carried: the saved request is read first","config":{"blockSelfApproval":true},"entity":{"id":"a"},"steps":[{"from":"reviewing","identity":{"id":"u-1","role":"editor"},"event":"APPROVE","payload":{"id":"r-1","row":{"id":"r-1","requestedBy":"u-2","payload":"{}"}},"expect":{"fired":true,"state":"deciding","neverEmits":["ApprovalGranted"]}}]},
+  {"id":"a saved request the viewer made is not approved, whatever the sender's row said","config":{"blockSelfApproval":true},"entity":{"id":"a"},"steps":[{"from":"deciding","identity":{"id":"u-1","role":"editor"},"event":"DecisionRead","payload":{"data":{"id":"r-1","requestedBy":"u-1","status":"pending","payload":"{\"id\":\"s-1\"}"}},"expect":{"fired":true,"state":"reviewing","neverEmits":["ApprovalGranted","ApprovalRequestReviewFailed"]}}]},
+  {"id":"a saved request whose payload cannot be read is not approved, and says so","config":{"blockSelfApproval":true},"entity":{"id":"a"},"steps":[{"from":"deciding","identity":{"id":"u-1","role":"editor"},"event":"DecisionRead","payload":{"data":{"id":"r-1","requestedBy":"u-2","status":"pending","payload":"not json"}},"expect":{"fired":true,"state":"reviewing","emits":[{"event":"ApprovalRequestReviewFailed","payload":{"error":"the approved request's payload could not be read","code":"PAYLOAD_UNREADABLE"}}],"neverEmits":["ApprovalGranted","ApprovalRequestReviewed"]}}]},
+  {"id":"control: a saved request another person made is decided","config":{"blockSelfApproval":true},"entity":{"id":"a"},"steps":[{"from":"deciding","identity":{"id":"u-1","role":"editor"},"event":"DecisionRead","payload":{"data":{"id":"r-1","requestedBy":"u-2","status":"pending","payload":"{\"id\":\"s-1\"}"}},"expect":{"fired":true,"state":"deciding"}}]},
   {
    "id": "open while enabled announces the loading scene",
    "config": { "enabled": true },
