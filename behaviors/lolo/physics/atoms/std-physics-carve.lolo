@@ -206,7 +206,7 @@ orbital PhysicsCarveOrbital {
 @group(0) @binding(1) var<storage, read> plan : array<vec4<f32>>;
 @group(0) @binding(2) var<storage, read_write> out : array<f32>;
 fn mixBits(x : u32) -> u32 { var h = x; h = (h ^ (h >> 16u)) * 0x45d9f3bu; h = (h ^ (h >> 16u)) * 0x45d9f3bu; return h ^ (h >> 16u); }
-fn dice(c : vec2<i32>, k : u32) -> f32 { return f32(mixBits(bitcast<u32>(c.x) * 73856093u ^ bitcast<u32>(c.y) * 19349663u ^ (k * 83492791u + 11u)) >> 8u) / 16777216.0; }
+fn dice(c : vec2<i32>, k : u32) -> f32 { return f32(mixBits((bitcast<u32>(c.x) * 73856093u) ^ (bitcast<u32>(c.y) * 19349663u) ^ (k * 83492791u + 11u)) >> 8u) / 16777216.0; }
 fn wave(p : vec2<f32>, k : u32) -> f32 { let c = vec2<i32>(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(dice(c, k), dice(c + vec2(1, 0), k), u.x), mix(dice(c + vec2(0, 1), k), dice(c + vec2(1, 1), k), u.x), u.y); }
 // the piece a point belongs to: its middle in xy, its number in zw
 fn piece(p : vec2<f32>, wide : f32, k : u32) -> vec4<f32> {

@@ -170,7 +170,7 @@ orbital RasmStageFilmOrbital {
       STAGE_DRIVEN -> playing
         (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
           (let ((parts : [StagePart] (array/concat (array/flatten (array/map (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name))))) (fn s @s.parts))) (array/flatten (array/map @reels (fn r (default @r.parts [])))))))
-            (let ((bad : StageDriven? (array/find ?driven (fn d (not (array/some @parts (fn p (and (= @p.id @d.part) (or (= @p.driven true) (!= (default (object/get (default @p.solid {}) "state") "fixed") "fixed"))))))))))
+            (let ((bad : StageDriven? (array/find ?driven (fn d (not (array/some (array/concat (array/flatten (array/map @config.sets (fn s @s.parts))) (array/flatten (array/map @config.reels (fn r (default @r.parts []))))) (fn p (and (= @p.id @d.part) (or (= @p.driven true) (!= (default (object/get (default @p.solid {}) "state") "fixed") "fixed"))))))))))
               (if (= @bad null)
                 (do
                   (set @entity.laidFor -1)
