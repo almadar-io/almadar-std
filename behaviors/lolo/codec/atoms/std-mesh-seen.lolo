@@ -1,0 +1,304 @@
+app std-mesh-seen [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-seen — takes the parts of a dressed figure that nobody can ever see out of its pieces, in .lolo with every loop on the GPU through the composed std-gpu-compute. A generated garment is a closed shell: an outer side and, a finger behind it, an inner one. Bones move the two a little differently, so in motion the inner side comes through as a dark patch or a lump. MESH_SEEN { tag, body, pieces, near } takes the body and 1 to 11 pieces worn over it as .glb files, each one mesh of one indexed triangle primitive with POSITION as tight floats, all standing in the same rest pose; near is how far apart, in the model's units, the two sides of one cloth lie at most. From every triangle rays go out over the side it faces; the share that leaves the figure is how much of it can be seen. A triangle almost none leaves from is dropped, and one with its own outer side close behind it already when few do; the shares are evened out over the neighbours first, so the cut has no ragged edge. Answers MESH_SEEN_DONE { tag, pieces, dropped }: the pieces with the triangles that are left and materials drawn from both sides, so that a sleeve still has an inside, and how many triangles each lost; or MESH_SEEN_FAILED { tag, message }. The body only stands in the way and is not changed. It knows no garment and no creature."
+]
+;; @capabilities "remove hidden triangles of clothes, take the lining out of a generated garment, stop inner cloth poking through, cull geometry nobody sees"
+
+type MsAsset = { version : string! }
+type MsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MsBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MsBuffer = { byteLength : number! }
+type MsPrimitive = { attributes : Map string number, indices : number?, material : number? }
+type MsMesh = { primitives : [MsPrimitive]! }
+type MsMaterial = { doubleSided : boolean? }
+type MsDoc = { asset : MsAsset!, accessors : [MsAccessor]?, bufferViews : [MsBufferView]?, meshes : [MsMesh]?, materials : [MsMaterial]?, buffers : [MsBuffer]? }
+type MsPart = { doc : MsDoc!, bin : bytes!, points : number!, pointStep : number!, corners : number!, wide : number!, triangles : number!, err : string! }
+
+orbital MsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MsRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    parts : [MsPart] @description "The body, then the pieces." = []
+    firsts : [number] @description "Per part the number of its first triangle." = []
+    all : number @description "Triangles of all parts." = 0
+    near : number = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshSeen -> @rebindable MsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_SEEN -> idle
+        (set @entity.tag ?tag)
+        (set @entity.near ?near)
+        (set @entity.stepped false)
+        (set @entity.parts (array/map (array/concat [?body] ?pieces) (fn f
+          (let ((long (default (bytes/read-uint @f 12 4 "le") 0)))
+            (let ((d : MsDoc (default (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @long))) "") MsDoc) { asset: { version: "" } })))
+              (let ((ms : [MsMesh] (default @d.meshes [])) (p : MsPrimitive (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })) (as : [MsAccessor] (default @d.accessors [])) (vs : [MsBufferView] (default @d.bufferViews [])))
+                (let ((a : MsAccessor (default (array/nth @as (default (object/get (default @p.attributes {}) "POSITION") (array/len @as))) { componentType: 0, count: 0, type: "" })) (i : MsAccessor (default (array/nth @as (default @p.indices (array/len @as))) { componentType: 0, count: 0, type: "" })))
+                  (let ((av : MsBufferView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })) (iv : MsBufferView (default (array/nth @vs (default @i.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })))
+                    { doc: @d, bin: (bytes/slice @f (+ 28 @long) (+ 28 @long (default (bytes/read-uint @f (+ 20 @long) 4 "le") 0))),
+                      points: (+ (default @av.byteOffset 0) (default @a.byteOffset 0)), pointStep: (default @av.byteStride 12),
+                      corners: (+ (default @iv.byteOffset 0) (default @i.byteOffset 0)), wide: (if (= @i.componentType 5123) 2 4), triangles: (math/floor (/ @i.count 3)),
+                      err: (if (or (!= (array/len @ms) 1) (!= @a.componentType 5126) (!= @a.type "VEC3") (= @i.bufferView null) (not (array/includes [5123, 5125] @i.componentType))) "seen: a file is not a .glb with one mesh of indexed triangles, positions as floats and corners 16 or 32 bits wide" "") }))))))))
+        (set @entity.firsts (array/map (array/range 0 (array/len @entity.parts)) (fn k (array/sum (array/map (array/slice @entity.parts 0 @k) (fn q @q.triangles))))))
+        (set @entity.all (array/sum (array/map @entity.parts (fn q @q.triangles))))
+        (set @entity.err (if (or (< (array/len ?pieces) 1) (> (array/len ?pieces) 11)) "seen: 1 to 11 pieces" (if (<= ?near 0) "seen: near is above 0"
+          (default (array/first (array/filter (array/map @entity.parts (fn q @q.err)) (fn e (!= @e "")))) ""))))
+        (emit MS_CHECKED { })
+      MS_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.parts [])
+        (emit MESH_SEEN_FAILED { tag: @entity.tag, message: @entity.err })
+      MS_CHECKED -> idle
+        (emit MS_OPEN { })
+      MS_OPENED -> idle
+        (let ((bins : [bytes] (array/map @entity.parts (fn q (bytes/concat [@q.bin, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @q.bin) 4)) 4)))])))) (slots (+ 1 (* 4 @entity.all))))
+          (let ((data : bytes (bytes/concat @bins)) (head : [number] (array/concat [1, (array/len @entity.parts), @entity.all, @slots, (math/round (* 1000000 @entity.near)), 0, 0, 0]
+                (array/flatten (array/map @entity.parts (fn (q k) (let ((at (array/sum (array/map (array/slice @bins 0 @k) (fn b (bytes/length @b)))))) [(+ @at @q.points), @q.pointStep, (+ @at @q.corners), @q.wide, @q.triangles, (default (array/nth @entity.firsts @k) 0), 0, 0])))))))
+            (emit MS_RUN { a: @data, size: (math/round (math/max (bytes/length @data) (+ 64 (* 12 @entity.all)))), sizeB: (math/round (* 4 (+ 128 (* 12 @entity.all) (* 4 @slots) 221184 (* 24 @entity.all)))),
+              b: (bytes/concat (array/map @head (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+      MS_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MS_STEP { params: (array/map (array/concat [2, 3, 4, 5] (array/flatten (array/map [1, 2, 3, 4] (fn r [6, 7, 8]))) [9]) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MS_RESULT -> idle when (> (default (bytes/read-uint ?data (+ (* 12 @entity.all) 60) 4 "le") 0) 0)
+        (set @entity.parts [])
+        (emit MESH_SEEN_FAILED { tag: @entity.tag, message: "seen: the triangles are too large for the room there is" })
+        (emit MS_CLOSE { })
+      MS_RESULT -> idle
+        (let ((left : [number] (array/map (array/range 0 (array/len @entity.parts)) (fn k (default (bytes/read-uint ?data (+ (* 12 @entity.all) (* 4 @k)) 4 "le") 0)))))
+          (emit MESH_SEEN_DONE { tag: @entity.tag, dropped: (array/map (array/range 1 (array/len @entity.parts)) (fn k (- (default (array/nth (array/map @entity.parts (fn q @q.triangles)) @k) 0) (default (array/nth @left @k) 0)))),
+            pieces: (array/map (array/range 1 (array/len @entity.parts)) (fn k
+              (let ((q : MsPart (default (array/nth @entity.parts @k) { doc: { asset: { version: "" } }, bin: (bytes/from-string ""), points: 0, pointStep: 0, corners: 0, wide: 0, triangles: 0, err: "" })) (from (* 12 (default (array/nth @entity.firsts @k) 0))) (n (math/max 1 (default (array/nth @left @k) 0))))
+                (let ((d : MsDoc @q.doc) (pad (math/mod (- 4 (math/mod (bytes/length @q.bin) 4)) 4)))
+                  (let ((bin : bytes (bytes/concat [@q.bin, (bytes/from-string (str/repeat " " @pad)), (bytes/slice ?data @from (+ @from (* 12 @n)))])) (as : [MsAccessor] (default @d.accessors [])) (vs : [MsBufferView] (default @d.bufferViews [])))
+                    (let ((t0 : bytes (bytes/from-string (json/stringify (object/merge @d {
+                            meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: (array/map @m.primitives (fn p (object/merge @p { indices: (array/len @as) }))) }))),
+                            materials: (array/map (default @d.materials []) (fn m (object/merge @m { doubleSided: true }))),
+                            accessors: (array/append @as { bufferView: (array/len @vs), componentType: 5125, count: (* 3 @n), type: "SCALAR" }),
+                            bufferViews: (array/append @vs { buffer: 0, byteOffset: (+ @pad (bytes/length @q.bin)), byteLength: (* 12 @n) }),
+                            buffers: [{ byteLength: (bytes/length @bin) }] })))))
+                      (let ((t1 : bytes (bytes/concat [@t0, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @t0) 4)) 4)))])))
+                        (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @t1) (bytes/length @bin))), (bytes/length @t1), 1313821514] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))
+                          (array/concat [@t1] (array/concat (array/map [(bytes/length @bin), 5130562] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) [@bin]))))))))))) }))
+        (set @entity.parts [])
+        (emit MS_CLOSE { })
+      MS_FAILED -> idle
+        (set @entity.parts [])
+        (emit MESH_SEEN_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MS_CLOSE { })
+    }
+
+    emits {
+      MESH_SEEN_DONE -> external { tag : string!, pieces : [bytes]!, dropped : [number]! }
+        @description "The pieces without what nobody can see, in the order they came, and how many triangles each lost."
+        @tier "primary"
+      MESH_SEEN_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MS_CHECKED -> internal { }
+      MS_OPEN -> internal { }
+      MS_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      MS_STEP -> internal { params : [bytes]! }
+      MS_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_SEEN { tag : string!, body : bytes!, pieces : [bytes]!, near : number! }
+        @description "Take what nobody can see out of these pieces worn over this body."
+        @synonyms "remove the lining, cull hidden cloth, clean generated clothes"
+      Gpu.GPU_OPENED -> MS_OPENED
+      MS_OPENED { }
+      Gpu.GPU_RESULT -> MS_RESULT
+      MS_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MS_FAILED
+      MS_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh seen: word 0 of buffer b names the pass
+// A: the binary parts;  O: per part the corners that are left from three times its first triangle on, then how many triangles are left per part, and at word 15 whether the lists ran over
+// B: 8 parameters, 8 words a part, from 112 bounds, from 128 nine floats a triangle, then three shares a triangle, the slots by place, the cells, their lists
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const TOP = 4000000000u;
+const N = 48;
+const RAYS = 32u;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn tris() -> u32 { return P(2u); }
+fn oShare() -> u32 { return 128u + 9u * tris(); }
+fn oSlot() -> u32 { return oShare() + 3u * tris(); }
+fn oCell() -> u32 { return oSlot() + 4u * P(3u); }
+fn oList() -> u32 { return oCell() + 221184u; }
+fn room() -> u32 { return 24u * tris(); }
+fn partOf(t : u32) -> u32 { var k = 0u; for (var i = 1u; i < P(1u); i = i + 1u) { if (t >= P(8u + 8u * i + 5u)) { k = i; } } return 8u + 8u * k; }
+fn cornerOf(t : u32, c : u32) -> u32 {
+  let h = partOf(t); let at = P(h + 2u) + (3u * (t - P(h + 5u)) + c) * P(h + 3u);
+  if (P(h + 3u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn at3(t : u32, c : u32) -> vec3<f32> { let o = 128u + 9u * t + 3u * c; return vec3<f32>(bitcast<f32>(P(o)), bitcast<f32>(P(o + 1u)), bitcast<f32>(P(o + 2u))); }
+fn wide(x : f32) -> u32 { return u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); }
+fn low() -> vec3<f32> { return vec3<f32>(f32(TOP - P(112u)), f32(TOP - P(114u)), f32(TOP - P(116u))) / 100000000.0 - vec3<f32>(8.0); }
+fn high() -> vec3<f32> { return vec3<f32>(f32(P(113u)), f32(P(115u)), f32(P(117u))) / 100000000.0 - vec3<f32>(8.0); }
+fn extent() -> f32 { let d = high() - low(); return max(d.x, max(d.y, d.z)); }
+fn cellSize() -> f32 { return max(extent(), 1.0e-6) * 1.001 / f32(N); }
+fn cellOf(p : vec3<f32>) -> vec3<i32> { return vec3<i32>(floor((p - low()) / cellSize())); }
+fn cellAt(c : vec3<i32>) -> u32 { return oCell() + 2u * u32(c.x + N * (c.y + N * c.z)); }
+
+// 1: the triangles as plain numbers, and the bounds
+fn passRead(t : u32) {
+  let h = partOf(t);
+  for (var c = 0u; c < 3u; c = c + 1u) {
+    let o = (P(h) + cornerOf(t, c) * P(h + 1u)) >> 2u;
+    for (var a = 0u; a < 3u; a = a + 1u) {
+      atomicStore(&B[128u + 9u * t + 3u * c + a], A[o + a]);
+      let q = wide(bitcast<f32>(A[o + a])); atomicMax(&B[112u + 2u * a], TOP - q); atomicMax(&B[113u + 2u * a], q);
+    }
+  }
+}
+// 2: how many triangles reach into every cell; 4: which
+fn passCells(t : u32, fill : bool) {
+  let a = at3(t, 0u); let b = at3(t, 1u); let c = at3(t, 2u);
+  let lo = clamp(cellOf(min(a, min(b, c))), vec3<i32>(0), vec3<i32>(N - 1)); let hi = clamp(cellOf(max(a, max(b, c))), vec3<i32>(0), vec3<i32>(N - 1));
+  for (var z = lo.z; z <= hi.z; z = z + 1) { for (var y = lo.y; y <= hi.y; y = y + 1) { for (var x = lo.x; x <= hi.x; x = x + 1) {
+    let k = atomicAdd(&B[cellAt(vec3<i32>(x, y, z)) + 1u], 1u);
+    if (fill) { let o = P(cellAt(vec3<i32>(x, y, z))) + k; if (o < room()) { atomicStore(&B[oList() + o], t); } }
+  } } }
+}
+// 3: where every cell's list begins
+fn passBegin() {
+  var sum = 0u;
+  for (var i = 0u; i < u32(N * N * N); i = i + 1u) { let n = P(oCell() + 2u * i + 1u); atomicStore(&B[oCell() + 2u * i], sum); atomicStore(&B[oCell() + 2u * i + 1u], 0u); sum = sum + n; }
+  if (sum > room()) { atomicStore(&B[5u], 1u); }
+}
+// whether something stands in the way; own asks only for cloth of the pieces that faces the same way as the ray, its outer side seen from within
+fn blocked(o : vec3<f32>, d : vec3<f32>, reach : f32, me : u32, own : bool) -> bool {
+  let step = cellSize() * 0.5; var last = vec3<i32>(-9);
+  for (var s = 0.0; s <= reach + 2.0 * step; s = s + step) {
+    let c = cellOf(o + d * s);
+    if (all(c == last)) { continue; }
+    last = c;
+    if (any(c < vec3<i32>(0)) || any(c >= vec3<i32>(N))) { if (own) { continue; } return false; }
+    let start = P(cellAt(c)); let n = P(cellAt(c) + 1u);
+    for (var i = 0u; i < n; i = i + 1u) {
+      let t = P(oList() + start + i);
+      if (t == me || (own && t < P(16u + 5u))) { continue; }
+      let a = at3(t, 0u); let e1 = at3(t, 1u) - a; let e2 = at3(t, 2u) - a;
+      let q = cross(d, e2); let det = dot(e1, q);
+      if (abs(det) < 1.0e-12) { continue; }
+      let w = o - a; let u = dot(w, q) / det;
+      if (u < 0.0 || u > 1.0) { continue; }
+      let r = cross(w, e1); let v = dot(d, r) / det;
+      if (v < 0.0 || u + v > 1.0) { continue; }
+      let far = dot(e2, r) / det;
+      if (far <= 0.0001 || far >= reach) { continue; }
+      if (own && dot(normalize(cross(e1, e2)), d) < 0.3) { continue; }
+      return true;
+    }
+  }
+  return false;
+}
+// 5: the share of the rays that leave, and whether the outer side of the same cloth lies close behind
+fn passLook(t : u32) {
+  if (t < P(16u + 5u)) { return; }
+  let a = at3(t, 0u); let b = at3(t, 1u); let c = at3(t, 2u); let x = cross(b - a, c - a); let long = length(x);
+  var share = 0.0; var under = 0.0;
+  if (long > 1.0e-14) {
+    let n = x / long; let m = (a + b + c) / 3.0; var all = 0.0;
+    for (var i = 0u; i < RAYS; i = i + 1u) {
+      let z = 1.0 - 2.0 * (f32(i) + 0.5) / f32(RAYS); let r = sqrt(1.0 - z * z); let f = f32(i) * 2.399963;
+      let d = vec3<f32>(r * cos(f), r * sin(f), z); let k = dot(d, n);
+      if (k < 0.1) { continue; }
+      all = all + k;
+      if (!blocked(m + n * 0.0008, d, 0.65 * extent(), t, false)) { share = share + k; }
+    }
+    share = share / max(all, 1.0e-6);
+    if (blocked(m - n * 0.0002, -n, f32(P(4u)) / 1000000.0, t, true)) { under = 1.0; }
+  }
+  let o = oShare() + 3u * t;
+  atomicStore(&B[o], u32(share * 100000.0)); atomicStore(&B[o + 1u], u32(under * 100000.0)); atomicStore(&B[o + 2u], u32(share * 100000.0));
+}
+
+fn slotOf(p : vec3<f32>) -> u32 {
+  let w = bitcast<vec3<u32>>(p + vec3<f32>(0.0));
+  var h = w.x * 73856093u; h = (h ^ (h >> 15u)) + w.y * 19349663u; h = (h ^ (h >> 13u)) * 83492791u + w.z * 2654435761u; h = h ^ (h >> 16u); h = max(h * 2246822519u, 1u);
+  var s = h % P(3u);
+  for (var i = 0u; i < P(3u); i = i + 1u) {
+    let at = oSlot() + 4u * s;
+    var k = P(at);
+    if (k == 0u) { let r = atomicCompareExchangeWeak(&B[at], 0u, h); if (r.exchanged) { return at; } k = r.old_value; if (k == 0u) { continue; } }
+    if (k == h) { return at; }
+    s = (s + 1u) % P(3u);
+  }
+  return oSlot();
+}
+// 6: the shares go to the points, 7: and back as their mean, 8: the points are emptied
+fn passGive(t : u32) {
+  if (t < P(16u + 5u)) { return; }
+  for (var c = 0u; c < 3u; c = c + 1u) { let s = slotOf(at3(t, c)); atomicAdd(&B[s + 1u], P(oShare() + 3u * t)); atomicAdd(&B[s + 2u], P(oShare() + 3u * t + 1u)); atomicAdd(&B[s + 3u], 1u); }
+}
+fn passTake(t : u32) {
+  if (t < P(16u + 5u)) { return; }
+  var a = 0.0; var b = 0.0;
+  for (var c = 0u; c < 3u; c = c + 1u) { let s = slotOf(at3(t, c)); let n = f32(max(P(s + 3u), 1u)); a = a + f32(P(s + 1u)) / n; b = b + f32(P(s + 2u)) / n; }
+  atomicStore(&B[oShare() + 3u * t], u32(a / 3.0)); atomicStore(&B[oShare() + 3u * t + 1u], u32(b / 3.0));
+}
+// 9: the corners of what is left, part by part
+fn passKeep() {
+  for (var k = 0u; k < P(1u); k = k + 1u) {
+    let h = 8u + 8u * k; let first = P(h + 5u); var n = 0u;
+    for (var t = first; t < first + P(h + 4u); t = t + 1u) {
+      let o = oShare() + 3u * t; let share = f32(P(o)) / 100000.0; let under = f32(P(o + 1u)) / 100000.0; let raw = f32(P(o + 2u)) / 100000.0;
+      if (k > 0u && share < 0.06 + 0.22 * under && raw < 0.35) { continue; }
+      for (var c = 0u; c < 3u; c = c + 1u) { O[3u * (first + n) + c] = cornerOf(t, c); }
+      n = n + 1u;
+    }
+    if (n == 0u) { for (var c = 0u; c < 3u; c = c + 1u) { O[3u * first + c] = 0u; } }
+    O[3u * tris() + k] = n;
+  }
+  O[3u * tris() + 15u] = P(5u);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 3u) { if (gid.x == 0u) { passBegin(); } return; }
+  if (pass_ == 9u) { if (gid.x == 0u) { passKeep(); } return; }
+  if (pass_ == 8u) { for (var i = gid.x; i < 4u * P(3u); i = i + st) { if ((i & 3u) != 0u) { atomicStore(&B[oSlot() + i], 0u); } } return; }
+  if (pass_ == 5u && P(5u) > 0u) { return; }
+  for (var t = gid.x; t < tris(); t = t + st) {
+    if (pass_ == 1u) { passRead(t); }
+    if (pass_ == 2u) { passCells(t, false); }
+    if (pass_ == 4u) { passCells(t, true); }
+    if (pass_ == 5u) { passLook(t); }
+    if (pass_ == 6u) { passGive(t); }
+    if (pass_ == 7u) { passTake(t); }
+  }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshSeen.MS_OPEN -> GPU_OPEN
+      MeshSeen.MS_RUN -> GPU_RUN
+      MeshSeen.MS_STEP -> GPU_STEP
+      MeshSeen.MS_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshSeenPage -> MeshSeen, Gpu
+}
