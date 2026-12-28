@@ -1,0 +1,168 @@
+app std-mesh-sliders [
+  version: "1.0.0",
+  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
+]
+;; @capabilities "character creator, morph targets, blend shapes, body sliders, shape a base mesh from parameters, skinned glb with a skeleton that grows with the body"
+
+type SlMove = { name : string!, text : string!, amount : number! }
+type SlBone = { name : string!, parent : string?, points : [number]!, takes : [string]! }
+type SlShares = { weights : Map string [[number]]! }
+type SlNode = { name : string!, mesh : number?, skin : number?, children : [number]!, translation : [number]! }
+type SlTie = { k : number!, w : number! }
+
+orbital MeshSlidersOrbital {
+  entity MeshSlidersRun [runtime] {
+    id : string!
+    tag : string = ""
+    shape : string = ""
+    moves : [SlMove] = []
+    bones : [SlBone] = []
+    shares : string = ""
+    groups : [string] = []
+    stands : [string] = []
+    scale : number = 1
+    color : [number] = []
+    points : [[number]] @description "Every point of the base mesh, after the sliders and in the size of the model." = []
+    places : [[number]] @description "The picture places of the base mesh." = []
+    corners : [string] @description "Three corners for each triangle, each a point and a picture place as the base mesh writes them." = []
+    joints : [[number]] = []
+    keys : [string] @description "The corners, each once: the points of the model." = []
+    owner : [number] @description "For each point of the model its point in the base mesh." = []
+    order : [number] = []
+    soles : [number] @description "The points of the groups in stands." = []
+    ties : [[SlTie]] @description "For each point of the model its strongest bones." = []
+    height : number = 0
+    err : string = ""
+  }
+
+  trait MeshSliders -> @rebindable MeshSlidersRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_SLIDE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.shape ?shape)
+        (set @entity.moves ?moves)
+        (set @entity.bones ?bones)
+        (set @entity.shares ?weights)
+        (set @entity.groups ?groups)
+        (set @entity.stands ?stands)
+        (set @entity.scale ?scale)
+        (set @entity.color ?color)
+        (set @entity.err (if (= (array/len ?bones) 0) "sliders: no bones" (if (<= ?scale 0) "sliders: the scale must be above 0" (default (array/find (array/map (array/range 0 (array/len ?bones)) (fn i
+          (let ((b : SlBone (default (array/nth ?bones @i) { name: "", points: [], takes: [] })))
+            (if (= (array/len @b.points) 0) (str/concat "sliders: bone " @b.name " has no points")
+              (if (and (!= @b.parent null) (not (array/some (array/slice ?bones 0 @i) (fn o (= @o.name @b.parent))))) (str/concat "sliders: the parent of " @b.name " does not stand before it") ""))))) (fn m (!= @m ""))) ""))))
+        (emit SLIDE_OPENED { })
+      SLIDE_OPENED -> idle when (!= @entity.err "")
+        (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: @entity.err })
+      SLIDE_OPENED -> idle
+        (let ((lines : [string] (str/split @entity.shape "\n")) (chunks : [string] (str/split @entity.shape "\ng ")))
+          (do
+            (set @entity.points (array/map (array/filter @lines (fn l (str/startsWith @l "v "))) (fn l (array/map (array/filter (array/slice (str/split (str/trim @l) " ") 1 5) (fn s (!= @s ""))) (fn s (default (str/to-number @s) 0))))))
+            (set @entity.places (array/map (array/filter @lines (fn l (str/startsWith @l "vt "))) (fn l (array/map (array/filter (array/slice (str/split (str/trim @l) " ") 1 4) (fn s (!= @s ""))) (fn s (default (str/to-number @s) 0))))))
+            (set @entity.corners (array/flatten (array/map (array/filter @chunks (fn c (array/includes @entity.groups (str/trim (default (array/first (str/split @c "\n")) ""))))) (fn c
+              (array/flatten (array/map (array/filter (str/split @c "\n") (fn l (str/startsWith @l "f "))) (fn l
+                (let ((q : [string] (array/filter (array/slice (str/split (str/trim @l) " ") 1 99) (fn s (!= @s "")))))
+                  (array/flatten (array/map (array/range 1 (- (array/len @q) 1)) (fn i [(default (array/first @q) ""), (default (array/nth @q @i) ""), (default (array/nth @q (+ @i 1)) "")]))))))))))) 
+            (set @entity.soles (array/flatten (array/map (array/filter @chunks (fn c (array/includes @entity.stands (str/trim (default (array/first (str/split @c "\n")) ""))))) (fn c (array/flatten (array/map (array/filter (str/split @c "\n") (fn l (str/startsWith @l "f "))) (fn l (array/map (array/filter (array/slice (str/split (str/trim @l) " ") 1 99) (fn s (!= @s ""))) (fn s (- (default (str/to-int (default (array/first (str/split @s "/")) "")) 1) 1))))))))))
+            (set @entity.shape "")))
+        (set @entity.err (if (= (array/len @entity.points) 0) "sliders: the base mesh has no points" (if (= (array/len @entity.corners) 0) "sliders: the groups hold no faces" (if (= (array/len @entity.soles) 0) "sliders: the groups in stands hold no faces" ""))))
+        (emit SLIDE_READ { })
+      SLIDE_READ -> idle when (!= @entity.err "")
+        (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: @entity.err })
+      SLIDE_READ -> idle
+        (set @entity.points (array/reduce @entity.moves @entity.points (fn (at m)
+          (let ((by : Map string [number] (object/fromEntries (array/map (array/filter (str/split @m.text "\n") (fn l (and (!= (str/trim @l) "") (not (str/startsWith @l "#"))))) (fn l
+              (let ((n : [string] (array/filter (str/split (str/trim @l) " ") (fn s (!= @s "")))))
+                [(default (array/first @n) ""), (array/map (array/slice @n 1 4) (fn s (* @m.amount (default (str/to-number @s) 0))))]))))))
+            (array/map @at (fn (p i)
+              (let ((d : [number]? (object/get @by (str/concat "" @i))))
+                (if (= @d null) @p (array/map @p (fn (x a) (+ @x (default (array/nth @d @a) 0)))))))))))) 
+        (let ((low : number (default (array/min (array/map @entity.soles (fn v (default (array/nth (default (array/nth @entity.points @v) []) 1) 0)))) 0)))
+          (set @entity.points (array/map @entity.points (fn p (array/map @p (fn (x a) (* @entity.scale (if (= @a 1) (- @x @low) @x))))))))
+        (set @entity.joints (array/map @entity.bones (fn b (array/map [0, 1, 2] (fn a (default (/ (array/sum (array/map @b.points (fn v (default (array/nth (default (array/nth @entity.points @v) []) @a) 0)))) (array/len @b.points)) 0))))))
+        (emit SLIDE_SHAPED { })
+      SLIDE_SHAPED -> idle
+        (set @entity.keys (object/keys (object/fromEntries (array/map @entity.corners (fn c [@c, 0])))))
+        (let ((at : Map string number (object/fromEntries (array/map @entity.keys (fn (c i) [@c, @i])))))
+          (set @entity.order (array/map @entity.corners (fn c (default (object/get @at @c) 0)))))
+        (set @entity.owner (array/map @entity.keys (fn c (- (default (str/to-int (default (array/first (str/split @c "/")) "")) 1) 1))))
+        (let ((big 1024) (held : SlShares? (json/parse @entity.shares SlShares)) (n (array/len @entity.points)))
+          (let ((rows : [SlTie] (array/sort (array/concat (array/map (array/range 0 @n) (fn v { k: (* @v @big), w: 0 }))
+                (array/flatten (array/map @entity.bones (fn (b i) (array/flatten (array/map @b.takes (fn t (array/map (default (object/get (default (object/get (default @held { weights: {} }) "weights") {}) @t) []) (fn r { k: (+ (* (default (array/first @r) 0) @big) (+ @i 1)), w: (default (array/nth @r 1) 0) })))))))) ) "k" "asc")))
+            (let ((starts : [number] (array/filter (array/range 0 (array/len @rows)) (fn i (= (math/mod (object/get (default (array/nth @rows @i) { k: 1, w: 0 }) "k") @big) 0)))))
+              (set @entity.ties (array/map @entity.owner (fn v
+                (let ((mine : [SlTie] (array/slice @rows (+ 1 (default (array/nth @starts @v) 0)) (default (array/nth @starts (+ @v 1)) (array/len @rows)))))
+                  (let ((best : [SlTie] (array/take (array/sort (array/map (array/unique (array/map @mine (fn r @r.k))) (fn k { k: (- (math/mod @k @big) 1), w: (array/sum (array/map (array/filter @mine (fn r (= @r.k @k))) (fn r @r.w))) })) "w" "desc") 4)))
+                    (let ((all (array/sum (array/map @best (fn r @r.w)))))
+                      (array/map (array/range 0 4) (fn i (let ((r : SlTie (default (array/nth @best @i) { k: 0, w: 0 }))) { k: @r.k, w: (if (> @all 0) (/ @r.w @all) 0) }))))))))))))
+        (set @entity.shares "")
+        (set @entity.height (default (array/max (array/map @entity.owner (fn v (default (array/nth (default (array/nth @entity.points @v) []) 1) 0)))) 0))
+        (set @entity.err (let ((loose (array/count @entity.ties (fn t (= (array/sum (array/map @t (fn r @r.w))) 0))))) (if (> @loose 0) (str/concat "sliders: " @loose " points follow no bone") "")))
+        (emit SLIDE_TIED { })
+      SLIDE_TIED -> idle when (!= @entity.err "")
+        (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: @entity.err })
+      SLIDE_TIED -> idle
+        (emit MESH_SLIDE_ENCODE { tag: @entity.tag, values: (array/concat
+          (array/concat (array/flatten (array/map @entity.owner (fn v (default (array/nth @entity.points @v) [0, 0, 0]))))
+            (array/flatten (array/map @entity.keys (fn c (let ((q : [number] (default (array/nth @entity.places (- (default (str/to-int (default (array/nth (str/split @c "/") 1) "")) 0) 1)) [0, 1]))) [(default (array/first @q) 0), (- 1 (default (array/nth @q 1) 0))])))))
+          (array/concat (array/flatten (array/map @entity.ties (fn t (array/map @t (fn r @r.w)))))
+            (array/flatten (array/map @entity.joints (fn j [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (- 0 (default (array/nth @j 0) 0)), (- 0 (default (array/nth @j 1) 0)), (- 0 (default (array/nth @j 2) 0)), 1]))))) })
+      MESH_SLIDE_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((none : bytes (bytes/from-string "")) (n (array/len @entity.owner)) (b (array/len @entity.bones)) (axis : [number] [0, 1, 2]))
+          (let ((bin : bytes (bytes/concat [(bytes/concat (array/map ?bits (fn v (default (bytes/write-uint @v 4 "le") @none)))), (bytes/concat (array/flatten (array/map @entity.ties (fn t (array/map @t (fn r (default (bytes/write-uint @r.k 2 "le") @none))))))), (bytes/concat (array/map @entity.order (fn v (default (bytes/write-uint @v 4 "le") @none))))]))
+                (lens : [number] [(* 12 @n), (* 8 @n), (* 16 @n), (* 64 @b), (* 8 @n), (* 4 (array/len @entity.order))]))
+            (let ((nodes : [SlNode] (array/concat [{ name: "body", mesh: 0, skin: 0, children: [], translation: [0, 0, 0] }] (array/map @entity.bones (fn (o i)
+              (let ((up (array/findIndex @entity.bones (fn q (= @q.name @o.parent)))) (j : [number] (default (array/nth @entity.joints @i) [])))
+                { name: @o.name,
+                  children: (array/map (array/filter (array/range 0 @b) (fn c (= (object/get (default (array/nth @entity.bones @c) { name: "", points: [], takes: [] }) "parent") @o.name))) (fn c (+ @c 1))),
+                  translation: (array/map @axis (fn a (- (default (array/nth @j @a) 0) (if (= @o.parent null) 0 (default (array/nth (default (array/nth @entity.joints @up) []) @a) 0))))) }))))))
+            (let ((head : bytes (bytes/from-string (json/stringify {
+                  asset: { version: "2.0" }, scene: 0,
+                  scenes: [{ nodes: (array/concat [0] (array/map (array/filter (array/range 0 @b) (fn i (= (object/get (default (array/nth @entity.bones @i) { name: "", points: [], takes: [] }) "parent") null))) (fn i (+ @i 1)))) }],
+                  nodes: @nodes,
+                  meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1, WEIGHTS_0: 2, JOINTS_0: 4 }, indices: 5, material: 0, mode: 4 }] }],
+                  materials: [{ pbrMetallicRoughness: { baseColorFactor: @entity.color, metallicFactor: 0, roughnessFactor: 0.8 } }],
+                  skins: [{ joints: (array/range 1 (+ @b 1)), inverseBindMatrices: 3 }],
+                  accessors: (array/concat [{ bufferView: 0, componentType: 5126, count: @n, type: "VEC3",
+                      min: (array/map @axis (fn a (default (array/min (array/map (array/range 0 @n) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))),
+                      max: (array/map @axis (fn a (default (array/max (array/map (array/range 0 @n) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))) }]
+                    [{ bufferView: 1, componentType: 5126, count: @n, type: "VEC2" }, { bufferView: 2, componentType: 5126, count: @n, type: "VEC4" }, { bufferView: 3, componentType: 5126, count: @b, type: "MAT4" }, { bufferView: 4, componentType: 5123, count: @n, type: "VEC4" }, { bufferView: 5, componentType: 5125, count: (array/len @entity.order), type: "SCALAR" }]),
+                  bufferViews: (array/map @lens (fn (l k) { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: @l })),
+                  buffers: [{ byteLength: (bytes/length @bin) }] }))))
+              (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
+                (emit MESH_SLID { tag: @entity.tag, points: @n, triangles: (/ (array/len @entity.order) 3), height: @entity.height, joints: @entity.joints,
+                  data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@bin]))) }))))))
+      MESH_SLIDE_REFUSED -> idle when (= ?tag @entity.tag)
+        (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: (str/concat "sliders: number " ?index ": " ?reason) })
+    }
+
+    emits {
+      SLIDE_OPENED -> internal { }
+      SLIDE_READ -> internal { }
+      SLIDE_SHAPED -> internal { }
+      SLIDE_TIED -> internal { }
+      MESH_SLIDE_ENCODE -> external { tag : string!, values : [number]! }
+        @description "For a std-f32's F32_ENCODE."
+        @tier "primary"
+      MESH_SLID -> external { tag : string!, data : bytes!, points : number!, triangles : number!, height : number!, joints : [[number]]! }
+        @description "The model as a .glb, how tall it is, and where each bone pivots."
+        @tier "primary"
+      MESH_SLIDE_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+    }
+
+    listens {
+      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, color : [number]! }
+        @description "Make this model. color is red, green, blue and alpha, 0 to 1, linear."
+      MESH_SLIDE_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
+        @description "The encoder's F32_ENCODED."
+      MESH_SLIDE_REFUSED { tag : string!, index : number!, reason : string! }
+        @description "The encoder's F32_REFUSED."
+    }
+  }
+
+  page boot as MeshSlidersStart -> MeshSliders
+}

@@ -47,7 +47,7 @@ orbital RasmTrendOrbital {
           (when (!= @tr null)
             (do
               (set @entity.active (if (= (object/get @config.trends @config.trend null) null) "default" @config.trend))
-              (emit RASM_TREND { name: @entity.active, layout: @tr.layout, motion: (let ((m : RasmMotion @tr.motion)) (let ((s (object/get @config.signatures @m.signature null))) (if (= @s null) @m { signature: @m.signature, stiffness: @m.stiffness, damping: @m.damping, stagger: @m.stagger, enterMs: @s.enterMs, keyframes: @s.keyframes, curves: @m.curves, durations: @m.durations, transitions: @m.transitions }))) })))))
+              (emit RASM_TREND { name: @entity.active, layout: (if (= @ol null) @tr.layout @ol), motion: (let ((m : RasmMotion (if (= @om null) @tr.motion @om))) (let ((s (object/get @config.signatures @m.signature null))) (if (= @s null) @m { signature: @m.signature, stiffness: @m.stiffness, damping: @m.damping, stagger: @m.stagger, enterMs: @s.enterMs, keyframes: @s.keyframes, curves: @m.curves, durations: @m.durations, transitions: @m.transitions }))) })))))
       RASM_SYSTEM_SET -> ready when (and (!= ?layout null) (!= ?motion null))
         (let ((ol : RasmLayout ?layout)
               (om : RasmMotion ?motion))
