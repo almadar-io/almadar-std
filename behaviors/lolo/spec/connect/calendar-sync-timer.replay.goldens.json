@@ -1,0 +1,116 @@
+{
+ "atom": "connect/atoms/std-calendar-sync.lolo",
+ "trait": "CalendarSync",
+ "store": "memory",
+ "cases": [
+  {
+   "id": "a-switched-on-sync-pushes-on-its-own-timer-with-nobody-there",
+   "now": 1798444800000,
+   "config": {
+    "enabled": true
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "c1",
+      "title": "Kickoff",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "syncCycle",
+     "expect": {
+      "emitCounts": {
+       "CALENDAR_CREATE_EVENT": 1
+      }
+     }
+    }
+   ],
+   "defaults": [
+    "CalendarSyncApi",
+    "CalendarSyncCall",
+    "CalendarSyncRetry",
+    "CalendarSyncKeyed",
+    "CalendarSyncTimeout",
+    "CalendarSyncHttp"
+   ],
+   "note": "The entry is sent with nobody signed in; the replay has no network, so the call then fails."
+  },
+  {
+   "id": "control-a-switched-off-sync-does-nothing-on-its-timer",
+   "now": 1798444800000,
+   "config": {
+    "enabled": false
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "c1",
+      "title": "Kickoff",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "tick": "syncCycle",
+     "expect": {
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT",
+       "CALENDAR_LIST_EVENTS",
+       "CAL_SYNC_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-paused-sync-does-nothing-on-its-timer",
+   "now": 1798444800000,
+   "config": {
+    "enabled": true
+   },
+   "held": {
+    "CalendarEvent": [
+     {
+      "id": "c1",
+      "title": "Kickoff",
+      "startsAt": "2026-12-29T09:00:00Z",
+      "endsAt": "2026-12-29T10:00:00Z",
+      "status": "confirmed",
+      "externalEventId": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SYNC_PAUSE",
+     "payload": {
+      "paused": true
+     }
+    },
+    {
+     "tick": "syncCycle",
+     "expect": {
+      "neverEmits": [
+       "CALENDAR_CREATE_EVENT",
+       "CALENDAR_LIST_EVENTS",
+       "CAL_SYNC_FAILED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
