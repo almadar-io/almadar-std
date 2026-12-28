@@ -1,0 +1,312 @@
+app std-mesh-dress [
+  version: "1.0.0",
+  description: "std-mesh-dress — makes an unskinned garment (.glb) follow the skeleton of a skinned body (.glb). GLTF_DRESS { tag, body, cloth, options } takes both files as bytes; the garment already stands in the body's rest pose, and each file holds one mesh of one indexed triangle primitive. A garment point takes the weights of the nearest place on the body's surface when that place is under options.reach away and the two normals differ by under options.angle degrees; every other point is filled by averaging over the garment's own edges, options.rounds times. Points at one place (texture seams) are one point. It answers GLTF_DRESSED { tag, weights, covered, report }: per garment point four joints (the body's joint numbers) and four weights adding up to 1, and the body triangles whose three corners meet the garment within options.cover along their normals, no corner within options.margin of the garment's open edge. Or GLTF_DRESS_FAILED { tag, message }. It knows no garment and no creature."
+]
+;; @capabilities "dress a skinned model, transfer skin weights to clothing, make a garment follow a skeleton, hide body triangles under clothes"
+
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number! }
+type DrsSkin = { joints : [number]!, weights : [number]! }
+type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
+type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
+type DrsBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type DrsPrim = { attributes : Map string number, indices : number?, mode : number? }
+type DrsMesh = { primitives : [DrsPrim]! }
+type DrsNode = { mesh : number?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type DrsDoc = { accessors : [DrsAccessor]?, bufferViews : [DrsBufferView]?, meshes : [DrsMesh]?, nodes : [DrsNode]? }
+type DrsRow = { from : number!, step : number!, wide : number!, kind : number!, count : number!, many : number! }
+type DrsShape = { p : [number]!, idx : [number]! }
+type DrsSurface = { one : [number]!, normal : [number]! }
+type DrsAt = { v : number!, k : string! }
+type DrsIn = { k : string!, t : number! }
+type DrsStep = { x : number!, y : number!, z : number! }
+type DrsTri = { t : number!, ax : number!, ay : number!, az : number!, ux : number!, uy : number!, uz : number!, wx : number!, wy : number!, wz : number!, size : number! }
+type DrsHit = { d2 : number!, t : number!, a : number!, b : number!, c : number! }
+type DrsEdge = { k : string!, a : number!, b : number! }
+type DrsShare = { j : number!, w : number! }
+
+orbital MeshDressOrbital {
+  entity MeshDressRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    files : [bytes] @description "The body and the garment." = []
+    docs : [DrsDoc?] = []
+    options : DrsOptions = { reach: 0, angle: 0, rounds: 0, cover: 0, margin: 0 }
+    rows : [[DrsRow]] @description "Per file positions and indices; for the body also joints and weights." = []
+    shapes : [DrsShape] = []
+    surfaces : [DrsSurface] @description "Per file the first point at each point's place, and the unit normal of that place." = []
+    joints : [number] @description "Four per body point." = []
+    weights : [number] @description "Four per body point." = []
+    links : [[number]] @description "Per garment place its neighbours over the edges; empty for a point that is not the first of its place." = []
+    sure : [boolean] = []
+    held : [Map string number] @description "Per garment place its weight per joint." = []
+    done : number @description "Rounds of smoothing done." = 0
+    err : string = ""
+  }
+
+  trait MeshDress -> @rebindable MeshDressRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_DRESS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.options ?options)
+        (set @entity.files (list ?body ?cloth))
+        (set @entity.docs (array/map @entity.files (fn f (let ((jl : number (default (bytes/read-uint @f 12 4 "le") 0))) (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @jl))) "") DrsDoc)))))
+        (set @entity.done 0)
+        (set @entity.err
+          (if (or (<= @entity.options.reach 0) (< @entity.options.angle 0) (> @entity.options.angle 180) (< @entity.options.rounds 0) (< @entity.options.cover 0) (< @entity.options.margin 0)) "dress: reach is above 0, angle 0 to 180, rounds, cover and margin not below 0"
+            (if (array/some @entity.files (fn f (or (< (bytes/length @f) 28) (!= (default (bytes/read-uint @f 0 4 "le") 0) 1179937895)))) "dress: a file is not a .glb file"
+              (if (array/some @entity.docs (fn d (= @d null))) "dress: a model is not a glTF document of the expected shape"
+                (if (array/some @entity.docs (fn d (or (!= (array/len (default (object/get (default @d { }) "meshes") [])) 1) (!= (array/len (default (object/get (default (array/first (default (object/get (default @d { }) "meshes") [])) { primitives: [] }) "primitives") [])) 1)))) "dress: each file holds exactly one mesh of one primitive"
+                  (if (array/some (default (object/get (default (array/nth @entity.docs 1) { }) "nodes") []) (fn n (or (!= (object/get @n "matrix") null) (array/some (default (object/get @n "translation") []) (fn x (!= @x 0))) (array/some (default (object/get @n "scale") []) (fn x (!= @x 1))) (array/some (array/take (default (object/get @n "rotation") []) 3) (fn x (!= @x 0)))))) "dress: the garment is placed by its node; its points must already stand in the body's rest pose"
+                    ""))))))
+        (emit DRS_OPENED { })
+      DRS_OPENED -> idle when (!= @entity.err "")
+        (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
+      DRS_OPENED -> idle
+        (do
+          (set @entity.rows (array/map (array/range 0 2) (fn m
+            (let ((d : DrsDoc (default (array/nth @entity.docs @m) { })) (f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))))
+              (let ((as : [DrsAccessor] (default @d.accessors [])) (vs : [DrsBufferView] (default @d.bufferViews [])) (p : DrsPrim (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })) (bin (+ 28 (default (bytes/read-uint @f 12 4 "le") 0))))
+                (array/map (array/concat [(default (object/get (default @p.attributes {}) "POSITION") -1), (default @p.indices -1)] (if (= @m 0) [(default (object/get (default @p.attributes {}) "JOINTS_0") -1), (default (object/get (default @p.attributes {}) "WEIGHTS_0") -1)] [])) (fn i
+                  (let ((a : DrsAccessor (default (array/nth @as (if (< @i 0) (array/len @as) @i)) { componentType: 0, count: 0, type: "" })))
+                    (let ((v : DrsBufferView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })) (wide (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4))) (many (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 0)))))
+                      { from: (+ @bin (default @v.byteOffset 0) (default @a.byteOffset 0)), step: (default @v.byteStride (* @wide @many)), wide: @wide, kind: (if (= @a.bufferView null) 0 @a.componentType), count: @a.count, many: @many })))))))))
+          (set @entity.err
+            (if (array/some (array/range 0 2) (fn m (!= (default (object/get (default (array/first (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs @m) { }) "meshes") [])) { primitives: [] }) "primitives") [])) { attributes: {} }) "mode") 4) 4))) "dress: a surface is not triangles"
+              (if (array/some (array/range 0 2) (fn m (let ((rs : [DrsRow] (default (array/nth @entity.rows @m) [])) (none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
+                  (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
+                    (or (!= @po.kind 5126) (!= @po.many 3) (< @po.count 1) (!= @ix.many 1) (not (array/includes [5121, 5123, 5125] @ix.kind)) (!= (math/mod @ix.count 3) 0)))))) "dress: a mesh needs float positions and triangle indices"
+                (if (let ((rs : [DrsRow] (default (array/first @entity.rows) [])) (none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
+                    (let ((po : DrsRow (default (array/nth @rs 0) @none)) (jo : DrsRow (default (array/nth @rs 2) @none)) (we : DrsRow (default (array/nth @rs 3) @none)))
+                      (or (not (array/includes [5121, 5123] @jo.kind)) (not (array/includes [5121, 5123, 5126] @we.kind)) (!= @jo.many 4) (!= @we.many 4) (!= @jo.count @po.count) (!= @we.count @po.count)))) "dress: the body is not skinned with four joints and weights at every point"
+                  (if (array/some (array/range 0 2) (fn m (array/some (default (array/nth @entity.rows @m) []) (fn r (> (+ @r.from (* (- @r.count 1) @r.step) (* @r.wide @r.many)) (bytes/length (default (array/nth @entity.files @m) (bytes/from-string "")))))))) "dress: an accessor runs past the file"
+                    "")))))
+          (emit DRS_PLANNED { }))
+      DRS_PLANNED -> idle when (!= @entity.err "")
+        (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
+      DRS_PLANNED -> idle
+        (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) (body : bytes (default (array/first @entity.files) (bytes/from-string ""))) (br : [DrsRow] (default (array/first @entity.rows) [])))
+          (let ((jo : DrsRow (default (array/nth @br 2) @none)) (we : DrsRow (default (array/nth @br 3) @none)))
+            (do
+              (set @entity.shapes (array/map (array/range 0 2) (fn m
+                (let ((f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))) (rs : [DrsRow] (default (array/nth @entity.rows @m) [])))
+                  (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
+                    { p: (array/map (array/range 0 (* 3 @po.count)) (fn j (let ((u (default (bytes/read-uint @f (+ @po.from (* (math/floor (/ @j 3)) @po.step) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @mm (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))),
+                      idx: (array/map (array/range 0 @ix.count) (fn i (default (bytes/read-uint @f (+ @ix.from (* @i @ix.step)) @ix.wide "le") 0))) })))))
+              (set @entity.joints (array/map (array/range 0 (* 4 @jo.count)) (fn j (default (bytes/read-uint @body (+ @jo.from (* (math/floor (/ @j 4)) @jo.step) (* @jo.wide (math/mod @j 4))) @jo.wide "le") 0))))
+              (set @entity.weights (array/map (array/range 0 (* 4 @we.count)) (fn j (let ((u (default (bytes/read-uint @body (+ @we.from (* (math/floor (/ @j 4)) @we.step) (* @we.wide (math/mod @j 4))) @we.wide "le") 0)))
+                (if (!= @we.kind 5126) @u
+                  (let ((e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608)))
+                    (if (or (>= @u 2147483648) (= @e 255) (= @e 0)) 0 (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608))))))))))
+              (set @entity.err (if (array/some @entity.shapes (fn s (array/some @s.idx (fn i (>= (* 3 @i) (array/len @s.p)))))) "dress: an index is past the point count" ""))
+              (emit DRS_READ { }))))
+      DRS_READ -> idle when (!= @entity.err "")
+        (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
+      DRS_READ -> idle
+        (do
+          (set @entity.surfaces (array/map @entity.shapes (fn s
+            (let ((n (/ (array/len @s.p) 3)))
+              (let ((places : [DrsAt] (array/map (array/range 0 @n) (fn v { v: @v, k: (str/concat (+ 0 (math/round (* 100000 (default (array/nth @s.p (* 3 @v)) 0)))) "," (+ 0 (math/round (* 100000 (default (array/nth @s.p (+ 1 (* 3 @v))) 0)))) "," (+ 0 (math/round (* 100000 (default (array/nth @s.p (+ 2 (* 3 @v))) 0))))) }))))
+                (let ((same (array/groupBy @places "k")))
+                  (let ((one : [number] (array/map @places (fn q (object/get (default (array/first (object/get @same @q.k [])) { v: 0, k: "" }) "v"))))
+                        (faces : [[number]] (array/map (array/range 0 (/ (array/len @s.idx) 3)) (fn t
+                          (let ((a (* 3 (default (array/nth @s.idx (* 3 @t)) 0))) (b (* 3 (default (array/nth @s.idx (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth @s.idx (+ 2 (* 3 @t))) 0))))
+                            (let ((ax (default (array/nth @s.p @a) 0)) (ay (default (array/nth @s.p (+ @a 1)) 0)) (az (default (array/nth @s.p (+ @a 2)) 0)))
+                              (let ((ux (- (default (array/nth @s.p @b) 0) @ax)) (uy (- (default (array/nth @s.p (+ @b 1)) 0) @ay)) (uz (- (default (array/nth @s.p (+ @b 2)) 0) @az)) (wx (- (default (array/nth @s.p @c) 0) @ax)) (wy (- (default (array/nth @s.p (+ @c 1)) 0) @ay)) (wz (- (default (array/nth @s.p (+ @c 2)) 0) @az)))
+                                [(- (* @uy @wz) (* @uz @wy)), (- (* @uz @wx) (* @ux @wz)), (- (* @ux @wy) (* @uy @wx))])))))))
+                    (let ((touch (array/groupBy (array/map (array/range 0 (array/len @s.idx)) (fn i { k: (str/concat "" (default (array/nth @one (default (array/nth @s.idx @i) 0)) 0)), t: (math/floor (/ @i 3)) })) "k")))
+                      (let ((sums : [[number]] (array/map (array/range 0 @n) (fn v
+                              (let ((ts : [DrsIn] (object/get @touch (str/concat "" @v) [])))
+                                (let ((x (array/sum (array/map @ts (fn h (default (array/nth (default (array/nth @faces @h.t) []) 0) 0))))) (y (array/sum (array/map @ts (fn h (default (array/nth (default (array/nth @faces @h.t) []) 1) 0))))) (z (array/sum (array/map @ts (fn h (default (array/nth (default (array/nth @faces @h.t) []) 2) 0))))))
+                                  (let ((l (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z)))))
+                                    (if (> @l 0) [(/ @x @l), (/ @y @l), (/ @z @l)] [0, 0, 0]))))))))
+                        { one: @one, normal: (array/flatten (array/map @one (fn o (default (array/nth @sums @o) [0, 0, 0])))) })))))))))
+          (emit DRS_SHAPED { }))
+      DRS_SHAPED -> idle
+        (let ((body : DrsShape (default (array/first @entity.shapes) { p: [], idx: [] })) (cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })) (bs : DrsSurface (default (array/first @entity.surfaces) { one: [], normal: [] })) (cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })) (reach @entity.options.reach) (turn (math/cos (math/deg-rad @entity.options.angle))))
+          (let ((tris : [DrsTri] (array/map (array/range 0 (/ (array/len @body.idx) 3)) (fn t
+                  (let ((a (* 3 (default (array/nth @body.idx (* 3 @t)) 0))) (b (* 3 (default (array/nth @body.idx (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth @body.idx (+ 2 (* 3 @t))) 0))))
+                    (let ((ax (default (array/nth @body.p @a) 0)) (ay (default (array/nth @body.p (+ @a 1)) 0)) (az (default (array/nth @body.p (+ @a 2)) 0)))
+                      (let ((ux (- (default (array/nth @body.p @b) 0) @ax)) (uy (- (default (array/nth @body.p (+ @b 1)) 0) @ay)) (uz (- (default (array/nth @body.p (+ @b 2)) 0) @az)) (wx (- (default (array/nth @body.p @c) 0) @ax)) (wy (- (default (array/nth @body.p (+ @c 1)) 0) @ay)) (wz (- (default (array/nth @body.p (+ @c 2)) 0) @az)))
+                        { t: @t, ax: @ax, ay: @ay, az: @az, ux: @ux, uy: @uy, uz: @uz, wx: @wx, wy: @wy, wz: @wz,
+                          size: (math/max (- (math/max 0 @ux @wx) (math/min 0 @ux @wx)) (- (math/max 0 @uy @wy) (math/min 0 @uy @wy)) (- (math/max 0 @uz @wz) (math/min 0 @uz @wz))) })))))))
+            (let ((cell (math/max (/ @reach 4) (default (/ (* 2 (array/sum (array/map @tris (fn q @q.size)))) (array/len @tris)) 0))))
+              (let ((far (math/ceil (default (/ @reach @cell) 0)))
+                    (grid (array/groupBy (array/flatten (array/map (array/filter @tris (fn q
+                            (let ((nx (- (* @q.uy @q.wz) (* @q.uz @q.wy))) (ny (- (* @q.uz @q.wx) (* @q.ux @q.wz))) (nz (- (* @q.ux @q.wy) (* @q.uy @q.wx))))
+                              (> (+ (* @nx @nx) (* @ny @ny) (* @nz @nz)) 0)))) (fn q
+                        (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ax (math/min 0 @q.ux @q.wx)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ax (math/max 0 @q.ux @q.wx)) @cell) 0)))) (fn x
+                          (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ay (math/min 0 @q.uy @q.wy)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ay (math/max 0 @q.uy @q.wy)) @cell) 0)))) (fn y
+                            (array/map (array/range (math/floor (default (/ (+ @q.az (math/min 0 @q.uz @q.wz)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.az (math/max 0 @q.uz @q.wz)) @cell) 0)))) (fn z
+                              { k: (str/concat @x "," @y "," @z), t: @q.t })))))))))))  "k")))
+                (let ((side (array/range (- 0 @far) (+ @far 1))))
+                  (let ((steps : [DrsStep] (array/flatten (array/map @side (fn x (array/flatten (array/map @side (fn y (array/map @side (fn z { x: @x, y: @y, z: @z }))))))))))
+                    (let ((shells : [[DrsStep]] (array/map (array/range 0 (+ @far 1)) (fn r (array/filter @steps (fn s (= (math/max (math/abs @s.x) (math/abs @s.y) (math/abs @s.z)) @r)))))))
+                      (let ((found : [Map string number] (array/map (array/range 0 (array/len @cs.one)) (fn v
+                              (if (!= (default (array/nth @cs.one @v) 0) @v) {}
+                                (let ((px (default (array/nth @cloth.p (* 3 @v)) 0)) (py (default (array/nth @cloth.p (+ 1 (* 3 @v))) 0)) (pz (default (array/nth @cloth.p (+ 2 (* 3 @v))) 0)))
+                                  (let ((cx (math/floor (default (/ @px @cell) 0))) (cy (math/floor (default (/ @py @cell) 0))) (cz (math/floor (default (/ @pz @cell) 0))))
+                                    (let ((best : DrsHit (array/reduce (array/range 0 (+ @far 1)) { d2: (* @reach @reach), t: -1, a: 0, b: 0, c: 0 } (fn (sofar r)
+                                            (if (and (> @r 0) (<= (math/sqrt @sofar.d2) (* (- @r 1) @cell))) @sofar
+                                              (array/reduce (array/flatten (array/map (default (array/nth @shells @r) []) (fn s (object/get @grid (str/concat (+ @cx @s.x) "," (+ @cy @s.y) "," (+ @cz @s.z)) [])))) @sofar (fn (hit cand)
+                                                (let ((q : DrsTri (default (array/nth @tris @cand.t) { t: 0, ax: 0, ay: 0, az: 0, ux: 0, uy: 0, uz: 0, wx: 0, wy: 0, wz: 0, size: 0 })))
+                                                  (let ((apx (- @px @q.ax)) (apy (- @py @q.ay)) (apz (- @pz @q.az)))
+                                                    (let ((d1 (+ (* @q.ux @apx) (* @q.uy @apy) (* @q.uz @apz))) (d2 (+ (* @q.wx @apx) (* @q.wy @apy) (* @q.wz @apz)))
+                                                          (d3 (+ (* @q.ux (- @apx @q.ux)) (* @q.uy (- @apy @q.uy)) (* @q.uz (- @apz @q.uz)))) (d4 (+ (* @q.wx (- @apx @q.ux)) (* @q.wy (- @apy @q.uy)) (* @q.wz (- @apz @q.uz))))
+                                                          (d5 (+ (* @q.ux (- @apx @q.wx)) (* @q.uy (- @apy @q.wy)) (* @q.uz (- @apz @q.wz)))) (d6 (+ (* @q.wx (- @apx @q.wx)) (* @q.wy (- @apy @q.wy)) (* @q.wz (- @apz @q.wz)))))
+                                                      (let ((va (- (* @d3 @d6) (* @d5 @d4))) (vb (- (* @d5 @d2) (* @d1 @d6))) (vc (- (* @d1 @d4) (* @d3 @d2))))
+                                                        (let ((bc : [number]
+                                                                (if (and (<= @d1 0) (<= @d2 0)) [0, 0]
+                                                                  (if (and (>= @d3 0) (<= @d4 @d3)) [1, 0]
+                                                                    (if (and (<= @vc 0) (>= @d1 0) (<= @d3 0)) [(default (/ @d1 (- @d1 @d3)) 0), 0]
+                                                                      (if (and (>= @d6 0) (<= @d5 @d6)) [0, 1]
+                                                                        (if (and (<= @vb 0) (>= @d2 0) (<= @d6 0)) [0, (default (/ @d2 (- @d2 @d6)) 0)]
+                                                                          (if (and (<= @va 0) (>= (- @d4 @d3) 0) (>= (- @d5 @d6) 0))
+                                                                            (let ((w (default (/ (- @d4 @d3) (+ (- @d4 @d3) (- @d5 @d6))) 0))) [(- 1 @w), @w])
+                                                                            [(default (/ @vb (+ @va @vb @vc)) 0), (default (/ @vc (+ @va @vb @vc)) 0)]))))))))
+                                                          (let ((s (default (array/nth @bc 0) 0)) (u (default (array/nth @bc 1) 0)))
+                                                            (let ((ex (- @apx (+ (* @s @q.ux) (* @u @q.wx)))) (ey (- @apy (+ (* @s @q.uy) (* @u @q.wy)))) (ez (- @apz (+ (* @s @q.uz) (* @u @q.wz)))))
+                                                              (let ((dd (+ (* @ex @ex) (* @ey @ey) (* @ez @ez))))
+                                                                (if (< @dd @hit.d2) { d2: @dd, t: @q.t, a: (- 1 (+ @s @u)), b: @s, c: @u } @hit))))))))))))))))
+                                      (if (< @best.t 0) {}
+                                        (let ((ids : [number] (array/map [0, 1, 2] (fn o (default (array/nth @body.idx (+ (* 3 @best.t) @o)) 0)))) (bary : [number] [@best.a, @best.b, @best.c]))
+                                          (let ((nb : [number] (array/map [0, 1, 2] (fn axis (array/sum (array/map [0, 1, 2] (fn o (* (default (array/nth @bary @o) 0) (default (array/nth @bs.normal (+ (* 3 (default (array/nth @ids @o) 0)) @axis)) 0)))))))))
+                                            (let ((len (math/sqrt (array/sum (array/map @nb (fn x (* @x @x))))))
+                                                  (dot (array/sum (array/map [0, 1, 2] (fn axis (* (default (array/nth @nb @axis) 0) (default (array/nth @cs.normal (+ (* 3 @v) @axis)) 0)))))))
+                                              (if (or (<= @len 0) (<= @dot (* @turn @len))) {}
+                                                (array/reduce (array/range 0 12) {} (fn (acc i)
+                                                  (let ((corner (math/floor (/ @i 4))))
+                                                    (let ((bv (default (array/nth @ids @corner) 0)))
+                                                      (let ((total (array/sum (array/slice @entity.weights (* 4 @bv) (+ 4 (* 4 @bv))))) (at (+ (* 4 @bv) (math/mod @i 4))))
+                                                        (let ((share (default (/ (* (default (array/nth @bary @corner) 0) (default (array/nth @entity.weights @at) 0)) @total) 0))
+                                                              (key (str/concat "" (default (array/nth @entity.joints @at) 0))))
+                                                          (if (<= @share 0) @acc (object/set @acc @key (+ (default (object/get @acc @key) 0) @share))))))))))))))))))))))
+                        (do
+                          (set @entity.held @found)
+                          (set @entity.sure (array/map @found (fn m (> (array/len (object/keys @m)) 0))))
+                          (let ((near (array/groupBy (array/flatten (array/map (array/range 0 (array/len @cloth.idx)) (fn i
+                                  (let ((a (default (array/nth @cs.one (default (array/nth @cloth.idx @i) 0)) 0)) (b (default (array/nth @cs.one (default (array/nth @cloth.idx (if (= (math/mod @i 3) 2) (- @i 2) (+ @i 1))) 0)) 0)))
+                                    (if (= @a @b) [] [{ k: (str/concat "" @a), t: @b }, { k: (str/concat "" @b), t: @a }]))))) "k")))
+                            (set @entity.links (array/map (array/range 0 (array/len @cs.one)) (fn v (array/unique (array/map (object/get @near (str/concat "" @v) []) (fn h @h.t)))))))
+                          (emit DRS_ROUNDED { }))))))))))
+      DRS_ROUNDED -> idle when (< @entity.done @entity.options.rounds)
+        (emit DRS_SPREAD { })
+      DRS_ROUNDED -> idle
+        (emit DRS_SMOOTHED { })
+      DRS_SPREAD -> idle
+        (let ((was : [Map string number] @entity.held))
+          (do
+            (set @entity.held (array/map (array/range 0 (array/len @was)) (fn v
+              (let ((own : Map string number (default (array/nth @was @v) {})))
+                (if (default (array/nth @entity.sure @v) false) @own
+                  (let ((from : [Map string number] (array/filter (array/map (default (array/nth @entity.links @v) []) (fn o (default (array/nth @was @o) {}))) (fn m (> (array/len (object/keys @m)) 0)))))
+                    (if (= (array/len @from) 0) @own
+                      (array/reduce @from {} (fn (acc m)
+                        (array/reduce (object/keys @m) @acc (fn (sum key) (object/set @sum @key (+ (default (object/get @sum @key) 0) (default (/ (object/get @m @key 0) (array/len @from)) 0))))))))))))))
+            (set @entity.done (+ @entity.done 1))
+            (emit DRS_ROUNDED { })))
+      DRS_SMOOTHED -> idle
+        (let ((cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })))
+          (let ((bare (array/len (array/filter (array/range 0 (array/len @cs.one)) (fn v (and (= (default (array/nth @cs.one @v) 0) @v) (= (array/len (object/keys (default (array/nth @entity.held @v) {}))) 0)))))))
+            (do
+              (set @entity.err (if (> @bare 0) (str/concat "dress: " @bare " garment places got no weights; raise reach or rounds") ""))
+              (emit DRS_WEIGHED { }))))
+      DRS_WEIGHED -> idle when (!= @entity.err "")
+        (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
+      DRS_WEIGHED -> idle
+        (let ((body : DrsShape (default (array/first @entity.shapes) { p: [], idx: [] })) (cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })) (bs : DrsSurface (default (array/first @entity.surfaces) { one: [], normal: [] })) (cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })) (cover @entity.options.cover) (margin @entity.options.margin))
+          (let ((tris : [DrsTri] (array/map (array/range 0 (/ (array/len @cloth.idx) 3)) (fn t
+                  (let ((a (* 3 (default (array/nth @cloth.idx (* 3 @t)) 0))) (b (* 3 (default (array/nth @cloth.idx (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth @cloth.idx (+ 2 (* 3 @t))) 0))))
+                    (let ((ax (default (array/nth @cloth.p @a) 0)) (ay (default (array/nth @cloth.p (+ @a 1)) 0)) (az (default (array/nth @cloth.p (+ @a 2)) 0)))
+                      (let ((ux (- (default (array/nth @cloth.p @b) 0) @ax)) (uy (- (default (array/nth @cloth.p (+ @b 1)) 0) @ay)) (uz (- (default (array/nth @cloth.p (+ @b 2)) 0) @az)) (wx (- (default (array/nth @cloth.p @c) 0) @ax)) (wy (- (default (array/nth @cloth.p (+ @c 1)) 0) @ay)) (wz (- (default (array/nth @cloth.p (+ @c 2)) 0) @az)))
+                        { t: @t, ax: @ax, ay: @ay, az: @az, ux: @ux, uy: @uy, uz: @uz, wx: @wx, wy: @wy, wz: @wz,
+                          size: (math/max (- (math/max 0 @ux @wx) (math/min 0 @ux @wx)) (- (math/max 0 @uy @wy) (math/min 0 @uy @wy)) (- (math/max 0 @uz @wz) (math/min 0 @uz @wz))) }))))))
+                (edges : [DrsEdge] (array/flatten (array/map (array/range 0 (array/len @cloth.idx)) (fn i
+                  (let ((a (default (array/nth @cs.one (default (array/nth @cloth.idx @i) 0)) 0)) (b (default (array/nth @cs.one (default (array/nth @cloth.idx (if (= (math/mod @i 3) 2) (- @i 2) (+ @i 1))) 0)) 0)))
+                    (if (= @a @b) [] [{ k: (str/concat (math/min @a @b) "_" (math/max @a @b)), a: @a, b: @b }])))))))
+            (let ((cell (math/max 0.000001 @cover @margin (default (/ (* 2 (array/sum (array/map @tris (fn q @q.size)))) (array/len @tris)) 0)))
+                  (byEdge (array/groupBy @edges "k")))
+              (let ((open : [DrsEdge] (array/filter @edges (fn e (= (array/len (object/get @byEdge @e.k [])) 1))))
+                    (grid (array/groupBy (array/flatten (array/map @tris (fn q
+                        (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ax (math/min 0 @q.ux @q.wx)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ax (math/max 0 @q.ux @q.wx)) @cell) 0)))) (fn x
+                          (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ay (math/min 0 @q.uy @q.wy)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ay (math/max 0 @q.uy @q.wy)) @cell) 0)))) (fn y
+                            (array/map (array/range (math/floor (default (/ (+ @q.az (math/min 0 @q.uz @q.wz)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.az (math/max 0 @q.uz @q.wz)) @cell) 0)))) (fn z
+                              { k: (str/concat @x "," @y "," @z), t: @q.t })))))))))))  "k")))
+                (let ((rims (array/groupBy (array/flatten (array/map (array/range 0 (array/len @open)) (fn i
+                        (let ((e : DrsEdge (default (array/nth @open @i) { k: "", a: 0, b: 0 })))
+                          (let ((lo : [number] (array/map [0, 1, 2] (fn o (math/floor (default (/ (math/min (default (array/nth @cloth.p (+ (* 3 @e.a) @o)) 0) (default (array/nth @cloth.p (+ (* 3 @e.b) @o)) 0)) @cell) 0)))))
+                                (hi : [number] (array/map [0, 1, 2] (fn o (math/floor (default (/ (math/max (default (array/nth @cloth.p (+ (* 3 @e.a) @o)) 0) (default (array/nth @cloth.p (+ (* 3 @e.b) @o)) 0)) @cell) 0))))))
+                            (array/flatten (array/map (array/range (default (array/nth @lo 0) 0) (+ 1 (default (array/nth @hi 0) 0))) (fn x
+                              (array/flatten (array/map (array/range (default (array/nth @lo 1) 0) (+ 1 (default (array/nth @hi 1) 0))) (fn y
+                                (array/map (array/range (default (array/nth @lo 2) 0) (+ 1 (default (array/nth @hi 2) 0))) (fn z { k: (str/concat @x "," @y "," @z), t: @i }))))))))))))) "k")))
+                  (let ((under : [boolean] (array/map (array/range 0 (array/len @bs.one)) (fn v
+                          (let ((px (default (array/nth @body.p (* 3 @v)) 0)) (py (default (array/nth @body.p (+ 1 (* 3 @v))) 0)) (pz (default (array/nth @body.p (+ 2 (* 3 @v))) 0))
+                                (nx (default (array/nth @bs.normal (* 3 @v)) 0)) (ny (default (array/nth @bs.normal (+ 1 (* 3 @v))) 0)) (nz (default (array/nth @bs.normal (+ 2 (* 3 @v))) 0)))
+                            (let ((met (array/some (array/flatten (array/map (array/range (math/floor (default (/ (math/min @px (+ @px (* @cover @nx))) @cell) 0)) (+ 1 (math/floor (default (/ (math/max @px (+ @px (* @cover @nx))) @cell) 0)))) (fn x
+                                    (array/flatten (array/map (array/range (math/floor (default (/ (math/min @py (+ @py (* @cover @ny))) @cell) 0)) (+ 1 (math/floor (default (/ (math/max @py (+ @py (* @cover @ny))) @cell) 0)))) (fn y
+                                      (array/flatten (array/map (array/range (math/floor (default (/ (math/min @pz (+ @pz (* @cover @nz))) @cell) 0)) (+ 1 (math/floor (default (/ (math/max @pz (+ @pz (* @cover @nz))) @cell) 0)))) (fn z
+                                        (object/get @grid (str/concat @x "," @y "," @z) [])))))))))) (fn cand
+                                    (let ((q : DrsTri (default (array/nth @tris @cand.t) { t: 0, ax: 0, ay: 0, az: 0, ux: 0, uy: 0, uz: 0, wx: 0, wy: 0, wz: 0, size: 0 })))
+                                      (let ((hx (- (* @ny @q.wz) (* @nz @q.wy))) (hy (- (* @nz @q.wx) (* @nx @q.wz))) (hz (- (* @nx @q.wy) (* @ny @q.wx))))
+                                        (let ((det (+ (* @q.ux @hx) (* @q.uy @hy) (* @q.uz @hz))))
+                                          (if (= @det 0) false
+                                            (let ((sx (- @px @q.ax)) (sy (- @py @q.ay)) (sz (- @pz @q.az)))
+                                              (let ((kx (- (* @sy @q.uz) (* @sz @q.uy))) (ky (- (* @sz @q.ux) (* @sx @q.uz))) (kz (- (* @sx @q.uy) (* @sy @q.ux))))
+                                                (let ((a (default (/ (+ (* @sx @hx) (* @sy @hy) (* @sz @hz)) @det) -1))
+                                                      (b (default (/ (+ (* @nx @kx) (* @ny @ky) (* @nz @kz)) @det) -1))
+                                                      (far (default (/ (+ (* @q.wx @kx) (* @q.wy @ky) (* @q.wz @kz)) @det) -1)))
+                                                  (and (>= @a -0.000000001) (>= @b -0.000000001) (<= (+ @a @b) 1.000000001) (>= @far 0) (<= @far @cover)))))))))))))
+                              (if (not @met) false
+                                (not (array/some (array/flatten (array/map (array/range (math/floor (default (/ (- @px @margin) @cell) 0)) (+ 1 (math/floor (default (/ (+ @px @margin) @cell) 0)))) (fn x
+                                    (array/flatten (array/map (array/range (math/floor (default (/ (- @py @margin) @cell) 0)) (+ 1 (math/floor (default (/ (+ @py @margin) @cell) 0)))) (fn y
+                                      (array/flatten (array/map (array/range (math/floor (default (/ (- @pz @margin) @cell) 0)) (+ 1 (math/floor (default (/ (+ @pz @margin) @cell) 0)))) (fn z
+                                        (object/get @rims (str/concat @x "," @y "," @z) [])))))))))) (fn cand
+                                    (let ((e : DrsEdge (default (array/nth @open @cand.t) { k: "", a: 0, b: 0 })))
+                                      (let ((ax (default (array/nth @cloth.p (* 3 @e.a)) 0)) (ay (default (array/nth @cloth.p (+ 1 (* 3 @e.a))) 0)) (az (default (array/nth @cloth.p (+ 2 (* 3 @e.a))) 0)))
+                                        (let ((ux (- (default (array/nth @cloth.p (* 3 @e.b)) 0) @ax)) (uy (- (default (array/nth @cloth.p (+ 1 (* 3 @e.b))) 0) @ay)) (uz (- (default (array/nth @cloth.p (+ 2 (* 3 @e.b))) 0) @az)))
+                                          (let ((s (math/clamp (default (/ (+ (* (- @px @ax) @ux) (* (- @py @ay) @uy) (* (- @pz @az) @uz)) (+ (* @ux @ux) (* @uy @uy) (* @uz @uz))) 0) 0 1)))
+                                            (let ((dx (- @px (+ @ax (* @s @ux)))) (dy (- @py (+ @ay (* @s @uy)))) (dz (- @pz (+ @az (* @s @uz)))))
+                                              (<= (+ (* @dx @dx) (* @dy @dy) (* @dz @dz)) (* @margin @margin)))))))))))))))))
+                    (let ((covered : [number] (array/filter (array/range 0 (/ (array/len @body.idx) 3)) (fn t (array/every [0, 1, 2] (fn o (default (array/nth @under (default (array/nth @body.idx (+ (* 3 @t) @o)) 0)) false))))))
+                          (skins : [DrsSkin] (array/map (array/range 0 (array/len @cs.one)) (fn v
+                            (let ((m : Map string number (default (array/nth @entity.held (default (array/nth @cs.one @v) 0)) {})))
+                              (let ((top : [DrsShare] (array/take (array/sort (array/sort (array/map (object/keys @m) (fn key { j: (default (str/to-number @key) 0), w: (object/get @m @key 0) })) "j" "asc") "w" "desc") 4)))
+                                (let ((total (array/sum (array/map @top (fn s @s.w)))))
+                                  { joints: (array/take (array/concat (array/map @top (fn s @s.j)) [0, 0, 0, 0]) 4),
+                                    weights: (array/take (array/concat (array/map @top (fn s (default (/ @s.w @total) 0))) [0, 0, 0, 0]) 4) }))))))
+                          (places (array/filter (array/range 0 (array/len @cs.one)) (fn v (= (default (array/nth @cs.one @v) 0) @v)))))
+                      (let ((sure (array/len (array/filter @places (fn v (default (array/nth @entity.sure @v) false))))))
+                        (emit GLTF_DRESSED { tag: @entity.tag, weights: @skins, covered: @covered,
+                          report: { points: (array/len @cs.one), places: (array/len @places), sure: @sure, smoothed: (- (array/len @places) @sure), hidden: (array/len @covered), triangles: (/ (array/len @body.idx) 3) } })))))))))
+        (set @entity.files [])
+        (set @entity.docs [])
+    }
+
+    emits {
+      GLTF_DRESSED -> external { tag : string!  weights : [DrsSkin]!  covered : [number]!  report : DrsReport! }
+        @description "Per garment point its joints and weights, and the body triangles the garment covers, by number."
+        @tier "primary"
+      GLTF_DRESS_FAILED -> external { tag : string!  message : string! }
+        @description "The garment could not be put on the body."
+        @tier "primary"
+      DRS_OPENED -> internal { }
+      DRS_PLANNED -> internal { }
+      DRS_READ -> internal { }
+      DRS_SHAPED -> internal { }
+      DRS_ROUNDED -> internal { }
+      DRS_SPREAD -> internal { }
+      DRS_SMOOTHED -> internal { }
+      DRS_WEIGHED -> internal { }
+    }
+
+    listens {
+      GLTF_DRESS { tag : string!  body : bytes!  cloth : bytes!  options : DrsOptions! }
+        @description "Make this garment follow this body. reach and margin in model units, angle in degrees."
+        @synonyms "dress a character, skin weight transfer, fit clothes to a skeleton"
+    }
+  }
+
+  page boot as MeshDressPage -> MeshDress
+}

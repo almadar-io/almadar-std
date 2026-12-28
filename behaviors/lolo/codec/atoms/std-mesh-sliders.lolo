@@ -1,6 +1,6 @@
 app std-mesh-sliders [
   version: "1.0.0",
-  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
+  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, tall, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
 ]
 ;; @capabilities "character creator, morph targets, blend shapes, body sliders, shape a base mesh from parameters, skinned glb with a skeleton that grows with the body"
 
@@ -21,6 +21,7 @@ orbital MeshSlidersOrbital {
     groups : [string] = []
     stands : [string] = []
     scale : number = 1
+    tall : number @description "The height asked for, 0 when scale counts." = 0
     color : [number] = []
     points : [[number]] @description "Every point of the base mesh, after the sliders and in the size of the model." = []
     places : [[number]] @description "The picture places of the base mesh." = []
@@ -49,6 +50,7 @@ orbital MeshSlidersOrbital {
         (set @entity.groups ?groups)
         (set @entity.stands ?stands)
         (set @entity.scale ?scale)
+        (set @entity.tall (default ?tall 0))
         (set @entity.color ?color)
         (set @entity.err (if (= (array/len ?bones) 0) "sliders: no bones" (if (<= ?scale 0) "sliders: the scale must be above 0" (default (array/find (array/map (array/range 0 (array/len ?bones)) (fn i
           (let ((b : SlBone (default (array/nth ?bones @i) { name: "", points: [], takes: [] })))
@@ -80,6 +82,8 @@ orbital MeshSlidersOrbital {
             (array/map @at (fn (p i)
               (let ((d : [number]? (object/get @by (str/concat "" @i))))
                 (if (= @d null) @p (array/map @p (fn (x a) (+ @x (default (array/nth @d @a) 0)))))))))))) 
+        (when (> @entity.tall 0) (let ((ys : [number] (array/map @entity.soles (fn v (default (array/nth (default (array/nth @entity.points @v) []) 1) 0)))))
+          (let ((span (- (default (array/max @ys) 0) (default (array/min @ys) 0)))) (set @entity.scale (if (> @span 0) (default (/ @entity.tall @span) @entity.scale) @entity.scale)))))
         (let ((low : number (default (array/min (array/map @entity.soles (fn v (default (array/nth (default (array/nth @entity.points @v) []) 1) 0)))) 0)))
           (set @entity.points (array/map @entity.points (fn p (array/map @p (fn (x a) (* @entity.scale (if (= @a 1) (- @x @low) @x))))))))
         (set @entity.joints (array/map @entity.bones (fn b (array/map [0, 1, 2] (fn a (default (/ (array/sum (array/map @b.points (fn v (default (array/nth (default (array/nth @entity.points @v) []) @a) 0)))) (array/len @b.points)) 0))))))
@@ -155,8 +159,8 @@ orbital MeshSlidersOrbital {
     }
 
     listens {
-      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, color : [number]! }
-        @description "Make this model. color is red, green, blue and alpha, 0 to 1, linear."
+      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, weights : string!, scale : number!, tall : number?, color : [number]! }
+        @description "Make this model. tall, when given, is the height the groups in stands get, instead of scale. color is red, green, blue and alpha, 0 to 1, linear."
       MESH_SLIDE_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."
       MESH_SLIDE_REFUSED { tag : string!, index : number!, reason : string! }
