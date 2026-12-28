@@ -83,7 +83,7 @@ orbital GltfWearOrbital {
       GLTF_BARE -> idle
         (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]) (texts : [string] (array/map (array/concat [?body] ?pieces) (fn f (default (bytes/to-string (bytes/slice @f 20 (+ 20 (default (bytes/read-uint @f 12 4 "le") 0)))) "")))))
           (let ((docs : [GwDoc] (array/map @texts (fn t (default (json/parse @t GwDoc) { asset: { version: "2.0" } })))))
-            (let ((bd : GwDoc (default (array/first @docs) { asset: { version: "2.0" } })) (covers : [number] (array/flatten (array/map (array/drop @docs 1) (fn d (array/flatten (array/map (default @d.meshes []) (fn m (default (object/get (default @m.extras {}) "covers") [])))))))))
+            (let ((bd : GwDoc (default (array/first @docs) { asset: { version: "2.0" } })) (covers : [number] (array/concat (default ?hidden []) (array/flatten (array/map (array/drop @docs 1) (fn d (array/flatten (array/map (default @d.meshes []) (fn m (default (object/get (default @m.extras {}) "covers") []))))))))))
               (let ((bm : GwMesh (default (array/first (default @bd.meshes [])) { primitives: [] })) (ba : [GwAccessor] (default @bd.accessors [])) (bv : [GwBufferView] (default @bd.bufferViews [])) (hidden (array/groupBy (array/map @covers (fn t { k: (str/concat "" @t) })) "k")))
                 (let ((bp : GwPrimitive (default (array/first @bm.primitives) { attributes: {} })) (at (+ 28 (default (bytes/read-uint ?body 12 4 "le") 0))))
                   (let ((xa : GwAccessor (default (array/nth @ba (default @bp.indices (array/len @ba))) { componentType: 0, count: 0, type: "" })) (bb : bytes (bytes/slice ?body @at (+ @at (default (bytes/read-uint ?body (- @at 8) 4 "le") 0)))))
@@ -123,8 +123,8 @@ orbital GltfWearOrbital {
       GLTF_WEAR { tag : string!, body : bytes!, cloth : bytes!, skins : [WearSkin]!, covered : [number]!, points : [number]! }
         @description "Write this garment on this body. points are three numbers per garment point, skins one entry per garment point."
         @synonyms "skin a garment, put on clothes"
-      GLTF_BARE { tag : string!, body : bytes!, pieces : [bytes]! }
-        @description "Write this body without the triangles that these garments say they cover."
+      GLTF_BARE { tag : string!, body : bytes!, pieces : [bytes]!, hidden : [number] }
+        @description "Write this body without the triangles that these garments say they cover, and without those hidden names. The body may be a garment too: hidden is then what std-mesh-dress answered as opened."
         @synonyms "hide the body under its clothes"
       GLTF_WEAR_ENCODED { bits : [number]!, rounded : [number]!, tag : string }
       GLTF_WEAR_REFUSED { index : number!, reason : string!, tag : string }

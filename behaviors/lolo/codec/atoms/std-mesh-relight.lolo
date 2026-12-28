@@ -1,0 +1,214 @@
+app std-mesh-relight [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-relight — takes light out of a model's colour picture that was painted into it, in .lolo with every loop on the GPU through the composed std-gpu-compute. A model made from pictures often carries the light of its making: bright in front, dark behind. MESH_RELIGHT { tag, glb, width, height, rgba, lights } takes a .glb (one mesh, its first primitive with POSITION, NORMAL, TEXCOORD_0 and indices), its colour picture as raw 8-bit RGBA rows top to bottom, and 1 to 8 lights { yaw, gain }: yaw in degrees around the upright axis, 0 the way the model faces, 90 the side of its left hand, 180 behind, and gain, three factors 0 to 16 for red, green and blue of what faces that way. A surface between two lights takes both, by how squarely it faces each; one that faces straight up or down takes all alike. Texels outside every triangle take the gain of the nearest one within twelve, so no seam shows. Answers MESH_RELIGHT_DONE { tag, width, height, rgba } or MESH_RELIGHT_FAILED { tag, message }: a picture larger than 2048 by 2048, a size that does not match the bytes, a light outside its range, a model without normals, or a device that fails."
+]
+;; @capabilities "remove baked light from a 3d model texture, delight, brighten the dark back of a generated model, colour gain by direction"
+
+type MrLight = { yaw : number!, gain : [number]! }
+type MrAsset = { version : string! }
+type MrAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MrView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MrPrimitive = { attributes : Map string number, indices : number? }
+type MrMesh = { primitives : [MrPrimitive]! }
+type MrDoc = { asset : MrAsset!, accessors : [MrAccessor]?, bufferViews : [MrView]?, meshes : [MrMesh]? }
+
+orbital MrOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MrRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The model's binary part, then the picture." = ""
+    head : [number] @description "The parameters the program reads: sizes, places in the data, lights." = []
+    stepped : boolean @description "Whether the second pass is asked for." = false
+    err : string = ""
+  }
+
+  trait MeshRelight -> @rebindable MrRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_RELIGHT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (let ((none : bytes (bytes/from-string "")) (long (default (bytes/read-uint ?glb 12 4 "le") 0)))
+          (let ((d : MrDoc (default (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @long))) "") MrDoc) { asset: { version: "" } })) (bin : bytes (bytes/slice ?glb (+ 28 @long) (+ 28 @long (default (bytes/read-uint ?glb (+ 20 @long) 4 "le") 0)))))
+            (let ((p : MrPrimitive (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })))
+              (let ((places : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "NORMAL") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)] (fn n (if (< @n 0) -1
+                      (let ((a : MrAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (+ (default @a.byteOffset 0) (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteOffset") 0)))))))
+                    (strides : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") 0), (default (object/get (default @p.attributes {}) "NORMAL") 0), (default (object/get (default @p.attributes {}) "TEXCOORD_0") 0)] (fn n
+                      (let ((a : MrAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteStride") (if (= @a.type "VEC2") 8 12))))))
+                    (corners : MrAccessor (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }))
+                    (pad (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4)))
+                (do
+                  (set @entity.data (bytes/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?rgba]))
+                  (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< (array/len ?lights) 1) (> (array/len ?lights) 8)) "lights: 1 to 8 lights" (if (array/some ?lights (fn l (or (!= (array/len @l.gain) 3) (array/some @l.gain (fn g (or (< @g 0) (> @g 16))))))) "lights: a gain is 3 factors, 0 to 16" (if (array/some @places (fn q (< @q 0))) "mesh: the first primitive needs POSITION, NORMAL, TEXCOORD_0 and indices" (if (not (or (= @corners.componentType 5123) (= @corners.componentType 5125))) "mesh: indices are 16 or 32 bits wide" "")))))))
+                  (set @entity.head (array/concat [?width, ?height, (math/floor (default (/ @corners.count 3) 0)), (array/len ?lights), (+ @pad (bytes/length @bin)), (if (= @corners.componentType 5123) 2 4)] (array/concat (array/concat @places @strides) (array/concat [0, 0]
+                    (array/flatten (array/map ?lights (fn l (array/concat [(math/mod (+ 360000 (math/round (* 1000 @l.yaw))) 360000)] (array/map @l.gain (fn g (math/round (* 1000 @g)))))))))))))))))
+        (emit MR_CHECKED { })
+      MR_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_RELIGHT_FAILED { tag: @entity.tag, message: @entity.err })
+      MR_CHECKED -> idle
+        (emit MR_OPEN { })
+      MR_OPENED -> idle
+        (let ((need (* 4 (math/ceil (/ (math/max (bytes/length @entity.data) (* 4 (+ 64 (* @entity.width @entity.height)))) 4)))))
+          (let ((zeros (array/reduce (array/range 0 28) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc i (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
+            (emit MR_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@entity.data, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat [1] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+      MR_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MR_STEP { params: [(default (bytes/write-uint 2 4 "le") (bytes/from-string ""))] })
+      MR_RESULT -> idle
+        (emit MESH_RELIGHT_DONE { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/slice ?data 0 (* 4 @entity.width @entity.height)) })
+        (set @entity.data (bytes/from-string ""))
+        (emit MR_CLOSE { })
+      MR_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_RELIGHT_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MR_CLOSE { })
+    }
+
+    emits {
+      MESH_RELIGHT_DONE -> external {
+        tag : string!
+        width : number!
+        height : number!
+        rgba : bytes!
+      }
+        @description "The colour picture without the light, raw RGBA of the same size."
+        @tier "primary"
+      MESH_RELIGHT_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MR_CHECKED -> internal { }
+      MR_OPEN -> internal { }
+      MR_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      MR_STEP -> internal { params : [bytes]! }
+      MR_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_RELIGHT {
+        tag : string!
+        glb : bytes!
+        width : number!
+        height : number!
+        rgba : bytes!
+        lights : [MrLight]!
+      }
+        @description "Take the painted light out of this model's colour picture."
+        @synonyms "delight a texture, remove baked lighting, even out a generated model, brighten the back of a model"
+      Gpu.GPU_OPENED -> MR_OPENED
+      MR_OPENED { }
+      Gpu.GPU_RESULT -> MR_RESULT
+      MR_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MR_FAILED
+      MR_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh relight: word 0 of buffer b names the pass
+// A: the model's binary part, then the picture;  B: the pass, 15 parameters, 8 lights of 4 words, from word 64 one normal per texel;  O: the picture
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn nPix() -> u32 { return P(1u) * P(2u); }
+fn f(at : u32) -> f32 { return bitcast<f32>(A[at >> 2u]); }
+fn corner(k : u32) -> u32 {
+  let at = P(10u) + k * P(6u);
+  if (P(6u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn normalOf(v : u32) -> vec3<f32> { let o = P(8u) + v * P(12u); return vec3<f32>(f(o), f(o + 4u), f(o + 8u)); }
+fn uvOf(v : u32) -> vec2<f32> { let o = P(9u) + v * P(13u); return vec2<f32>(f(o) * f32(P(1u)), f(o + 4u) * f32(P(2u))); }
+fn cross2(a : vec2<f32>, b : vec2<f32>) -> f32 { return a.x * b.y - a.y * b.x; }
+
+// 1: every texel takes the normal of the triangle that covers its middle
+fn passNormals(t : u32) {
+  let v = vec3<u32>(corner(3u * t), corner(3u * t + 1u), corner(3u * t + 2u));
+  let a = uvOf(v.x); let b = uvOf(v.y); let c = uvOf(v.z);
+  let area = cross2(b - a, c - a);
+  if (abs(area) < 1.0e-9) { return; }
+  let lo = vec2<i32>(max(floor(min(a, min(b, c))), vec2<f32>(0.0)));
+  let hi = vec2<i32>(min(ceil(max(a, max(b, c))), vec2<f32>(f32(P(1u)) - 1.0, f32(P(2u)) - 1.0)));
+  for (var y = lo.y; y <= hi.y; y = y + 1) {
+    for (var x = lo.x; x <= hi.x; x = x + 1) {
+      let q = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5) - a;
+      let s = cross2(q, c - a) / area; let r = cross2(b - a, q) / area;
+      if (s < -0.001 || r < -0.001 || s + r > 1.001) { continue; }
+      let n = normalOf(v.x) * (1.0 - s - r) + normalOf(v.y) * s + normalOf(v.z) * r;
+      atomicStore(&B[64u + u32(y) * P(1u) + u32(x)], pack4x8snorm(vec4<f32>(normalize(n + vec3<f32>(0.0, 1.0e-9, 0.0)), 1.0)));
+    }
+  }
+}
+
+fn gainOf(n : vec3<f32>) -> vec3<f32> {
+  var sum = vec3<f32>(0.0); var w = 0.0;
+  for (var l = 0u; l < P(4u); l = l + 1u) {
+    let o = 16u + 4u * l;
+    let yaw = f32(P(o)) * 0.001 * 0.017453292519943295;
+    let d = max(0.0, n.x * sin(yaw) + n.z * cos(yaw));
+    let k = d * d + 1.0e-5;
+    w = w + k;
+    sum = sum + k * vec3<f32>(f32(P(o + 1u)), f32(P(o + 2u)), f32(P(o + 3u))) * 0.001;
+  }
+  return sum / w;
+}
+
+// 2: the picture times the gain; a texel of no triangle looks for the nearest one that has a normal
+fn passGain(i : u32) {
+  let c = unpack4x8unorm(A[(P(5u) >> 2u) + i]);
+  var kept = P(64u + i);
+  if (kept == 0u) {
+    let x = i32(i % P(1u)); let y = i32(i / P(1u));
+    var best = 1000;
+    for (var v = -12; v <= 12; v = v + 1) {
+      for (var u = -12; u <= 12; u = u + 1) {
+        let d = u * u + v * v;
+        if (d >= best || d > 144 || x + u < 0 || y + v < 0 || x + u >= i32(P(1u)) || y + v >= i32(P(2u))) { continue; }
+        let m = P(64u + u32(y + v) * P(1u) + u32(x + u));
+        if (m != 0u) { best = d; kept = m; }
+      }
+    }
+  }
+  if (kept == 0u) { O[i] = A[(P(5u) >> 2u) + i]; return; }
+  O[i] = pack4x8unorm(vec4<f32>(c.rgb * gainOf(unpack4x8snorm(kept).xyz), c.a));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u;
+  if (P(0u) == 1u) { for (var t = gid.x; t < P(3u); t = t + st) { passNormals(t); } }
+  else { for (var i = gid.x; i < nPix(); i = i + st) { passGain(i); } }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshRelight.MR_OPEN -> GPU_OPEN
+      MeshRelight.MR_RUN -> GPU_RUN
+      MeshRelight.MR_STEP -> GPU_STEP
+      MeshRelight.MR_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshRelightPage -> MeshRelight, Gpu
+}
