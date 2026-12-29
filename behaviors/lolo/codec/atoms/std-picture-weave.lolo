@@ -1,0 +1,209 @@
+app std-picture-weave [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-picture-weave — draws the picture of a patterned woven cloth (stripes, bands, repeated or single motifs of simple shapes) thread by thread, on a woven material that is given. Every pixel loop is on the GPU through the composed std-gpu-compute. METHOD, how cloth gets its pattern: warp or weft stripes are yarns of another colour set up in the warp or thrown in the weft, so a stripe's edge runs along a thread (https://en.wikipedia.org/wiki/Plain_weave); tapestry weaving with discontinuous wefts gives bands and round patches, their edges stepped thread by thread (https://www.doaks.org/resources/textiles/catalogue/BZ.1953.2.50, https://fashionhistory.fitnyc.edu/clavus-clavi/, https://collection.cooperhewitt.org/objects/18130437); warp ikat ties and dyes the warp before weaving, so each warp thread is shifted a little along itself and the figure has feathered edges (https://en.wikipedia.org/wiki/Ikat); compound weft-faced silk draws repeated roundels with one colour a thread (https://collections.vam.ac.uk/item/O84931/woven-silk-unknown). So the pattern is read once per thread cell and never per pixel; the weave's relief and surface come from the given scanned material. PICTURE_WEAVE { tag, size, seed, threads, cellsU, cellsV, tiles, ground, elements, mid, relief, rough, waver, slip, vary, weave }: the picture is size by size pixels and seamless; threads is how many threads cross it each way (size divides by it); the pattern cell repeats cellsU times across and cellsV times down; the material repeats tiles times each way. weave is three raw RGBA pictures of size by size one after the other: its grey colour (mean brightness mid), normal and surface (occlusion, roughness, metal). ground is [r, g, b] or [r, g, b, a] in sRGB 0 to 255, a 0 where there is no cloth. relief is how strongly the material's light and dark show, rough a factor on its roughness, waver how many threads a colour edge wanders, slip how many threads a warp thread is shifted along itself (ikat), vary how much threads differ in shade. elements are painted in order over the ground, each { shape, x, y, w, h, turn, n, inner, colour }: places and sizes are shares of one cell, 0 to 1, and wrap round it; turn is degrees 0 to 360. shape rect: w by h centred at x, y (w 1 is a stripe down the whole cloth). ellipse and diamond: w by h, inner 0 to 1 leaves a hole (a ring, an outline). leaf: a pointed lens w long and h wide at x, y. petals: n leaves of width h around x, y, from inner times w/2 out to w/2. dots: n round dots of diameter h on a circle of diameter w. chevron: a zigzag band h thick at height y, n zigs across the cell, w from peak to trough; turn 90 runs it down. stair: a stepped triangle of n steps, w wide at its base at y and h high, turn 180 points it down. Answers PICTURE_WOVEN { tag, size, colour, normal, surface } raw RGBA of size by size, or PICTURE_WEAVE_FAILED { tag, message }."
+]
+;; @capabilities "draw a patterned woven fabric texture, stripes, woven bands, roundels, ikat, repeated motif cloth picture, seamless textile pattern"
+
+type PwElement = { shape : string!, x : number!, y : number!, w : number!, h : number!, turn : number, n : number, inner : number, colour : [number]! }
+
+orbital PictureWeaveOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PwRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    size : number = 0
+    stepped : boolean @description "Whether the relief pass is asked for." = false
+    words : [number] @description "What the program reads: the pass, fourteen numbers of the cloth, then nine per element." = []
+    weave : bytes = ""
+    err : string = ""
+  }
+
+  trait PictureWeave -> @rebindable PwRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_WEAVE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.size ?size)
+        (set @entity.weave ?weave)
+        (set @entity.stepped false)
+        (set @entity.err (if (or (< ?size 8) (> ?size 2048)) "size: a picture is 8 to 2048 pixels wide" (if (or (< ?threads 2) (> ?threads ?size) (!= (default (math/mod ?size ?threads) 1) 0)) "threads: 2 or more, and size divides by it" (if (or (< ?cellsU 1) (< ?cellsV 1) (< ?tiles 1) (> ?tiles 8)) "cellsU and cellsV are 1 or more, tiles 1 to 8" (if (!= (bytes/length ?weave) (* 12 ?size ?size)) "weave: three RGBA pictures of size by size, 12 * size * size bytes" (if (or (< ?mid 1) (> ?mid 255) (< ?relief 0) (> ?relief 2) (< ?rough 0.2) (> ?rough 2) (< ?waver 0) (> ?waver 4) (< ?slip 0) (> ?slip 64) (< ?vary 0) (> ?vary 0.5)) "mid 1 to 255, relief 0 to 2, rough 0.2 to 2, waver 0 to 4, slip 0 to 64, vary 0 to 0.5" (if (or (< (array/len ?elements) 1) (> (array/len ?elements) 64)) "elements: 1 to 64" (if (array/some ?elements (fn e (not (or (= @e.shape "rect") (= @e.shape "ellipse") (= @e.shape "diamond") (= @e.shape "petals") (= @e.shape "dots") (= @e.shape "chevron") (= @e.shape "stair") (= @e.shape "leaf"))))) "elements: shape is rect, ellipse, diamond, leaf, petals, dots, chevron or stair" (if (array/some ?elements (fn e (or (< @e.x 0) (> @e.x 1) (< @e.y 0) (> @e.y 1) (< @e.w 0) (> @e.w 1) (< @e.h 0) (> @e.h 1) (< (default @e.turn 0) 0) (> (default @e.turn 0) 360) (< (default @e.n 0) 0) (> (default @e.n 0) 64) (< (default @e.inner 0) 0) (> (default @e.inner 0) 1)))) "elements: x, y, w, h and inner are 0 to 1, turn 0 to 360, n 0 to 64" (if (or (< (array/len ?ground) 3) (> (array/len ?ground) 4) (array/some ?elements (fn e (or (< (array/len @e.colour) 3) (> (array/len @e.colour) 4)))) (array/some (array/concat ?ground (array/flatten (array/map ?elements (fn e @e.colour)))) (fn c (or (< @c 0) (> @c 255))))) "ground and colour: [r, g, b] or [r, g, b, a], 0 to 255" ""))))))))))
+        (set @entity.words (array/concat [0, ?size, ?threads, ?cellsU, ?cellsV, ?tiles, (math/abs (math/round ?seed)), (math/round ?mid), (math/round (* 1000 ?relief)), (math/round (* 1000 ?rough)), (math/round (* 1000 ?waver)), (math/round (* 1000 ?slip)), (math/round (* 1000 ?vary)), (array/len ?elements), (+ (math/round (default (array/nth ?ground 0) 0)) (* 256 (math/round (default (array/nth ?ground 1) 0))) (* 65536 (math/round (default (array/nth ?ground 2) 0))) (* 16777216 (math/round (default (array/nth ?ground 3) 255))))] (array/flatten (array/map ?elements (fn e [(if (= @e.shape "rect") 0 (if (= @e.shape "ellipse") 1 (if (= @e.shape "diamond") 2 (if (= @e.shape "petals") 3 (if (= @e.shape "dots") 4 (if (= @e.shape "chevron") 5 (if (= @e.shape "stair") 6 7))))))), (math/round (* 1000 @e.x)), (math/round (* 1000 @e.y)), (math/round (* 1000 @e.w)), (math/round (* 1000 @e.h)), (math/round (default @e.turn 0)), (math/round (default @e.n 0)), (math/round (* 1000 (default @e.inner 0))), (+ (math/round (default (array/nth @e.colour 0) 0)) (* 256 (math/round (default (array/nth @e.colour 1) 0))) (* 65536 (math/round (default (array/nth @e.colour 2) 0))) (* 16777216 (math/round (default (array/nth @e.colour 3) 255))))])))))
+        (emit PW_CHECKED { })
+      PW_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.weave (bytes/from-string ""))
+        (emit PICTURE_WEAVE_FAILED { tag: @entity.tag, message: @entity.err })
+      PW_CHECKED -> idle
+        (emit PW_OPEN { })
+      PW_OPENED -> idle
+        (emit PW_RUN { a: @entity.weave, size: (math/round (* 12 @entity.size @entity.size)), b: (bytes/concat (array/map @entity.words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+      PW_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PW_STEP { params: [(default (bytes/write-uint 1 4 "le") (bytes/from-string ""))] })
+      PW_RESULT -> idle
+        (let ((n (* 4 @entity.size @entity.size)))
+          (emit PICTURE_WOVEN { tag: @entity.tag, size: @entity.size, colour: (bytes/slice ?data 0 @n), normal: (bytes/slice ?data @n (* 2 @n)), surface: (bytes/slice ?data (* 2 @n) (* 3 @n)) }))
+        (set @entity.weave (bytes/from-string ""))
+        (emit PW_CLOSE { })
+      PW_FAILED -> idle
+        (set @entity.weave (bytes/from-string ""))
+        (emit PICTURE_WEAVE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PW_CLOSE { })
+    }
+
+    emits {
+      PICTURE_WOVEN -> external {
+        tag : string!
+        size : number!
+        colour : bytes!
+        normal : bytes!
+        surface : bytes!
+      }
+        @description "Colour, normal and surface of the patterned cloth, raw RGBA of size by size."
+        @tier "primary"
+      PICTURE_WEAVE_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PW_CHECKED -> internal { }
+      PW_OPEN -> internal { }
+      PW_RUN -> internal { a : bytes!, b : bytes!, size : int! }
+      PW_STEP -> internal { params : [bytes]! }
+      PW_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_WEAVE {
+        tag : string!
+        size : number!
+        seed : number!
+        threads : number!
+        cellsU : number!
+        cellsV : number!
+        tiles : number!
+        ground : [number]!
+        elements : [PwElement]!
+        mid : number!
+        relief : number!
+        rough : number!
+        waver : number!
+        slip : number!
+        vary : number!
+        weave : bytes!
+      }
+        @description "Draw one seamless patterned cloth on a woven material."
+        @synonyms "striped fabric, woven pattern texture, textile, ikat, roundels, trim band"
+      Gpu.GPU_OPENED -> PW_OPENED
+      PW_OPENED { }
+      Gpu.GPU_RESULT -> PW_RESULT
+      PW_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PW_FAILED
+      PW_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// picture weave. A: colour, normal, surface of the material; B: the pass (0 colour, 1 normal and surface), size, threads, cellsU, cellsV, tiles, seed, mid, relief, rough, waver, slip, vary, count, ground, then 9 words an element
+// O: colour, normal, surface
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const TAU = 6.2831853;
+fn mixed(n : u32) -> u32 { var h = n * 747796405u + 2891336453u; h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u; return (h >> 22u) ^ h; }
+fn dice(at : u32, turn : u32) -> f32 { return f32(mixed(at + 4096u * (turn + 8u * B[6])) >> 8u) / 16777216.0; }
+// smooth noise over the threads that meets itself at the end, -1 to 1
+fn wander(t : u32, lane : u32) -> f32 {
+  let n = B[2]; let knots = max(n / 8u, 1u);
+  let p = f32(t) * f32(knots) / f32(n); let k = u32(floor(p)); let f = smoothstep(0.0, 1.0, fract(p));
+  return 2.0 * mix(dice(k % knots, lane), dice((k + 1u) % knots, lane), f) - 1.0;
+}
+fn wrapped(d : f32) -> f32 { return d - floor(d + 0.5); }
+fn turned(p : vec2<f32>, a : f32) -> vec2<f32> { return vec2<f32>(cos(a) * p.x + sin(a) * p.y, cos(a) * p.y - sin(a) * p.x); }
+fn lens(p : vec2<f32>, long : f32, wide : f32) -> bool { let s = p.x / long + 0.5; return s >= 0.0 && s <= 1.0 && abs(p.y) <= 0.5 * wide * sin(3.14159265 * s); }
+
+fn hit(k : u32, uv : vec2<f32>) -> bool {
+  let e = 15u + 9u * k;
+  let kind = B[e]; let c = vec2<f32>(f32(B[e + 1u]), f32(B[e + 2u])) / 1000.0;
+  let w = f32(B[e + 3u]) / 1000.0; let h = f32(B[e + 4u]) / 1000.0;
+  let a = f32(B[e + 5u]) * TAU / 360.0; let n = f32(B[e + 6u]); let inner = f32(B[e + 7u]) / 1000.0;
+  if (kind == 5u) {
+    var q = uv;
+    if (B[e + 5u] == 90u) { q = uv.yx; }
+    let zig = abs(2.0 * fract(q.x * n) - 1.0) - 0.5;
+    return abs(wrapped(q.y - c.y - w * zig)) <= 0.5 * h;
+  }
+  let d = vec2<f32>(wrapped(uv.x - c.x), wrapped(uv.y - c.y));
+  let p = turned(d, a);
+  if (kind == 0u) { return abs(p.x) <= 0.5 * w + 0.0001 && abs(p.y) <= 0.5 * h + 0.0001; }
+  if (kind == 1u) { let r = length(p / (0.5 * vec2<f32>(w, h))); return r <= 1.0 && r >= inner; }
+  if (kind == 2u) { let r = abs(p.x) / (0.5 * w) + abs(p.y) / (0.5 * h); return r <= 1.0 && r >= inner; }
+  if (kind == 6u) {
+    let up = -p.y;
+    if (up < 0.0 || up >= h) { return false; }
+    return abs(p.x) <= 0.5 * w * (1.0 - floor(up / h * n) / n);
+  }
+  if (kind == 7u) { return lens(p, w, h); }
+  let arc = TAU / max(n, 1.0);
+  let q = turned(p, floor(atan2(p.y, p.x) / arc + 0.5) * arc);
+  if (kind == 4u) { return length(q - vec2<f32>(0.5 * w, 0.0)) <= 0.5 * h; }
+  let from_r = inner * 0.5 * w; let to_r = 0.5 * w;
+  return lens(q - vec2<f32>(0.5 * (from_r + to_r), 0.0), to_r - from_r, h);
+}
+
+fn drawn(i : u32) {
+  let size = B[1]; let n = B[2]; let tiles = B[5]; let area = size * size;
+  let x = i % size; let y = i / size; let px = size / n;
+  let waver = f32(B[10]) / 1000.0; let slip = f32(B[11]) / 1000.0; let vary = f32(B[12]) / 1000.0;
+  // the thread under the pixel, each colour edge wandering a little
+  let tx = (x / px) % n; let ty = (y / px) % n;
+  let wx = u32(i32(floor((f32(x) + 0.5) / f32(px) + waver * wander(ty, 1u))) + i32(n)) % n;
+  let wy = u32(i32(floor((f32(y) + 0.5) / f32(px) + waver * wander(tx, 2u))) + i32(n)) % n;
+  let shift = slip * (2.0 * dice(wx, 3u) - 1.0);
+  let sy = u32(i32(floor(f32(wy) + 0.5 + shift)) + i32(n)) % n;
+  let uv = fract(vec2<f32>((f32(wx) + 0.5) * f32(B[3]), (f32(sy) + 0.5) * f32(B[4])) / f32(n));
+  var ink = B[14];
+  for (var k = 0u; k < B[13]; k = k + 1u) { if (hit(k, uv)) { ink = B[15u + 9u * k + 8u]; } }
+  var c = vec4<f32>(0.0); var nor = vec4<f32>(0.0); var sur = vec4<f32>(0.0);
+  for (var j = 0u; j < tiles * tiles; j = j + 1u) {
+    let at = ((y * tiles + j / tiles) % size) * size + (x * tiles + j % tiles) % size;
+    c = c + unpack4x8unorm(A[at]); nor = nor + unpack4x8unorm(A[area + at]); sur = sur + unpack4x8unorm(A[2u * area + at]);
+  }
+  let share = 1.0 / f32(tiles * tiles);
+  c = c * share; nor = nor * share; sur = sur * share;
+  let light = dot(c.rgb, vec3<f32>(0.3, 0.59, 0.11)) * 255.0 / f32(B[7]);
+  let shade = 1.0 + vary * (dice(tx, 4u) + dice(ty, 5u) - 1.0);
+  let weight = max(1.0 + (light - 1.0) * f32(B[8]) / 1000.0, 0.0) * shade;
+  let paint = unpack4x8unorm(ink);
+  if (B[0] == 0u) { O[i] = pack4x8unorm(vec4<f32>(clamp(paint.rgb * weight, vec3<f32>(0.0), vec3<f32>(1.0)), paint.a)); }
+  if (B[0] == 0u) { return; }
+  O[area + i] = pack4x8unorm(vec4<f32>(normalize(nor.xyz * 2.0 - vec3<f32>(1.0)) * 0.5 + 0.5, 1.0));
+  O[2u * area + i] = pack4x8unorm(vec4<f32>(sur.r, clamp(sur.g * f32(B[9]) / 1000.0, 0.0, 1.0), 0.0, 1.0));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  for (var i = gid.x; i < B[1] * B[1]; i = i + nw.x * 64u) { drawn(i); }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureWeave.PW_OPEN -> GPU_OPEN
+      PictureWeave.PW_RUN -> GPU_RUN
+      PictureWeave.PW_STEP -> GPU_STEP
+      PictureWeave.PW_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureWeavePage -> PictureWeave, Gpu
+}
