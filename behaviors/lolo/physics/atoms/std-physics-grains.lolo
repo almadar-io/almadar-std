@@ -25,6 +25,7 @@ orbital PhysicsGrainsOrbital {
     count : int @description "How many grains the sources and corners the sheets hold together." = 0
     grains : int @description "How many of them are grains of the sources; the corners of the sheets follow." = 0
     done : int @description "Small steps solved since the start." = 0
+    sheets : [GrainSheet] = []
     solids : [GrainSolid] = []
     hands : [GrainHand] = []
     lift : GrainPush @description "How far the sheets start from where the config puts them." = { x: 0, y: 0, z: 0 }
@@ -38,12 +39,11 @@ orbital PhysicsGrainsOrbital {
     state idle {
       INIT -> encoding
         (set @entity.grains (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))))
-        (set @entity.count (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @config.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))))
         (set @entity.done 0)
         (set @entity.solids @config.solids)
         (set @entity.hands @config.hands)
-        (set @entity.err (if (< (+ (array/len @config.sources) (array/len @config.sheets)) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" (if (array/some @config.sheets (fn s (or (< @s.side 3) (> @s.side 128) (<= @s.weight 0) (<= @s.slack 0)))) "sheets: 3 to 128 corners along a side, weight and slack more than 0" (if (array/some @config.sheets (fn s (or (!= (array/len @s.color) 3) (!= (array/len @s.late) 3)))) "sheets: a colour is red, green and blue" (if (> (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @config.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))) 16384) "sources and sheets: at most 16384 grains and corners together" (if (array/some @config.hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @config.sheets)) (<= @g.reach 0) (<= @g.speed 0)))) "hands: sheet names one of the sheets, reach and speed more than 0" ""))))))))))))
-        (when (not @config.waits) (emit GRAINS_CHECKED { }))
+        (set @entity.sheets @config.sheets)
+        (when (not @config.waits) (emit GRAINS_READY { }))
       GRAINS_CLOCK -> idle
         (set @entity.startMs @payload.startMs)
     }
@@ -54,7 +54,11 @@ orbital PhysicsGrainsOrbital {
         (set @entity.solids ?solids)
         (set @entity.hands ?hands)
         (set @entity.lift ?lift)
-        (when (and (= @entity.err "") (array/some ?hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @config.sheets)) (<= @g.reach 0) (<= @g.speed 0))))) (set @entity.err "hands: sheet names one of the sheets, reach and speed more than 0"))
+        (when (!= ?sheets null) (set @entity.sheets (default ?sheets [])))
+        (emit GRAINS_READY { })
+      GRAINS_READY -> encoding
+        (set @entity.count (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))))
+        (set @entity.err (if (< (+ (array/len @config.sources) (array/len @entity.sheets)) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" (if (array/some @entity.sheets (fn s (or (< @s.side 3) (> @s.side 128) (<= @s.weight 0) (<= @s.slack 0)))) "sheets: 3 to 128 corners along a side, weight and slack more than 0" (if (array/some @entity.sheets (fn s (or (!= (array/len @s.color) 3) (!= (array/len @s.late) 3)))) "sheets: a colour is red, green and blue" (if (> (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))) 16384) "sources and sheets: at most 16384 grains and corners together" (if (array/some @entity.hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @entity.sheets)) (<= @g.reach 0) (<= @g.speed 0)))) "hands: sheet names one of the sheets, reach and speed more than 0" ""))))))))))))
         (emit GRAINS_CHECKED { })
       GRAINS_CLOCK -> encoding
         (set @entity.startMs @payload.startMs)
@@ -62,7 +66,7 @@ orbital PhysicsGrainsOrbital {
         (emit GRAINS_FAILED { message: @entity.err })
       GRAINS_CHECKED -> encoding when (= @entity.err "")
         (emit GRAINS_ENCODE { tag: "grains", values: (array/concat
-          (list 0 @entity.count (* 2 @entity.count) (+ (array/len @config.sources) (array/len @config.sheets))
+          (list 0 @entity.count (* 2 @entity.count) (+ (array/len @config.sources) (array/len @entity.sheets))
             @config.gravity.x @config.gravity.y @config.gravity.z (/ (/ @config.stepMs 1000) @config.smallSteps)
             @config.radius @config.friction @config.bounce 0
             @config.wind.x @config.wind.y @config.wind.z @config.drag
@@ -79,8 +83,8 @@ orbital PhysicsGrainsOrbital {
                 @s.size @s.life @s.grow @s.weight)
               (array/concat @s.color @s.late)))))
           (array/concat
-            (array/flatten (array/map @config.sheets (fn (s i) (array/concat
-              (list (+ @entity.grains (array/reduce (array/take @config.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side))))) (* @s.side @s.side) 6 @s.side
+            (array/flatten (array/map @entity.sheets (fn (s i) (array/concat
+              (list (+ @entity.grains (array/reduce (array/take @entity.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side))))) (* @s.side @s.side) 6 @s.side
                 (+ @s.x @entity.lift.x) (+ @s.y @entity.lift.y) (+ @s.z @entity.lift.z) @s.from
                 @s.wx @s.wy @s.wz (if (= @s.pull null) 0 @s.pull.from)
                 @s.hx @s.hy @s.hz @s.slack
@@ -90,7 +94,7 @@ orbital PhysicsGrainsOrbital {
               @q.x @q.y @q.z 0
               (/ @q.w 2) (/ @q.h 2) (/ @q.d 2) @q.yaw
               @q.vx @q.vy @q.vz 0))))
-              (array/flatten (array/map @entity.hands (fn g (list 3 @g.from @g.until (+ @entity.grains (array/reduce (array/take @config.sheets @g.sheet) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))
+              (array/flatten (array/map @entity.hands (fn g (list 3 @g.from @g.until (+ @entity.grains (array/reduce (array/take @entity.sheets @g.sheet) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))
                 @g.x @g.y @g.z @g.speed
                 @g.u @g.v @g.reach 0
                 0 0 0 0))))))))) })
@@ -112,7 +116,7 @@ orbital PhysicsGrainsOrbital {
             (let ((blank (bytes/concat (array/map (array/range 0 @blocks) (fn i @block)))))
               (emit GRAINS_LOAD { a: @blank, b: (bytes/concat [@entity.plan, (bytes/slice @blank (bytes/length @entity.plan) (bytes/length @blank))]) }))))
       GRAINS_ON_CARD -> flowing
-        (emit GRAINS_SHOWN { driven: (array/concat (array/concat (if (> @entity.grains 0) [{ part: @config.part, buffer: @payload.buffer, offset: 0, count: @entity.grains }] []) (if (= @config.skin null) [] [{ part: @config.skin.part, buffer: @payload.buffer, offset: (* 76 @entity.count) }])) (array/map @config.sheets (fn (s i) { part: @s.part, buffer: @payload.buffer, offset: (* 64 (+ @entity.grains (array/reduce (array/take @config.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))) }))) })
+        (emit GRAINS_SHOWN { driven: (array/concat (array/concat (if (> @entity.grains 0) [{ part: @config.part, buffer: @payload.buffer, offset: 0, count: @entity.grains }] []) (if (= @config.skin null) [] [{ part: @config.skin.part, buffer: @payload.buffer, offset: (* 76 @entity.count) }])) (array/map @entity.sheets (fn (s i) { part: @s.part, buffer: @payload.buffer, offset: (* 64 (+ @entity.grains (array/reduce (array/take @entity.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))) }))) })
         (when (< (/ (* @entity.done @config.stepMs) @config.smallSteps) (* @config.settleAt 1000)) (emit GRAINS_BEAT { }))
       GRAINS_FAULT -> failed
         (emit GRAINS_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
@@ -131,9 +135,9 @@ orbital PhysicsGrainsOrbital {
           (let ((small (* @steps @config.smallSteps)))
             (do
               (emit GRAINS_RUN { params: (array/concat
-                (array/flatten (array/map (array/range 0 @small) (fn k (array/map (if (> (array/len @config.sheets) 0) [12, 1, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 2, 3, 4, 5] [1, 2, 3, 4, 5]) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
-                (array/map (array/concat (if (= @config.skin null) [6] [6, 7, 8, 9, 10, 9, 10, 11]) (if (> (array/len @config.sheets) 0) [12, 15] [])) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @small) 4 "le") (bytes/from-string ""))])))),
-                read: (let ((due (math/ceil (/ (* @config.settleAt @config.smallSteps 1000) @config.stepMs)))) (if (and (> @due 0) (< @entity.done @due) (>= (+ @entity.done @small) @due) (> (array/len @config.sheets) 0)) { offset: (* 64 @entity.grains), length: (* 64 (- @entity.count @entity.grains)) } null)) })
+                (array/flatten (array/map (array/range 0 @small) (fn k (array/map (if (> (array/len @entity.sheets) 0) [12, 1, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 2, 3, 4, 5] [1, 2, 3, 4, 5]) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
+                (array/map (array/concat (if (= @config.skin null) [6] [6, 7, 8, 9, 10, 9, 10, 11]) (if (> (array/len @entity.sheets) 0) [12, 15] [])) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @small) 4 "le") (bytes/from-string ""))])))),
+                read: (let ((due (math/ceil (/ (* @config.settleAt @config.smallSteps 1000) @config.stepMs)))) (if (and (> @due 0) (< @entity.done @due) (>= (+ @entity.done @small) @due) (> (array/len @entity.sheets) 0)) { offset: (* 64 @entity.grains), length: (* 64 (- @entity.count @entity.grains)) } null)) })
               (set @entity.done (+ @entity.done @small)))))
     }
 
@@ -173,6 +177,7 @@ orbital PhysicsGrainsOrbital {
       GRAINS_FAILED -> external { message : string! }
         @description "The world could not be made or solved, and why."
         @tier "primary"
+      GRAINS_READY -> internal { }
       GRAINS_CHECKED -> internal { }
       GRAINS_BEAT -> internal { }
       GRAINS_ENCODE -> external { values : [number]!, tag : string }
@@ -191,8 +196,8 @@ orbital PhysicsGrainsOrbital {
     listens {
       GRAINS_CLOCK { reel : number, startMs : number! }
         @description "The film's clock: the epoch ms the world's first moment counts from."
-      GRAINS_SET { solids : [GrainSolid]!, hands : [GrainHand]!, lift : GrainPush! }
-        @description "With waits on: the solids and hands of this run, in place of the config's, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls)."
+      GRAINS_SET { solids : [GrainSolid]!, hands : [GrainHand]!, lift : GrainPush!, sheets : [GrainSheet]? }
+        @description "With waits on: the solids and hands of this run, in place of the config's, the sheets too when they are given, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls)."
       F32.F32_ENCODED -> GRAINS_ENCODED
       GRAINS_ENCODED { bits : [number]! }
       F32.F32_REFUSED -> GRAINS_REFUSED

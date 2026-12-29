@@ -1,0 +1,167 @@
+app std-picture-strands [
+  version: "1.0.0",
+  description: "std-picture-strands — draws the pictures of hair cards, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A game draws hair, a beard, fur or a fringe as narrow strips of mesh that all share one picture of strands. PICTURE_STRANDS { tag, width, height, seed, kinds } makes that picture: one column per kind side by side, from dense for the layer that hides the scalp to a few single strands for the outline; the strands run from the root at the top to the tip at the bottom, the same way in every column, as the hair light of the renderer needs them. A kind says how many strands it has, how wide one is as a share of its column, how far the strands gather into locks towards the tip, how much they wave and how unevenly they end. It answers PICTURE_STRANDED { tag, width, height, colour, normal, surface } as raw 8-bit RGBA: colour is neutral grey, so that a tint gives any hair colour, darker at the root and on strands that lie deeper, with the cover in alpha, and between the strands it keeps the colour of the nearest one, so that no edge turns dark; normal is each strand as a round rod; surface holds open (red), rough (green) and metal (blue), as glTF packs them. Draw it cut out (glTF alphaMode MASK), never blended. The same request gives the same picture on every device. METHOD: strands differ in colour, depth and length, root darker than tip, dense to wispy kinds in one sheet. Sources: 80.lv tips-tricks-on-hair-for-games, 80.lv making-hair-and-beards-for-aaa-games, gamesartist.co.uk realistic-hairstyle. Pure maths with no file access; the caller stores the pictures."
+]
+;; @capabilities "make a hair card texture, hair strands alpha texture, beard texture, fur strands picture, eyelash or fringe texture, hair normal map"
+
+type PtStrands = { strands : int!, wide : number!, gather : number!, wave : number!, ragged : number! }
+
+orbital PictureStrandsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PtRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    words : [number] @description "What the program reads: size, kinds, seed, then five numbers per kind in thousandths." = []
+    kinds : int = 0
+    stepped : boolean @description "Whether the columns after the first are asked for." = false
+    err : string = ""
+  }
+
+  trait PictureStrands -> @rebindable PtRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_STRANDS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.kinds (array/len ?kinds))
+        (set @entity.stepped false)
+        (set @entity.err (if (or (< ?width 8) (< ?height 8) (> (* ?width ?height) 4194304)) "size: a picture is 8 by 8 to 2048 by 2048 pixels" (if (or (< (array/len ?kinds) 1) (> (array/len ?kinds) 12)) "kinds: 1 to 12" (if (array/some ?kinds (fn k (or (< @k.strands 1) (> @k.strands 400) (<= @k.wide 0) (> @k.wide 1)))) "kinds: strands is 1 to 400 and wide a share of the column" (if (array/some ?kinds (fn k (or (< @k.gather 0) (> @k.gather 1) (< @k.wave 0) (> @k.wave 1) (< @k.ragged 0) (> @k.ragged 1)))) "kinds: gather, wave and ragged are 0 to 1" "")))))
+        (set @entity.words (array/concat [?width, ?height, (array/len ?kinds), (math/abs (math/round ?seed))] (array/flatten (array/map ?kinds (fn k [@k.strands, (math/round (* 1000 @k.wide)), (math/round (* 1000 @k.gather)), (math/round (* 1000 @k.wave)), (math/round (* 1000 @k.ragged))])))))
+        (emit PT_CHECKED { })
+      PT_CHECKED -> idle when (!= @entity.err "")
+        (emit PICTURE_STRANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      PT_CHECKED -> idle
+        (emit PT_OPEN { })
+      PT_OPENED -> idle
+        (emit PT_RUN { a: (bytes/from-string ""), size: (math/round (* 12 @entity.width @entity.height)), b: (bytes/concat (array/map (array/concat [0] @entity.words) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+      PT_RESULT -> idle when (and (not @entity.stepped) (> @entity.kinds 1))
+        (set @entity.stepped true)
+        (emit PT_STEP { params: (array/map (array/range 1 @entity.kinds) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      PT_RESULT -> idle
+        (let ((n (* 4 @entity.width @entity.height)))
+          (emit PICTURE_STRANDED { tag: @entity.tag, width: @entity.width, height: @entity.height, colour: (bytes/slice ?data 0 @n), normal: (bytes/slice ?data @n (* 2 @n)), surface: (bytes/slice ?data (* 2 @n) (* 3 @n)) }))
+        (emit PT_CLOSE { })
+      PT_FAILED -> idle
+        (emit PICTURE_STRANDS_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PT_CLOSE { })
+    }
+
+    emits {
+      PICTURE_STRANDED -> external {
+        tag : string!
+        width : number!
+        height : number!
+        colour : bytes!
+        normal : bytes!
+        surface : bytes!
+      }
+        @description "Colour with cover, relief and shine of the strands, raw RGBA of the same size."
+        @tier "primary"
+      PICTURE_STRANDS_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PT_CHECKED -> internal { }
+      PT_OPEN -> internal { }
+      PT_RUN -> internal { a : bytes!, b : bytes!, size : int! }
+      PT_STEP -> internal { params : [bytes]! }
+      PT_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_STRANDS {
+        tag : string!
+        width : number!
+        height : number!
+        seed : number!
+        kinds : [PtStrands]!
+      }
+        @description "Draw one picture with a column of strands per kind."
+        @synonyms "hair card texture, strand atlas, hair alpha map, beard strands"
+      Gpu.GPU_OPENED -> PT_OPENED
+      PT_OPENED { }
+      Gpu.GPU_RESULT -> PT_RESULT
+      PT_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PT_FAILED
+      PT_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// picture strands. B: the column to draw, width, height, kinds, seed, then per kind strands, wide, gather, wave, ragged in thousandths
+// O: colour, normal, surface
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn mixed(n : u32) -> u32 { var h = n * 747796405u + 2891336453u; h = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u; return (h >> 22u) ^ h; }
+fn dice(strand : u32, kind : u32, turn : u32) -> f32 { return f32(mixed(strand + 1024u * (kind + 16u * (turn + 8u * B[4]))) >> 8u) / 16777216.0; }
+
+fn drawn(i : u32) {
+  let w = B[1]; let h = B[2]; let kinds = B[3];
+  let along = (f32(i % w) + 0.5) / f32(w) * f32(kinds);
+  let kind = min(u32(along), kinds - 1u);
+  if (kind != B[0]) { return; }
+  let across = along - f32(kind);
+  let v = (f32(i / w) + 0.5) / f32(h);
+  let column = f32(w) / f32(kinds);
+  let k = 5u + 5u * kind;
+  let count = B[k];
+  let wide = f32(B[k + 1u]) / 1000.0; let gather = f32(B[k + 2u]) / 1000.0; let wave = f32(B[k + 3u]) / 1000.0; let ragged = f32(B[k + 4u]) / 1000.0;
+  var cover = 0.0; var top = -1.0; var lean = 0.0; var shade = 1.0; var gap = 1e9; var nearest = 1.0; var rough = 0.5;
+  for (var s = 0u; s < count; s = s + 1u) {
+    let a = dice(s, kind, 0u); let b = dice(s, kind, 1u); let c = dice(s, kind, 2u); let d = dice(s, kind, 3u); let deep = dice(s, kind, 4u);
+    let ends = 1.0 - ragged * d * d;
+    if (v > ends) { continue; }
+    let root = 0.1 + 0.8 * (f32(s) + a) / f32(count);
+    let lock = (floor(root * 5.0 + 0.6 * (b - 0.5)) + 0.5) / 5.0;
+    let bend = wave * 0.07 * v * sin(6.2832 * (v * (0.8 + 0.9 * floor(root * 5.0) / 5.0) + lock * 3.0)) + 0.012 * v * sin(17.0 * v + 6.2832 * c);
+    let x = clamp(mix(root, lock + 0.05 * (b - 0.5), gather * smoothstep(0.1, 1.0, v)) + bend, 0.03, 0.97);
+    let taper = 1.0 - pow(v / ends, 4.0);
+    let half = max(0.5 * wide * (0.6 + 0.8 * c) * taper * column, 0.35);
+    let off = (across - x) * column;
+    let here = clamp(half - abs(off) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.25, taper);
+    let tone = (0.7 + 0.45 * b) * mix(0.6, 1.0, deep);
+    if (abs(off) - half < gap) { gap = abs(off) - half; nearest = tone; }
+    if (here > 0.4 && deep > top) { top = deep; lean = clamp(off / half, -1.0, 1.0); shade = tone; rough = 0.42 + 0.2 * a; }
+    cover = max(cover, here);
+  }
+  let tone = select(nearest, shade, top >= 0.0) * mix(0.5, 1.0, smoothstep(0.0, 0.3, v));
+  let grey = pow(clamp(tone * 0.85, 0.0, 1.0), 1.0 / 2.2);
+  let n = normalize(vec3<f32>(lean * 0.75, 0.0, 1.0));
+  let size = w * h;
+  O[i] = pack4x8unorm(vec4<f32>(grey, grey, grey, cover));
+  O[size + i] = pack4x8unorm(vec4<f32>(n * 0.5 + 0.5, 1.0));
+  O[2u * size + i] = pack4x8unorm(vec4<f32>(mix(0.55, 1.0, max(top, 0.0)), rough, 0.0, 1.0));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let keep = arrayLength(&A);
+  for (var i = gid.x; i < min(B[1] * B[2], keep); i = i + nw.x * 64u) { drawn(i); }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureStrands.PT_OPEN -> GPU_OPEN
+      PictureStrands.PT_RUN -> GPU_RUN
+      PictureStrands.PT_STEP -> GPU_STEP
+      PictureStrands.PT_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureStrandsPage -> PictureStrands, Gpu
+}

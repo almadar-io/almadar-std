@@ -1,0 +1,130 @@
+app std-hair-cards [
+  version: "1.0.0",
+  description: "std-hair-cards — lays the cards of a hairstyle on a scalp, in .lolo: narrow sheets with their upper edge at the root, ready to fall in std-physics-grains and to be drawn with the strands of std-picture-strands. A hairstyle is a few rows, not a list of locks. HAIR_LAY { tag, points, triangles, centre, side, rows } takes the head as a flat list x y z and triangles, a point inside the skull from which directions are read, and the corners along a side of every card. A row lays count cards on a line over the head: turn from and to in degrees round the head (0 the face, 90 the left side, 180 the back), rise from and to in degrees above the ear line (90 the crown, past 90 over the top to the other side), aside the metres the root lies beside the line, and both lays the row a second time mirrored, as a parting needs. long and wide are the size of a card in metres, lift is how far the root stands off the skin, out is the way the hair is combed (x counts outwards on a mirrored row; none lets it hang), uneven from 0 to 1 varies length, width and direction, bend is the bending length of the lock, and kind names the column of the strand picture. comb is the stroke that keeps hair out of the face, as gravity alone would drop it there: a hand takes each card where its length reaches that far round the head and lays it at a place measured from the centre, first for the first card of the row and last for its last one (x counts outwards on a mirrored row), and lets go after until seconds. It answers HAIR_LAID { tag, sheets, hands, kinds }, sheets and hands as std-physics-grains takes them, in the order of the rows, or HAIR_LAY_FAILED { tag, message }. The same rows give the same hair every time. METHOD: rows go from the lowest and densest to the highest and loosest: 1 an opaque base from the nape up that hides the scalp, 2 one or two breakup rows, narrower and with gaps, 3 the parting and the top, 4 thin cards at the hairline, 5 single strands standing off a little. Sources: 80.lv tips-tricks-on-hair-for-games, techniques-for-game-character-hair-creation; gamesartist.co.uk realistic-hairstyle. Pure maths: no file access."
+]
+;; @capabilities "lay hair cards on a head, make a hairstyle from a few rows, hair parting, hairline cards, beard cards on a jaw"
+
+type HairAway = { x : number!, y : number!, z : number! }
+type HairComb = { first : [number]!, last : [number]!, until : number! }
+type HairHand = { sheet : int!, u : number!, v : number!, reach : number!, from : number!, until : number!, x : number!, y : number!, z : number!, speed : number! }
+type HairRow = { count : int!, turn : [number]!, rise : [number]!, aside : number!, both : boolean!, long : number!, wide : number!, lift : number!, out : HairAway?, uneven : number!, bend : number!, kind : int!, comb : HairComb? }
+type HairSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame" | "none"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]!, pull : HairPull?, bend : number? }
+type HairPull = { x : number!, from : number! }
+type HairFace = { x : number!, y : number!, z : number!, far : number!, nx : number!, ny : number!, nz : number! }
+type HairRoot = { row : number!, along : number!, turn : number!, rise : number!, hand : number!, dice : [number]! }
+type HairSpot = { root : HairRoot!, face : HairFace!, x : number!, y : number!, z : number! }
+
+orbital HairCardsOrbital {
+  entity HairCardsRun [runtime] {
+    id : string!
+    tag : string = ""
+    side : int = 9
+    rows : [HairRow] = []
+    centre : [number] = [0, 0, 0]
+    faces : [HairFace] @description "Every triangle as the way to its middle, how far that is, and its normal." = []
+    spots : [HairSpot] = []
+    err : string = ""
+  }
+
+  trait HairCards -> @rebindable HairCardsRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HAIR_LAY -> idle
+        (set @entity.tag ?tag)
+        (set @entity.side ?side)
+        (set @entity.rows ?rows)
+        (set @entity.centre ?centre)
+        (set @entity.faces [])
+        (set @entity.spots [])
+        (set @entity.err (if (or (!= (math/mod (array/len ?points) 3) 0) (!= (math/mod (array/len ?triangles) 3) 0) (!= (array/len ?centre) 3)) "hair: points, triangles and the centre come in threes" (if (or (< (array/len ?triangles) 3) (array/some ?triangles (fn t (or (< @t 0) (>= @t (/ (array/len ?points) 3)))))) "hair: a triangle names a corner that is not there" (if (or (< ?side 3) (> ?side 32)) "hair: a card has 3 to 32 corners along a side" (if (or (< (array/len ?rows) 1) (array/some ?rows (fn r (or (< @r.count 1) (<= @r.long 0) (<= @r.wide 0) (!= (array/len @r.turn) 2) (!= (array/len @r.rise) 2) (< @r.uneven 0) (> @r.uneven 1) (< @r.kind 0))))) "hair: a row has a count, a length, a width, turn and rise from and to, uneven from 0 to 1 and a kind" "")))))
+        (emit HAIR_READ { points: ?points, triangles: ?triangles })
+      HAIR_READ -> idle when (!= @entity.err "")
+        (emit HAIR_LAY_FAILED { tag: @entity.tag, message: @entity.err })
+      HAIR_READ -> idle
+        (let ((cx (default (array/nth @entity.centre 0) 0)) (cy (default (array/nth @entity.centre 1) 0)) (cz (default (array/nth @entity.centre 2) 0)))
+          (set @entity.faces (array/pmap (array/range 0 (/ (array/len ?triangles) 3)) (fn t
+            (let ((a (* 3 (default (array/nth ?triangles (* 3 @t)) 0))) (b (* 3 (default (array/nth ?triangles (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth ?triangles (+ 2 (* 3 @t))) 0))))
+              (let ((ax (default (array/nth ?points @a) 0)) (ay (default (array/nth ?points (+ 1 @a)) 0)) (az (default (array/nth ?points (+ 2 @a)) 0))
+                    (bx (default (array/nth ?points @b) 0)) (by (default (array/nth ?points (+ 1 @b)) 0)) (bz (default (array/nth ?points (+ 2 @b)) 0))
+                    (dx (default (array/nth ?points @c) 0)) (dy (default (array/nth ?points (+ 1 @c)) 0)) (dz (default (array/nth ?points (+ 2 @c)) 0)))
+                (let ((mx (- (/ (+ @ax @bx @dx) 3) @cx)) (my (- (/ (+ @ay @by @dy) 3) @cy)) (mz (- (/ (+ @az @bz @dz) 3) @cz))
+                      (nx (- (* (- @by @ay) (- @dz @az)) (* (- @bz @az) (- @dy @ay)))) (ny (- (* (- @bz @az) (- @dx @ax)) (* (- @bx @ax) (- @dz @az)))) (nz (- (* (- @bx @ax) (- @dy @ay)) (* (- @by @ay) (- @dx @ax)))))
+                  (let ((far (math/max 0.000001 (default (math/sqrt (+ (* @mx @mx) (* @my @my) (* @mz @mz))) 0))) (n (math/max 0.000000000001 (default (math/sqrt (+ (* @nx @nx) (* @ny @ny) (* @nz @nz))) 0))) (turned (if (< (+ (* @nx @mx) (* @ny @my) (* @nz @mz)) 0) -1 1)))
+                    { x: (/ @mx @far), y: (/ @my @far), z: (/ @mz @far), far: @far, nx: (/ (* @turned @nx) @n), ny: (/ (* @turned @ny) @n), nz: (/ (* @turned @nz) @n) }))))))))
+        (emit HAIR_ROOT { })
+      HAIR_ROOT -> idle
+        (let ((roots (array/flatten (array/map @entity.rows (fn (r k) (array/flatten (array/map (if @r.both [1, -1] [1]) (fn hand (array/map (array/range 0 @r.count) (fn i
+                (let ((dice : [number] (array/map (array/range 0 4) (fn d (let ((v (* 43758.5453 (math/sin (+ (* 12.9898 (+ @i 1)) (* 78.233 (+ @k 1)) (* 37.719 @d) (* 3.1 @hand)))))) (- @v (math/floor @v)))))) (t : number (if (= @r.count 1) 0.5 (default (/ @i (math/max 1 (- @r.count 1))) 0))))
+                  { row: @k, along: @t, turn: (+ (default (array/nth @r.turn 0) 0) (* @t (- (default (array/nth @r.turn 1) 0) (default (array/nth @r.turn 0) 0)))), rise: (+ (default (array/nth @r.rise 0) 0) (* @t (- (default (array/nth @r.rise 1) 0) (default (array/nth @r.rise 0) 0)))), hand: @hand, dice: @dice })))))))))))
+          (set @entity.spots (array/pmap @roots (fn root
+            (let ((turn (* 0.017453292519943295 @root.turn)) (rise (* 0.017453292519943295 @root.rise)) (row : HairRow (default (array/nth @entity.rows @root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 })))
+              (let ((vx (* @root.hand (+ (* (math/sin @turn) (math/cos @rise)) (* 10 @row.aside)))) (vy (math/sin @rise)) (vz (* (math/cos @turn) (math/cos @rise))))
+                (let ((l (math/max 0.000001 (default (math/sqrt (+ (* @vx @vx) (* @vy @vy) (* @vz @vz))) 1))))
+                  (let ((x (/ @vx @l)) (y (/ @vy @l)) (z (/ @vz @l)))
+                    (let ((near : [HairFace] (array/filter @entity.faces (fn f (> (+ (* @f.x @x) (* @f.y @y) (* @f.z @z)) 0.985)))))
+                      (let ((skin (* 0.85 (default (array/max (array/map @near (fn f @f.far))) 0))))
+                        (let ((outer : [HairFace] (array/filter @near (fn f (>= @f.far @skin)))))
+                          (let ((best (default (array/max (array/map @outer (fn f (+ (* @f.x @x) (* @f.y @y) (* @f.z @z))))) 0)))
+                            { root: @root, face: (default (array/find @outer (fn f (>= (+ (* @f.x @x) (* @f.y @y) (* @f.z @z)) @best))) { x: 0, y: 1, z: 0, far: 0, nx: 0, ny: 1, nz: 0 }), x: @x, y: @y, z: @z }))))))))))))
+        (emit HAIR_SPOTS { })
+      HAIR_SPOTS -> idle when (array/some @entity.spots (fn s (= @s.face.far 0)))
+        (set @entity.faces [])
+        (emit HAIR_LAY_FAILED { tag: @entity.tag, message: (str/concat "hair: no skin under a root of row " (default (array/first (array/map (array/filter @entity.spots (fn s (= @s.face.far 0))) (fn s @s.root.row))) 0)) })
+      HAIR_SPOTS -> idle when (array/some @entity.spots (fn s (and (> (math/abs @s.face.ny) 0.995) (= (object/get (default (array/nth @entity.rows @s.root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 }) "out") null))))
+        (set @entity.faces [])
+        (emit HAIR_LAY_FAILED { tag: @entity.tag, message: "hair: a lock on level skin has no way to hang, give its row out" })
+      HAIR_SPOTS -> idle
+        (emit HAIR_LAID { tag: @entity.tag,
+          hands: (array/flatten (array/map @entity.spots (fn (s i)
+            (let ((c : HairComb (default (object/get (default (array/nth @entity.rows @s.root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 }) "comb") { first: [0, 0, 0], last: [0, 0, 0], until: 0 })))
+              (if (= @c.until 0) []
+                (let ((to : [number] (array/map [0, 1, 2] (fn e (+ (default (array/nth @entity.centre @e) 0) (* (if (= @e 0) @s.root.hand 1) (+ (* (- 1 @s.root.along) (default (array/nth @c.first @e) 0)) (* @s.root.along (default (array/nth @c.last @e) 0)))))))))
+                  (let ((wide (- (default (array/nth @to 0) 0) (* @s.face.far @s.x))) (high (- (- (default (array/nth @to 1) 0) (default (array/nth @entity.centre 1) 0)) (* @s.face.far @s.y))) (deep (- (- (default (array/nth @to 2) 0) (default (array/nth @entity.centre 2) 0)) (* @s.face.far @s.z))))
+                    ;; a lock lies on the head, so its way is an arc over a skull of 0.1 m, not the straight line
+                    (let ((way (* 0.21 (default (math/asin (math/min 0.98 (/ (default (math/sqrt (+ (* @wide @wide) (* @high @high) (* @deep @deep))) 0) 0.2))) 0))) (steps (- @entity.side 1)))
+                      (let ((at (math/clamp (math/round (* @steps (default (/ @way (math/max 0.001 (default (object/get (default (array/nth @entity.rows @s.root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 }) "long") 1))) 0))) 1 @steps)))
+                        [{ sheet: (math/round @i), u: (default (/ (math/round (* 0.5 @steps)) (math/max 1 @steps)) 0.5), v: (default (/ @at (math/max 1 @steps)) 0.5), reach: 0.014, from: 0, until: @c.until, x: (default (array/nth @to 0) 0), y: (default (array/nth @to 1) 0), z: (default (array/nth @to 2) 0), speed: 0.35 }]))))))))),
+          kinds: (array/map @entity.spots (fn s (default (object/get (default (array/nth @entity.rows @s.root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 }) "kind") 0))),
+          sheets: (array/map @entity.spots (fn (s i)
+            (let ((f : HairFace @s.face) (r : HairRow (default (array/nth @entity.rows @s.root.row) { count: 1, turn: [0, 0], rise: [0, 0], aside: 0, both: false, long: 1, wide: 1, lift: 0, uneven: 0, bend: 0, kind: 0 }))
+                  (a (- (* 2 (default (array/nth @s.root.dice 0) 0.5)) 1)) (b (- (* 2 (default (array/nth @s.root.dice 1) 0.5)) 1)) (c (- (* 2 (default (array/nth @s.root.dice 2) 0.5)) 1)) (e (default (array/nth @s.root.dice 3) 0.5)))
+              (let ((reach (/ (* @f.far (+ (* @f.x @f.nx) (* @f.y @f.ny) (* @f.z @f.nz))) (math/max 0.2 (+ (* @s.x @f.nx) (* @s.y @f.ny) (* @s.z @f.nz))))) (way : HairAway (default @r.out { x: 0, y: -1, z: 0 })) (free (= @r.out null)))
+                (let ((gx (* @s.root.hand @way.x)) (gy @way.y) (gz @way.z))
+                  (let ((ux (- (* @gy @f.nz) (* @gz @f.ny))) (uy (- (* @gz @f.nx) (* @gx @f.nz))) (uz (- (* @gx @f.ny) (* @gy @f.nx))))
+                    (let ((ul (math/max 0.000001 (default (math/sqrt (+ (* @ux @ux) (* @uy @uy) (* @uz @uz))) 0))) (wide (* @r.wide (+ 1 (* 0.3 @r.uneven @a)))) (long (* @r.long (+ 1 (* 0.3 @r.uneven @b)))) (into (+ (* @gx @f.nx) (* @gy @f.ny) (* @gz @f.nz))))
+                      (let ((wx (/ (* @wide @ux) @ul)) (wy (/ (* @wide @uy) @ul)) (wz (/ (* @wide @uz) @ul)) (sway (* 0.35 @r.uneven @c)) (stand (if @free 0.6 0.15)))
+                        (let ((hx (+ (- @gx (* @into @f.nx)) (* @stand @f.nx) (/ (* @sway @ux) @ul))) (hy (+ (- @gy (* @into @f.ny)) (* @stand @f.ny) (/ (* @sway @uy) @ul))) (hz (+ (- @gz (* @into @f.nz)) (* @stand @f.nz) (/ (* @sway @uz) @ul))) (up (+ @r.lift (* 0.002 @r.uneven @e))))
+                          (let ((hl (math/max 0.000001 (default (math/sqrt (+ (* @hx @hx) (* @hy @hy) (* @hz @hz))) 0))))
+                            { part: (str/concat "lock-" @i), side: @entity.side, held: "top", from: 0,
+                              x: (- (+ (default (array/nth @entity.centre 0) 0) (* @reach @s.x) (* @up @f.nx)) (/ @wx 2)), y: (- (+ (default (array/nth @entity.centre 1) 0) (* @reach @s.y) (* @up @f.ny)) (/ @wy 2)), z: (- (+ (default (array/nth @entity.centre 2) 0) (* @reach @s.z) (* @up @f.nz)) (/ @wz 2)),
+                              wx: @wx, wy: @wy, wz: @wz, hx: (/ (* @long @hx) @hl), hy: (/ (* @long @hy) @hl), hz: (/ (* @long @hz) @hl), slack: 1, weight: 1, stripes: 0, color: [1, 1, 1], late: [1, 1, 1], pull: null, bend: @r.bend })))))))))) })
+        (set @entity.faces [])
+        (set @entity.spots [])
+    }
+
+    emits {
+      HAIR_LAID -> external { tag : string!, sheets : [HairSheet]!, hands : [HairHand]!, kinds : [int]! }
+        @description "Every card as a sheet held at its upper edge, and per card the column of the strand picture."
+        @tier "primary"
+      HAIR_LAY_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed, or a root found no skin."
+        @tier "primary"
+      HAIR_READ -> internal { points : [number]!, triangles : [number]! }
+      HAIR_ROOT -> internal { }
+      HAIR_SPOTS -> internal { }
+    }
+
+    listens {
+      HAIR_LAY { tag : string!, points : [number]!, triangles : [number]!, centre : [number]!, side : int!, rows : [HairRow]! }
+        @description "Lay these rows of cards on this head."
+        @synonyms "hairstyle, hair cards, place hair on a scalp, parting, beard cards"
+      HAIR_READ { points : [number]!, triangles : [number]! }
+      HAIR_ROOT { }
+      HAIR_SPOTS { }
+    }
+  }
+
+  page boot as HairCardsPage -> HairCards
+}

@@ -5,7 +5,7 @@ app std-gltf-cloth [
 ;; @capabilities "make a 3d model with uv layout from simulated cloth, scarf, cloak, flag, hair cards, uv unwrapping of cloth"
 
 type ClothSheet = { side : int!, u0 : number!, u1 : number!, v0 : number!, v1 : number! }
-type ClothMaterial = { name : string!, color : [number]!, roughness : number!, colour : bytes!, normal : bytes!, surface : bytes! }
+type ClothMaterial = { name : string!, color : [number]!, roughness : number!, colour : bytes!, normal : bytes!, surface : bytes!, cutoff : number? }
 
 orbital GltfClothOrbital {
   entity GltfClothRun [runtime] {
@@ -58,7 +58,7 @@ orbital GltfClothOrbital {
                 (let ((head : bytes (bytes/from-string (str/concat
                       "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
                       "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},\"indices\":2,\"material\":0,\"mode\":4}]}],"
-                      "\"materials\":[{\"name\":" (json/stringify @look.name) ",\"doubleSided\":true,\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @look.color) ",\"metallicFactor\":" (if (> (bytes/length @look.surface) 0) "1" "0") ",\"roughnessFactor\":" (json/stringify @look.roughness)
+                      "\"materials\":[{\"name\":" (json/stringify @look.name) ",\"doubleSided\":true" (if (> (default @look.cutoff 0) 0) (str/concat ",\"alphaMode\":\"MASK\",\"alphaCutoff\":" (json/stringify (default @look.cutoff 0))) "") ",\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @look.color) ",\"metallicFactor\":" (if (> (bytes/length @look.surface) 0) "1" "0") ",\"roughnessFactor\":" (json/stringify @look.roughness)
                       (if (= @hasColour 1) ",\"baseColorTexture\":{\"index\":0}" "")
                       (if (> (bytes/length @look.surface) 0) (str/concat ",\"metallicRoughnessTexture\":{\"index\":" (+ @hasColour @hasNormal) "}") "") "}"
                       (if (= @hasNormal 1) (str/concat ",\"normalTexture\":{\"index\":" @hasColour "}") "") "}],"
@@ -100,7 +100,7 @@ orbital GltfClothOrbital {
 
     listens {
       GLTF_CLOTH { tag : string!, sheets : [ClothSheet]!, points : [number]!, material : ClothMaterial! }
-        @description "Make this cloth a model. color is red, green, blue and alpha, 0 to 1, linear."
+        @description "Make this cloth a model. color is red, green, blue and alpha, 0 to 1, linear. cutoff above 0 cuts the model out where the colour picture's alpha is lower (glTF alphaMode MASK), as strands of hair and holes in lace need it."
         @synonyms "cloth to mesh, uv unwrap cloth, hair cards to mesh"
       GLTF_CLOTH_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."
