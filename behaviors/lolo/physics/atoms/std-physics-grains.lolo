@@ -25,6 +25,7 @@ orbital PhysicsGrainsOrbital {
     count : int @description "How many grains the sources and corners the sheets hold together." = 0
     grains : int @description "How many of them are grains of the sources; the corners of the sheets follow." = 0
     done : int @description "Small steps solved since the start." = 0
+    due : int @description "The small step at which settleAt has passed and the sheets are read back; 0 when they never are." = 0
     sheets : [GrainSheet] = []
     solids : [GrainSolid] = []
     hands : [GrainHand] = []
@@ -57,6 +58,8 @@ orbital PhysicsGrainsOrbital {
         (when (!= ?sheets null) (set @entity.sheets (default ?sheets [])))
         (emit GRAINS_READY { })
       GRAINS_READY -> encoding
+        ;; a hair under a whole number is that number, or 0.2 s would wait for a step that never comes
+        (set @entity.due (math/ceil (- (/ (* @config.settleAt @config.smallSteps 1000) @config.stepMs) 0.000001)))
         (set @entity.count (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))))
         (set @entity.err (if (< (+ (array/len @config.sources) (array/len @entity.sheets)) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" (if (array/some @entity.sheets (fn s (or (< @s.side 3) (> @s.side 128) (<= @s.weight 0) (<= @s.slack 0)))) "sheets: 3 to 128 corners along a side, weight and slack more than 0" (if (array/some @entity.sheets (fn s (or (!= (array/len @s.color) 3) (!= (array/len @s.late) 3)))) "sheets: a colour is red, green and blue" (if (> (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))) 16384) "sources and sheets: at most 16384 grains and corners together" (if (array/some @entity.hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @entity.sheets)) (<= @g.reach 0) (<= @g.speed 0)))) "hands: sheet names one of the sheets, reach and speed more than 0" ""))))))))))))
         (emit GRAINS_CHECKED { })
@@ -117,7 +120,7 @@ orbital PhysicsGrainsOrbital {
               (emit GRAINS_LOAD { a: @blank, b: (bytes/concat [@entity.plan, (bytes/slice @blank (bytes/length @entity.plan) (bytes/length @blank))]) }))))
       GRAINS_ON_CARD -> flowing
         (emit GRAINS_SHOWN { driven: (array/concat (array/concat (if (> @entity.grains 0) [{ part: @config.part, buffer: @payload.buffer, offset: 0, count: @entity.grains }] []) (if (= @config.skin null) [] [{ part: @config.skin.part, buffer: @payload.buffer, offset: (* 76 @entity.count) }])) (array/map @entity.sheets (fn (s i) { part: @s.part, buffer: @payload.buffer, offset: (* 64 (+ @entity.grains (array/reduce (array/take @entity.sheets @i) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))) }))) })
-        (when (< (/ (* @entity.done @config.stepMs) @config.smallSteps) (* @config.settleAt 1000)) (emit GRAINS_BEAT { }))
+        (when (< @entity.done @entity.due) (emit GRAINS_BEAT { }))
       GRAINS_FAULT -> failed
         (emit GRAINS_FAILED { message: (str/concat "gpu: " @payload.error " (" @payload.kind ")") })
         (emit GRAINS_CLOSE { })
@@ -137,7 +140,7 @@ orbital PhysicsGrainsOrbital {
               (emit GRAINS_RUN { params: (array/concat
                 (array/flatten (array/map (array/range 0 @small) (fn k (array/map (if (> (array/len @entity.sheets) 0) [12, 1, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 2, 3, 4, 5] [1, 2, 3, 4, 5]) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
                 (array/map (array/concat (if (= @config.skin null) [6] [6, 7, 8, 9, 10, 9, 10, 11]) (if (> (array/len @entity.sheets) 0) [12, 15] [])) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @small) 4 "le") (bytes/from-string ""))])))),
-                read: (let ((due (math/ceil (/ (* @config.settleAt @config.smallSteps 1000) @config.stepMs)))) (if (and (> @due 0) (< @entity.done @due) (>= (+ @entity.done @small) @due) (> (array/len @entity.sheets) 0)) { offset: (* 64 @entity.grains), length: (* 64 (- @entity.count @entity.grains)) } null)) })
+                read: (if (and (< @entity.done @entity.due) (>= (+ @entity.done @small) @entity.due) (> (array/len @entity.sheets) 0)) { offset: (* 64 @entity.grains), length: (* 64 (- @entity.count @entity.grains)) } null) })
               (set @entity.done (+ @entity.done @small)))))
     }
 
@@ -148,7 +151,7 @@ orbital PhysicsGrainsOrbital {
       GRAINS_CLOCK -> solving when (< @payload.startMs @entity.startMs)
       GRAINS_BEAT -> solving
       GRAINS_ON_CARD -> flowing when (= @payload.data null)
-        (when (< (/ (* @entity.done @config.stepMs) @config.smallSteps) (* @config.settleAt 1000)) (emit GRAINS_BEAT { }))
+        (when (< @entity.done @entity.due) (emit GRAINS_BEAT { }))
       GRAINS_ON_CARD -> flowing when (!= @payload.data null)
         (emit GRAINS_SETTLED { corners: (default @payload.data (bytes/from-string "")) })
       GRAINS_FAULT -> failed
