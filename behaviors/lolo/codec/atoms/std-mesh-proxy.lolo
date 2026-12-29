@@ -1,0 +1,142 @@
+app std-mesh-proxy [
+  version: "1.0.0",
+  description: "std-mesh-proxy — fits a MakeHuman proxy (clothes, shoes, gloves) to a body made from the same base mesh, in .lolo, by the published .mhclo rule. FIT_PROXY { tag, clothes, shape, base } takes the .mhclo text, the proxy's .obj text (both as bytes) and the base mesh points of the body, x y z one after another in the order of the base mesh, helpers too, as little-endian binary32 (what std-mesh-sliders answers in MESH_MOVED). Each line after verts is one point of the .obj, in its order: a single number copies that base point; three numbers, three weights and, when given, three offsets give the weighted sum of the three base points plus the offset, each axis scaled by x_scale, y_scale, z_scale (two base points and the distance they had where the proxy was made: the scale is their distance on this body along that axis divided by it). Answers PROXY_FITTED { tag, positions, normals, uvs, indices, binds, hidden }: one point per corner of the .obj (point and picture place), faces cut into triangles, uvs with v running down as glTF has it, binds six numbers a point (three base points and their weights) so that skin weights can be taken from the same three, and hidden the base points delete_verts names. A wrong point number or a missing scale answers PROXY_FAILED { tag, message }. Pure maths: no file access."
+]
+;; @capabilities "fit makehuman mhclo clothes to a body, proxy mesh, shoes and gloves on a character, delete verts hide skin"
+
+type PxRow = { k : number! }
+
+orbital MeshProxyOrbital {
+  entity MeshProxyRun [runtime] {
+    id : string!
+    tag : string = ""
+    lines : [[string]] = []
+    obj : [[string]] = []
+    base : [number] = []
+    scales : [number] = []
+    fits : [[number]] @description "Per obj point its three base points and their weights." = []
+    points : [[number]] = []
+    keys : [string] @description "The corners of the obj, each once." = []
+    order : [number] = []
+    hidden : [number] = []
+    err : string = ""
+  }
+
+  trait MeshProxy -> @rebindable MeshProxyRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FIT_PROXY -> idle
+        (set @entity.tag ?tag)
+        (set @entity.err "")
+        (set @entity.lines (array/map (str/split (default (bytes/to-string ?clothes) "") "\n") (fn l (array/filter (str/split (str/trim (str/join (str/split @l "\t") " ")) " ") (fn s (!= @s ""))))))
+        (set @entity.obj (array/map (str/split (default (bytes/to-string ?shape) "") "\n") (fn l (array/filter (str/split (str/trim @l) " ") (fn s (!= @s ""))))))
+        (set @entity.base (array/map (array/range 0 (math/floor (default (/ (bytes/length ?base) 4) 0))) (fn i (let ((u (default (bytes/read-uint ?base (* 4 @i) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608))))))))))
+        (emit PROXY_OPENED { })
+      PROXY_OPENED -> idle
+        (let ((many (/ (array/len @entity.base) 3))
+              (at (array/findIndex @entity.lines (fn l (= (default (array/first @l) "") "verts")))))
+          (let ((rest : [[string]] (array/slice @entity.lines (+ @at 1) (array/len @entity.lines))))
+            (let ((end (array/findIndex @rest (fn l (or (= (array/len @l) 0) (= (str/to-number (default (array/first @l) "")) null))))))
+              (do
+                (set @entity.scales (array/map ["x_scale", "y_scale", "z_scale"] (fn (name k)
+                  (let ((l : [string] (default (array/find @entity.lines (fn r (= (default (array/first @r) "") @name))) [])))
+                    (let ((a (default (str/to-int (default (array/nth @l 1) "")) -1)) (b (default (str/to-int (default (array/nth @l 2) "")) -1)) (ref (default (str/to-number (default (array/nth @l 3) "")) 0)))
+                      (if (or (< (math/min @a @b) 0) (>= (math/max @a @b) @many) (<= @ref 0)) -1
+                        (default (/ (math/abs (- (default (array/nth @entity.base (+ @k (* 3 @a))) 0) (default (array/nth @entity.base (+ @k (* 3 @b))) 0))) @ref) -1)))))))
+                (set @entity.fits (if (< @at 0) [] (array/map (if (< @end 0) @rest (array/slice @rest 0 @end)) (fn l
+                  (let ((n : [number] (array/map @l (fn s (default (str/to-number @s) -1)))))
+                    (if (= (array/len @n) 1) [(default (array/first @n) -1), 0, 0, 1, 0, 0, 0, 0, 0]
+                      (array/map (array/range 0 9) (fn k (default (array/nth @n @k) 0)))))))))))))
+        (let ((from (array/findIndex @entity.lines (fn l (= (default (array/first @l) "") "delete_verts")))))
+          (when (>= @from 0)
+            (let ((words : [string] (array/flatten (array/slice @entity.lines (+ @from 1) (array/len @entity.lines)))))
+              (set @entity.hidden (array/flatten (array/map (array/range 0 (array/len @words)) (fn i
+                (let ((w (default (array/nth @words @i) "")) (before (if (= @i 0) "" (default (array/nth @words (- @i 1)) ""))) (after (default (array/nth @words (+ @i 1)) "")))
+                  (if (or (= (str/to-int @w) null) (= @before "-")) []
+                    (let ((first (default (str/to-int @w) 0)))
+                      (if (= @after "-") (array/range @first (+ 1 (default (str/to-int (default (array/nth @words (+ @i 2)) "")) @first))) [@first])))))))))))
+        (emit PROXY_READ { })
+      PROXY_READ -> idle
+        (let ((many (/ (array/len @entity.base) 3))
+              (vs : [[string]] (array/filter @entity.obj (fn l (= (default (array/first @l) "") "v")))))
+          (set @entity.err (if (= @many 0) "proxy: the base has no points"
+            (if (= (array/len @entity.fits) 0) "proxy: the clothes hold no points"
+              (if (!= (array/len @entity.fits) (array/len @vs)) (str/concat "proxy: the clothes fit " (array/len @entity.fits) " points and the shape has " (array/len @vs))
+                (if (array/some @entity.scales (fn s (< @s 0))) "proxy: x_scale, y_scale and z_scale each need two base points and a distance"
+                  (if (array/some @entity.fits (fn f (array/some [0, 1, 2] (fn e (let ((v (default (array/nth @f @e) -1))) (or (< @v 0) (>= @v @many))))))) (str/concat "proxy: a point number is outside the " @many " points of the base") "")))))))
+        (emit PROXY_CHECKED { })
+      PROXY_CHECKED -> idle when (!= @entity.err "")
+        (emit PROXY_FAILED { tag: @entity.tag, message: @entity.err })
+      PROXY_CHECKED -> idle
+        (set @entity.points (array/map @entity.fits (fn f (array/map [0, 1, 2] (fn k
+          (+ (* (default (array/nth @f 3) 0) (default (array/nth @entity.base (+ @k (* 3 (default (array/nth @f 0) 0)))) 0))
+             (* (default (array/nth @f 4) 0) (default (array/nth @entity.base (+ @k (* 3 (default (array/nth @f 1) 0)))) 0))
+             (* (default (array/nth @f 5) 0) (default (array/nth @entity.base (+ @k (* 3 (default (array/nth @f 2) 0)))) 0))
+             (* (default (array/nth @f (+ 6 @k)) 0) (default (array/nth @entity.scales @k) 0))))))))
+        (let ((corners : [string] (array/flatten (array/map (array/filter @entity.obj (fn l (= (default (array/first @l) "") "f"))) (fn l
+                (let ((q : [string] (array/slice @l 1 (array/len @l))))
+                  (array/flatten (array/map (array/range 1 (- (array/len @q) 1)) (fn i [(default (array/first @q) ""), (default (array/nth @q @i) ""), (default (array/nth @q (+ @i 1)) "")])))))))))
+          (do
+            (set @entity.keys (object/keys (object/fromEntries (array/map @corners (fn c [@c, 0])))))
+            (let ((at : Map string number (object/fromEntries (array/map @entity.keys (fn (c i) [@c, @i])))))
+              (set @entity.order (array/map @corners (fn c (default (object/get @at @c) 0)))))))
+        (emit PROXY_SHAPED { })
+      PROXY_SHAPED -> idle
+        (let ((big 1000000)
+              (owner : [number] (array/map @entity.keys (fn c (- (default (str/to-int (default (array/first (str/split @c "/")) "")) 1) 1))))
+              (places : [[string]] (array/filter @entity.obj (fn l (= (default (array/first @l) "") "vt")))))
+          (let ((faces : [[number]] (array/map (array/range 0 (/ (array/len @entity.order) 3)) (fn f
+                  (let ((i : [number] (array/map [0, 1, 2] (fn e (default (array/nth @owner (default (array/nth @entity.order (+ @e (* 3 @f))) 0)) 0)))))
+                    (let ((a : [number] (default (array/nth @entity.points (default (array/nth @i 0) 0)) []))
+                          (b : [number] (default (array/nth @entity.points (default (array/nth @i 1) 0)) []))
+                          (c : [number] (default (array/nth @entity.points (default (array/nth @i 2) 0)) [])))
+                      (let ((u : [number] (array/map [0, 1, 2] (fn k (- (default (array/nth @b @k) 0) (default (array/nth @a @k) 0)))))
+                            (w : [number] (array/map [0, 1, 2] (fn k (- (default (array/nth @c @k) 0) (default (array/nth @a @k) 0))))))
+                        (array/concat @i (array/map [[1, 2], [2, 0], [0, 1]] (fn p
+                          (let ((y (default (array/first @p) 0)) (z (default (array/nth @p 1) 0)))
+                            (- (* (default (array/nth @u @y) 0) (default (array/nth @w @z) 0)) (* (default (array/nth @u @z) 0) (default (array/nth @w @y) 0))))))))))))))
+            (let ((rows : [PxRow] (array/sort (array/concat (array/map (array/range 0 (array/len @entity.points)) (fn v { k: (* @v @big) }))
+                    (array/flatten (array/map (array/range 0 (array/len @faces)) (fn f (array/map [0, 1, 2] (fn e { k: (+ 1 @f (* @big (default (array/nth (default (array/nth @faces @f) []) @e) 0))) })))))) "k" "asc")))
+              (let ((starts : [number] (array/filter (array/range 0 (array/len @rows)) (fn i (= (math/mod (object/get (default (array/nth @rows @i) { k: 1 }) "k") @big) 0)))))
+                (let ((normals : [[number]] (array/map (array/range 0 (array/len @entity.points)) (fn v
+                        (let ((mine : [PxRow] (array/slice @rows (+ 1 (default (array/nth @starts @v) 0)) (default (array/nth @starts (+ @v 1)) (array/len @rows)))))
+                          (let ((sum : [number] (array/map [3, 4, 5] (fn k (array/sum (array/map @mine (fn r (default (array/nth (default (array/nth @faces (- (math/mod @r.k @big) 1)) []) @k) 0))))))))
+                            (let ((len (default (math/sqrt (array/sum (array/map @sum (fn x (* @x @x))))) 0)))
+                              (array/map @sum (fn x (if (> @len 0) (default (/ @x @len) 0) 0))))))))))
+                  (emit PROXY_FITTED { tag: @entity.tag,
+                    positions: (array/flatten (array/map @owner (fn v (default (array/nth @entity.points @v) [0, 0, 0])))),
+                    normals: (array/flatten (array/map @owner (fn v (default (array/nth @normals @v) [0, 0, 0])))),
+                    uvs: (array/flatten (array/map @entity.keys (fn c
+                      (let ((q : [string] (default (array/nth @places (- (default (str/to-int (default (array/nth (str/split @c "/") 1) "")) 0) 1)) [])))
+                        [(default (str/to-number (default (array/nth @q 1) "")) 0), (- 1 (default (str/to-number (default (array/nth @q 2) "")) 1))])))),
+                    indices: @entity.order,
+                    binds: (array/flatten (array/map @owner (fn v (array/slice (default (array/nth @entity.fits @v) []) 0 6)))),
+                    hidden: @entity.hidden }))))))
+        (set @entity.lines [])
+        (set @entity.obj [])
+        (set @entity.base [])
+    }
+
+    emits {
+      PROXY_OPENED -> internal { }
+      PROXY_READ -> internal { }
+      PROXY_CHECKED -> internal { }
+      PROXY_SHAPED -> internal { }
+      PROXY_FITTED -> external { tag : string!, positions : [number]!, normals : [number]!, uvs : [number]!, indices : [number]!, binds : [number]!, hidden : [number]! }
+        @description "The proxy on this body."
+        @tier "primary"
+      PROXY_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+    }
+
+    listens {
+      FIT_PROXY { tag : string!, clothes : bytes!, shape : bytes!, base : bytes! }
+        @description "Fit this proxy to the body whose base points these are."
+        @synonyms "dress a character, fit clothes, fit shoes, mhclo"
+    }
+  }
+
+  page boot as MeshProxyStart -> MeshProxy
+}

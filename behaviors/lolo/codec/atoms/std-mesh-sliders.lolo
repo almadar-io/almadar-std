@@ -1,6 +1,6 @@
 app std-mesh-sliders [
   version: "1.0.0",
-  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, tall, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. spots, when given, names places by points of the base mesh ({ name, points }), such as the tip of the nose; the model says where each lies after the sliders, { name, at: [x, y, z] }, in extras.spots of its mesh. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It knows no creature by name."
+  description: "std-mesh-sliders — makes a skinned model (.glb) from one base mesh and a list of sliders, the way a character creator does, in .lolo. MESH_SLIDE { tag, shape, groups, stands, moves, bones, weights, scale, tall, color } takes the base mesh as Wavefront text and the names of the groups to keep. A move is a slider: text with one line per moved point (number of the point, x, y, z; lines with # are notes) and the amount it counts. A bone pivots at the mean of its points after the sliders, so the skeleton grows with the body; takes names the entries of weights ({ weights: { name: [[point, share]] } } as JSON text) that follow it. The model stands with the lowest point of the groups in stands at height 0. spots, when given, names places by points of the base mesh ({ name, points }), such as the tip of the nose; the model says where each lies after the sliders, { name, at: [x, y, z] }, in extras.spots of its mesh. Every point keeps its four strongest bones. The numbers are encoded by a std-f32 (MESH_SLIDE_ENCODE answered as MESH_SLIDE_ENCODED). Answers MESH_SLID { tag, data, points, triangles, height, joints }, or MESH_SLIDE_FAILED { tag, message }. The model has no normals: std-gltf-smooth gives it some. It also tells, as owners, for each point of the model its point number in the base mesh. moved: true also answers MESH_MOVED { tag, base } before MESH_SLID: every point of the base mesh after the sliders, in the size of the model and in base order, helpers too, x y z as little-endian binary32, for std-mesh-proxy. It knows no creature by name."
 ]
 ;; @capabilities "character creator, morph targets, blend shapes, body sliders, shape a base mesh from parameters, skinned glb with a skeleton that grows with the body"
 
@@ -24,6 +24,7 @@ orbital MeshSlidersOrbital {
     stands : [string] = []
     spots : [SlSpot] @description "Places to report, each the mean of its points." = []
     scale : number = 1
+    moved : boolean @description "Whether the moved base points are asked for." = false
     tall : number @description "The height asked for, 0 when scale counts." = 0
     color : [number] = []
     points : [[number]] @description "Every point of the base mesh, after the sliders and in the size of the model." = []
@@ -57,6 +58,7 @@ orbital MeshSlidersOrbital {
         (set @entity.scale ?scale)
         (set @entity.tall (default ?tall 0))
         (set @entity.color ?color)
+        (set @entity.moved (default ?moved false))
         (set @entity.err (if (= (array/len ?bones) 0) "sliders: no bones" (if (<= ?scale 0) "sliders: the scale must be above 0" (default (array/find (array/map (array/range 0 (array/len ?bones)) (fn i
           (let ((b : SlBone (default (array/nth ?bones @i) { name: "", points: [], takes: [] })))
             (if (= (array/len @b.points) 0) (str/concat "sliders: bone " @b.name " has no points")
@@ -120,10 +122,14 @@ orbital MeshSlidersOrbital {
           (array/concat (array/flatten (array/map @entity.owner (fn v (default (array/nth @entity.points @v) [0, 0, 0]))))
             (array/flatten (array/map @entity.keys (fn c (let ((q : [number] (default (array/nth @entity.places (- (default (str/to-int (default (array/nth (str/split @c "/") 1) "")) 0) 1)) [0, 1]))) [(default (array/first @q) 0), (- 1 (default (array/nth @q 1) 0))])))))
           (array/concat (array/flatten (array/map @entity.ties (fn t (array/map @t (fn r @r.w)))))
-            (array/flatten (array/map @entity.joints (fn j [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (- 0 (default (array/nth @j 0) 0)), (- 0 (default (array/nth @j 1) 0)), (- 0 (default (array/nth @j 2) 0)), 1]))))) })
+            (array/flatten (array/map @entity.joints (fn j [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, (- 0 (default (array/nth @j 0) 0)), (- 0 (default (array/nth @j 1) 0)), (- 0 (default (array/nth @j 2) 0)), 1]))))
+          (if @entity.moved (array/flatten @entity.points) [])) })
       MESH_SLIDE_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (n (array/len @entity.owner)) (b (array/len @entity.bones)) (axis : [number] [0, 1, 2]))
-          (let ((bin : bytes (bytes/concat [(bytes/concat (array/map ?bits (fn v (default (bytes/write-uint @v 4 "le") @none)))), (bytes/concat (array/flatten (array/map @entity.ties (fn t (array/map @t (fn r (default (bytes/write-uint @r.k 2 "le") @none))))))), (bytes/concat (array/map @entity.order (fn v (default (bytes/write-uint @v 4 "le") @none))))]))
+          (let ((used (+ (* 9 (array/len @entity.owner)) (* 16 (array/len @entity.bones))))) (do
+          (when @entity.moved
+            (emit MESH_MOVED { tag: @entity.tag, base: (bytes/concat (array/map (array/slice ?bits @used (array/len ?bits)) (fn v (default (bytes/write-uint @v 4 "le") @none)))) }))
+          (let ((bin : bytes (bytes/concat [(bytes/concat (array/map (array/slice ?bits 0 @used) (fn v (default (bytes/write-uint @v 4 "le") @none)))), (bytes/concat (array/flatten (array/map @entity.ties (fn t (array/map @t (fn r (default (bytes/write-uint @r.k 2 "le") @none))))))), (bytes/concat (array/map @entity.order (fn v (default (bytes/write-uint @v 4 "le") @none))))]))
                 (lens : [number] [(* 12 @n), (* 8 @n), (* 16 @n), (* 64 @b), (* 8 @n), (* 4 (array/len @entity.order))]))
             (let ((nodes : [SlNode] (array/concat [{ name: "body", mesh: 0, skin: 0, children: [], translation: [0, 0, 0] }] (array/map @entity.bones (fn (o i)
               (let ((up (array/findIndex @entity.bones (fn q (= @q.name @o.parent)))) (j : [number] (default (array/nth @entity.joints @i) [])))
@@ -144,8 +150,8 @@ orbital MeshSlidersOrbital {
                   bufferViews: (array/map @lens (fn (l k) { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: @l })),
                   buffers: [{ byteLength: (bytes/length @bin) }] }))))
               (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
-                (emit MESH_SLID { tag: @entity.tag, points: @n, triangles: (/ (array/len @entity.order) 3), height: @entity.height, joints: @entity.joints,
-                  data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@bin]))) }))))))
+                (emit MESH_SLID { tag: @entity.tag, points: @n, triangles: (/ (array/len @entity.order) 3), height: @entity.height, joints: @entity.joints, owners: @entity.owner,
+                  data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@bin]))) }))))))))
       MESH_SLIDE_REFUSED -> idle when (= ?tag @entity.tag)
         (emit MESH_SLIDE_FAILED { tag: @entity.tag, message: (str/concat "sliders: number " ?index ": " ?reason) })
     }
@@ -158,7 +164,10 @@ orbital MeshSlidersOrbital {
       MESH_SLIDE_ENCODE -> external { tag : string!, values : [number]! }
         @description "For a std-f32's F32_ENCODE."
         @tier "primary"
-      MESH_SLID -> external { tag : string!, data : bytes!, points : number!, triangles : number!, height : number!, joints : [[number]]! }
+      MESH_MOVED -> external { tag : string!, base : bytes! }
+        @description "The base points after the sliders, when moved was asked."
+        @tier "primary"
+      MESH_SLID -> external { tag : string!, data : bytes!, points : number!, triangles : number!, height : number!, joints : [[number]]!, owners : [number]! }
         @description "The model as a .glb, how tall it is, and where each bone pivots."
         @tier "primary"
       MESH_SLIDE_FAILED -> external { tag : string!, message : string! }
@@ -166,7 +175,7 @@ orbital MeshSlidersOrbital {
     }
 
     listens {
-      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, keep : [string]?, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, spots : [SlSpot]?, weights : string!, scale : number!, tall : number?, color : [number]! }
+      MESH_SLIDE { tag : string!, shape : string!, groups : [string]!, keep : [string]?, stands : [string]!, moves : [SlMove]!, bones : [SlBone]!, spots : [SlSpot]?, weights : string!, scale : number!, tall : number?, color : [number]!, moved : boolean? }
         @description "Make this model. tall, when given, is the height the groups in stands get, instead of scale. keep, when given, names bones: only faces whose three points follow one of them most stay, so that a pair of legs can be had alone. color is red, green, blue and alpha, 0 to 1, linear."
       MESH_SLIDE_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."
