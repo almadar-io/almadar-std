@@ -1,6 +1,6 @@
 app std-mesh-balls [
   version: "0.1.0",
-  description: "std-mesh-balls — turns any shape made of triangles into a few overlapping balls, so that a physics engine can let cloth, sand or water lie on it, in .lolo. MESH_BALLS { tag, points, triangles, low, cell, many } takes the corners as numbers, x, y, z in turn, y up, and the triangles as three corner numbers in turn; several meshes at once are one list after the other. Only what lies above the height low counts. The shape need not be closed: a place is inside when something lies in front of it, behind it and above it, so an open cape or a coat full of holes counts as filled, which is what cloth falling on it needs. The space is cut into cells of side cell; in it every ball is the largest that fits round its middle, and each next ball is the one that reaches most of the surface no ball reaches yet, until there are many or nothing much is left. Answers MESH_BALLED { tag, balls, missed }: x, y, z and radius r of each, and the share of the surface no ball reaches, or MESH_BALLS_FAILED { tag, message }. For a dressed bust of 0.6 m a cell of 0.012 and 140 balls keep cloth out everywhere. It knows no body and no garment."
+  description: "std-mesh-balls — turns any shape made of triangles into a few overlapping balls, so that a physics engine can let cloth, sand or water lie on it, in .lolo. MESH_BALLS { tag, points, triangles, low, cell, many, wide? } takes the corners as numbers, x, y, z in turn, y up, and the triangles as three corner numbers in turn; several meshes at once are one list after the other. Only what lies above the height low counts, and with wide only what lies at most that far to either side of x 0, so that no balls are spent on stretched out arms. The shape need not be closed: a place is inside when something lies in front of it, behind it and above it, so an open cape or a coat full of holes counts as filled, which is what cloth falling on it needs. The space is cut into cells of side cell; in it every ball is the largest that fits round its middle, and each next ball is the one that reaches most of the surface no ball reaches yet, until there are many or nothing much is left. Answers MESH_BALLED { tag, balls, missed }: x, y, z and radius r of each, and the share of the surface no ball reaches, or MESH_BALLS_FAILED { tag, message }. For a dressed bust of 0.6 m a cell of 0.012 and 140 balls keep cloth out everywhere. It knows no body and no garment."
 ]
 ;; @capabilities "shape as balls for physics, collision shape from a mesh, sphere packing of a model"
 
@@ -47,7 +47,7 @@ orbital MeshBallsOrbital {
                       (let ((u (default (/ @i @m) 0)) (v (default (/ @j @m) 0)))
                         (let ((w (- 1 (+ @u @v))))
                           [(+ (* @u @ax) (* @v @bx) (* @w @cx)), (+ (* @u @ay) (* @v @by) (* @w @cy)), (+ (* @u @az) (* @v @bz) (* @w @cz))])))))))
-                      (fn p (>= (default (array/nth @p 1) 0) ?low))))))))))))
+                      (fn p (and (>= (default (array/nth @p 1) 0) ?low) (or (= ?wide null) (<= (math/abs (default (array/nth @p 0) 0)) (default ?wide 0)))))))))))))))
             (let ((x0 (default (array/min (array/map @spots (fn p (default (array/nth @p 0) 0)))) 0)) (z0 (default (array/min (array/map @spots (fn p (default (array/nth @p 2) 0)))) 0)))
               (let ((cells : [BallCell] (array/map @spots (fn p { x: (math/floor (default (/ (- (default (array/nth @p 0) 0) @x0) ?cell) 0)), y: (math/floor (default (/ (- (default (array/nth @p 1) 0) ?low) ?cell) 0)), z: (math/floor (default (/ (- (default (array/nth @p 2) 0) @z0) ?cell) 0)) }))))
                 (do
@@ -104,7 +104,7 @@ orbital MeshBallsOrbital {
     }
 
     listens {
-      MESH_BALLS { tag : string!, points : [number]!, triangles : [number]!, low : number!, cell : number!, many : number! }
+      MESH_BALLS { tag : string!, points : [number]!, triangles : [number]!, low : number!, cell : number!, many : number!, wide : number? }
     }
   }
 
