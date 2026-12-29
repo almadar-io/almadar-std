@@ -1,0 +1,308 @@
+app std-picture-trim [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-picture-trim — lays the flat pieces of a cloth thing into one picture and paints bands and patches of other cloths on them where they are declared, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A tiling cloth picture cannot say that a band runs along an edge or that a patch sits at one place; games give such a piece one layout of its own and paint the trim into its texture (https://www.marvelousdesigner.com topstitch and graphic on a pattern; https://helpx.adobe.com/substance-3d-painter/painting/tool-list/paint-brush.html). PICTURE_TRIM { tag, size, source, pieces, flat, counts, base, cloths, pictures, trims }: pieces are { name, top, bottom, left, right } as std-cloth-pattern's panels (points in metres on the flat cloth, x one way, y down); flat is x, y of every corner of every piece one after the other and counts how many corners each piece has. base { metres, tint } is the cloth under everything: metres one repeat covers, tint the linear r, g, b it is dyed with. cloths are { name, metres }. pictures holds, for the base and then every cloth, three raw RGBA pictures of source by source: colour, normal, surface. A trim { piece, along, offset, wide, across, at, long, cloth, cutoff }: along top, bottom, left or right is a band following that edge, its outer side offset metres inside the edge and wide metres broad; the cloth is cut at its true size, u from across metres at the inner side towards the edge, v along the edge. along down is a straight band with its left side at x = offset, running down the piece. along at is a patch wide by long metres centred at at { x, y }, showing the whole cloth picture once. Trims are painted in order. cutoff 0: where the trim cloth's alpha is under one half the cloth below stays (a round patch); cutoff above 0: where its alpha is under cutoff the piece is cut out (a fringe), colour alpha 0. The pieces are shelf-packed (https://en.wikipedia.org/wiki/Strip_packing_problem) by falling height into the smallest square that holds them with 15 mm round each. Answers PICTURE_TRIMMED { tag, size, uv, colour, normal, surface, sums }: uv two numbers a corner, 0 to 1; the pictures raw RGBA of size by size; sums for std-png's PNG_ENCODE, eight bytes a row, colour rows then normal then surface. Or PICTURE_TRIM_FAILED { tag, message }."
+]
+;; @capabilities "paint trim bands, borders and patches onto garment pieces, one texture atlas from flat pattern pieces"
+
+type PtrPoint = { x : number!, y : number! }
+type PtrPiece = { name : string!, top : [PtrPoint]!, bottom : [PtrPoint]!, left : [PtrPoint]!, right : [PtrPoint]! }
+type PtrBase = { metres : number!, tint : [number]! }
+type PtrCloth = { name : string!, metres : number! }
+type PtrTrim = { piece : string!, along : string!, offset : number, wide : number!, across : number, at : PtrPoint, long : number, cloth : string!, cutoff : number }
+type PtrBox = { x : number!, y : number!, w : number!, h : number! }
+type PtrSpot = { x : number!, y : number! }
+type PtrPack = { side : number!, placed : Map string PtrSpot! }
+type PtrShelf = { x : number!, y : number!, tall : number!, placed : Map string PtrSpot! }
+
+orbital PictureTrimOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PtrRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    size : number = 0
+    source : number = 0
+    pieces : [PtrPiece] = []
+    flat : [number] = []
+    counts : [number] = []
+    base : PtrBase?
+    cloths : [PtrCloth] = []
+    pictures : bytes = ""
+    trims : [PtrTrim] = []
+    uv : [number] = []
+    words : [number] = []
+    stepped : boolean @description "Whether the row sums are asked for." = false
+    err : string = ""
+  }
+
+  trait PictureTrim -> @rebindable PtrRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_TRIM -> idle
+        (set @entity.tag ?tag)
+        (set @entity.size ?size)
+        (set @entity.source ?source)
+        (set @entity.pieces ?pieces)
+        (set @entity.flat ?flat)
+        (set @entity.counts ?counts)
+        (set @entity.base ?base)
+        (set @entity.cloths ?cloths)
+        (set @entity.pictures ?pictures)
+        (set @entity.trims ?trims)
+        (set @entity.stepped false)
+        (set @entity.err
+          (let ((strange (array/find ?trims (fn t (not (array/some ?pieces (fn p (= @p.name @t.piece)))))))
+                (unknown (array/find ?trims (fn t (not (array/some ?cloths (fn c (= @c.name @t.cloth))))))))
+            (if (or (< ?size 8) (> ?size 1024)) "size: a picture is 8 to 1024 pixels wide"
+              (if (or (< (array/len ?pieces) 1) (> (array/len ?pieces) 16) (!= (array/len ?counts) (array/len ?pieces))) "pieces: 1 to 16, each with its count"
+                (if (!= (array/len ?flat) (* 2 (array/sum ?counts))) "flat: two numbers for every corner of every piece"
+                  (if (!= (bytes/length ?pictures) (* 12 ?source ?source (+ 1 (array/len ?cloths)))) "pictures: three RGBA pictures of source by source for the base and every cloth"
+                    (if (!= @strange null) (str/concat "trim: no piece is named " (default (object/get @strange "piece") "") "; the pieces are " (str/join (array/map ?pieces (fn p @p.name)) ", "))
+                      (if (!= @unknown null) (str/concat "trim: no cloth is named " (default (object/get @unknown "cloth") ""))
+                        (if (array/some ?trims (fn t (not (or (= @t.along "top") (= @t.along "bottom") (= @t.along "left") (= @t.along "right") (= @t.along "down") (= @t.along "at"))))) "trim: along is top, bottom, left, right, down or at"
+                          (if (array/some ?trims (fn t (or (<= @t.wide 0) (< (default @t.cutoff 0) 0) (> (default @t.cutoff 0) 1) (and (= @t.along "at") (or (= @t.at null) (<= (default @t.long 0) 0)))))) "trim: wide is above 0, cutoff 0 to 1, and a patch needs at and long above 0"
+                            ""))))))))))
+        (emit PTR_CHECKED { })
+      PTR_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.pictures (bytes/from-string ""))
+        (emit PICTURE_TRIM_FAILED { tag: @entity.tag, message: @entity.err })
+      PTR_CHECKED -> idle
+        (let ((pad 0.015) (flat : [number] @entity.flat) (counts : [number] @entity.counts))
+          (let ((boxes : [PtrBox] (array/map @counts (fn n i
+                  (let ((from (* 2 (array/sum (array/slice @counts 0 @i)))))
+                    (let ((xs : [number] (array/map (array/range 0 @n) (fn k (default (array/nth @flat (+ @from (* 2 @k))) 0))))
+                          (ys : [number] (array/map (array/range 0 @n) (fn k (default (array/nth @flat (+ @from (* 2 @k) 1)) 0)))))
+                      { x: (- (default (array/min @xs) 0) @pad), y: (- (default (array/min @ys) 0) @pad),
+                        w: (+ (- (default (array/max @xs) 0) (default (array/min @xs) 0)) (* 2 @pad)), h: (+ (- (default (array/max @ys) 0) (default (array/min @ys) 0)) (* 2 @pad)) }))))))
+            (let ((order : [number] (array/map (array/sort (array/map @boxes (fn b i { i: @i, h: @b.h })) "h" "desc") (fn o @o.i)))
+                  (least : number (math/max (default (math/sqrt (array/sum (array/map @boxes (fn b (* @b.w @b.h))))) 0) (default (array/max (array/map @boxes (fn b @b.w))) 0) (default (array/max (array/map @boxes (fn b @b.h))) 0))))
+              (let ((none : (Map string PtrSpot) {}))
+              (let ((blank : PtrShelf { x: 0, y: 0, tall: 0, placed: @none }) (unfit : PtrPack { side: 0, placed: @none }))
+              (let ((packed : PtrPack (array/reduce (array/range 0 60) @unfit (fn (found k)
+                      (if (> @found.side 0) @found
+                        (let ((side (* @least (+ 1 (* 0.04 @k)))))
+                          (let ((shelf : PtrShelf (array/reduce @order @blank (fn (s i)
+                                  (let ((b : PtrBox (default (array/nth @boxes @i) { x: 0, y: 0, w: 0, h: 0 })))
+                                    (let ((fits (<= (+ @s.x @b.w) (+ @side 0.000001))))
+                                      (let ((x (if @fits @s.x 0)) (y (if @fits @s.y (+ @s.y @s.tall))))
+                                        { x: (+ @x @b.w), y: @y, tall: (if @fits (math/max @s.tall @b.h) @b.h), placed: (object/set @s.placed (str/concat "" @i) { x: @x, y: @y }) })))))))
+                            (if (<= (+ @shelf.y @shelf.tall) (+ @side 0.000001)) { side: @side, placed: @shelf.placed } @found))))))))
+                (let ((side : number @packed.side) (size : number @entity.size) (spots : (Map string PtrSpot) @packed.placed)
+                      (um : number 1000000))
+                  (let ((edges : [[PtrPoint]] (array/map @entity.trims (fn t
+                          (let ((p (default (array/find @entity.pieces (fn q (= @q.name @t.piece))) { name: "", top: [], bottom: [], left: [], right: [] })))
+                            (let ((pts : [PtrPoint] (if (= @t.along "top") (default (object/get @p "top") []) (if (= @t.along "bottom") (default (object/get @p "bottom") []) (if (= @t.along "left") (default (object/get @p "left") []) (if (= @t.along "right") (default (object/get @p "right") []) []))))))
+                              @pts))))))
+                    (do
+                      (set @entity.uv (array/flatten (array/map @counts (fn n i
+                        (let ((from (* 2 (array/sum (array/slice @counts 0 @i))))
+                              (b : PtrBox (default (array/nth @boxes @i) { x: 0, y: 0, w: 0, h: 0 }))
+                              (s : PtrSpot (default (object/get @spots (str/concat "" @i)) { x: 0, y: 0 })))
+                          (array/flatten (array/map (array/range 0 @n) (fn k
+                            [(default (/ (math/round (* 1000000 (default (/ (+ @s.x (- (default (array/nth @flat (+ @from (* 2 @k))) 0) @b.x)) @side) 0))) 1000000) 0),
+                             (default (/ (math/round (* 1000000 (default (/ (+ @s.y (- (default (array/nth @flat (+ @from (* 2 @k) 1)) 0) @b.y)) @side) 0))) 1000000) 0)]))))))))
+                      (set @entity.words (array/concat
+                        [0, @size, @entity.source, (array/len @counts), (array/len @entity.trims), (math/round (default (/ (* @um @side) @size) 0)), (math/round (* 1000000 (default (object/get (default @entity.base { metres: 1, tint: [1, 1, 1] }) "metres") 1))),
+                         (math/round (* 1000000 (default (array/nth (default (object/get (default @entity.base { metres: 1, tint: [1, 1, 1] }) "tint") []) 0) 1))), (math/round (* 1000000 (default (array/nth (default (object/get (default @entity.base { metres: 1, tint: [1, 1, 1] }) "tint") []) 1) 1))), (math/round (* 1000000 (default (array/nth (default (object/get (default @entity.base { metres: 1, tint: [1, 1, 1] }) "tint") []) 2) 1)))]
+                        (array/flatten (array/map @boxes (fn b i
+                          (let ((s : PtrSpot (default (object/get @spots (str/concat "" @i)) { x: 0, y: 0 })))
+                            [(math/round (* 1000000 @s.x)), (math/round (* 1000000 @s.y)), (math/round (* 1000000 @b.w)), (math/round (* 1000000 @b.h)), (math/round (* 1000000 @b.x)), (math/round (* 1000000 @b.y))]))))
+                        (array/flatten (array/map @entity.trims (fn t i
+                          [(default (array/findIndex @entity.pieces (fn p (= @p.name @t.piece))) 0),
+                           (if (= @t.along "top") 0 (if (= @t.along "bottom") 1 (if (= @t.along "left") 2 (if (= @t.along "right") 3 (if (= @t.along "down") 4 5))))),
+                           (math/round (* 1000000 (default @t.offset 0))), (math/round (* 1000000 @t.wide)), (math/round (* 1000000 (default @t.across 0))),
+                           (math/round (* 1000000 (default (object/get (default @t.at { x: 0, y: 0 }) "x") 0))), (math/round (* 1000000 (default (object/get (default @t.at { x: 0, y: 0 }) "y") 0))), (math/round (* 1000000 (default @t.long 0))),
+                           (+ 1 (array/findIndex @entity.cloths (fn c (= @c.name @t.cloth)))),
+                           (math/round (* 1000000 (default (object/get (default (array/find @entity.cloths (fn c (= @c.name @t.cloth))) { name: "", metres: 1 }) "metres") 1))),
+                           (math/round (* 1000 (default @t.cutoff 0))),
+                           (+ 10 (* 6 (array/len @counts)) (* 13 (array/len @entity.trims)) (* 2 (array/sum (array/map (array/slice @edges 0 @i) (fn e (array/len @e)))))),
+                           (array/len (default (array/nth @edges @i) []))])))
+                        (array/flatten (array/map (array/flatten @edges) (fn q [(math/round (* 1000000 @q.x)), (math/round (* 1000000 @q.y))])))))
+                      (emit PTR_OPEN { }))))))))))
+      PTR_OPENED -> idle
+        (emit PTR_RUN { a: @entity.pictures, size: (math/round (+ (* 12 @entity.size @entity.size) (* 24 @entity.size))), b: (bytes/concat (array/map @entity.words (fn w (default (bytes/write-uint (if (< @w 0) (+ 4294967296 @w) @w) 4 "le") (bytes/from-string ""))))) })
+      PTR_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PTR_STEP { params: [(default (bytes/write-uint 1 4 "le") (bytes/from-string ""))] })
+      PTR_RESULT -> idle
+        (let ((n (* 4 @entity.size @entity.size)))
+          (emit PICTURE_TRIMMED { tag: @entity.tag, size: @entity.size, uv: @entity.uv, colour: (bytes/slice ?data 0 @n), normal: (bytes/slice ?data @n (* 2 @n)), surface: (bytes/slice ?data (* 2 @n) (* 3 @n)), sums: (bytes/slice ?data (* 3 @n) (+ (* 3 @n) (* 24 @entity.size))) }))
+        (set @entity.pictures (bytes/from-string ""))
+        (set @entity.uv [])
+        (emit PTR_CLOSE { })
+      PTR_FAILED -> idle
+        (set @entity.pictures (bytes/from-string ""))
+        (emit PICTURE_TRIM_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PTR_CLOSE { })
+    }
+
+    emits {
+      PICTURE_TRIMMED -> external { tag : string!, size : number!, uv : [number]!, colour : bytes!, normal : bytes!, surface : bytes!, sums : bytes! }
+        @description "The layout and the three painted pictures."
+        @tier "primary"
+      PICTURE_TRIM_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PTR_CHECKED -> internal { }
+      PTR_OPEN -> internal { }
+      PTR_RUN -> internal { a : bytes!, b : bytes!, size : int! }
+      PTR_STEP -> internal { params : [bytes]! }
+      PTR_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_TRIM { tag : string!, size : number!, source : number!, pieces : [PtrPiece]!, flat : [number]!, counts : [number]!, base : PtrBase!, cloths : [PtrCloth]!, pictures : bytes!, trims : [PtrTrim]! }
+        @description "Lay these pieces into one picture and paint the trims."
+        @synonyms "trim sheet, texture atlas, border, hem band, patch, decal on cloth"
+      Gpu.GPU_OPENED -> PTR_OPENED
+      PTR_OPENED { }
+      Gpu.GPU_RESULT -> PTR_RESULT
+      PTR_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PTR_FAILED
+      PTR_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// picture trim. A: colour, normal, surface of the base, then of every cloth, each source by source
+// B: pass (0 paint, 1 row sums), size, source, pieces, trims, micrometres a pixel, base repeat, base tint (3, millionths), then 6 words a piece (x, y, w, h in the picture, flat x, y of its corner), then 13 a trim (piece, kind, offset, wide, across, at x, at y, long, cloth, metres, cutoff, edge start, edge points), then the edges
+// O: colour, normal, surface, then sum and weighted sum of the bytes of every row
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn m(at : u32) -> f32 { return f32(bitcast<i32>(B[at])) * 1.0e-6; }
+fn point(start : u32, k : u32) -> vec2<f32> { return vec2<f32>(m(start + 2u * k), m(start + 2u * k + 1u)); }
+
+fn texel(cloth : u32, map : u32, x : i32, y : i32) -> vec4<f32> {
+  let s = i32(B[2]);
+  return unpack4x8unorm(A[((cloth * 3u + map) * u32(s) + u32(((y % s) + s) % s)) * u32(s) + u32(((x % s) + s) % s)]);
+}
+fn sample(cloth : u32, map : u32, uv : vec2<f32>) -> vec4<f32> {
+  let p = fract(uv) * f32(B[2]) - vec2<f32>(0.5); let q = floor(p); let f = p - q; let x = i32(q.x); let y = i32(q.y);
+  return mix(mix(texel(cloth, map, x, y), texel(cloth, map, x + 1, y), f.x), mix(texel(cloth, map, x, y + 1), texel(cloth, map, x + 1, y + 1), f.x), f.y);
+}
+fn linear(c : vec3<f32>) -> vec3<f32> { return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045)); }
+fn srgb(c : vec3<f32>) -> vec3<f32> { return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308)); }
+
+struct Spot { colour : vec4<f32>, nor : vec3<f32>, sur : vec4<f32> }
+
+// a normal of a picture whose u runs along a and v along b of the layout, turned into the layout's own frame
+fn upright(n : vec3<f32>, a : vec2<f32>, b : vec2<f32>) -> vec3<f32> {
+  return vec3<f32>(n.x * a.x - n.y * b.x, -n.x * a.y + n.y * b.y, n.z);
+}
+
+fn painted(piece : u32, flat : vec2<f32>) -> Spot {
+  let tint = vec3<f32>(f32(B[7]), f32(B[8]), f32(B[9])) * 1.0e-6;
+  let under = flat / m(6u);
+  var out : Spot;
+  out.colour = vec4<f32>(srgb(clamp(linear(sample(0u, 0u, under).rgb) * tint, vec3<f32>(0.0), vec3<f32>(1.0))), 1.0);
+  out.nor = sample(0u, 1u, under).xyz * 2.0 - 1.0;
+  out.sur = sample(0u, 2u, under);
+  let trims = 10u + 6u * B[3];
+  for (var k = 0u; k < B[4]; k = k + 1u) {
+    let t = trims + 13u * k;
+    if (B[t] != piece) { continue; }
+    let kind = B[t + 1u]; let offset = m(t + 2u); let wide = m(t + 3u); let across = m(t + 4u); let cloth = B[t + 8u]; let metres = m(t + 9u); let cutoff = f32(B[t + 10u]) / 1000.0;
+    var uv : vec2<f32>; var a = vec2<f32>(1.0, 0.0); var b = vec2<f32>(0.0, 1.0);
+    if (kind == 5u) {
+      uv = (flat - vec2<f32>(m(t + 5u), m(t + 6u))) / vec2<f32>(wide, m(t + 7u)) + 0.5;
+      if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) { continue; }
+    } else if (kind == 4u) {
+      let d = flat.x - offset;
+      if (d < 0.0 || d > wide) { continue; }
+      uv = vec2<f32>(across + d, flat.y) / metres;
+    } else {
+      let start = B[t + 11u]; let count = B[t + 12u];
+      var best = 1.0e9; var along = 0.0; var walked = 0.0; var dir = vec2<f32>(1.0, 0.0);
+      for (var i = 0u; i + 1u < count; i = i + 1u) {
+        let p = point(start, i); let e = point(start, i + 1u) - p; let l = length(e);
+        if (l <= 0.0) { continue; }
+        let s = clamp(dot(flat - p, e) / (l * l), 0.0, 1.0); let d = length(flat - p - e * s);
+        if (d < best) { best = d; along = walked + s * l; dir = e / l; }
+        walked = walked + l;
+      }
+      if (best < offset || best > offset + wide) { continue; }
+      var out_way = vec2<f32>(0.0, -1.0);
+      if (kind == 1u) { out_way = vec2<f32>(0.0, 1.0); } else if (kind == 2u) { out_way = vec2<f32>(-1.0, 0.0); } else if (kind == 3u) { out_way = vec2<f32>(1.0, 0.0); }
+      a = vec2<f32>(dir.y, -dir.x);
+      if (dot(a, out_way) < 0.0) { a = -a; }
+      b = dir;
+      uv = vec2<f32>(across + offset + wide - best, along) / metres;
+    }
+    let c = sample(cloth, 0u, uv);
+    if (cutoff > 0.0) {
+      if (c.a < cutoff) { out.colour.a = 0.0; continue; }
+    } else if (c.a < 0.5) { continue; }
+    out.colour = vec4<f32>(c.rgb, 1.0);
+    out.nor = upright(sample(cloth, 1u, uv).xyz * 2.0 - 1.0, a, b);
+    out.sur = sample(cloth, 2u, uv);
+  }
+  return out;
+}
+
+fn paint(i : u32) {
+  let size = B[1]; let area = size * size; let mpp = f32(B[5]) * 1.0e-6;
+  let at = vec2<f32>(f32(i % size), f32(i / size));
+  var piece = 0xffffffffu; var from_at = vec2<f32>(0.0);
+  for (var k = 0u; k < B[3]; k = k + 1u) {
+    let o = 10u + 6u * k;
+    let corner = vec2<f32>(m(o), m(o + 1u)); let room = vec2<f32>(m(o + 2u), m(o + 3u));
+    let here = (at + 0.5) * mpp;
+    if (all(here >= corner) && all(here < corner + room)) { piece = k; from_at = vec2<f32>(m(o + 4u), m(o + 5u)) - corner; break; }
+  }
+  var colour = vec3<f32>(0.0); var there = 0.0; var nor = vec3<f32>(0.0); var sur = vec4<f32>(0.0); var shown = 0.0;
+  for (var j = 0u; j < 4u; j = j + 1u) {
+    let part = vec2<f32>(f32(j % 2u), f32(j / 2u)) * 0.5 + 0.25;
+    let s = painted(piece, (at + part) * mpp + from_at);
+    colour = colour + s.colour.rgb * s.colour.a; shown = shown + s.colour.a; there = there + 0.25 * s.colour.a;
+    nor = nor + s.nor; sur = sur + s.sur;
+  }
+  if (shown > 0.0) { colour = colour / shown; }
+  O[i] = pack4x8unorm(vec4<f32>(colour, select(0.0, 1.0, there >= 0.5)));
+  O[area + i] = pack4x8unorm(vec4<f32>(normalize(nor) * 0.5 + 0.5, 1.0));
+  O[2u * area + i] = pack4x8unorm(sur * 0.25);
+}
+
+fn summed(row : u32) {
+  let size = B[1]; var s = 0u; var t = 0u; let n = 4u * size;
+  for (var x = 0u; x < size; x = x + 1u) {
+    let w = O[row * size + x];
+    for (var c = 0u; c < 4u; c = c + 1u) {
+      let v = (w >> (8u * c)) & 255u;
+      s = s + v;
+      t = (t + (n - 4u * x - c) * v) % 65521u;
+    }
+  }
+  O[3u * size * size + 2u * row] = s;
+  O[3u * size * size + 2u * row + 1u] = t;
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  if (B[0] == 1u) {
+    for (var r = gid.x; r < 3u * B[1]; r = r + nw.x * 64u) { summed(r); }
+    return;
+  }
+  for (var i = gid.x; i < B[1] * B[1]; i = i + nw.x * 64u) { paint(i); }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureTrim.PTR_OPEN -> GPU_OPEN
+      PictureTrim.PTR_RUN -> GPU_RUN
+      PictureTrim.PTR_STEP -> GPU_STEP
+      PictureTrim.PTR_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureTrimPage -> PictureTrim, Gpu
+}

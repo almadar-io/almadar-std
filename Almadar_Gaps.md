@@ -1400,18 +1400,11 @@ Next code: `G-STD-947`
 
 ## Open gaps
 
-- **G-STD-817** [owner-decision] — On a launchpad, a signed-in browser could choose which program a server trait opens: a client-sent `GUEST_OPEN` carrying its own program, the `LOAD_PROGRAM_FILE` / `OPEN_WANTED` path, and `LOAD_BEHAVIOR` with a path or installed name (same `-> input` family as G-CROSS-1261). Owner: almadar-std (`std-guest-session`, `std-review-pins`, `std-behavior-loader`, `std-behavior-playground`, `std-launchpad`, `std-film`) with the almadar-behaviors review launchpad. Closed in source 2026-12-22, uncommitted: `GUEST_OPEN`, `GUEST_FAIL` and `LOAD_PROGRAM_FILE` are no longer inputs; a `..` path segment is refused; the review launchpad accepts only `programPaths`; its loader is `listedOnly`. Reproduction: by reading, not run. Prevention rung: `orb validate` (a client-sendable event must not be the source of a program that reaches `program/open`).
-  - Left: `std-behavior-playground` and `std-launchpad` still accept a path under the working directory by name (a names-only resolve needs a host change).
-  - Left: the standalone page of `std-review-pins` accepts a browser path.
-  - Left: the `[client]` FilmPlayer of `std-film` feeds `STAGE_OPEN`.
-  - Left: no kernel or e2e test yet proves a client-sent `GUEST_OPEN` is refused.
-  - The review launchpad's reused `Launchpad` orbital `PlaygroundLoader` was not limited (review 9 C1, by reading): any signed-in reviewer could send it `LOAD_BEHAVIOR` with an installed name or a path under the server's working directory. A fix is being written 2026-12-23, uncommitted.
-  - On main, the production review launchpad (host review.almadar.io per `docs/Almadar_Deployment.md`) has none of the closures above, and its loopback guard for live guests and secret reveal passes because the app sets `ORB_LAUNCHPAD_HOST` to "127.0.0.1" (scout W85 section 4, by reading, not run). The `.lolo`-only part can go to main; filtering the guest environment needs kernel and shell code that main lacks.
-  Pillar: 3. Severity: critical.
+- **G-STD-817** [owner-decision] — What is left of a browser choosing which program a server trait opens. The review launchpad is closed (`GUEST_OPEN`, `GUEST_FAIL` and `LOAD_PROGRAM_FILE` are not inputs, its loader is `listedOnly`, its review rows open `programPaths`, live guests and guest secrets are off). Left, by reading: `std-behavior-playground` and `std-launchpad` still accept a path under the working directory by name (a names-only resolve needs a host change); the standalone page of `std-review-pins` accepts a browser path under `appsDir`/`stageDir`; the `[client]` FilmPlayer of `std-film` feeds `STAGE_OPEN`; no public deployment of these three was found; no kernel or e2e test proves a client-sent `GUEST_OPEN` is refused. Owner: almadar-std (`std-behavior-loader`, `std-behavior-playground`, `std-launchpad`, `std-review-pins`, `std-film`). Prevention rung: `orb validate` (a client-sendable event must not be the source of a program that reaches `program/open`).
+  Pillar: 3. Severity: medium.
   Root cause: one-off.
   Evidence: latent.
   Validate-preventable: yes (orb validate rule).
-  2026-12-23: the access change `loadRoles: ["owner"]` on the review launchpad loader (`almadar-review-launchpad.lolo:85`, on main and erlang since behaviors a98fef457) was NOT approved by the owner ("Not now") and was taken out on 2026-12-23 by the owner's word, so on the review launchpad a signed-in non-owner can again open a behavior through the reused `Launchpad` loader (review 9, critical finding): this occurrence is open again.
 
 - **G-STD-818** [owner-decision] — A mock guest on the review launchpad still keeps broad reach. Owner: almadar-std (`std-guest-session`) with the almadar-behaviors review launchpad; an access-grant change is the owner's call. Reproduction: by reading, not run. Prevention rung: `orb validate` (a guest's env and grants limited to what its own program declares).
   - With `trustGuestGrants: true` it keeps the declared grants, including file reads of the app tree.

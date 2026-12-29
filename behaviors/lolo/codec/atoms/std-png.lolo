@@ -1,8 +1,8 @@
 app std-png [
   version: "1.0.0",
-  description: "std-png — decodes a PNG to raw pixels in .lolo. PNG_DECODE { tag, png } answers PNG_DECODED { tag, width, height, rgba } or PNG_REFUSED { tag, reason }. rgba is 8-bit RGBA, row-major, 4 bytes a pixel. The signature is checked, the chunks are walked (IHDR first, PLTE, tRNS, every IDAT joined, IEND), the joined IDAT is inflated by the kernel as a zlib stream and each row is unfiltered (None, Sub, Up, Average, Paeth). Bit depth 8 with colour types 0 (gray), 2 (RGB), 3 (palette, with its tRNS alpha), 4 (gray and alpha) and 6 (RGBA) expand to RGBA. maxBytes bounds the inflated data and the RGBA output. Refusal reasons: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter, output-limit; interlaced files, other bit depths and a tRNS colour key on gray or RGB are refused, never guessed. Where it sits in a game asset run: the shape-fit driver sends each reference view the style board stored (assets/game-refs/<game>/<character>-<view>.png) here as PNG_DECODE, and passes the RGBA on to std-shape-palette; the bake audit decodes cell shots the same way. A game author declares nothing for it."
+  description: "std-png — decodes a PNG to raw pixels and encodes raw pixels back, in .lolo. PNG_DECODE { tag, png } answers PNG_DECODED { tag, width, height, rgba } or PNG_REFUSED { tag, reason }. rgba is 8-bit RGBA, row-major, 4 bytes a pixel. The signature is checked, the chunks are walked (IHDR first, PLTE, tRNS, every IDAT joined, IEND), the joined IDAT is inflated by the kernel as a zlib stream and each row is unfiltered (None, Sub, Up, Average, Paeth). Bit depth 8 with colour types 0 (gray), 2 (RGB), 3 (palette, with its tRNS alpha), 4 (gray and alpha) and 6 (RGBA) expand to RGBA. maxBytes bounds the inflated data and the RGBA output. Refusal reasons: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter, output-limit; interlaced files, other bit depths and a tRNS colour key on gray or RGB are refused, never guessed. Where it sits in a game asset run: the shape-fit driver sends each reference view the style board stored (assets/game-refs/<game>/<character>-<view>.png) here as PNG_DECODE, and passes the RGBA on to std-shape-palette; the bake audit decodes cell shots the same way. A game author declares nothing for it. PNG_ENCODE { tag, width, height, rgba, sums } writes such pixels back as an 8-bit RGBA PNG (rows unfiltered, filter 0), answered PNG_ENCODED { tag, png }, or PNG_REFUSED size when rgba is not 4 * width * height bytes or sums not 8 bytes a row. sums is optional and only for large pictures already on a GPU: per row two little-endian words, the sum of its bytes and the sum of each byte times the bytes from it to the row's end modulo 65521, from which the Adler-32 (RFC 1950) is joined without walking the pixels again."
 ]
-;; @capabilities "decode a png image to raw rgba pixels"
+;; @capabilities "decode a png image to raw rgba pixels, encode raw rgba pixels to png"
 
 type PngReason = "signature" | "truncated" | "header" | "interlaced" | "bit-depth" | "colour-type" | "palette" | "transparency-key" | "inflate" | "size" | "filter" | "output-limit"
 type PngInflate = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
@@ -31,6 +31,7 @@ orbital PngOrbital {
     prev : [number] = []
     rgbaRows : [bytes] = []
     reason : PngReason?
+    packed : PngInflate?
   }
 
   trait PngDecoder -> PngRun [client] {
@@ -59,6 +60,52 @@ orbital PngOrbital {
         (if (bytes/equals (bytes/slice @entity.png 0 8) (default (bytes/from-base64 "iVBORw0KGgo=") (bytes/from-string "")))
           (emit PNG_CHUNK {})
           (do (set @entity.reason "signature") (emit PNG_FAIL {})))
+      PNG_ENCODE -> idle when (or (< @payload.width 1) (< @payload.height 1) (!= (bytes/length @payload.rgba) (* 4 @payload.width @payload.height)) (and (> (bytes/length (default @payload.sums (bytes/from-string ""))) 0) (!= (bytes/length (default @payload.sums (bytes/from-string ""))) (* 8 @payload.height))))
+        (emit PNG_REFUSED { tag: @payload.tag, reason: "size" })
+      PNG_ENCODE -> packing
+        (set @entity.tag @payload.tag)
+        (set @entity.width @payload.width)
+        (set @entity.height @payload.height)
+        (let ((none : bytes (bytes/from-string "")) (w @payload.width) (h @payload.height) (rgba : bytes @payload.rgba) (sums : bytes (default @payload.sums (bytes/from-string ""))))
+          (let ((n (* 4 @w)) (zero : bytes (default (bytes/write-uint 0 1 "le") @none)))
+            (let ((rows : bytes (bytes/concat (array/map (array/range 0 @h) (fn r (bytes/concat [@zero, (bytes/slice @rgba (* @n @r) (* @n (+ @r 1)))]))))))
+              (let ((pairs : [[number]] (array/map (array/range 0 @h) (fn r
+                      (if (> (bytes/length @sums) 0)
+                        [(default (bytes/read-uint @sums (* 8 @r) 4 "le") 0), (default (bytes/read-uint @sums (+ 4 (* 8 @r)) 4 "le") 0)]
+                        (array/reduce (array/range 0 @n) [0, 0] (fn (two i)
+                          (let ((v (default (bytes/read-uint @rgba (+ (* @n @r) @i) 1 "le") 0)))
+                            [(+ (default (array/nth @two 0) 0) @v), (default (math/mod (+ (default (array/nth @two 1) 0) (* (- @n @i) @v)) 65521) 0)]))))))))
+                (do
+                  (set @entity.prev (array/reduce @pairs [1, 0] (fn (ab two)
+                    (let ((a (default (array/nth @ab 0) 1)) (b (default (array/nth @ab 1) 0)))
+                      [(default (math/mod (+ @a (default (array/nth @two 0) 0)) 65521) 0), (default (math/mod (+ @b (* (+ @n 1) @a) (default (array/nth @two 1) 0)) 65521) 0)]))))
+                  (set @entity.chunk (bytes/concat (array/concat [(bytes/from-string "IHDR"), (default (bytes/write-uint @w 4 "be") @none), (default (bytes/write-uint @h 4 "be") @none)] (array/map [8, 6, 0, 0, 0] (fn x (default (bytes/write-uint @x 1 "be") @none))))))
+                  (set @entity.inflated (gzip/compress @entity.chunk { result: true }))
+                  (set @entity.packed (gzip/compress @rows { result: true, level: 6 }))
+                  (emit PNG_PACK {}))))))
+    }
+
+    state packing {
+      INIT -> idle
+      PNG_PACK -> packing
+        (let ((none : bytes (bytes/from-string "")) (body : bytes (default (object/get (default @entity.packed { ok: false }) "data") (bytes/from-string ""))))
+          (set @entity.raw (bytes/concat [(bytes/from-string "IDAT"), (default (bytes/write-uint 30876 2 "be") @none), (bytes/slice @body 10 (- (bytes/length @body) 8)),
+            (default (bytes/write-uint (+ (* 65536 (default (array/nth @entity.prev 1) 0)) (default (array/nth @entity.prev 0) 1)) 4 "be") @none)])))
+        (set @entity.packed (gzip/compress @entity.raw { result: true, level: 0 }))
+        (emit PNG_SEAL {})
+      PNG_SEAL -> idle
+        (let ((none : bytes (bytes/from-string "")) (ihdr : bytes @entity.chunk) (idat : bytes @entity.raw)
+              (first (default (object/get (default @entity.inflated { ok: false }) "crc") 0)) (second (default (object/get (default @entity.packed { ok: false }) "crc") 0)))
+          (emit PNG_ENCODED { tag: @entity.tag, png: (bytes/concat [
+            (default (bytes/from-base64 "iVBORw0KGgo=") @none),
+            (default (bytes/write-uint (- (bytes/length @ihdr) 4) 4 "be") @none), @ihdr, (default (bytes/write-uint @first 4 "be") @none),
+            (default (bytes/write-uint (- (bytes/length @idat) 4) 4 "be") @none), @idat, (default (bytes/write-uint @second 4 "be") @none),
+            (default (bytes/from-base64 "AAAAAElFTkSuQmCC") @none) ]) }))
+        (set @entity.raw (bytes/from-string ""))
+        (set @entity.chunk (bytes/from-string ""))
+        (set @entity.prev [])
+        (set @entity.packed null)
+        (set @entity.inflated null)
     }
 
     state walking {
@@ -190,14 +237,22 @@ orbital PngOrbital {
       PNG_INFLATED -> internal {}
       PNG_ROW -> internal { row : number! }
       PNG_FAIL -> internal {}
+      PNG_PACK -> internal {}
+      PNG_SEAL -> internal {}
       PNG_DECODED -> external { tag : string! width : number! height : number! rgba : bytes! }
         @description "The image as 8-bit RGBA, row-major, 4 bytes a pixel."
+        @tier "primary"
+      PNG_ENCODED -> external { tag : string! png : bytes! }
+        @description "The pixels as an 8-bit RGBA PNG file."
         @tier "primary"
       PNG_REFUSED -> external { tag : string! reason : PngReason! }
         @description "Why the file was refused: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter or output-limit."
         @tier "primary"
     }
     listens {
+      PNG_ENCODE -> input { tag : string! width : number! height : number! rgba : bytes! sums : bytes? }
+        @description "Write these pixels as a PNG file."
+        @synonyms "encode png, write png, pixels to png"
       PNG_DECODE -> input { tag : string! png : bytes! }
         @description "Decode this PNG file."
         @synonyms "decode png, read png, png to pixels, png to rgba"

@@ -125,8 +125,8 @@ orbital PhysicsGrainsOrbital {
       GRAINS_CLOCK -> opening
         (set @entity.startMs @payload.startMs)
       GRAINS_OPENED -> opening
-        ;; The largest buffer holds 76 bytes per grain and 44 per corner of the skin; all are as large, in whole blocks of 1024.
-        (let ((zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (blocks (math/ceil (/ (math/max (+ (* 76 @entity.count) (if (= @config.skin null) 0 (* 44 (* @config.skin.side @config.skin.side)))) (bytes/length @entity.plan)) 1024))))
+        ;; The largest buffer holds 80 bytes per grain and 44 per corner of the skin; all are as large, in whole blocks of 1024.
+        (let ((zero (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (blocks (math/ceil (/ (math/max (+ (* 80 @entity.count) (if (= @config.skin null) 0 (* 44 (* @config.skin.side @config.skin.side)))) (bytes/length @entity.plan)) 1024))))
           (let ((block (bytes/concat (array/map (array/range 0 256) (fn i @zero)))))
             (let ((blank (bytes/concat (array/map (array/range 0 @blocks) (fn i @block)))))
               (emit GRAINS_LOAD { a: @blank, b: (bytes/concat [@entity.plan, (bytes/slice @blank (bytes/length @entity.plan) (bytes/length @blank))]) }))))
@@ -398,6 +398,7 @@ fn drawBlade(i : u32, s : Source, me : vec4<f32>, lean : vec2<f32>) {
   let rows = array(x.x * wide, y.x * me.w, z.x * wide * 0.3, c.x, x.y * wide, y.y * me.w, z.y * wide * 0.3, c.y, x.z * wide, y.z * me.w, z.z * wide * 0.3, c.z, tint.x, tint.y, tint.z, tint.w);
   for (var k = 0u; k < 16u; k = k + 1u) { atomicStore(&out[16u * i + k], bitcast<u32>(rows[k])); }
 }
+const WHOLE : f32 = 65536.0;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   let n = many(0u).y; let cells = many(0u).z; let i = id.x; let phase = plan[0].x; if (i >= n && phase < 7u) { return; }
@@ -434,19 +435,21 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   }
   if (phase == 4u) {
     var shift = vec3(0.0); var stands = me.w >= 0.0 || me.y < floor0 + 2.0 * r; if (meets(s.kind)) { if (s.kind == WATER) { shift = state[3u * n + i].xyz; }
-    let rest = 1.0 / (8.0 * r * r * r); let mine = state[3u * n + i].w; let c = cellOf(me.xyz, h); var touch = 0.0; var push = vec3(0.0); let was = state[2u * n + i].xyz;
+    let rest = 1.0 / (8.0 * r * r * r); let mine = state[3u * n + i].w; let c = cellOf(me.xyz, h); var touch = 0.0; var sumI = vec3<i32>(0); let was = state[2u * n + i].xyz;
     for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
       let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
       while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at)) {
         let t = source(sourceOf(k)); let d = me.xyz - o; let l = length(d); stands = stands || (state[k].w < 0.0 && d.y > r && d.y < 2.5 * r && length(d.xz) < 0.5 * r);
         if (s.kind == WATER && t.kind == WATER) { let q = soft(l * l, h) / soft(0.09 * h * h, h); shift = shift + (mine + state[3u * n + k].w - 0.0001 * h * h * q * q * q * q) * slope(d, h) / rest; }
         else if (l < apart(i, k, s, r) * (1.0 + NEAR) && l > 1e-6) {
-          let part = t.weight / (s.weight + t.weight); let deep = max(apart(i, k, s, r) - l, 0.0); let nn = d / l; push = push + nn * deep * part; touch = touch + 1.0;
-          if (s.kind != WATER && t.kind != WATER) { let rel = (me.xyz - was) - (o - state[2u * n + k].xyz); let along = rel - nn * dot(rel, nn); let a = length(along); let grip = GRIP * f4(2u).y * (deep + NEAR * r); push = push - along * part * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); }
+          let part = t.weight / (s.weight + t.weight); let deep = max(apart(i, k, s, r) - l, 0.0); let nn = d / l; var give = nn * deep * part; touch = touch + 1.0;
+          if (s.kind != WATER && t.kind != WATER) { let rel = (me.xyz - was) - (o - state[2u * n + k].xyz); let along = rel - nn * dot(rel, nn); let a = length(along); let grip = GRIP * f4(2u).y * (deep + NEAR * r); give = give - along * part * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); }
+          // whole numbers, so that the sum does not depend on the order the neighbours were linked in
+          sumI = sumI + vec3<i32>(round(give * (WHOLE / r)));
         } }
         j = atomicLoad(&out[nexts + j - 1u]); }
     } } }
-    shift = shift + push * select(1.0, 1.4 / touch, touch > 1.4); let l = length(shift); if (l > r) { shift = shift * (r / l); } if (s.kind == CLOTH && me.w > 0.5) { shift = vec3(0.0); } }
+    shift = shift + vec3<f32>(sumI) * (r / WHOLE) * select(1.0, 1.4 / touch, touch > 1.4); let l = length(shift); if (l > r) { shift = shift * (r / l); } if (s.kind == CLOTH && me.w > 0.5) { shift = vec3(0.0); } }
     if (me.w < 0.0) { shift = select(vec3(0.0, -1.0, 0.0), shift, stands); } state[3u * n + i] = vec4(shift, state[3u * n + i].w); return;
   }
   if (phase == 5u) {
@@ -565,11 +568,11 @@ fn feel(i : u32) {
   if (state[n + i].w >= 0.0) { let p = state[i].xyz; var far = 1e9; let list = at + 6u * points;
     for (var t = 0u; t < tris; t = t + 1u) { let a = three(at + 3u * word(list + 3u * t)); let ab = p - a; if (dot(ab, ab) > far * 1.0 + 0.02 + 0.6 * sqrt(far)) { continue; }
       let b = three(at + 3u * word(list + 3u * t + 1u)); let c = three(at + 3u * word(list + 3u * t + 2u)); let q = nearest(p, a, b, c); let d = p - (a + (b - a) * q.x + (c - a) * q.y); let l = dot(d, d); if (l < far) { far = l; best = f32(t); } } }
-  state[4u * n + i / 4u][i % 4u] = best;
+  state[4u * n + i].x = best;
 }
 // how far out of the body a corner must go, like outOf
 fn outOfBody(i : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
-  let t = state[4u * n0() + i / 4u][i % 4u]; if (t < 0.0) { return vec4(0.0); } let at = bodyAt(); let points = u32(f4(5u).y); let list = at + 6u * points + 3u * u32(t);
+  let t = state[4u * n0() + i].x; if (t < 0.0) { return vec4(0.0); } let at = bodyAt(); let points = u32(f4(5u).y); let list = at + 6u * points + 3u * u32(t);
   let k = vec3(word(list), word(list + 1u), word(list + 2u)); let a = three(at + 3u * k.x); let b = three(at + 3u * k.y); let c = three(at + 3u * k.z); let q = nearest(p, a, b, c);
   let f = at + 3u * points; let away = normalize(three(f + 3u * k.x) * (1.0 - q.x - q.y) + three(f + 3u * k.y) * q.x + three(f + 3u * k.z) * q.y); let d = p - (a + (b - a) * q.x + (c - a) * q.y); let deep = dot(d, away);
   // inside, the way to the nearest skin runs along its facing; across it, the corner is only beside an edge
