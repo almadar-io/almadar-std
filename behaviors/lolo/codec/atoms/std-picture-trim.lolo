@@ -1,7 +1,7 @@
 app std-picture-trim [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-picture-trim — lays the flat pieces of a cloth thing into one picture and paints bands and patches of other cloths on them where they are declared, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A tiling cloth picture cannot say that a band runs along an edge or that a patch sits at one place; games give such a piece one layout of its own and paint the trim into its texture (https://www.marvelousdesigner.com topstitch and graphic on a pattern; https://helpx.adobe.com/substance-3d-painter/painting/tool-list/paint-brush.html). PICTURE_TRIM { tag, size, source, pieces, flat, counts, base, cloths, pictures, trims }: pieces are { name, top, bottom, left, right } as std-cloth-pattern's panels (points in metres on the flat cloth, x one way, y down); flat is x, y of every corner of every piece one after the other and counts how many corners each piece has. base { metres, tint } is the cloth under everything: metres one repeat covers, tint the linear r, g, b it is dyed with. cloths are { name, metres }. pictures holds, for the base and then every cloth, three raw RGBA pictures of source by source: colour, normal, surface. A trim { piece, along, offset, wide, across, at, long, cloth, cutoff }: along top, bottom, left or right is a band following that edge, its outer side offset metres inside the edge and wide metres broad; the cloth is cut at its true size, u from across metres at the inner side towards the edge, v along the edge. along down is a straight band with its left side at x = offset, running down the piece. along at is a patch wide by long metres centred at at { x, y }, showing the whole cloth picture once. Trims are painted in order. cutoff 0: where the trim cloth's alpha is under one half the cloth below stays (a round patch); cutoff above 0: where its alpha is under cutoff the piece is cut out (a fringe), colour alpha 0. The pieces are shelf-packed (https://en.wikipedia.org/wiki/Strip_packing_problem) by falling height into the smallest square that holds them with 15 mm round each. Answers PICTURE_TRIMMED { tag, size, uv, colour, normal, surface, sums }: uv two numbers a corner, 0 to 1; the pictures raw RGBA of size by size; sums for std-png's PNG_ENCODE, eight bytes a row, colour rows then normal then surface. Or PICTURE_TRIM_FAILED { tag, message }."
+  description: "std-picture-trim — lays the flat pieces of a cloth thing into one picture and paints bands and patches of other cloths on them where they are declared, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A tiling cloth picture cannot say that a band runs along an edge or that a patch sits at one place; games give such a piece one layout of its own and paint the trim into its texture (https://www.marvelousdesigner.com topstitch and graphic on a pattern; https://helpx.adobe.com/substance-3d-painter/painting/tool-list/paint-brush.html). PICTURE_TRIM { tag, size, source, pieces, flat, counts, base, cloths, pictures, trims } (a trim may take first and last, the run of its edge's points it follows, the whole edge when left out; and dyed true to take the base tint, else it keeps its cloth's colours): pieces are { name, top, bottom, left, right } as std-cloth-pattern's panels (points in metres on the flat cloth, x one way, y down); flat is x, y of every corner of every piece one after the other and counts how many corners each piece has. base { metres, tint } is the cloth under everything: metres one repeat covers, tint the linear r, g, b it is dyed with. cloths are { name, metres }. pictures holds, for the base and then every cloth, three raw RGBA pictures of source by source: colour, normal, surface. A trim { piece, along, offset, wide, across, at, long, cloth, cutoff }: along top, bottom, left or right is a band following that edge, its outer side offset metres inside the edge and wide metres broad; the cloth is cut at its true size, u from across metres at the inner side towards the edge, v along the edge. along down is a straight band with its left side at x = offset, running down the piece. along at is a patch wide by long metres centred at at { x, y }, showing the whole cloth picture once. Trims are painted in order. cutoff 0: where the trim cloth's alpha is under one half the cloth below stays (a round patch); cutoff above 0: where its alpha is under cutoff the piece is cut out (a fringe), colour alpha 0. The pieces are shelf-packed (https://en.wikipedia.org/wiki/Strip_packing_problem) by falling height into the smallest square that holds them with 15 mm round each. Answers PICTURE_TRIMMED { tag, size, uv, colour, normal, surface, sums }: uv two numbers a corner, 0 to 1; the pictures raw RGBA of size by size; sums for std-png's PNG_ENCODE, eight bytes a row, colour rows then normal then surface. Or PICTURE_TRIM_FAILED { tag, message }."
 ]
 ;; @capabilities "paint trim bands, borders and patches onto garment pieces, one texture atlas from flat pattern pieces"
 
@@ -9,7 +9,7 @@ type PtrPoint = { x : number!, y : number! }
 type PtrPiece = { name : string!, top : [PtrPoint]!, bottom : [PtrPoint]!, left : [PtrPoint]!, right : [PtrPoint]! }
 type PtrBase = { metres : number!, tint : [number]! }
 type PtrCloth = { name : string!, metres : number! }
-type PtrTrim = { piece : string!, along : string!, offset : number, wide : number!, across : number, at : PtrPoint, long : number, cloth : string!, cutoff : number }
+type PtrTrim = { piece : string!, along : string!, offset : number, wide : number!, across : number, at : PtrPoint, long : number, cloth : string!, cutoff : number, first : int, last : int, dyed : boolean }
 type PtrBox = { x : number!, y : number!, w : number!, h : number! }
 type PtrSpot = { x : number!, y : number! }
 type PtrPack = { side : number!, placed : Map string PtrSpot! }
@@ -95,7 +95,7 @@ orbital PictureTrimOrbital {
                   (let ((edges : [[PtrPoint]] (array/map @entity.trims (fn t
                           (let ((p (default (array/find @entity.pieces (fn q (= @q.name @t.piece))) { name: "", top: [], bottom: [], left: [], right: [] })))
                             (let ((pts : [PtrPoint] (if (= @t.along "top") (default (object/get @p "top") []) (if (= @t.along "bottom") (default (object/get @p "bottom") []) (if (= @t.along "left") (default (object/get @p "left") []) (if (= @t.along "right") (default (object/get @p "right") []) []))))))
-                              @pts))))))
+                              (array/slice @pts (default @t.first 0) (+ 1 (default @t.last (- (array/len @pts) 1))))))))))
                     (do
                       (set @entity.uv (array/flatten (array/map @counts (fn n i
                         (let ((from (* 2 (array/sum (array/slice @counts 0 @i))))
@@ -118,8 +118,9 @@ orbital PictureTrimOrbital {
                            (+ 1 (array/findIndex @entity.cloths (fn c (= @c.name @t.cloth)))),
                            (math/round (* 1000000 (default (object/get (default (array/find @entity.cloths (fn c (= @c.name @t.cloth))) { name: "", metres: 1 }) "metres") 1))),
                            (math/round (* 1000 (default @t.cutoff 0))),
-                           (+ 10 (* 6 (array/len @counts)) (* 13 (array/len @entity.trims)) (* 2 (array/sum (array/map (array/slice @edges 0 @i) (fn e (array/len @e)))))),
-                           (array/len (default (array/nth @edges @i) []))])))
+                           (+ 10 (* 6 (array/len @counts)) (* 14 (array/len @entity.trims)) (* 2 (array/sum (array/map (array/slice @edges 0 @i) (fn e (array/len @e)))))),
+                           (array/len (default (array/nth @edges @i) [])),
+                           (if (default @t.dyed false) 1 0)])))
                         (array/flatten (array/map (array/flatten @edges) (fn q [(math/round (* 1000000 @q.x)), (math/round (* 1000000 @q.y))])))))
                       (emit PTR_OPEN { }))))))))))
       PTR_OPENED -> idle
@@ -172,7 +173,7 @@ orbital PictureTrimOrbital {
       workgroups: [4096, 1, 1]
       wgsl: "
 // picture trim. A: colour, normal, surface of the base, then of every cloth, each source by source
-// B: pass (0 paint, 1 row sums), size, source, pieces, trims, micrometres a pixel, base repeat, base tint (3, millionths), then 6 words a piece (x, y, w, h in the picture, flat x, y of its corner), then 13 a trim (piece, kind, offset, wide, across, at x, at y, long, cloth, metres, cutoff, edge start, edge points), then the edges
+// B: pass (0 paint, 1 row sums), size, source, pieces, trims, micrometres a pixel, base repeat, base tint (3, millionths), then 6 words a piece (x, y, w, h in the picture, flat x, y of its corner), then 14 a trim (piece, kind, offset, wide, across, at x, at y, long, cloth, metres, cutoff, edge start, edge points, dyed), then the edges
 // O: colour, normal, surface, then sum and weighted sum of the bytes of every row
 @group(0) @binding(0) var<storage, read> A : array<u32>;
 @group(0) @binding(1) var<storage, read_write> B : array<u32>;
@@ -208,7 +209,7 @@ fn painted(piece : u32, flat : vec2<f32>) -> Spot {
   out.sur = sample(0u, 2u, under);
   let trims = 10u + 6u * B[3];
   for (var k = 0u; k < B[4]; k = k + 1u) {
-    let t = trims + 13u * k;
+    let t = trims + 14u * k;
     if (B[t] != piece) { continue; }
     let kind = B[t + 1u]; let offset = m(t + 2u); let wide = m(t + 3u); let across = m(t + 4u); let cloth = B[t + 8u]; let metres = m(t + 9u); let cutoff = f32(B[t + 10u]) / 1000.0;
     var uv : vec2<f32>; var a = vec2<f32>(1.0, 0.0); var b = vec2<f32>(0.0, 1.0);
@@ -241,7 +242,7 @@ fn painted(piece : u32, flat : vec2<f32>) -> Spot {
     if (cutoff > 0.0) {
       if (c.a < cutoff) { out.colour.a = 0.0; continue; }
     } else if (c.a < 0.5) { continue; }
-    out.colour = vec4<f32>(c.rgb, 1.0);
+    out.colour = vec4<f32>(select(c.rgb, srgb(clamp(linear(c.rgb) * tint, vec3<f32>(0.0), vec3<f32>(1.0))), B[t + 13u] == 1u), 1.0);
     out.nor = upright(sample(cloth, 1u, uv).xyz * 2.0 - 1.0, a, b);
     out.sur = sample(cloth, 2u, uv);
   }

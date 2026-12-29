@@ -1,6 +1,6 @@
 app std-mesh-dress [
   version: "1.0.0",
-  description: "std-mesh-dress — makes an unskinned garment (.glb) follow the skeleton of a skinned body (.glb). GLTF_DRESS { tag, body, cloth, options } takes both files as bytes; the garment already stands in the body's rest pose, and each file holds one mesh of one indexed triangle primitive. A garment point takes the weights of the nearest place on the body's surface when that place is under options.reach away and the two normals differ by under options.angle degrees; every other point is filled by averaging over the garment's own edges, options.rounds times. Points at one place (texture seams) are one point. It answers GLTF_DRESSED { tag, weights, covered, report }: per garment point four joints (the body's joint numbers) and four weights adding up to 1, and the body triangles whose three corners meet the garment within options.cover along their normals, no corner within options.margin of the garment's open edge. Or GLTF_DRESS_FAILED { tag, message }. It knows no garment and no creature. GLTF_POSE { tag, body, values, turns } poses a skinned body: values are its points then its facings, three numbers each, in the order of the file; each turn swings one joint and everything under it by angle degrees about axis through that joint's rest place, mixed by the file's own weights (linear blend skinning). No turn may lie under another, and the nodes above a turned joint are not turned at rest. It answers GLTF_POSED { tag, values, joints }, joints being every joint's posed place, or GLTF_POSE_FAILED { tag, message }; GLTF_POSED also gives shares, per point and turn how much of the point the turn moves. GLTF_UNPOSE { tag, points, skin, shares, turns, joints, width } carries points that lie on or near the posed body, a draped cloth, back to the rest pose: each takes the shares of the skin points around it, the nearer the more (1 / (distance^2 + width^2)^2, every 16th skin point, so the field has no jumps and cloth is not torn between arm and trunk), and is turned back about each joint by that share of the angle, the inverse of the skinning where the share is 0 or 1. It answers GLTF_UNPOSED { tag, points }. A nearest-triangle binding (std-mesh-ride) was measured on a cloak and tears cloth that hangs away from the skin. METHOD, researched 2026-12-29: cloth for game and film characters is draped on a relaxed pose and carried back to the bind pose (Marvelous Designer drapes on any avatar pose and re-simulates; studios simulate in A or relaxed pose and unbind by inverse skinning): docs.marvelousdesigner.com, skinning: Magnenat-Thalmann et al. 1988, linear blend skinning."
+  description: "std-mesh-dress — makes an unskinned garment (.glb) follow the skeleton of a skinned body (.glb). GLTF_DRESS { tag, body, cloth, options } takes both files as bytes; the garment already stands in the body's rest pose, and each file holds one mesh of one indexed triangle primitive. A garment point takes the weights of the nearest place on the body's surface when that place is under options.reach away and the two normals differ by under options.angle degrees; every other point is filled by averaging over the garment's own edges, options.rounds times. Points at one place (texture seams) are one point. It answers GLTF_DRESSED { tag, weights, covered, report }: per garment point four joints (the body's joint numbers) and four weights adding up to 1, and the body triangles whose three corners meet the garment within options.cover along their normals, no corner within options.margin of the garment's open edge. Or GLTF_DRESS_FAILED { tag, message }. It knows no garment and no creature. GLTF_POSE { tag, body, values, turns } poses a skinned body: values are its points then its facings, three numbers each, in the order of the file; each turn swings one joint and everything under it by angle degrees about axis through that joint's rest place, mixed by the file's own weights (linear blend skinning). No turn may lie under another, and the nodes above a turned joint are not turned at rest. It answers GLTF_POSED { tag, values, joints }, joints being every joint's posed place, or GLTF_POSE_FAILED { tag, message }. With options.hang, a list of { joint, from, to }, the garment does not take the weights of the body under it: each joint holds the heights between from and to (metres), more the deeper inside, mixed where bands meet and the nearest band alone outside them all. This is how a cloak is bound: it hangs from the shoulders and back, never from the arms, so an arm that moves leaves the cloth alone. METHOD, researched 2026-12-29: game cloaks hang from the spine and collar bones, rigidly or through their own bone chains anchored there with torso collision (std-anim-hang swings such chains), or are runtime cloth pinned to colliders that follow the skeleton: forums.unrealengine.com/t/2876168, developer.apple.com/forums/thread/831708, cryengine.com/docs (Cloth Setup). None weighs a cape on the arms. METHOD, researched 2026-12-29: cloth for game and film characters is draped on a relaxed pose and carried back to the bind pose (Marvelous Designer drapes on any avatar pose and re-simulates; studios simulate in A or relaxed pose and unbind by inverse skinning): docs.marvelousdesigner.com, skinning: Magnenat-Thalmann et al. 1988, linear blend skinning."
 ]
 ;; @capabilities "dress a skinned model, transfer skin weights to clothing, make a garment follow a skeleton, hide body triangles under clothes"
 
@@ -10,7 +10,7 @@ type DrsFall = { high : number!, low : number!, width : number!, keep : number! 
 type DrsLimb = { bones : [string]!, beside : [string]! }
 type DrsOpening = { outline : [number]!, front : number!, back : number? }
 type DrsNear = { at : number!, d2 : number! }
-type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, limbs : [DrsLimb]?, fall : DrsFall?, open : DrsOpening?, loose : number? }
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, limbs : [DrsLimb]?, fall : DrsFall?, open : DrsOpening?, loose : number?, hang : [DrsHang]? }
 type DrsSkin = { joints : [number]!, weights : [number]! }
 type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
 type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
@@ -33,6 +33,7 @@ type DrsLand = { m : Map string number!, push : [number]!, away : boolean? }
 type DrsAlong = { at : number!, x : number!, y : number!, z : number!, share : number! }
 type DrsShare = { j : number!, w : number! }
 type DrsTurn = { joint : string!, axis : { x : number!, y : number!, z : number! }!, angle : number! }
+type DrsHang = { joint : string!, from : number!, to : number! }
 type DrsPlace = { name : string!, x : number!, y : number!, z : number! }
 
 orbital MeshDressOrbital {
@@ -107,13 +108,13 @@ orbital MeshDressOrbital {
                                           (let ((e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608)))
                                             (if (or (>= @u 2147483648) (= @e 255) (= @e 0)) 0 (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608))))))))
                                       0))))))))))
-                            (emit GLTF_POSED { tag: @tag, shares: (array/flatten @share),
-                              values: (array/map (array/range 0 (array/len @v)) (fn i
+                            (emit GLTF_POSED { tag: @tag, 
+                              values: (array/map (array/map (array/range 0 (array/len @v)) (fn i
                                 (let ((n (math/mod (math/floor (/ @i 3)) @jo.count)) (c (math/mod @i 3)) (at (- @i (math/mod @i 3))) (place (< @i (* 3 @jo.count))))
                                   (array/reduce (array/range 0 (array/len @turns)) (default (array/nth @v @i) 0) (fn (sum k)
                                     (let ((part (default (array/nth (default (array/nth @share @n) []) @k) 0)) (o : [number] (default (array/nth @pivot @k) [0, 0, 0])) (row : [number] (default (array/nth (default (array/nth @moves @k) []) @c) [])))
                                       (if (<= @part 0) @sum
-                                        (+ @sum (* @part (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @row @e) 0) (- (default (array/nth @v (+ @at @e)) 0) (if @place (default (array/nth @o @e) 0) 0))))))))))))))),
+                                        (+ @sum (* @part (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @row @e) 0) (- (default (array/nth @v (+ @at @e)) 0) (if @place (default (array/nth @o @e) 0) 0))))))))))))))) (fn a (/ (math/round (* 1000000 @a)) 1000000))),
                               joints: (array/map (array/range 0 (array/len @names)) (fn j
                                 (let ((h : [number] (default (array/nth @spots @j) [0, 0, 0])))
                                   (let ((q : [number] (array/map [0, 1, 2] (fn c
@@ -122,29 +123,7 @@ orbital MeshDressOrbital {
                                               (if (default (array/nth (default (array/nth @under @k) []) @j) false)
                                                 (+ @sum (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @row @e) 0) (- (default (array/nth @h @e) 0) (default (array/nth @o @e) 0)))))))
                                                 @sum))))))))
-                                    { name: (default (array/nth @names @j) ""), x: (default (array/nth @q 0) 0), y: (default (array/nth @q 1) 0), z: (default (array/nth @q 2) 0) })))) })))))))))))
-      GLTF_UNPOSE -> idle
-        (let ((p : [number] ?points) (skin : [number] ?skin) (shares : [number] ?shares) (turns : [DrsTurn] ?turns) (joints : [DrsPlace] ?joints) (soft : number (* ?width ?width)) (tag : string ?tag))
-          (let ((kt (array/len @turns))
-                (seen : [number] (array/map (array/range 0 (math/floor (default (/ (array/len @skin) 48) 0))) (fn i (* 16 @i))))
-                (pivot : [DrsPlace] (array/map @turns (fn t (default (array/first (array/filter @joints (fn j (= @j.name @t.joint)))) { name: "", x: 0, y: 0, z: 0 })))))
-            (emit GLTF_UNPOSED { tag: @tag, points: (array/flatten (array/pmap (array/range 0 (math/floor (default (/ (array/len @p) 3) 0))) (fn c
-              (let ((x (default (array/nth @p (* 3 @c)) 0)) (y (default (array/nth @p (+ 1 (* 3 @c))) 0)) (z (default (array/nth @p (+ 2 (* 3 @c))) 0)))
-                (let ((sums : [number] (array/reduce @seen (array/map (array/range 0 (+ 1 @kt)) (fn _ 0)) (fn (sum n)
-                        (let ((dx (- @x (default (array/nth @skin (* 3 @n)) 0))) (dy (- @y (default (array/nth @skin (+ 1 (* 3 @n))) 0))) (dz (- @z (default (array/nth @skin (+ 2 (* 3 @n))) 0))))
-                          (let ((r (+ (* @dx @dx) (* @dy @dy) (* @dz @dz) @soft)))
-                            (let ((w (default (/ 1 (* @r @r)) 0)))
-                              (array/map (array/range 0 (+ 1 @kt)) (fn k (+ (default (array/nth @sum @k) 0) (if (= @k @kt) @w (* @w (default (array/nth @shares (+ @k (* @n @kt))) 0)))))))))))))
-                  (array/reduce (array/range 0 @kt) [@x, @y, @z] (fn (at k)
-                    (let ((t : DrsTurn (default (array/nth @turns @k) { joint: "", axis: { x: 0, y: 0, z: 1 }, angle: 0 })) (o : DrsPlace (default (array/nth @pivot @k) { name: "", x: 0, y: 0, z: 0 })))
-                      (let ((l (math/sqrt (+ (* @t.axis.x @t.axis.x) (* @t.axis.y @t.axis.y) (* @t.axis.z @t.axis.z))))
-                            (a (- 0 (default (/ (* (default (/ (default (array/nth @sums @k) 0) (default (array/nth @sums @kt) 0)) 0) @t.angle 3.14159265358979) 180) 0))))
-                        (let ((ux (default (/ @t.axis.x @l) 0)) (uy (default (/ @t.axis.y @l) 0)) (uz (default (/ @t.axis.z @l) 0)) (cs (math/cos @a)) (sn (math/sin @a))
-                              (vx (- (default (array/nth @at 0) 0) @o.x)) (vy (- (default (array/nth @at 1) 0) @o.y)) (vz (- (default (array/nth @at 2) 0) @o.z)))
-                          (let ((dot (* (+ (* @ux @vx) (* @uy @vy) (* @uz @vz)) (- 1 @cs))))
-                            [(+ @o.x (* @vx @cs) (* (- (* @uy @vz) (* @uz @vy)) @sn) (* @ux @dot)),
-                             (+ @o.y (* @vy @cs) (* (- (* @uz @vx) (* @ux @vz)) @sn) (* @uy @dot)),
-                             (+ @o.z (* @vz @cs) (* (- (* @ux @vy) (* @uy @vx)) @sn) (* @uz @dot))]))))))))))) })))
+                                    { name: (default (array/nth @names @j) ""), x: (/ (math/round (* 1000000 (default (array/nth @q 0) 0))) 1000000), y: (/ (math/round (* 1000000 (default (array/nth @q 1) 0))) 1000000), z: (/ (math/round (* 1000000 (default (array/nth @q 2) 0))) 1000000) })))) })))))))))))
       GLTF_DRESS -> idle
         (set @entity.tag ?tag)
         (set @entity.options ?options)
@@ -406,6 +385,23 @@ orbital MeshDressOrbital {
                       (set @entity.shapes (list (default (array/first @entity.shapes) { p: [], idx: [] })
                         { p: (array/map (array/range 0 (array/len @cloth.p)) (fn j (+ (default (array/nth @cloth.p @j) 0) (default (array/nth @moves @j) 0)))), idx: @cloth.idx }))))))
               (set @entity.err (if (> @bare 0) (str/concat "dress: " @bare " garment places got no weights; raise reach or rounds") ""))
+              ;; hang: the declared bands weigh each place by its height, whatever the body under it says
+              (when (> (array/len (default (object/get @entity.options "hang") [])) 0)
+                (let ((hang : [DrsHang] (default (object/get @entity.options "hang") []))
+                      (cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] }))
+                      (names : [string] (array/map (default (object/get (default (array/first (default (object/get (default (array/first @entity.docs) { }) "skins") [])) { joints: [] }) "joints") []) (fn n (default (object/get (default (array/nth (default (object/get (default (array/first @entity.docs) { }) "nodes") []) @n) { }) "name") "")))))
+                  (let ((strange : [DrsHang] (array/filter @hang (fn h (or (not (array/includes @names @h.joint)) (<= @h.to @h.from))))))
+                    (do
+                      (set @entity.held (array/map (array/range 0 (array/len @entity.held)) (fn v
+                        (let ((y (default (array/nth @cloth.p (+ 1 (* 3 @v))) 0)))
+                          (let ((deep : [number] (array/map @hang (fn h (math/min (- @y @h.from) (- @h.to @y))))))
+                            (let ((most (default (array/max @deep) 0)))
+                              (array/reduce (array/range 0 (array/len @hang)) {} (fn (m i)
+                                (let ((d (default (array/nth @deep @i) 0)) (h : DrsHang (default (array/nth @hang @i) { joint: "", from: 0, to: 0 })))
+                                  (let ((w (if (> @most 0) (math/max 0 @d) (if (= @d @most) 1 0)))
+                                        (key (str/concat "" (array/indexOf @names @h.joint))))
+                                    (if (<= @w 0) @m (object/set @m @key (+ @w (object/get @m @key 0))))))))))))))
+                      (set @entity.err (if (> (array/len @strange) 0) "dress: hang names a joint the body does not have, or a band with no height" ""))))))
               (emit DRS_WEIGHED { }))))
       DRS_WEIGHED -> idle when (!= @entity.err "")
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -492,14 +488,13 @@ orbital MeshDressOrbital {
 
     emits {
       GLTF_DRESSED -> external { tag : string!  points : [number]!  weights : [DrsSkin]!  covered : [number]!  opened : [number]!  report : DrsReport! }
-      GLTF_POSED -> external { tag : string!, values : [number]!, joints : [DrsPlace]!, shares : [number]! }
-      GLTF_UNPOSED -> external { tag : string!, points : [number]! }
-      GLTF_POSE_FAILED -> external { tag : string!, message : string! }
-        @description "Per garment point its place, its joints and weights, the body triangles the garment covers, and the garment's own triangles in its declared opening, all by number."
+              @description "Per garment point its place, its joints and weights, the body triangles the garment covers, and the garment's own triangles in its declared opening, all by number."
         @tier "primary"
       GLTF_DRESS_FAILED -> external { tag : string!  message : string! }
         @description "The garment could not be put on the body."
         @tier "primary"
+      GLTF_POSED -> external { tag : string!, values : [number]!, joints : [DrsPlace]! }
+      GLTF_POSE_FAILED -> external { tag : string!, message : string! }
       DRS_OPENED -> internal { }
       DRS_PLANNED -> internal { }
       DRS_READ -> internal { }
@@ -513,7 +508,6 @@ orbital MeshDressOrbital {
     listens {
       GLTF_DRESS { tag : string!  body : bytes!  cloth : bytes!  options : DrsOptions! }
       GLTF_POSE { tag : string!, body : bytes!, values : [number]!, turns : [DrsTurn]! }
-      GLTF_UNPOSE { tag : string!, points : [number]!, skin : [number]!, shares : [number]!, turns : [DrsTurn]!, joints : [DrsPlace]!, width : number! }
         @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. swing lays a limb of the garment along the body's: garment points nearer than near to the line from one bone to the next are turned about the first until their middle lies on the line, all of it up to half of near and less and less beyond. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. loose lets that many garment places which nothing reaches take the weights of the nearest place that has some; without it, or with more of them, the garment is refused. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. When follow names exactly one bone and no ease is asked, every garment point hangs on that bone, however far from the body it is, and nothing is searched: hair, a beard, a hat. depth multiplies the third axis once more, for a garment that came out too flat. tight, 0 to 1, takes that share of the air between the ease and the garment out, less and less towards reach, so that a wide garment sits closer and keeps its folds. fall lets the front of a garment hang straight instead of following the chest: between the heights low and high, as far as width to either side, what stands out in front of the straight line between its foremost places at both heights keeps only the share keep of it. limbs keeps a wide sleeve on its arm: a garment place that hangs by a tenth or more on the bones of a limb lets go of every bone but these and those beside them, by 35 hundredths completely, so that the inner and the outer wall move as one. chain hangs the garment on a row of bones from the top down, each from the height at on, which its weight reaches over soft above and below; what lies above the first keeps its own weights. open names an opening the garment was drawn with but came out closed, as an open coat does: outline is a shape seen from the front, x and y of each corner in the body's rest pose, and every garment triangle whose middle lies in it, at front or further forward, and with back no further forward than that, is answered in opened. The inner wall of a garment keeps six tenths of the ease, so that it stays under the outer one."
         @synonyms "dress a character, skin weight transfer, fit clothes to a skeleton"
     }
