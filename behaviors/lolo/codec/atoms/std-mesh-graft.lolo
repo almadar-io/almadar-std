@@ -1,0 +1,338 @@
+app std-mesh-graft [
+  version: "1.0.0",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "std-mesh-graft — gives a region of a skinned model (.glb) a new shape that was made elsewhere on the same points, and hands it back as a separate piece that joins the model without a gap, in .lolo. MESH_GRAFT { tag, points, region, triangles, body, lowest, ease, below } takes the new shape's points [x, y, z] (the region's first, then every other point, of the shape and of the things worn on it), per region point the model vertex it re-shapes, and the new shape's triangles. The new shape is scaled and placed so that the lowest share of the region's points (lowest) lies on the model's; within ease of the region's rim it passes smoothly into the model's own shape, and on the rim it is the model's. The normals of the region and of the added model points are taken over the whole model with the new region in it, those of every other point over the triangles handed in alone: a triangle the caller left out counts for nothing. Region points keep the model's joints and weights, every other point takes those of its nearest region point. Every triangle of the new shape it is given is kept: what is worn, and what of it stays, is the caller's to settle before (std-mesh-peel). The model's own triangles that go on below the rim are added, as deep as below.front in front (+z) and below.back behind, no farther than below.half from the middle plane x = 0; the change from back to front is below.turn wide around the rim's mean z. y is up. Answers MESH_GRAFTED { tag, points, normals, joints, weights, triangles, covers, below } or MESH_GRAFT_FAILED { tag, message }. Nearest points are found on the GPU through the composed std-gpu-compute. It paints no picture and knows no body and no garment."
+]
+;; @capabilities "replace part of a skinned model with a new shape, graft a reshaped region onto a rig without a seam, carry worn things onto a new shape, keep joints and weights"
+
+uses Gpu from "std/behaviors/std-gpu-compute"
+
+type GraftTie = { point : number!, at : number! }
+type GraftBelow = { front : number!, back : number!, turn : number!, half : number! }
+type GraftStrip = { distance : number!, angle : number! }
+type GraftAdded = { triangle : number!, point : number!, along : [GraftStrip]! }
+type GraftAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type GraftView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type GraftPrim = { attributes : Map string number!, indices : number?, mode : number? }
+type GraftMesh = { primitives : [GraftPrim]! }
+type GraftDoc = { accessors : [GraftAccessor]?, bufferViews : [GraftView]?, meshes : [GraftMesh]? }
+type GraftRow = { from : number!, step : number!, wide : number!, kind : number!, count : number!, many : number! }
+type GraftLow = { i : number!, y : number! }
+
+orbital MeshGraftOrbital {
+  entity MeshGraftRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] @description "The new shape's points; after placing, where they lie on the model." = []
+    region : [GraftTie] @description "Per region point, in point order, the model vertex it re-shapes." = []
+    triangles : [number] = []
+    body : bytes = ""
+    doc : GraftDoc?
+    lowest : number = 0
+    ease : number = 0
+    below : GraftBelow = { front: 0, back: 0, turn: 0, half: 0 }
+    rows : [GraftRow] @description "Where positions, indices, joints and weights lie in the file." = []
+    spots : [[number]] @description "The model's points." = []
+    corners : [number] @description "The model's triangle corners." = []
+    joints : [[number]] = []
+    weights : [[number]] = []
+    one : [number] @description "Per model point the first point at its place." = []
+    covered : [boolean] @description "Per model triangle: the new region takes its place." = []
+    rim : [number] @description "The region points that also lie on a triangle the region does not cover." = []
+    stepped : boolean @description "Whether the later rounds of the device are asked for." = false
+    nearest : [number] @description "Per point that is not the region's, its nearest region point." = []
+    err : string = ""
+  }
+
+  trait MeshGraft -> @rebindable MeshGraftRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_GRAFT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.region (array/sort ?region "point" "asc"))
+        (set @entity.triangles ?triangles)
+        (set @entity.body ?body)
+        (set @entity.lowest ?lowest)
+        (set @entity.ease ?ease)
+        (set @entity.below ?below)
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?body 20 (+ 20 (default (bytes/read-uint ?body 12 4 "le") 0)))) "") GraftDoc))
+        (emit MG_ASKED { })
+      MG_ASKED -> idle
+        (let ((n (array/len @entity.points)) (r (array/len @entity.region)))
+          (do (set @entity.err
+            (if (array/some @entity.points (fn p (or (!= (array/len @p) 3) (array/some @p (fn v (>= (math/abs @v) 1000)))))) "graft: a point is three numbers under 1000"
+            (if (= @r 0) "graft: the region is empty"
+            (if (or (> @r @n) (array/some (array/range 0 @r) (fn i (!= (object/get (default (array/nth @entity.region @i) { point: -1, at: -1 }) "point") @i)))) "graft: the region's points are the first points, each named once"
+            (if (or (!= (math/mod (array/len @entity.triangles) 3) 0) (array/some @entity.triangles (fn i (or (< @i 0) (or (>= @i @n) (!= (math/floor @i) @i)))))) "graft: the triangles do not name the points in threes"
+            (if (or (<= @entity.lowest 0) (> @entity.lowest 1)) "graft: lowest is a share above 0, at most 1"
+            (if (or (<= @entity.ease 0) (< @entity.below.front 0) (< @entity.below.back 0) (<= @entity.below.turn 0) (< @entity.below.half 0)) "graft: ease and below.turn are above 0, no other length below 0"
+            (if (or (< (bytes/length @entity.body) 28) (!= (default (bytes/read-uint @entity.body 0 4 "le") 0) 1179937895)) "graft: the body is not a .glb file"
+            (if (= @entity.doc null) "graft: the body is not a glTF document of the expected shape"
+              "")))))))))
+          (emit MG_CHECKED { })))
+      MG_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_GRAFT_FAILED { tag: @entity.tag, message: @entity.err })
+      MG_CHECKED -> idle
+        (let ((d : GraftDoc (default @entity.doc { })))
+          (let ((p : GraftPrim (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} }))
+                (as : [GraftAccessor] (default @d.accessors [])) (vs : [GraftView] (default @d.bufferViews []))
+                (bin (+ 28 (default (bytes/read-uint @entity.body 12 4 "le") 0))))
+            (do (set @entity.rows (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default @p.indices -1), (default (object/get (default @p.attributes {}) "JOINTS_0") -1), (default (object/get (default @p.attributes {}) "WEIGHTS_0") -1)] (fn i
+              (let ((a : GraftAccessor (default (array/nth @as (if (< @i 0) (array/len @as) @i)) { componentType: 0, count: 0, type: "" })))
+                (let ((v : GraftView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })) (wide (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4))) (many (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 0)))))
+                  { from: (+ @bin (default @v.byteOffset 0) (default @a.byteOffset 0)), step: (default @v.byteStride (* @wide @many)), wide: @wide, kind: (if (= @a.bufferView null) 0 @a.componentType), count: @a.count, many: @many })))))
+            (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
+              (let ((po : GraftRow (default (array/nth @entity.rows 0) @none)) (ix : GraftRow (default (array/nth @entity.rows 1) @none)) (jo : GraftRow (default (array/nth @entity.rows 2) @none)) (we : GraftRow (default (array/nth @entity.rows 3) @none)))
+                (set @entity.err
+                  (if (or (!= (default @p.mode 4) 4) (!= @po.kind 5126) (!= @po.many 3) (< @po.count 1) (!= @ix.many 1) (not (array/includes [5121, 5123, 5125] @ix.kind)) (!= (math/mod @ix.count 3) 0)) "graft: the body needs one mesh of indexed triangles with float positions"
+                  (if (or (not (array/includes [5121, 5123] @jo.kind)) (not (array/includes [5121, 5123, 5126] @we.kind)) (!= @jo.many 4) (!= @we.many 4) (!= @jo.count @po.count) (!= @we.count @po.count)) "graft: the body is not skinned with four joints and weights at every point"
+                  (if (array/some @entity.rows (fn w (> (+ @w.from (* (- @w.count 1) @w.step) (* @w.wide @w.many)) (bytes/length @entity.body)))) "graft: an accessor runs past the file"
+                    "")))))))))
+        (emit MG_PLANNED { })
+      MG_PLANNED -> idle when (!= @entity.err "")
+        (emit MESH_GRAFT_FAILED { tag: @entity.tag, message: @entity.err })
+      MG_PLANNED -> idle
+        (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) (file : bytes @entity.body))
+          (let ((po : GraftRow (default (array/nth @entity.rows 0) @none)) (ix : GraftRow (default (array/nth @entity.rows 1) @none)) (jo : GraftRow (default (array/nth @entity.rows 2) @none)) (we : GraftRow (default (array/nth @entity.rows 3) @none)))
+            (do (do
+              (set @entity.spots (array/map (array/range 0 @po.count) (fn v (array/map [0, 1, 2] (fn e
+                (let ((u (default (bytes/read-uint @file (+ @po.from (* @v @po.step) (* 4 @e)) 4 "le") 0)))
+                  (let ((s (math/floor (/ @u 2147483648))) (x (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608)))
+                    (if (= @x 255) 0 (* (- 1 (* 2 @s)) (if (= @x 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @x 127)) (+ 1 (/ @m 8388608)))))))))))))
+              (set @entity.corners (array/map (array/range 0 @ix.count) (fn i (default (bytes/read-uint @file (+ @ix.from (* @i @ix.step)) @ix.wide "le") 0))))
+              (set @entity.joints (array/map (array/range 0 @jo.count) (fn v (array/map [0, 1, 2, 3] (fn e (default (bytes/read-uint @file (+ @jo.from (* @v @jo.step) (* @jo.wide @e)) @jo.wide "le") 0))))))
+              (set @entity.weights (array/map (array/range 0 @we.count) (fn v (array/map [0, 1, 2, 3] (fn e
+                (let ((u (default (bytes/read-uint @file (+ @we.from (* @v @we.step) (* @we.wide @e)) @we.wide "le") 0)))
+                  (if (= @we.kind 5121) (/ @u 255)
+                    (if (= @we.kind 5123) (/ @u 65535)
+                      (let ((x (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608)))
+                        (if (or (>= @u 2147483648) (= @x 255) (= @x 0)) 0 (* (math/pow 2 (- @x 127)) (+ 1 (/ @m 8388608))))))))))))))
+              (set @entity.err (if (array/some @entity.corners (fn i (>= @i @po.count))) "graft: a model index is past its point count"
+                (if (array/some @entity.region (fn t (or (< @t.at 0) (or (>= @t.at @po.count) (!= (math/floor @t.at) @t.at))))) "graft: the region names no such model vertex" "")))
+              (set @entity.body (bytes/from-string ""))
+              (set @entity.rows [])
+              (emit MG_READ { }))))
+      MG_READ -> idle when (!= @entity.err "")
+        (emit MESH_GRAFT_FAILED { tag: @entity.tag, message: @entity.err })
+      MG_READ -> idle
+        (let ((keys : [string] (array/map @entity.spots (fn p (str/concat (math/round (* 100000 (default (array/nth @p 0) 0))) "," (math/round (* 100000 (default (array/nth @p 1) 0))) "," (math/round (* 100000 (default (array/nth @p 2) 0))))))) (r (array/len @entity.region)))
+          (let ((places (array/groupBy (array/range 0 (array/len @keys)) (fn i (default (array/nth @keys @i) "")))))
+            (let ((one : [number] (array/map (array/range 0 (array/len @keys)) (fn i (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) @i)))))
+              (let ((spot : [number] (array/map @entity.region (fn t (default (array/nth @one @t.at) 0)))))
+                (let ((own (array/groupBy (array/filter (array/range 0 (/ (array/len @entity.triangles) 3)) (fn t (array/every [0, 1, 2] (fn e (< (default (array/nth @entity.triangles (+ (* 3 @t) @e)) 0) @r))))) (fn t
+                        (let ((a (default (array/nth @spot (default (array/nth @entity.triangles (* 3 @t)) 0)) 0)) (b (default (array/nth @spot (default (array/nth @entity.triangles (+ 1 (* 3 @t))) 0)) 0)) (c (default (array/nth @spot (default (array/nth @entity.triangles (+ 2 (* 3 @t))) 0)) 0)))
+                          (str/concat (math/min @a @b @c) "," (- (- (+ @a @b @c) (math/min @a @b @c)) (math/max @a @b @c)) "," (math/max @a @b @c)))))))
+                  (let ((covered : [boolean] (array/map (array/range 0 (/ (array/len @entity.corners) 3)) (fn t
+                          (let ((a (default (array/nth @one (default (array/nth @entity.corners (* 3 @t)) 0)) 0)) (b (default (array/nth @one (default (array/nth @entity.corners (+ 1 (* 3 @t))) 0)) 0)) (c (default (array/nth @one (default (array/nth @entity.corners (+ 2 (* 3 @t))) 0)) 0)))
+                            (!= (object/get @own (str/concat (math/min @a @b @c) "," (- (- (+ @a @b @c) (math/min @a @b @c)) (math/max @a @b @c)) "," (math/max @a @b @c))) null))))))
+                    (let ((used (array/groupBy (array/filter (array/range 0 (array/len @entity.corners)) (fn i (not (default (array/nth @covered (math/floor (/ @i 3))) false)))) (fn i (str/concat "" (default (array/nth @one (default (array/nth @entity.corners @i) 0)) 0))))))
+                      (let ((rim : [number] (array/filter (array/range 0 @r) (fn i (!= (object/get @used (str/concat "" (default (array/nth @spot @i) 0))) null))))
+                            (lows : [GraftLow] (array/take (array/sort (array/map (array/range 0 @r) (fn i { i: @i, y: (default (array/nth (default (array/nth @entity.points @i) []) 1) 0) })) "y" "asc") (math/max 1 (math/round (* @r @entity.lowest))))))
+                        (let ((ca : [number] (array/map [0, 1, 2] (fn e (default (/ (array/sum (array/map @lows (fn l (default (array/nth (default (array/nth @entity.points @l.i) []) @e) 0)))) (array/len @lows)) 0))))
+                              (cb : [number] (array/map [0, 1, 2] (fn e (default (/ (array/sum (array/map @lows (fn l (default (array/nth (default (array/nth @entity.spots (default (array/nth @spot @l.i) 0)) []) @e) 0)))) (array/len @lows)) 0)))))
+                          (let ((sd (array/sum (array/map @lows (fn l (array/sum (array/map [0, 1, 2] (fn e (let ((d (- (default (array/nth (default (array/nth @entity.points @l.i) []) @e) 0) (default (array/nth @ca @e) 0)))) (* @d @d)))))))))
+                                (sn (array/sum (array/map @lows (fn l (array/sum (array/map [0, 1, 2] (fn e (* (- (default (array/nth (default (array/nth @entity.points @l.i) []) @e) 0) (default (array/nth @ca @e) 0)) (- (default (array/nth (default (array/nth @entity.spots (default (array/nth @spot @l.i) 0)) []) @e) 0) (default (array/nth @cb @e) 0)))))))))))
+                            (let ((s (if (= @sd 0) 0 (default (/ @sn @sd) 0)))
+                                  (rims : [[number]] (array/map @rim (fn i (default (array/nth @entity.spots (default (array/nth @spot @i) 0)) [])))))
+                              (do
+                                (set @entity.err (if (= (array/len @rim) 0) "graft: the region has no rim on the model" (if (<= @s 0) "graft: the lowest points of the region give no size" "")))
+                                (set @entity.one @one)
+                                (set @entity.covered @covered)
+                                (set @entity.rim @rim)
+                                (set @entity.points (array/pmap (array/range 0 (array/len @entity.points)) (fn i
+                                  (let ((v : [number] (array/map [0, 1, 2] (fn e (+ (* @s (- (default (array/nth (default (array/nth @entity.points @i) []) @e) 0) (default (array/nth @ca @e) 0))) (default (array/nth @cb @e) 0))))))
+                                    (if (>= @i @r) @v
+                                      (let ((b : [number] (default (array/nth @entity.spots (default (array/nth @spot @i) 0)) [])))
+                                        (let ((far (array/reduce @rims 9 (fn (d q) (let ((x (- (default (array/nth @b 0) 0) (default (array/nth @q 0) 0))) (y (- (default (array/nth @b 1) 0) (default (array/nth @q 1) 0))) (z (- (default (array/nth @b 2) 0) (default (array/nth @q 2) 0))))
+                                                (math/min @d (default (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z))) 0)))))))
+                                          (let ((t (math/min 1 (default (/ @far @entity.ease) 1))))
+                                            (let ((k (* @t @t (- 3 (* 2 @t)))))
+                                              (array/map [0, 1, 2] (fn e (+ (default (array/nth @b @e) 0) (* @k (- (default (array/nth @v @e) 0) (default (array/nth @b @e) 0)))))))))))))))
+                                (emit MG_PLACED { })))))))))))))
+      MG_PLACED -> idle when (!= @entity.err "")
+        (emit MESH_GRAFT_FAILED { tag: @entity.tag, message: @entity.err })
+      MG_PLACED -> idle when (= (array/len @entity.region) (array/len @entity.points))
+        (set @entity.nearest [])
+        (emit MG_NEAR { })
+      MG_PLACED -> idle
+        (set @entity.stepped false)
+        (emit MG_OPEN { })
+      MG_OPENED -> idle
+        ;; whole millionths, so the device subtracts exactly
+        (emit MG_RUN {
+          a: (bytes/concat (array/map (array/drop @entity.points (array/len @entity.region)) (fn p (bytes/concat (array/map [0, 1, 2, 3] (fn e (default (bytes/write-uint (+ 1000000000 (math/round (* 1000000 (default (array/nth @p @e) 0)))) 4 "le") (bytes/from-string "")))))))),
+          b: (bytes/concat (array/map (array/concat [[-1000, -1000, -1000]] (array/take @entity.points (array/len @entity.region))) (fn p (bytes/concat (array/map [0, 1, 2, 3] (fn e (default (bytes/write-uint (+ 1000000000 (math/round (* 1000000 (default (array/nth @p @e) 0)))) 4 "le") (bytes/from-string "")))))))) })
+      MG_RESULT -> idle when (and (not @entity.stepped) (> (- (array/len @entity.points) (array/len @entity.region)) 8192))
+        (set @entity.stepped true)
+        (emit MG_STEP { params: (array/map (array/range 1 (math/ceil (/ (- (array/len @entity.points) (array/len @entity.region)) 8192))) (fn k (default (bytes/write-uint (* 8192 @k) 4 "le") (bytes/from-string "")))) })
+      MG_RESULT -> idle
+        (set @entity.nearest (array/map (array/range 0 (- (array/len @entity.points) (array/len @entity.region))) (fn i (default (bytes/read-uint ?data (* 4 @i) 4 "le") 0))))
+        (emit MG_NEAR { })
+        (emit MG_CLOSE { })
+      MG_FAILED -> idle
+        (emit MESH_GRAFT_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MG_CLOSE { })
+      MG_NEAR -> idle
+        (let ((r (array/len @entity.region)) (n (array/len @entity.points)))
+          (let ((spot : [number] (array/map @entity.region (fn t (default (array/nth @entity.one @t.at) 0))))
+                (rims : [[number]] (array/map @entity.rim (fn i (default (array/nth @entity.spots (default (array/nth @entity.one (object/get (default (array/nth @entity.region @i) { point: 0, at: 0 }) "at")) 0)) [])))))
+            (let ((mid : [number] (array/map [0, 1, 2] (fn e (default (/ (array/sum (array/map @rims (fn q (default (array/nth @q @e) 0)))) (array/len @rims)) 0)))))
+              (let ((more : [number] (array/filter (array/range 0 (array/len @entity.covered)) (fn t
+                      (and (not (default (array/nth @entity.covered @t) false))
+                        (let ((c : [[number]] (array/map [0, 1, 2] (fn e (default (array/nth @entity.spots (default (array/nth @entity.corners (+ (* 3 @t) @e)) 0)) [])))))
+                          (let ((fr (math/clamp (default (/ (+ (- (/ (array/sum (array/map @c (fn q (default (array/nth @q 2) 0)))) 3) (default (array/nth @mid 2) 0)) (/ @entity.below.turn 2)) @entity.below.turn) 0) 0 1)))
+                            (let ((deep (- (- (default (array/nth @mid 1) 0) @entity.below.back) (* @fr (- @entity.below.front @entity.below.back)))))
+                              (array/every @c (fn q (and (> (default (array/nth @q 1) 0) @deep) (< (math/abs (default (array/nth @q 0) 0)) @entity.below.half))))))))))))
+                (let ((uses : [number] (array/map (array/flatten (array/map @more (fn t (array/slice @entity.corners (* 3 @t) (+ 3 (* 3 @t)))))) (fn v (default (array/nth @entity.one @v) 0)))))
+                  (let ((added : [number] (array/unique @uses)))
+                    (let ((seat (array/groupBy (array/range 0 (array/len @added)) (fn i (str/concat "" (default (array/nth @added @i) 0)))))
+                          ;; the model's places whose normal is asked: the region's and the added
+                          (asked (array/groupBy (array/concat @spot @added) (fn v (str/concat "" @v))))
+                          (stands (array/groupBy (array/range 0 @r) (fn i (str/concat "" (default (array/nth @spot @i) 0)))))
+                          (also (array/groupBy @more (fn t (str/concat "" @t)))))
+                      (let ((faces : [[number]] (array/map (array/filter (array/range 0 (array/len @entity.covered)) (fn t (array/some [0, 1, 2] (fn e (!= (object/get @asked (str/concat "" (default (array/nth @entity.one (default (array/nth @entity.corners (+ (* 3 @t) @e)) 0)) 0))) null))))) (fn t
+                              (let ((v : [number] (array/map [0, 1, 2] (fn e (default (array/nth @entity.one (default (array/nth @entity.corners (+ (* 3 @t) @e)) 0)) 0)))))
+                                (let ((c : [[number]] (array/map @v (fn m (let ((i (default (array/first (default (object/get @stands (str/concat "" @m)) [])) -1))) (default (array/nth (if (< @i 0) @entity.spots @entity.points) (if (< @i 0) @m @i)) []))))))
+                                  (let ((u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth (default (array/nth @c 1) []) @e) 0) (default (array/nth (default (array/nth @c 0) []) @e) 0)))))
+                                        (w : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth (default (array/nth @c 2) []) @e) 0) (default (array/nth (default (array/nth @c 0) []) @e) 0))))))
+                                    (array/concat @v [(- (* (default (array/nth @u 1) 0) (default (array/nth @w 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @w 1) 0))),
+                                      (- (* (default (array/nth @u 2) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @w 2) 0))),
+                                      (- (* (default (array/nth @u 0) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @w 0) 0)))]))))))))
+                        (let ((around (array/groupBy (array/range 0 (* 3 (array/len @faces))) (fn i (str/concat "" (default (array/nth (default (array/nth @faces (math/floor (/ @i 3))) []) (math/mod @i 3)) 0)))))
+                              (worn (array/groupBy (array/range 0 (array/len @entity.triangles)) (fn i (str/concat "" (default (array/nth @entity.triangles @i) 0))))))
+                          (let ((turned : [[number]] (array/pmap (array/range @r @n) (fn i
+                                  (let ((ts : [[number]] (array/map (default (object/get @worn (str/concat "" @i)) []) (fn h
+                                          (let ((c : [[number]] (array/map [0, 1, 2] (fn e (default (array/nth @entity.points (default (array/nth @entity.triangles (+ (* 3 (math/floor (/ @h 3))) @e)) 0)) [])))))
+                                            (let ((u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth (default (array/nth @c 1) []) @e) 0) (default (array/nth (default (array/nth @c 0) []) @e) 0)))))
+                                                  (w : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth (default (array/nth @c 2) []) @e) 0) (default (array/nth (default (array/nth @c 0) []) @e) 0))))))
+                                              [(- (* (default (array/nth @u 1) 0) (default (array/nth @w 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @w 1) 0))),
+                                                (- (* (default (array/nth @u 2) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @w 2) 0))),
+                                                (- (* (default (array/nth @u 0) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @w 0) 0)))]))))))
+                                    (array/map [0, 1, 2] (fn e (array/sum (array/map @ts (fn f (default (array/nth @f @e) 0)))))))))))
+                            (let ((modelled : [[number]] (array/pmap (array/concat @spot @added) (fn m
+                                    (let ((ts : [number] (default (object/get @around (str/concat "" @m)) [])))
+                                      (array/map [3, 4, 5] (fn e (array/sum (array/map @ts (fn h (default (array/nth (default (array/nth @faces (math/floor (/ @h 3))) []) @e) 0)))))))))))
+                              (let ((normals : [[number]] (array/map (array/concat (array/take @modelled @r) @turned (array/drop @modelled @r)) (fn v
+                                      (let ((l (default (math/sqrt (array/sum (array/map @v (fn x (* @x @x))))) 0)))
+                                        (array/map @v (fn x (/ (math/round (* 1000000 (if (> @l 0) (default (/ @x @l) 0) 0))) 1000000)))))))
+                                    ;; per answered point the model point, or the region point, its joints come from
+                                    (from : [number] (array/concat
+                                      (array/map @entity.region (fn t @t.at))
+                                      (array/map (array/range 0 (- @n @r)) (fn i (object/get (default (array/nth @entity.region (default (array/nth @entity.nearest @i) 0)) { point: 0, at: 0 }) "at")))
+                                      @added)))
+                                (do
+                                  (emit MESH_GRAFTED { tag: @entity.tag,
+                                    points: (array/map (array/concat @entity.points (array/map @added (fn v (default (array/nth @entity.spots @v) [])))) (fn p (array/map @p (fn x (/ (math/round (* 1000000 @x)) 1000000))))),
+                                    normals: @normals,
+                                    joints: (array/map @from (fn v (default (array/nth @entity.joints @v) []))),
+                                    weights: (array/map @from (fn v (default (array/nth @entity.weights @v) []))),
+                                    triangles: (array/concat @entity.triangles
+                                      (array/map @uses (fn v (+ @n (default (array/first (default (object/get @seat (str/concat "" @v)) [])) 0))))),
+                                    covers: (array/filter (array/range 0 (array/len @entity.covered)) (fn t (or (default (array/nth @entity.covered @t) false) (!= (object/get @also (str/concat "" @t)) null)))),
+                                    below: { triangle: (/ (array/len @entity.triangles) 3), point: @n, along: (array/map @added (fn v
+                                      (let ((p : [number] (default (array/nth @entity.spots @v) [])))
+                                        { distance: (/ (math/round (* 1000000 (array/reduce @rims 9 (fn (d q) (math/min @d (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn e (let ((x (- (default (array/nth @p @e) 0) (default (array/nth @q @e) 0)))) (* @x @x)))))) 0)))))) 1000000),
+                                          angle: (/ (math/round (* 1000000 (/ (+ 1 (/ (math/atan2 (- (default (array/nth @p 0) 0) (default (array/nth @mid 0) 0)) (- (default (array/nth @p 2) 0) (default (array/nth @mid 2) 0))) 3.141592653589793)) 2))) 1000000) }))) } })
+                                  (emit MG_DONE { }))))))))))))))
+      MG_DONE -> idle
+        (set @entity.points [])
+        (set @entity.triangles [])
+        (set @entity.spots [])
+        (set @entity.corners [])
+        (set @entity.joints [])
+        (set @entity.weights [])
+        (set @entity.one [])
+        (set @entity.covered [])
+        (set @entity.nearest [])
+    }
+
+    emits {
+      MESH_GRAFTED -> external { tag : string!, points : [[number]]!, normals : [[number]]!, joints : [[number]]!, weights : [[number]]!, triangles : [number]!, covers : [number]!, below : GraftAdded! }
+        @description "The new piece: the request's points where they lie on the model, then the model's own points below the rim; per point normal, four joints and four weights; the request's triangles, then the added ones; the model triangles the piece replaces; and where the added part starts, with each added point's distance from the rim and its turn round it (0 to 1, 0.5 in front)."
+        @tier "primary"
+      MESH_GRAFT_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MG_ASKED -> internal { }
+      MG_CHECKED -> internal { }
+      MG_PLANNED -> internal { }
+      MG_READ -> internal { }
+      MG_PLACED -> internal { }
+      MG_OPEN -> internal { }
+      MG_RUN -> internal { a : bytes!, b : bytes! }
+      MG_STEP -> internal { params : [bytes]! }
+      MG_CLOSE -> internal { }
+      MG_NEAR -> internal { }
+      MG_DONE -> internal { }
+    }
+
+    listens {
+      MESH_GRAFT {
+        tag : string! @description "The caller's name for the request.",
+        points : [[number]]! @description "The new shape's points [x, y, z]: the region's first, then every other point.",
+        region : [GraftTie]! @description "Per region point: its index in points and the model vertex number it re-shapes.",
+        triangles : [number]! @description "The new shape's triangles, three point indices each.",
+        body : bytes! @description "The skinned model, a .glb; its first primitive is used.",
+        lowest : number! @description "Share of the region's lowest points that give scale and place.",
+        ease : number! @description "Distance from the rim over which the model's shape passes into the new one.",
+        below : GraftBelow! @description "How far the model's own surface is taken on below the rim: front, back, the width of the change between them, and half the width across."
+      }
+        @description "Give a region of this skinned model the new shape."
+        @synonyms "replace part of a rigged mesh, graft a reshaped region, fit a new part onto a character, keep skin weights"
+      MG_ASKED { }
+      MG_CHECKED { }
+      MG_PLANNED { }
+      MG_READ { }
+      MG_PLACED { }
+      Gpu.GPU_OPENED -> MG_OPENED
+      MG_OPENED { }
+      Gpu.GPU_RESULT -> MG_RESULT
+      MG_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MG_FAILED
+      MG_FAILED { error : string!, kind : string! }
+      MG_NEAR { }
+      MG_DONE { }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [128, 1, 1]
+      wgsl: "
+// A: the sought points, four words each in whole millionths; B: the first sought point of this round (three words spare), then the points sought among
+// O: per sought point the nearest
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
+  let n = arrayLength(&A) / 4u; let m = arrayLength(&B) / 4u - 1u;
+  // the spare first words hold -1000, which is 0 as sent: the first round starts at 0
+  let i = B[0] + gid.x;
+  if (i >= n) { return; }
+  var best = 0u; var far = 3.4e38;
+  for (var j = 0u; j < m; j = j + 1u) {
+    let k = 4u * j + 4u;
+    let d = vec3<f32>(vec3<i32>(bitcast<i32>(A[4u * i] - B[k]), bitcast<i32>(A[4u * i + 1u] - B[k + 1u]), bitcast<i32>(A[4u * i + 2u] - B[k + 2u])));
+    let q = dot(d, d);
+    if (q < far) { far = q; best = j; }
+  }
+  O[i] = best;
+}
+"
+      readback: true
+    }
+    listens {
+      MeshGraft.MG_OPEN -> GPU_OPEN
+      MeshGraft.MG_RUN -> GPU_RUN
+      MeshGraft.MG_STEP -> GPU_STEP
+      MeshGraft.MG_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshGraftPage -> MeshGraft, Gpu
+}
