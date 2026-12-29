@@ -1,0 +1,426 @@
+{
+  "atom": "ops/atoms/std-analytics-board.lolo",
+  "trait": "AnalyticsBoxRead",
+  "note": "One read of the box from the ask to the rows, the wait between the accepted query and the poll included.",
+  "cases": [
+    {
+      "id": "the-stats-read-asks-the-box-and-fetches-no-store",
+      "steps": [
+        {
+          "trait": "AnalyticsStatsRead",
+          "from": "ready",
+          "event": "AS_READ",
+          "entity": {
+            "id": "r",
+            "phase": "idle",
+            "windowDays": 30,
+            "from": 0,
+            "to": 0,
+            "domain": "",
+            "sites": [],
+            "events": 0,
+            "error": "",
+            "readFrom": 0,
+            "readTo": 0,
+            "readStart": 0,
+            "readDomain": ""
+          },
+          "payload": {
+            "from": 200,
+            "to": 300,
+            "readFrom": 100,
+            "domain": ""
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "readStart": 200
+            },
+            "emits": [
+              {
+                "event": "AS_ROWS_ASK",
+                "payload": {
+                  "from": 100,
+                  "to": 300,
+                  "limit": 30000
+                }
+              },
+              {
+                "event": "AB_ASK"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-read-asks-the-box-for-the-window",
+      "steps": [
+        {
+          "trait": "AnalyticsBoxRead",
+          "from": "ready",
+          "event": "AB_READ",
+          "entity": {
+            "id": "r",
+            "limit": 0
+          },
+          "payload": {
+            "from": 100,
+            "to": 300,
+            "limit": 2
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AB_ASK",
+                "payload": {
+                  "box": "remote",
+                  "kind": "query",
+                  "database": "analytics",
+                  "sql": "SELECT \"id\", \"ts\", \"name\", \"domain\", \"path\", \"referrer\", \"visitorId\", \"country\" FROM \"analyticsEvents\" WHERE \"ts\" >= 100 AND \"ts\" <= 300 ORDER BY \"ts\" LIMIT 3"
+                }
+              }
+            ],
+            "entity": {
+              "limit": 2
+            }
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-accepted-query-waits",
+      "note": "The box accepts the query (202), so the board waits before it polls.",
+      "steps": [
+        {
+          "trait": "AnalyticsBox",
+          "from": "idle",
+          "event": "DBB_REPLIED",
+          "entity": {
+            "id": "b",
+            "ask": {
+              "box": "remote",
+              "kind": "query",
+              "database": "analytics",
+              "table": "",
+              "schema": "",
+              "sql": "SELECT 1",
+              "limit": 0,
+              "offset": 0
+            },
+            "waiting": null,
+            "job": "",
+            "inFlight": true,
+            "polling": false
+          },
+          "payload": {
+            "status": 202,
+            "body": "{\"job\":\"j1\"}"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_WAIT",
+                "payload": {
+                  "delayMs": 400
+                }
+              }
+            ],
+            "neverEmits": [
+              "DBB_SHOW_DONE",
+              "DBB_SHOW_FAILED"
+            ],
+            "entity": {
+              "job": "j1",
+              "polling": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "after-the-wait-the-job-is-polled",
+      "steps": [
+        {
+          "trait": "AnalyticsBox",
+          "from": "idle",
+          "event": "DBB_ELAPSED",
+          "entity": {
+            "id": "b",
+            "ask": {
+              "box": "remote",
+              "kind": "query",
+              "database": "analytics",
+              "table": "",
+              "schema": "",
+              "sql": "SELECT 1",
+              "limit": 0,
+              "offset": 0
+            },
+            "waiting": null,
+            "job": "j1",
+            "inFlight": false,
+            "polling": true
+          },
+          "payload": {
+            "waitedMs": 400
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_SEND",
+                "payload": {
+                  "box": "remote"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-finished-job-hands-over-its-rows",
+      "steps": [
+        {
+          "trait": "AnalyticsBox",
+          "from": "idle",
+          "event": "DBB_REPLIED",
+          "entity": {
+            "id": "b",
+            "ask": {
+              "box": "remote",
+              "kind": "query",
+              "database": "analytics",
+              "table": "",
+              "schema": "",
+              "sql": "SELECT 1",
+              "limit": 0,
+              "offset": 0
+            },
+            "waiting": null,
+            "job": "j1",
+            "inFlight": true,
+            "polling": true
+          },
+          "payload": {
+            "status": 200,
+            "body": "{\"id\": \"j1\", \"kind\": \"query\", \"database\": \"analytics\", \"sql\": \"SELECT 1\", \"params\": [], \"status\": \"done\", \"error\": \"\", \"code\": \"\", \"rows\": [{\"id\": \"e1\", \"ts\": 150, \"name\": \"pageview\", \"domain\": \"almadar.io\", \"path\": \"/\", \"visitorId\": \"v1\", \"referrer\": null, \"country\": \"US\"}], \"columns\": [], \"rowCount\": 1}"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_SHOW_DONE",
+                "payload": {
+                  "rowCount": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DBB_WAIT"
+            ],
+            "entity": {
+              "polling": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-rows-reach-the-stats-without-their-null-cells",
+      "steps": [
+        {
+          "trait": "AnalyticsBoxRead",
+          "from": "ready",
+          "event": "AB_DONE",
+          "entity": {
+            "id": "r",
+            "limit": 2
+          },
+          "payload": {
+            "rows": [
+              {
+                "id": "e1",
+                "ts": 150,
+                "name": "pageview",
+                "domain": "almadar.io",
+                "path": "/",
+                "visitorId": "v1",
+                "referrer": null,
+                "country": "US"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AB_ROWS",
+                "payload": {
+                  "data": [
+                    {
+                      "id": "e1",
+                      "ts": 150,
+                      "name": "pageview",
+                      "domain": "almadar.io",
+                      "path": "/",
+                      "visitorId": "v1",
+                      "country": "US"
+                    }
+                  ],
+                  "totalCount": 1
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-empty-window-answers-no-rows",
+      "steps": [
+        {
+          "trait": "AnalyticsBoxRead",
+          "from": "ready",
+          "event": "AB_DONE",
+          "entity": {
+            "id": "r",
+            "limit": 2
+          },
+          "payload": {
+            "rows": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AB_ROWS",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "more-events-than-the-cap-are-refused-not-cut",
+      "steps": [
+        {
+          "trait": "AnalyticsBoxRead",
+          "from": "ready",
+          "event": "AB_DONE",
+          "entity": {
+            "id": "r",
+            "limit": 2
+          },
+          "payload": {
+            "rows": [
+              {
+                "id": "e1",
+                "ts": 150,
+                "name": "pageview",
+                "domain": "almadar.io",
+                "path": "/",
+                "visitorId": "v1",
+                "referrer": null,
+                "country": "US"
+              },
+              {
+                "id": "e2",
+                "ts": 150,
+                "name": "pageview",
+                "domain": "almadar.io",
+                "path": "/",
+                "visitorId": "v1",
+                "referrer": null,
+                "country": "US"
+              },
+              {
+                "id": "e3",
+                "ts": 150,
+                "name": "pageview",
+                "domain": "almadar.io",
+                "path": "/",
+                "visitorId": "v1",
+                "referrer": null,
+                "country": "US"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AB_UNREADABLE",
+                "payload": {
+                  "error": "this window and the one before it hold more than 2 events: pick a shorter window"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AB_ROWS"
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-box-read-says-why",
+      "steps": [
+        {
+          "trait": "AnalyticsBoxRead",
+          "from": "ready",
+          "event": "AB_FAILED",
+          "entity": {
+            "id": "r",
+            "limit": 2
+          },
+          "payload": {
+            "error": "the fleet key was refused"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AB_UNREADABLE",
+                "payload": {
+                  "error": "the fleet key was refused"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    }
+  ]
+}

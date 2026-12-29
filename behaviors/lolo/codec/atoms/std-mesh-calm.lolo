@@ -1,7 +1,7 @@
 app std-mesh-calm [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin or less than over metres in front of the nearest skin triangle (within 0.05 m) is pushed to over metres in front of it, so that a coarse cloth triangle does not let the skin through between its corners, and that push is averaged spread times too, never becoming less than asked. Panels sewn edge to edge need not share points: an open-edge place within 4 mm (in loose) of another open edge of the cloth is drawn back onto it afterwards, so a seam does not open. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. A second trait, MeshShows, is the check that no skin shows through: MESH_SHOWS { tag, points, triangles, skin, skinTriangles, watch, passes, over } looks at the skin triangles named in watch, each at its middle and near its corners: one shows where cloth lies within 0.06 m under it and none within 0.035 m over it. passes times the cloth triangle under such a place is lifted over metres above the skin, what shows is counted before and after. It answers MESH_SHOWN { tag, points, before, shows } or MESH_SHOWS_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
+  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over, tuck? } (with tuck above 0, a place on an open edge of the cloth that comes to lie less than 8 mm in front of the skin, or under it, is laid tuck metres under it, so a thin shell ends inside the body and shows no rim) takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin or less than over metres in front of the nearest skin triangle (within 0.05 m) is pushed to over metres in front of it, so that a coarse cloth triangle does not let the skin through between its corners, and that push is averaged spread times too, never becoming less than asked. Panels sewn edge to edge need not share points: an open-edge place within 4 mm (in loose) of another open edge of the cloth is drawn back onto it afterwards, so a seam does not open. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. A second trait, MeshShows, is the check that no skin shows through: MESH_SHOWS { tag, points, triangles, skin, skinTriangles, watch, passes, over } looks at the skin triangles named in watch, each at its middle and near its corners: one shows where cloth lies within 0.06 m under it and none within 0.035 m over it. passes times the cloth triangle under such a place is lifted over metres above the skin, what shows is counted before and after. It answers MESH_SHOWN { tag, points, before, shows } or MESH_SHOWS_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
 ]
 ;; @capabilities "smooth carried clothing, delta mush, settle clothes on another body, keep cloth out of the skin, straight front for clothing"
 
@@ -25,6 +25,7 @@ orbital MeshCalmOrbital {
     spread : int = 0
     passes : int = 0
     over : number = 0
+    tuck : number = 0
     cloth : string @description "What the kept links belong to." = ""
     own : [number] @description "The first point of each place of the cloth." = []
     seat : [number] @description "The place of each point." = []
@@ -55,6 +56,7 @@ orbital MeshCalmOrbital {
         (set @entity.spread (math/floor ?spread))
         (set @entity.passes (math/floor ?passes))
         (set @entity.over ?over)
+        (set @entity.tuck (default ?tuck 0))
         (set @entity.err
           (if (or (= (array/len ?points) 0) (!= (array/len ?points) (array/len ?loose)) (!= (math/mod (array/len ?points) 3) 0)) "calm: points and loose are as many, three numbers each"
             (if (or (!= (math/mod (array/len ?triangles) 3) 0) (= (array/len ?triangles) 0) (array/some ?triangles (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?points)))))) "calm: the cloth's triangles name its points in threes"
@@ -124,8 +126,17 @@ orbital MeshCalmOrbital {
                     (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near)),
                     (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near) (array/len @sk)),
                     (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near) (array/len @sk) (array/len @entity.skinTriangles)),
-                    (math/round (* 1000000 @entity.over)), 0, 0, 0, 0, 0]))
-              (let ((words : [number] (array/flatten [@head, @pts, @ls, @entity.starts, @entity.near, @sk, @entity.skinTriangles, @entity.welded])))
+                    (math/round (* 1000000 @entity.over)),
+                    (if (> @entity.tuck 0) (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near) (array/len @sk) (array/len @entity.skinTriangles) (array/len @entity.welded)) 0),
+                    (math/round (* 1000000 @entity.tuck)), 0, 0, 0]))
+              (let ((words : [number] (array/flatten [@head, @pts, @ls, @entity.starts, @entity.near, @sk, @entity.skinTriangles, @entity.welded,
+                    (if (> @entity.tuck 0)
+                      (let ((used (array/groupBy (array/flatten (array/map (array/range 0 (array/len @entity.triangles)) (fn i
+                                (let ((a (default (array/nth @entity.seat (default (array/nth @entity.triangles @i) 0)) 0)) (b (default (array/nth @entity.seat (default (array/nth @entity.triangles (if (= (math/mod @i 3) 2) (- @i 2) (+ @i 1))) 0)) 0)))
+                                  (if (= @a @b) [] [{ k: (str/concat (math/min @a @b) "-" (math/max @a @b)), a: @a, b: @b }])))) ) "k")))
+                        (let ((rim (array/groupBy (array/flatten (array/map (object/values @used) (fn g (if (= (array/len @g) 1) (array/flatten (array/map @g (fn e [{ v: @e.a }, { v: @e.b }]))) [])))) (fn x (str/concat "" @x.v)))))
+                          (array/map (array/range 0 @m) (fn v (if (= (object/get @rim (str/concat "" @v)) null) 0 1)))))
+                      [])])))
                 (emit CALM_RUN {
                   a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
                   b: (bytes/concat (array/map [1, 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
@@ -170,7 +181,7 @@ orbital MeshCalmOrbital {
     }
 
     listens {
-      MESH_CALM { tag : string!, points : [number]!, loose : [number]!, triangles : [number]!, skin : [number]!, skinTriangles : [number]!, rounds : number!, spread : number!, passes : number!, over : number! }
+      MESH_CALM { tag : string!, points : [number]!, loose : [number]!, triangles : [number]!, skin : [number]!, skinTriangles : [number]!, rounds : number!, spread : number!, passes : number!, over : number!, tuck : number? }
         @description "Settle carried clothing on this skin."
       Card.GPU_OPENED -> CALM_OPENED
       CALM_OPENED { }
@@ -243,6 +254,7 @@ fn under(i : u32) {
     let h = dot(p - q, n);
     let over = f32(A[10]) * 1.0e-6;
     if (h < over) { push = n * (over - h); }
+    if (A[11] != 0u && h < 0.008 && A[A[11] + i] == 1u) { push = n * (-f32(A[12]) * 1.0e-6 - h); }
   }
   SV(i, 9u, push); SV(i, 12u, push);
 }

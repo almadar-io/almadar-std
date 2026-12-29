@@ -1,7 +1,7 @@
 app std-analytics-board [
-  version: "2.0.0",
+  version: "2.1.0",
   locales: [en, ar, sl],
-  description: "std-analytics-board — the Almadar sites' traffic as one board: pageviews, unique visitors, top pages and top referrers of the last windowDays days, read from the collector's events in the box's Postgres (database analytics, table analyticsEvents). The stats are std-analytics-stats' AnalyticsStats over an AnalyticsEvent bound to AnalyticsRows, a read-only row store that answers each list by asking the box's std-db-explore hook with the fleet key (std-db-board's asking trait; the program never holds the key). It reads every stored event (the collector keeps 90 days) and the kernel takes the window; more than maxRows events is refused, never cut. The first BOARD_OPEN reads; later ones keep what is shown, and Refresh, the window and the site read again. Country from the visitor's address is by DB-IP, credited on the board.",
+  description: "std-analytics-board — the Almadar sites' traffic as one board: pageviews, unique visitors, top pages and top referrers of the last windowDays days, read from the collector's events in the box's Postgres (database analytics, table analyticsEvents). The stats are std-analytics-stats' AnalyticsStats, whose reads AnalyticsBoxRead asks of the box's std-db-explore hook with the fleet key (std-db-board's asking trait, as the Databases board does; the program never holds the key): one query of the shown window and the period before it. More than maxRows events is refused, never cut. The first BOARD_OPEN reads; later ones keep what is shown, and Refresh, the window and the site read again. Country from the visitor's address is by DB-IP, credited on the board.",
   net: { "127.0.0.1:8088": [tcp], "central.almadar.io:443": [tcp] }
 ]
 uses Stats from "std/behaviors/std-analytics-stats"
@@ -9,6 +9,7 @@ uses Db from "std/behaviors/std-db-board"
 
 type AnalyticsProps = Map string (string | number | boolean)
 type AnalyticsSite = { value : string!, label : string! }
+type AnalyticsEvents = [AnalyticsEvent]
 type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
 type Row = Map string RowCell?
 
@@ -18,7 +19,7 @@ orbital AnalyticsBoardOrbital {
     opened : boolean @description "The stats were read once since the board was loaded." = false
   }
 
-  entity AnalyticsEvent [persistent: analyticsEvents, store: AnalyticsRows] {
+  entity AnalyticsEvent [runtime] {
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
@@ -33,6 +34,11 @@ orbital AnalyticsBoardOrbital {
     visitorId : string! @description "SHA-256 of the day's salt, the client IP, the user agent and the site." @mock "a1f3c9, b27d44, a1f3c9, c90e12, d45b77"
     country : string? @description "The visitor's ISO country code, when the collector resolved one." @mock "US, DE, US, SA, FR"
     props : AnalyticsProps? @description "The event's properties."
+  }
+
+  entity AnalyticsBoxRun [runtime] {
+    id : string!
+    limit : number @description "The most events the read in flight may answer." = 0
   }
 
   trait AnalyticsBoard -> AnalyticsCollector {
@@ -102,9 +108,137 @@ orbital AnalyticsBoardOrbital {
 
   trait AnalyticsStatsRead = Stats.traits.AnalyticsStatsRead {
     config {
+      readBy: composer
       maxRows: 30000
     }
+    listens {
+      AnalyticsStats.AS_READ -> AS_READ
+      AS_READ {
+        from : number!
+        to : number!
+        readFrom : number!
+        domain : string!
+      }
+      AnalyticsBoxRead.AB_ROWS -> AS_LOADED
+      AS_LOADED {
+        data : [AnalyticsEvent]!
+        totalCount : number!
+      }
+      AnalyticsBoxRead.AB_UNREADABLE -> AS_UNREADABLE
+      AS_UNREADABLE {
+        error : string!
+        code : string
+      }
+    }
   }
+
+  trait AnalyticsBoxRead -> AnalyticsBoxRun [server] {
+    config {
+      box : "local" | "remote" = "remote"
+        @label "Box"
+        @description "The box whose database is read: the remote production box, or the local one."
+        @tier "infra"
+      database : string = "analytics"
+        @label "Database"
+        @description "The Postgres database the collector writes."
+        @tier "infra"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      AB_READ -> ready when (or (= @user.roster false) (!= @user.role "anonymous"))
+        (set @entity.limit ?limit)
+        (emit AB_ASK { box: @config.box, kind: "query", database: @config.database, table: "", schema: "", limit: 0, offset: 0, sql: (str/concat "SELECT \"id\", \"ts\", \"name\", \"domain\", \"path\", \"referrer\", \"visitorId\", \"country\" FROM \"analyticsEvents\" WHERE \"ts\" >= " ?from " AND \"ts\" <= " ?to " ORDER BY \"ts\" LIMIT " (+ ?limit 1)) })
+      AB_READ -> ready when (not (or (= @user.roster false) (!= @user.role "anonymous")))
+        (emit AB_UNREADABLE { error: "sign in to read the stats" })
+      AB_DONE -> ready when (> (array/len ?rows) @entity.limit)
+        (emit AB_UNREADABLE { error: (str/concat "this window and the one before it hold more than " @entity.limit " events: pick a shorter window") })
+      AB_DONE -> ready when (<= (array/len ?rows) @entity.limit)
+        (let ((events (as (array/map ?rows (fn r (object/filter @r (fn k v (!= @v null))))) AnalyticsEvents)))
+          (if (== @events null)
+            (emit AB_UNREADABLE { error: "the box answered an event without its required fields" })
+            (emit AB_ROWS { data: (default @events []), totalCount: (array/len ?rows) })))
+      AB_FAILED -> ready
+        (emit AB_UNREADABLE { error: ?error })
+    }
+
+    emits {
+      AB_ASK -> internal { box : string!  kind : string!  database : string!  table : string!  schema : string!  sql : string!  limit : number!  offset : number! }
+      AB_ROWS -> internal { data : [AnalyticsEvent]!  totalCount : number! }
+        @description "The box's events of the asked window, oldest first."
+      AB_UNREADABLE -> internal { error : string! }
+    }
+
+    listens {
+      AnalyticsStatsRead.AS_ROWS_ASK -> AB_READ
+      AB_READ { from : number!  to : number!  limit : number! }
+        @tier "internal"
+      AnalyticsBox.DBB_SHOW_DONE -> AB_DONE
+      AnalyticsBox.DBB_SHOW_FAILED -> AB_FAILED
+      AB_DONE { rows : [Row]! }
+        @tier "internal"
+      AB_FAILED { error : string! }
+        @tier "internal"
+    }
+  }
+
+  trait AnalyticsBox = Db.traits.DbBoard {
+    listens {
+      AnalyticsBoxRead.AB_ASK -> DBB_ASK
+      AnalyticsBoxDelay.ELAPSED -> DBB_ELAPSED
+      DBB_ASK { box : string!  kind : string!  database : string!  table : string!  schema : string!  sql : string!  limit : number!  offset : number! }
+      DBB_ELAPSED { waitedMs : number }
+      DBB_REPLIED { status : number!  body : string! }
+      DBB_UNREACHED { error : string! }
+      AnalyticsBoxLocalHttp.DBB_LOCAL_REPLIED -> DBB_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      AnalyticsBoxLocalHttp.DBB_LOCAL_FAILED -> DBB_UNREACHED with { error: ?error }
+      AnalyticsBoxRemoteHttp.DBB_REMOTE_REPLIED -> DBB_REPLIED with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      AnalyticsBoxRemoteHttp.DBB_REMOTE_FAILED -> DBB_UNREACHED with { error: ?error }
+    }
+  }
+
+  trait AnalyticsBoxLocalHttpFrame = Db.traits.DbbLocalHttpFrame {
+    listens {
+      AnalyticsBoxLocalHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+  trait AnalyticsBoxLocalHttp = Db.traits.DbbLocalHttp {
+    listens {
+      AnalyticsBox.DBB_LOCAL_SEND -> HTTP_SEND
+      AnalyticsBoxLocalHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      AnalyticsBoxLocalHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      AnalyticsBoxLocalHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+  trait AnalyticsBoxRemoteHttpFrame = Db.traits.DbbRemoteHttpFrame {
+    listens {
+      AnalyticsBoxRemoteHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+  trait AnalyticsBoxRemoteHttp = Db.traits.DbbRemoteHttp {
+    config {
+      host: "central.almadar.io"
+      port: 443
+      tls: true
+      serverName: "central.almadar.io"
+      credential: "ORB_FLEET_KEY_REMOTE"
+      credentialHeader: "x-fleet-key"
+      credentialPrefix: ""
+    }
+    listens {
+      AnalyticsBox.DBB_REMOTE_SEND -> HTTP_SEND
+      AnalyticsBoxRemoteHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      AnalyticsBoxRemoteHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      AnalyticsBoxRemoteHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+  trait AnalyticsBoxDelay = Db.traits.DbbDelay {
+    listens {
+      AnalyticsBox.DBB_WAIT -> START with { delayMs: ?delayMs }
+    }
+  }
+
   trait AnalyticsKpisModel = Stats.traits.AnalyticsKpisModel {}
 
   trait AnalyticsKpis = Stats.traits.AnalyticsKpis {}
@@ -119,7 +253,7 @@ orbital AnalyticsBoardOrbital {
   trait AnalyticsRangeModel = Stats.traits.AnalyticsRangeModel {}
   trait AnalyticsRange = Stats.traits.AnalyticsRange {}
 
-  page "/analytics-board" -> AnalyticsBoard, AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange [access: public]
+  page "/analytics-board" -> AnalyticsBoard, AnalyticsStats, AnalyticsStatsRead, AnalyticsBoxRead, AnalyticsBox, AnalyticsBoxLocalHttp, AnalyticsBoxLocalHttpFrame, AnalyticsBoxRemoteHttp, AnalyticsBoxRemoteHttpFrame, AnalyticsBoxDelay, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange [access: public]
 }
 
 orbital AnalyticsRows {

@@ -234,7 +234,13 @@ orbital AnalyticsStatsOrbital {
 
     state ready {
       INIT -> ready
-      AS_READ -> ready
+      AS_READ -> ready when (= @config.readBy "composer")
+        (set @entity.readFrom @payload.readFrom)
+        (set @entity.readTo @payload.to)
+        (set @entity.readStart @payload.from)
+        (set @entity.readDomain @payload.domain)
+        (emit AS_ROWS_ASK { from: @payload.readFrom, to: @payload.to, limit: @config.maxRows })
+      AS_READ -> ready when (= @config.readBy "store")
         (set @entity.readFrom @payload.readFrom)
         (set @entity.readTo @payload.to)
         (set @entity.readStart @payload.from)
@@ -264,6 +270,13 @@ orbital AnalyticsStatsOrbital {
     }
 
     emits {
+      AS_ROWS_ASK -> external {
+        from : number!
+        to : number!
+        limit : number!
+      }
+        @description "With readBy composer: the composer reads the events between from and to (epoch milliseconds, inclusive) and answers AS_LOADED, or AS_UNREADABLE."
+        @tier "internal"
       AS_ITEMS {
         data : [AnalyticsEvent]!
         totalCount : number!
@@ -308,6 +321,10 @@ orbital AnalyticsStatsOrbital {
     }
 
     config {
+      readBy : "store" | "composer" = "store"
+        @label "Who reads the events"
+        @description "store fetches them from AnalyticsEvent's store; composer sends AS_ROWS_ASK, and the trait wired to it answers AS_LOADED or AS_UNREADABLE."
+        @tier "infra"
       maxRows : number = 10000
         @label "Events per stats read"
         @description "Most stored events one read (the window and the period before it) may aggregate. Every count is computed over every event of the window, so a partial read would report wrong totals; a larger read is refused through ANALYTICS_STATS_FAILED."

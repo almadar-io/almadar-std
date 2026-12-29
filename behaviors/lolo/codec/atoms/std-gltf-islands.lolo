@@ -59,6 +59,11 @@ orbital GiOrbital {
     keep : [number] = []
     kept : number = 0
     err : string = ""
+    rgba : bytes @description "The colour picture a tone cut reads." = ""
+    pictureSide : int @description "Its width and height; 0 when no tone cut is asked." = 0
+    warm : number = 0
+    dark : number = 0
+    bright : number = 0
   }
 
   trait GltfIslands -> @rebindable GiRun {
@@ -72,6 +77,7 @@ orbital GiOrbital {
         (set @entity.bone "")
         (set @entity.rounds [])
         (set @entity.fill false)
+        (set @entity.pictureSide 0)
         (emit GI_OPEN { })
       GLTF_DROP_BONE -> idle
         (set @entity.tag ?tag)
@@ -79,6 +85,7 @@ orbital GiOrbital {
         (set @entity.bone ?bone)
         (set @entity.rounds [])
         (set @entity.fill false)
+        (set @entity.pictureSide 0)
         (set @entity.beyond (default ?beyond []))
         (set @entity.limb (default ?limb false))
         (emit GI_OPEN { })
@@ -91,6 +98,7 @@ orbital GiOrbital {
         (set @entity.rounds ?rounds)
         (set @entity.inside ?keep)
         (set @entity.fill false)
+        (set @entity.pictureSide 0)
         (emit GI_OPEN { })
       GLTF_FILL_ROUNDS -> idle when (< (array/len ?rounds) 1)
         (emit GLTF_ISLANDS_FAILED { tag: ?tag, message: "no round to fill" })
@@ -100,6 +108,21 @@ orbital GiOrbital {
         (set @entity.bone "")
         (set @entity.rounds ?rounds)
         (set @entity.fill true)
+        (set @entity.pictureSide 0)
+        (emit GI_OPEN { })
+      GLTF_CUT_TONE -> idle when (!= (bytes/length ?rgba) (* 4 ?side ?side))
+        (emit GLTF_ISLANDS_FAILED { tag: ?tag, message: "a tone cut needs the colour picture as raw RGBA of side by side pixels" })
+      GLTF_CUT_TONE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.bone "")
+        (set @entity.rounds [])
+        (set @entity.fill false)
+        (set @entity.rgba ?rgba)
+        (set @entity.pictureSide (math/floor ?side))
+        (set @entity.warm ?warm)
+        (set @entity.dark ?dark)
+        (set @entity.bright ?bright)
         (emit GI_OPEN { })
       GI_OPEN -> idle
         (set @entity.err "")
@@ -156,6 +179,25 @@ orbital GiOrbital {
         (emit GI_READ { })
       GI_READ -> idle when (!= @entity.err "")
         (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_READ -> idle when (and (= @entity.err "") (> @entity.pictureSide 0) (= (default (object/get (default @entity.prim.attributes {}) "TEXCOORD_0") -1) -1))
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: "a tone cut needs TEXCOORD_0 on mesh 0 primitive 0" })
+      GI_READ -> idle when (and (= @entity.err "") (> @entity.pictureSide 0))
+        (let ((acc : GiAccessor (default (array/nth (default @entity.doc.accessors []) (default (object/get (default @entity.prim.attributes {}) "TEXCOORD_0") 0)) { componentType: 0, count: 0, type: "" })))
+          (let ((view : GiBufferView (default (array/nth (default @entity.doc.bufferViews []) (default @acc.bufferView 0)) { buffer: 0, byteLength: 0 })))
+            (let ((base (+ @entity.binStart (default @view.byteOffset 0) (default @acc.byteOffset 0))) (stride (default @view.byteStride 8)) (side @entity.pictureSide))
+              (let ((uv : [number] (array/map (array/range 0 (* 2 @entity.vertCount)) (fn j (let ((u (default (bytes/read-uint @entity.data (+ @base (* (math/floor (/ @j 2)) @stride) (* 4 (math/mod @j 2))) 4 "le") 0)))
+                      (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 0) 0 (* (- 1 (* 2 @s)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))
+                (do (set @entity.tl (array/map (array/range 0 @entity.triCount) (fn t
+                  (let ((a (default (array/nth @entity.idx (* 3 @t)) 0)) (b (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0)) (c (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0)))
+                    (let ((u (/ (+ (default (array/nth @uv (* 2 @a)) 0) (default (array/nth @uv (* 2 @b)) 0) (default (array/nth @uv (* 2 @c)) 0)) 3))
+                          (v (/ (+ (default (array/nth @uv (+ 1 (* 2 @a))) 0) (default (array/nth @uv (+ 1 (* 2 @b))) 0) (default (array/nth @uv (+ 1 (* 2 @c))) 0)) 3)))
+                      (let ((at (* 4 (+ (math/max 0 (math/min (- @side 1) (math/floor (* @u @side)))) (* @side (math/max 0 (math/min (- @side 1) (math/floor (* @v @side)))))))))
+                        (let ((r (default (bytes/read-uint @entity.rgba @at 1 "le") 0)) (g (default (bytes/read-uint @entity.rgba (+ @at 1) 1 "le") 0)) (blue (default (bytes/read-uint @entity.rgba (+ @at 2) 1 "le") 0)))
+                          (let ((light (+ (* 0.3 @r) (* 0.59 @g) (* 0.11 @blue)))) (if (or (and (>= (- @r @blue) @entity.warm) (< @light @entity.bright)) (< @light @entity.dark)) 0 1)))))))))
+                (set @entity.keep [0])
+                (set @entity.kept (array/count @entity.tl (fn x (= @x 0))))
+                (set @entity.rgba (bytes/from-string ""))
+                (emit GI_RESOLVED { }))))))
       GI_READ -> idle when (and (> (array/len @entity.rounds) 0) @entity.fill)
         (set @entity.into (array/map (array/range 0 @entity.vertCount) (fn v (let ((x (/ (default (array/nth @entity.pq (* 3 @v)) 0) 100000)) (y (/ (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) 100000)) (z (/ (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0) 100000)))
           (array/findIndex @entity.rounds (fn r (let ((dx (- @x @r.x)) (dy (- @y @r.y)) (dz (- @z @r.z)))
@@ -254,6 +296,17 @@ orbital GiOrbital {
       }
         @description "Cut round pieces out of mesh 0 primitive 0: without keep the model without them, with keep the pieces alone."
         @synonyms "separate the wheels of a car, take a wheel out of a model"
+      GLTF_CUT_TONE {
+        tag : string!
+        data : bytes!
+        rgba : bytes!
+        side : number!
+        warm : number!
+        dark : number!
+        bright : number!
+      }
+        @description "Cut mesh 0 primitive 0 by its own colour: a triangle stays when the colour picture (raw RGBA, side by side, the caller decodes it) at the middle of its UVs has red over blue by warm or more and a brightness under bright, or a brightness under dark (all 0 to 255); every other one is made degenerate. A bought sculpt of hair alone keeps its brown hair and loses the light grey skin the service invented."
+        @synonyms "cut a model by colour, keep only the hair, remove invented skin"
       GLTF_FILL_ROUNDS {
         tag : string!
         data : bytes!
