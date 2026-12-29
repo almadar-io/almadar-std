@@ -7,8 +7,7 @@ app std-gltf-hard-rig [
 type HrBone = { name : string!, parent : number!, at : [number]! }
 type HrSwap = { from : string!, to : string! }
 type HrPlace = { model : number!, bone : number!, turn : [number]!, at : [number]!, scale : number!, mirror : boolean!, swap : [HrSwap]! }
-type HrTone = { name : string!, color : [number]!, metallic : number!, roughness : number!, emissive : [number]!, crease : number! }
-type HrCut = { positions : [number]!, normals : [number]!, uvs : bytes!, count : number!, bone : number!, order : [number]! }
+type HrTone = { name : string!, color : [number]!, metallic : number!, roughness : number!, emissive : [number]! }
 type HrAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
 type HrView = { byteOffset : number?, byteLength : number! }
 type HrPrim = { attributes : Map string number, indices : number?, material : number? }
@@ -28,7 +27,7 @@ type HrNode = { name : string!, translation : [number]?, children : [number]?, m
 type HrOut = { bufferView : number!, componentType : number!, count : number!, type : string!, normalized : boolean?, min : [number]?, max : [number]? }
 type HrAttributes = { POSITION : number!, NORMAL : number!, TEXCOORD_0 : number!, JOINTS_0 : number!, WEIGHTS_0 : number! }
 type HrSurface = { attributes : HrAttributes!, indices : number!, material : number! }
-type HrGroup = { name : string!, count : number!, positions : [number]!, normals : [number]!, uvs : bytes!, joints : bytes!, weights : bytes!, order : [number]! }
+type HrGroup = { name : string!, model : number!, count : number!, positions : [number]!, normals : [number]!, uvs : bytes!, joints : bytes!, weights : bytes!, order : [number]! }
 
 orbital GltfHardRigOrbital {
   entity GltfHardRigRun [runtime] {
@@ -110,16 +109,20 @@ orbital GltfHardRigOrbital {
           (let ((half : number (default (/ (array/len @v) 2) 0))
                 (named (array/flatten (array/map @places (fn q (array/map (array/filter @pieces (fn p (= @p.model @q.model))) (fn p
                   (let ((s : HrSwap (default (array/find @q.swap (fn w (= @w.from @p.name))) { from: "", to: "" })))
-                    { place: @q, piece: @p, name: (if (= @s.from "") @p.name @s.to) }))))))))
-            (let ((names : [string] (array/unique (array/map @named (fn n @n.name)))))
+                    (let ((shown : string (if (= @s.from "") @p.name @s.to)))
+                      (let ((look : HrLook (default (array/find @entity.looks (fn l (and (= @l.name @shown) (= @l.model @p.model)))) { name: "", material: {}, model: 0 })))
+                        (let ((m : HrMaterial @look.material))
+                          (let ((pbr : HrPbr (default @m.pbrMetallicRoughness {})))
+                            { place: @q, piece: @p, name: @shown, key: (if (= (default @pbr.baseColorTexture.index -1) -1) @shown (str/concat @shown "#" (default (array/nth @p.pictures (default @pbr.baseColorTexture.index 0)) -1))) }))))))))))))
+            (let ((names : [string] (array/unique (array/map @named (fn n @n.key)))))
               (let ((groups : [HrGroup] (array/map @names (fn name
-                      (let ((mine (array/filter @named (fn n (= @n.name @name)))))
+                      (let ((mine (array/filter @named (fn n (= @n.key @name)))))
                         (let ((cuts (array/map @mine (fn n
                                 (let ((q : HrPlace @n.place) (p : HrPiece @n.piece))
                                   (let ((t : [number] @q.turn) (flip (if @q.mirror -1 1)) (s @q.scale) (idx : [number] (array/range 0 @p.count)))
                                     (let ((t0 (default (array/nth @t 0) 0)) (t1 (default (array/nth @t 1) 0)) (t2 (default (array/nth @t 2) 0)) (t3 (default (array/nth @t 3) 0)) (t4 (default (array/nth @t 4) 0)) (t5 (default (array/nth @t 5) 0)) (t6 (default (array/nth @t 6) 0)) (t7 (default (array/nth @t 7) 0)) (t8 (default (array/nth @t 8) 0))
                                           (ax (default (array/nth @q.at 0) 0)) (ay (default (array/nth @q.at 1) 0)) (az (default (array/nth @q.at 2) 0)))
-                                      (let ((welded : HrCut { positions: (array/flatten (array/map @idx (fn k
+                                      { positions: (array/flatten (array/map @idx (fn k
                                           (let ((o (+ @p.pos (* 3 @k))))
                                             (let ((x (* @s (default (array/nth @v @o) 0))) (y (* @s (default (array/nth @v (+ @o 1)) 0))) (z (* @s (default (array/nth @v (+ @o 2)) 0))))
                                               [(+ @ax (* @flip (+ (* @t0 @x) (* @t3 @y) (* @t6 @z)))), (+ @ay (* @t1 @x) (* @t4 @y) (* @t7 @z)), (+ @az (* @t2 @x) (* @t5 @y) (* @t8 @z))]))))),
@@ -128,28 +131,9 @@ orbital GltfHardRigOrbital {
                                             (let ((x (default (array/nth @v @o) 0)) (y (default (array/nth @v (+ @o 1)) 0)) (z (default (array/nth @v (+ @o 2)) 0)))
                                               [(* @flip (+ (* @t0 @x) (* @t3 @y) (* @t6 @z))), (+ (* @t1 @x) (* @t4 @y) (* @t7 @z)), (+ (* @t2 @x) (* @t5 @y) (* @t8 @z))]))))),
                                         uvs: @p.uvs, count: @p.count, bone: @q.bone,
-                                        order: (if @q.mirror (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @p.order) 3) 0))) (fn f [(default (array/nth @p.order (* 3 @f)) 0), (default (array/nth @p.order (+ (* 3 @f) 2)) 0), (default (array/nth @p.order (+ (* 3 @f) 1)) 0)]))) @p.order) })
-                                        (crease : number (default (object/get (default (array/find @entity.tones (fn h (= @h.name @n.name))) { name: "", color: [], metallic: 0, roughness: 0, emissive: [], crease: 0 }) "crease") 0)))
-                                      (if (<= @crease 0) @welded
-                                        (let ((edge (math/cos (math/deg-rad @crease)))
-                                              (corners : [number] (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @welded.order) 3) 0))) (fn f
-                                                (let ((ids : [number] (array/slice @welded.order (* 3 @f) (+ 3 (* 3 @f)))))
-                                                  (let ((pt : [number] (array/flatten (array/map @ids (fn w (array/slice @welded.positions (* 3 @w) (+ 3 (* 3 @w))))))))
-                                                    (let ((ux (- (default (array/nth @pt 3) 0) (default (array/nth @pt 0) 0))) (uy (- (default (array/nth @pt 4) 0) (default (array/nth @pt 1) 0))) (uz (- (default (array/nth @pt 5) 0) (default (array/nth @pt 2) 0)))
-                                                          (wx (- (default (array/nth @pt 6) 0) (default (array/nth @pt 0) 0))) (wy (- (default (array/nth @pt 7) 0) (default (array/nth @pt 1) 0))) (wz (- (default (array/nth @pt 8) 0) (default (array/nth @pt 2) 0))))
-                                                      (let ((cx (- (* @uy @wz) (* @uz @wy))) (cy (- (* @uz @wx) (* @ux @wz))) (cz (- (* @ux @wy) (* @uy @wx))))
-                                                        (let ((long (default (math/sqrt (+ (* @cx @cx) (* @cy @cy) (* @cz @cz))) 0)))
-                                                          (let ((face : [number] [(default (/ @cx @long) 0), (default (/ @cy @long) 1), (default (/ @cz @long) 0)]))
-                                                            (array/flatten (array/map @ids (fn w
-                                                              (let ((soft : [number] (array/slice @welded.normals (* 3 @w) (+ 3 (* 3 @w)))))
-                                                                (let ((near (+ (* (default (array/nth @soft 0) 0) (default (array/nth @face 0) 0)) (* (default (array/nth @soft 1) 0) (default (array/nth @face 1) 0)) (* (default (array/nth @soft 2) 0) (default (array/nth @face 2) 0)))))
-                                                                  (if (>= @near @edge) @soft @face)))))))))))))))))
-                                          { positions: (array/flatten (array/map @welded.order (fn w (array/slice @welded.positions (* 3 @w) (+ 3 (* 3 @w)))))),
-                                            normals: @corners,
-                                            uvs: (bytes/concat (array/map @welded.order (fn w (bytes/slice @welded.uvs (* 8 @w) (+ 8 (* 8 @w)))))),
-                                            count: (array/len @welded.order), bone: @welded.bone, order: (array/range 0 (array/len @welded.order)) }))))))))))
+                                        order: (if @q.mirror (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @p.order) 3) 0))) (fn f [(default (array/nth @p.order (* 3 @f)) 0), (default (array/nth @p.order (+ (* 3 @f) 2)) 0), (default (array/nth @p.order (+ (* 3 @f) 1)) 0)]))) @p.order) })))))))
                           (let ((bases : [number] (array/map (array/range 0 (array/len @cuts)) (fn i (array/sum (array/map (array/slice @cuts 0 @i) (fn c @c.count)))))))
-                            { name: @name, count: (array/sum (array/map @cuts (fn c @c.count))),
+                            { name: (default (object/get (default (array/first @mine) { name: @name }) "name") @name), model: (default (object/get (default (object/get (default (array/first @mine) {}) "piece") {}) "model") 0), count: (array/sum (array/map @cuts (fn c @c.count))),
                               positions: (array/flatten (array/map @cuts (fn c @c.positions))),
                               normals: (array/flatten (array/map @cuts (fn c @c.normals))),
                               uvs: (bytes/concat (array/map @cuts (fn c @c.uvs))),
@@ -164,7 +148,7 @@ orbital GltfHardRigOrbital {
       HR_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (zeros : bytes (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))
               (groups : [HrGroup] @entity.groups) (bones : [HrBone] @entity.bones) (bits : [number] ?bits) (round : [number] ?rounded)
-              (noG : HrGroup { name: "", count: 0, positions: [], normals: [], uvs: (bytes/from-string ""), joints: (bytes/from-string ""), weights: (bytes/from-string ""), order: [] }))
+              (noG : HrGroup { name: "", model: 0, count: 0, positions: [], normals: [], uvs: (bytes/from-string ""), joints: (bytes/from-string ""), weights: (bytes/from-string ""), order: [] }))
           (let ((word : [bytes] (array/map @bits (fn w (default (bytes/write-uint @w 4 "le") @none))))
                 (starts : [number] (array/map (array/range 0 (array/len @groups)) (fn i (array/sum (array/map (array/slice @groups 0 @i) (fn g (* 6 @g.count))))))))
             (let ((mstart : number (array/sum (array/map @groups (fn g (* 6 @g.count))))))
@@ -192,9 +176,9 @@ orbital GltfHardRigOrbital {
                         (surfaces : [HrSurface] (array/map (array/range 0 @many) (fn i
                           { attributes: { POSITION: (* 6 @i), NORMAL: (+ (* 6 @i) 1), TEXCOORD_0: (+ (* 6 @i) 2), JOINTS_0: (+ (* 6 @i) 3), WEIGHTS_0: (+ (* 6 @i) 4) }, indices: (+ (* 6 @i) 5), material: @i })))
                         (materials : [HrMaterial] (array/map @groups (fn g
-                          (let ((look : HrLook (default (array/find @entity.looks (fn l (= @l.name @g.name))) (default (array/first @entity.looks) { name: "", material: {}, model: 0 })))
-                                (tone : HrTone (default (array/find @entity.tones (fn t (= @t.name @g.name))) { name: "", color: [], metallic: 0, roughness: 0, emissive: [], crease: 0 }))
-                                (piece : HrPiece (default (array/find @entity.pieces (fn p (= @p.model (default (object/get (default (array/find @entity.looks (fn l (= @l.name @g.name))) { name: "", material: {}, model: 0 }) "model") 0)))) { model: 0, name: "", count: 0, pos: 0, uvs: (bytes/from-string ""), order: [], pictures: [] })))
+                          (let ((look : HrLook (default (array/find @entity.looks (fn l (and (= @l.name @g.name) (= @l.model @g.model)))) (default (array/find @entity.looks (fn l (= @l.name @g.name))) { name: "", material: {}, model: 0 })))
+                                (tone : HrTone (default (array/find @entity.tones (fn t (= @t.name @g.name))) { name: "", color: [], metallic: 0, roughness: 0, emissive: [] }))
+                                (piece : HrPiece (default (array/find @entity.pieces (fn p (= @p.model @look.model))) { model: 0, name: "", count: 0, pos: 0, uvs: (bytes/from-string ""), order: [], pictures: [] })))
                             (let ((m : HrMaterial @look.material) (pics : [number] @piece.pictures))
                               (let ((pbr : HrPbr (default @m.pbrMetallicRoughness {})) (toned (!= @tone.name "")))
                                 (object/merge

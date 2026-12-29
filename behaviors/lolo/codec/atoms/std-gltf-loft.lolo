@@ -1,6 +1,6 @@
 app std-gltf-loft [
   version: "1.0.0",
-  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). A part with through above 0 lets that share of the light through, as glass does (KHR_materials_transmission; its refraction is 1.5). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. A part may say picture, the number of an entry of pictures { colour, colourMime, normal, normalMime, surface, surfaceMime } (PNG or JPEG bytes; normal in the OpenGL sense; surface in the glTF packing, red occlusion, green roughness, blue metal), with tile, the metres one repeat of the pictures covers. Such a part gets texture coordinates: one runs round the outline by the distance along it, counted from the point half way through its list so that a narrowing body skews the picture to both sides alike, the other from outline to outline by the mean distance between their points of the same number; that second one is v, or u with turn true, for a picture whose grain runs across. Each of its outlines gets its first point once more at the end, so the pictures meet without a smear. color multiplies the colour picture, metallic and roughness multiply the surface picture. Without picture the file is byte for byte what it was. It knows no object by name."
+  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). GLTF_LOFTED also lists the islands of the sheet (empty without one), each with its place and size in pixels, the pixels a metre, whether it is a cap, and the columns where a strip turns a corner of more than 35 degrees, so that std-picture-wear can paint them. With sheet (pixels) the pictured parts are not tiled but unwrapped, step 2 of an asset: every part unrolls into a strip (its longest outline by its length) and two cap islands, all at one density, packed without overlap with 4 pixels between them, the densest of 48 tries that fits; the pictures are then sheets of that size, painted for this model. A part with through above 0 lets that share of the light through, as glass does (KHR_materials_transmission; its refraction is 1.5). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. A part may say picture, the number of an entry of pictures { colour, colourMime, normal, normalMime, surface, surfaceMime } (PNG or JPEG bytes; normal in the OpenGL sense; surface in the glTF packing, red occlusion, green roughness, blue metal), with tile, the metres one repeat of the pictures covers. Such a part gets texture coordinates: one runs round the outline by the distance along it, counted from the point half way through its list so that a narrowing body skews the picture to both sides alike, the other from outline to outline by the mean distance between their points of the same number; that second one is v, or u with turn true, for a picture whose grain runs across. Each of its outlines gets its first point once more at the end, so the pictures meet without a smear. color multiplies the colour picture, metallic and roughness multiply the surface picture. Without picture the file is byte for byte what it was. It knows no object by name."
 ]
 ;; @capabilities "make a 3d model from outlines, loft, lathe, turned object, procedural glb, blade or shield mesh without a modelling tool"
 
@@ -8,6 +8,10 @@ type LoftGlow = { color : [number]!, strength : number! }
 type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]!, through : number?, picture : number?, tile : number?, turn : boolean?, glow : LoftGlow? }
 type LoftPicture = { colour : bytes!, colourMime : string!, normal : bytes!, normalMime : string!, surface : bytes!, surfaceMime : string! }
 type LoftSpan = { from : number!, count : number!, order : [number]! }
+type LoftIsland = { key : number!, w : number!, h : number!, local : [[number]]!, cols : [number]! }
+type LoftSheetIsle = { x : number!, y : number!, w : number!, h : number!, density : number!, cap : boolean!, cols : [number]! }
+type LoftSpot = { key : number!, x : number!, y : number! }
+type LoftShelf = { x : number!, y : number!, high : number!, fits : boolean!, spots : [LoftSpot]!, density : number! }
 
 orbital GltfLoftOrbital {
   entity GltfLoftRun [runtime] {
@@ -15,6 +19,9 @@ orbital GltfLoftOrbital {
     tag : string = ""
     parts : [LoftPart] = []
     pictures : [LoftPicture] = []
+    sheet : number @description "Pixels along the side of the sheet the pictured parts are unrolled onto; 0 tiles them." = 0
+    lost : boolean = false
+    isles : [LoftSheetIsle] = []
     uvs : [number] @description "Two numbers a point of every part with a picture, part after part." = []
     spans : [LoftSpan] @description "Per part its first point, its points and its triangles, counted from its own first point." = []
     err : string = ""
@@ -28,9 +35,13 @@ orbital GltfLoftOrbital {
       GLTF_LOFT -> idle
         (set @entity.tag ?tag)
         (set @entity.pictures (default ?pictures []))
+        (set @entity.sheet (default ?sheet 0))
+        (set @entity.lost false)
+        (set @entity.isles [])
         (set @entity.parts (array/map ?parts (fn p (if (= (default @p.picture -1) -1) @p
-          (object/set @p "rings" (array/map @p.rings (fn r (array/concat @r (array/slice @r 0 3)))))))))
-        (set @entity.uvs (array/flatten (array/map ?parts (fn p (if (= (default @p.picture -1) -1) []
+          (let ((shut : [[number]] (array/map @p.rings (fn r (array/concat @r (array/slice @r 0 3))))))
+            (object/set @p "rings" (if (> (default ?sheet 0) 0) (array/concat @shut [(default (array/first @shut) []), (default (array/last @shut) [])]) @shut)))))))
+        (set @entity.uvs (if (> (default ?sheet 0) 0) [] (array/flatten (array/map ?parts (fn p (if (= (default @p.picture -1) -1) []
           (let ((tile : number (default @p.tile 0.1)))
             (let ((steps : [number] (array/map (array/range 0 (array/len @p.rings)) (fn k (if (= @k 0) 0
               (let ((here : [number] (default (array/nth @p.rings @k) [])) (back : [number] (default (array/nth @p.rings (- @k 1)) [])))
@@ -42,7 +53,65 @@ orbital GltfLoftOrbital {
                     (let ((legs : [number] (array/map (array/range 0 (+ @n 1)) (fn a (if (= @a 0) 0 (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth @closed (+ (* 3 @a) @c)) 0) (default (array/nth @closed (+ (* 3 (- @a 1)) @c)) 0)) 2))))) 0))))))
                       (array/flatten (array/map (array/range 0 (+ @n 1)) (fn a
                         (let ((round : number (default (/ (- (array/sum (array/slice @legs 0 (+ @a 1))) (array/sum (array/slice @legs 0 (+ (math/floor (/ @n 2)) 1)))) @tile) 0)))
-                          (if (default @p.turn false) [@along, @round] [@round, @along]))))))))))))))))))
+                          (if (default @p.turn false) [@along, @round] [@round, @along])))))))))))))))))))
+        (when (> (default ?sheet 0) 0)
+          (let ((parts : [LoftPart] @entity.parts) (size : number (default ?sheet 0)))
+            (let ((islands : [LoftIsland] (array/flatten (array/map (array/range 0 (array/len @parts)) (fn i
+                    (let ((p : LoftPart (default (array/nth @parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] })))
+                      (if (or (= (default @p.picture -1) -1) (< (array/len @p.rings) 4)) []
+                        (let ((sides : [[number]] (array/slice @p.rings 0 (- (array/len @p.rings) 2))))
+                          (let ((n (default (/ (array/len (default (array/first @sides) [])) 3) 0)))
+                            (let ((steps : [number] (array/map (array/range 0 (array/len @sides)) (fn k (if (= @k 0) 0
+                                    (let ((X : [number] (default (array/nth @sides @k) [])) (Y : [number] (default (array/nth @sides (- @k 1)) [])))
+                                      (default (/ (array/sum (array/map (array/range 0 @n) (fn a (let ((b @a)) (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth @X (+ (* 3 @a) @c)) 0) (default (array/nth @Y (+ (* 3 @b) @c)) 0)) 2))))) 0))))) @n) 0))))))
+                                  (rounds : [[number]] (array/map @sides (fn X
+                                    (let ((Y : [number] @X))
+                                      (array/map (array/range 0 @n) (fn a (if (= @a 0) 0 (let ((b (- @a 1))) (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth @X (+ (* 3 @a) @c)) 0) (default (array/nth @Y (+ (* 3 @b) @c)) 0)) 2))))) 0))))))))))
+                              (let ((longest : [number] (default (array/nth @rounds (default (array/indexOf (array/map @rounds (fn q (array/sum @q))) (default (array/max (array/map @rounds (fn q (array/sum @q)))) 0)) 0)) [])))
+                                (let ((across : [number] (array/map (array/range 0 @n) (fn a (array/sum (array/slice @longest 0 (+ @a 1))))))
+                                      (along : [number] (array/map (array/range 0 (array/len @sides)) (fn k (array/sum (array/slice @steps 0 (+ @k 1)))))))
+                                  (array/concat
+                                    [{ key: (* 3 @i), w: (default (array/last @across) 0), h: (default (array/last @along) 0),
+                                       local: (array/flatten (array/map (array/range 0 (array/len @sides)) (fn k (array/map (array/range 0 @n) (fn a [(default (array/nth @across @a) 0), (default (array/nth @along @k) 0)]))))),
+                                       cols: (let ((X : [number] (default (array/nth @sides (default (array/indexOf (array/map @rounds (fn q (array/sum @q))) (default (array/max (array/map @rounds (fn q (array/sum @q)))) 0)) 0)) [])))
+                                         (array/map (array/filter (array/range 1 (math/max 1 (- @n 1))) (fn a
+                                           (let ((before (- @a 1)) (next (+ @a 1)))
+                                             (let ((u : [number] (array/map [0, 1, 2] (fn c (- (default (array/nth @X (+ (* 3 @a) @c)) 0) (default (array/nth @X (+ (* 3 @before) @c)) 0)))))
+                                                   (v : [number] (array/map [0, 1, 2] (fn c (- (default (array/nth @X (+ (* 3 @next) @c)) 0) (default (array/nth @X (+ (* 3 @a) @c)) 0))))))
+                                               (< (array/sum (array/map [0, 1, 2] (fn c (* (default (array/nth @u @c) 0) (default (array/nth @v @c) 0)))))
+                                                  (* 0.82 (default (math/sqrt (* (array/sum (array/map @u (fn x (* @x @x)))) (array/sum (array/map @v (fn x (* @x @x)))))) 0)))))))
+                                           (fn a (default (array/nth @across @a) 0)))) }]
+                                    (array/map [0, 1] (fn e
+                                      (let ((ring : [number] (default (array/nth @p.rings (+ (array/len @sides) @e)) [])))
+                                        (let ((low : [number] (array/map [0, 1, 2] (fn c (default (array/min (array/map (array/range 0 @n) (fn a (default (array/nth @ring (+ (* 3 @a) @c)) 0)))) 0))))
+                                              (high : [number] (array/map [0, 1, 2] (fn c (default (array/max (array/map (array/range 0 @n) (fn a (default (array/nth @ring (+ (* 3 @a) @c)) 0)))) 0)))))
+                                          (let ((span : [number] (array/map [0, 1, 2] (fn c (- (default (array/nth @high @c) 0) (default (array/nth @low @c) 0))))))
+                                            (let ((flat : number (default (array/indexOf @span (default (array/min @span) 0)) 2)))
+                                              (let ((ax (if (= @flat 0) 1 0)) (ay (if (= @flat 2) 1 2)))
+                                                { key: (+ (* 3 @i) (+ 1 @e)), cols: [], w: (default (array/nth @span @ax) 0), h: (default (array/nth @span @ay) 0),
+                                                  local: (array/map (array/range 0 @n) (fn a [(- (default (array/nth @ring (+ (* 3 @a) @ax)) 0) (default (array/nth @low @ax) 0)), (- (default (array/nth @ring (+ (* 3 @a) @ay)) 0) (default (array/nth @low @ay) 0))])) }))))))))))))))))))))
+              (let ((tall : [LoftIsland] (array/sort @islands "h" "desc"))
+                    (first : number (default (math/sqrt (default (/ (* @size @size) (math/max 0.000001 (array/sum (array/map @islands (fn q (* (math/max 0.001 @q.w) (math/max 0.001 @q.h))))))) 1)) 1)))
+                (let ((tries : [number] (array/map (array/range 0 48) (fn t (* @first (math/pow 0.95 @t))))))
+                  (let ((pack : [LoftShelf] (array/reduce @tries [] (fn done d
+                          (if (array/some @done (fn q @q.fits)) @done
+                            [(array/reduce @tall { x: 4, y: 4, high: 0, fits: true, spots: [], density: @d } (fn at q
+                              (let ((w (+ 4 (math/ceil (* @q.w @d)))) (h (+ 4 (math/ceil (* @q.h @d)))))
+                                (let ((wrap (> (+ @at.x @w) @size)))
+                                  (let ((x (if @wrap 4 @at.x)) (y (if @wrap (+ @at.y @at.high) @at.y)))
+                                    { x: (+ @x @w), y: @y, high: (math/max @h (if @wrap 0 @at.high)),
+                                      fits: (and @at.fits (<= (+ @x @w) @size) (<= (+ @y @h) @size)),
+                                      spots: (array/append @at.spots { key: @q.key, x: @x, y: @y }), density: @d })))))])))))
+                    (let ((found : LoftShelf (default (array/find @pack (fn q @q.fits)) { x: 0, y: 0, high: 0, fits: false, spots: [], density: 0 })))
+                      (do
+                        (set @entity.lost (not @found.fits))
+                        (set @entity.isles (if (not @found.fits) [] (array/map (array/sort @islands "key" "asc") (fn q
+                          (let ((at : LoftSpot (default (array/find @found.spots (fn m (= @m.key @q.key))) { key: 0, x: 0, y: 0 })))
+                            { x: @at.x, y: @at.y, w: (* @found.density @q.w), h: (* @found.density @q.h), density: @found.density, cap: (!= (default (math/mod @q.key 3) 0) 0), cols: (array/map @q.cols (fn c (* @found.density @c))) })))))
+                        (set @entity.uvs (if (not @found.fits) [] (array/flatten (array/map (array/sort @islands "key" "asc") (fn q
+                          (let ((at : LoftSpot (default (array/find @found.spots (fn m (= @m.key @q.key))) { key: 0, x: 0, y: 0 })))
+                            (array/flatten (array/map @q.local (fn v
+                              [(default (/ (+ @at.x (* @found.density (default (array/nth @v 0) 0))) @size) 0), (default (/ (+ @at.y (* @found.density (default (array/nth @v 1) 0))) @size) 0)])))))))))))))))))
         (set @entity.err (if (= (array/len @entity.parts) 0) "loft: no parts" (default (array/find (array/map @entity.parts (fn p
           (let ((n : number (array/len (default (array/first @p.rings) []))))
             (if (< (array/len @p.rings) 2) (str/concat "loft: " @p.name " needs two outlines")
@@ -50,20 +119,23 @@ orbital GltfLoftOrbital {
                 (if (array/some @p.rings (fn r (!= (array/len @r) @n))) (str/concat "loft: the outlines of " @p.name " differ in their number of points")
                   (if (> (* @n (array/len @p.rings)) 196605) (str/concat "loft: more than 65535 points in " @p.name)
                     (if (and (!= (default @p.picture -1) -1) (or (< (default @p.picture 0) 0) (>= (default @p.picture 0) (array/len @entity.pictures)) (<= (default @p.tile 0) 0))) (str/concat "loft: " @p.name " names a picture that is not there, or no tile above 0") "")))))))) (fn m (!= @m ""))) "")))
+        (when (and (= @entity.err "") @entity.lost)
+          (set @entity.err "loft: the sheet cannot hold the parts"))
         (set @entity.spans [])
         (when (= @entity.err "")
           (set @entity.spans (array/map (array/range 0 (array/len @entity.parts)) (fn i
             (let ((p : LoftPart (default (array/nth @entity.parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] })))
-              (let ((n : number (default (/ (array/len (default (array/first @p.rings) [])) 3) 0)) (r : number (array/len @p.rings)))
+              (let ((n : number (default (/ (array/len (default (array/first @p.rings) [])) 3) 0)) (rows : number (array/len @p.rings)) (extra : number (if (and (> @entity.sheet 0) (!= (default @p.picture -1) -1)) 2 0)))
+                (let ((r : number (- @rows @extra)))
                 { from: (array/sum (array/map (array/slice @entity.parts 0 @i) (fn o (/ (array/sum (array/map @o.rings (fn q (array/len @q)))) 3)))),
-                  count: (* @n @r),
+                  count: (* @n @rows),
                   order: (array/concat
                     (array/flatten (array/map (array/range 0 (- @r 1)) (fn k (array/flatten (array/map (array/range 0 @n) (fn a
                       (let ((b : number (default (math/mod (+ @a 1) @n) 0)) (at : number (* @k @n)))
                         [(+ @at @a), (+ @at @b), (+ @at (+ @n @b)), (+ @at @a), (+ @at (+ @n @b)), (+ @at (+ @n @a))])))))))
                     (array/flatten (array/map (array/range 1 (- @n 1)) (fn a
-                      (let ((at : number (* (- @r 1) @n)))
-                        [0, (+ @a 1), @a, @at, (+ @at @a), (+ @at (+ @a 1))]))))) }))))))
+                      (let ((at : number (* (- (if (> @extra 0) @rows @r) 1) @n)) (from : number (if (> @extra 0) (* @r @n) 0)))
+                        [@from, (+ @from (+ @a 1)), (+ @from @a), @at, (+ @at @a), (+ @at (+ @a 1))]))))) })))))))
         (emit LOFT_CHECKED { })
       LOFT_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_LOFT_FAILED { tag: @entity.tag, message: @entity.err })
@@ -104,7 +176,7 @@ orbital GltfLoftOrbital {
                     ",\"bufferViews\":" (json/stringify (array/map (array/range 0 (array/len @lens)) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })))
                     ",\"buffers\":[{\"byteLength\":" (bytes/length @bin) "}]}"))))
                 (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
-                  (emit GLTF_LOFTED { tag: @entity.tag, triangles: (/ (array/sum (array/map @entity.spans (fn s (array/len @s.order)))) 3),
+                  (emit GLTF_LOFTED { islands: @entity.isles, tag: @entity.tag, triangles: (/ (array/sum (array/map @entity.spans (fn s (array/len @s.order)))) 3),
                     min: (array/map @axis (fn a (default (array/min (array/map @lows (fn l (default (array/nth @l @a) 0)))) 0))),
                     max: (array/map @axis (fn a (default (array/max (array/map @highs (fn l (default (array/nth @l @a) 0)))) 0))),
                     data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) })))))))))
@@ -116,7 +188,7 @@ orbital GltfLoftOrbital {
       GLTF_LOFT_ENCODE -> external { tag : string!, values : [number]! }
         @description "For a std-f32's F32_ENCODE."
         @tier "primary"
-      GLTF_LOFTED -> external { tag : string!, data : bytes!, min : [number]!, max : [number]!, triangles : number! }
+      GLTF_LOFTED -> external { tag : string!, islands : [LoftSheetIsle]!, data : bytes!, min : [number]!, max : [number]!, triangles : number! }
         @description "The model as a .glb, and how far it reaches along each axis."
         @tier "primary"
       GLTF_LOFT_FAILED -> external { tag : string!, message : string! }
@@ -125,7 +197,7 @@ orbital GltfLoftOrbital {
     }
 
     listens {
-      GLTF_LOFT { tag : string!, parts : [LoftPart]!, pictures : [LoftPicture]? }
+      GLTF_LOFT { tag : string!, parts : [LoftPart]!, pictures : [LoftPicture]?, sheet : number? }
         @description "Make this model. color is red, green, blue and alpha, 0 to 1, linear."
         @synonyms "loft, lathe, extrude an outline, procedural mesh"
       GLTF_LOFT_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }

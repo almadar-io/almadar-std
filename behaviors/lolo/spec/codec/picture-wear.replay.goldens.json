@@ -1,0 +1,137 @@
+{
+ "atom": "codec/atoms/std-picture-wear.lolo",
+ "trait": "PictureWear",
+ "source": "The painting is GPU work judged by eye on the robot pieces; here the refusals, the words the program reads and the two passes are pinned.",
+ "cases": [
+  {
+   "id": "no island is refused",
+   "steps": [
+    {
+     "event": "PICTURE_WEAR",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "size": 8,
+      "islands": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_WEAR_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "wear: a size of 8 to 1024 pixels and at least one island"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a sheet above 1024 pixels is refused",
+   "steps": [
+    {
+     "event": "PICTURE_WEAR",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "size": 2048,
+      "islands": [
+       {
+        "x": 1,
+        "y": 2,
+        "w": 5,
+        "h": 4,
+        "density": 1000,
+        "cap": false,
+        "cols": [
+         3
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_WEAR_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "wear: a size of 8 to 1024 pixels and at least one island"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the words of the islands, the paint pass, then the row sums",
+   "steps": [
+    {
+     "event": "PICTURE_WEAR",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "size": 8,
+      "islands": [
+       {
+        "x": 1,
+        "y": 2,
+        "w": 5,
+        "h": 4,
+        "density": 1000,
+        "cap": false,
+        "cols": [
+         3
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PW_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PW_OPENED",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "PW_RUN",
+        "payload": {
+         "a": "bm9uZQ==",
+         "size": 960,
+         "b": "AAAAAAgAAAABAAAAAQAAAAIAAAAFAAAABAAAAOgDAAAAAAAADAAAAAEAAAAAAAAAAwAAAA=="
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "PW_RESULT",
+     "payload": {
+      "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PW_STEP",
+        "payload": {
+         "params": [
+          "AQAAAA=="
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

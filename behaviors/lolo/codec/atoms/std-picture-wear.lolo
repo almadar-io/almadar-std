@@ -1,0 +1,246 @@
+app std-picture-wear [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-picture-wear — paints the three pictures of one unwrapped sheet of hard parts, step 3 of an asset, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A tiling metal picture cannot know where a part ends, so games give a hard-surface model its own layout and paint it: brighter worn metal on the bevels, grooves and rivets in the normal picture so that no triangle is spent on them, dust gathered in the grooves (trim sheets and baked detail: https://polycount.com/discussion/188063 ; https://wiki.polycount.com/wiki/Normal_Map_Modeling ; glTF metallic-roughness and normal conventions: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). PICTURE_WEAR { tag, size, islands } takes the islands std-gltf-loft gives for a sheet of size by size pixels, each { x, y, w, h, density (pixels a metre), cap, cols (pixels from the left where a strip turns a sharp corner) }, and answers PICTURE_WORN { tag, colour, normal, surface } as PNG files: colour is grey metal without painted light, to be tinted by the material, normal is in the glTF sense, surface has roughness in green and metal in blue. Both ends of a strip and the rim of a cap are real edges and get a worn bevel, the two sides of a strip are its seam and get none; a strip longer than 24 mm and wider than 40 mm gets a groove 6 mm inside each end and a row of rivets. The same request paints the same pictures. PICTURE_WEAR_FAILED { tag, message } for a size outside 8 to 1024, no island, or a device or encoder that failed."
+]
+;; @capabilities "paint hard surface wear, worn bevel edges, grooves, rivets and dust onto an unwrapped sheet"
+
+type PwIsle = { x : number!, y : number!, w : number!, h : number!, density : number!, cap : boolean!, cols : [number]! }
+
+orbital PictureWearOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+  uses Png from "std/behaviors/std-png"
+
+  entity PwRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    size : number = 0
+    words : [number] = []
+    painted : bytes = ""
+    sums : bytes = ""
+    pngs : [bytes] = []
+    stepped : boolean @description "Whether the row sums are asked for." = false
+  }
+
+  trait PictureWear -> @rebindable PwRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_WEAR -> idle when (or (< ?size 8) (> ?size 1024) (= (array/len ?islands) 0))
+        (emit PICTURE_WEAR_FAILED { tag: ?tag, message: "wear: a size of 8 to 1024 pixels and at least one island" })
+      PICTURE_WEAR -> idle
+        (let ((isles : [PwIsle] ?islands) (head (+ 3 (* 9 (array/len ?islands)))))
+          (do
+            (set @entity.tag ?tag)
+            (set @entity.size ?size)
+            (set @entity.pngs [])
+            (set @entity.stepped false)
+            (set @entity.words (array/concat
+              [0, ?size, (array/len @isles)]
+              (array/flatten (array/map (array/range 0 (array/len @isles)) (fn i
+                (let ((q : PwIsle (default (array/nth @isles @i) { x: 0, y: 0, w: 0, h: 0, density: 0, cap: false, cols: [] })))
+                  [(math/round @q.x), (math/round @q.y), (math/round @q.w), (math/round @q.h), (math/round @q.density), (if @q.cap 1 0),
+                   (+ @head (array/sum (array/map (array/slice @isles 0 @i) (fn o (array/len @o.cols))))), (array/len @q.cols), 0]))))
+              (array/flatten (array/map @isles (fn q (array/map @q.cols (fn c (math/round @c))))))))
+            (emit PW_OPEN { })))
+      PW_OPENED -> idle
+        (emit PW_RUN { a: (bytes/from-string "none"), size: (math/round (+ (* 12 @entity.size @entity.size) (* 24 @entity.size))), b: (bytes/concat (array/map @entity.words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+      PW_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PW_STEP { params: [(default (bytes/write-uint 1 4 "le") (bytes/from-string ""))] })
+      PW_RESULT -> encoding
+        (let ((n (* 4 @entity.size @entity.size)))
+          (do
+            (set @entity.painted (bytes/slice ?data 0 (* 3 @n)))
+            (set @entity.sums (bytes/slice ?data (* 3 @n) (+ (* 3 @n) (* 24 @entity.size))))
+            (emit PW_CLOSE { })
+            (emit PW_ENCODE { })))
+      PW_FAILED -> idle
+        (emit PICTURE_WEAR_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PW_CLOSE { })
+    }
+
+    state encoding {
+      INIT -> encoding
+      PW_ENCODE -> encoding when (< (array/len @entity.pngs) 3)
+        (let ((n (* 4 @entity.size @entity.size)) (k (array/len @entity.pngs)) (row (* 8 @entity.size)))
+          (emit PW_PNG { tag: @entity.tag, width: @entity.size, height: @entity.size, rgba: (bytes/slice @entity.painted (* @k @n) (* (+ @k 1) @n)), sums: (bytes/slice @entity.sums (* @k @row) (* (+ @k 1) @row)) }))
+      PW_ENCODE -> idle
+        (do
+          (emit PICTURE_WORN { tag: @entity.tag, colour: (default (array/nth @entity.pngs 0) (bytes/from-string "")), normal: (default (array/nth @entity.pngs 1) (bytes/from-string "")), surface: (default (array/nth @entity.pngs 2) (bytes/from-string "")) })
+          (set @entity.painted (bytes/from-string ""))
+          (set @entity.sums (bytes/from-string ""))
+          (set @entity.pngs []))
+      PW_ENCODED -> encoding
+        (do
+          (set @entity.pngs (array/append @entity.pngs ?png))
+          (emit PW_ENCODE { }))
+      PW_REFUSED -> idle
+        (emit PICTURE_WEAR_FAILED { tag: @entity.tag, message: (str/concat "png: " ?reason) })
+    }
+
+    emits {
+      PICTURE_WORN -> external { tag : string!, colour : bytes!, normal : bytes!, surface : bytes! }
+        @description "The three painted pictures, PNG."
+        @tier "primary"
+      PICTURE_WEAR_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device or encoder failed."
+        @tier "primary"
+      PW_OPEN -> internal { }
+      PW_RUN -> internal { a : bytes!, b : bytes!, size : int! }
+      PW_STEP -> internal { params : [bytes]! }
+      PW_CLOSE -> internal { }
+      PW_ENCODE -> internal { }
+      PW_PNG -> internal { tag : string!, width : number!, height : number!, rgba : bytes!, sums : bytes! }
+    }
+
+    listens {
+      PICTURE_WEAR { tag : string!, size : number!, islands : [PwIsle]! }
+        @description "Paint the sheet with these islands."
+        @synonyms "weathering, edge wear, rivets, panel grooves, hard surface texturing"
+      Gpu.GPU_OPENED -> PW_OPENED
+      PW_OPENED { }
+      Gpu.GPU_RESULT -> PW_RESULT
+      PW_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PW_FAILED
+      PW_FAILED { error : string!, kind : string! }
+      PngWork.PNG_ENCODED -> PW_ENCODED
+      PW_ENCODED { tag : string!, png : bytes! }
+      PngWork.PNG_REFUSED -> PW_REFUSED
+      PW_REFUSED { tag : string!, reason : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// sheet wear. B: pass (0 paint, 1 row sums), size, islands, then 9 words an island (x, y, w, h in pixels, thousandths of a pixel per millimetre, kind 0 strip 1 cap, first column, columns, spare), then the columns (pixels from the island's left)
+// O: colour, normal, surface, then sum and weighted sum of the bytes of every row
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn hash(p : vec2<f32>) -> f32 { let q = bitcast<vec2<u32>>(vec2<i32>(floor(p))); var h = q.x * 374761393u + q.y * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) / 4294967295.0; }
+fn noise(p : vec2<f32>) -> f32 { let f = fract(p); let s = f * f * (3.0 - 2.0 * f); let q = floor(p);
+  return mix(mix(hash(q), hash(q + vec2<f32>(1.0, 0.0)), s.x), mix(hash(q + vec2<f32>(0.0, 1.0)), hash(q + vec2<f32>(1.0, 1.0)), s.x), s.y); }
+fn fbm(p : vec2<f32>) -> f32 { return 0.55 * noise(p) + 0.3 * noise(p * 2.7) + 0.15 * noise(p * 7.1); }
+
+struct Isle { at : vec2<f32>, size : vec2<f32>, mm : f32, cap : bool, col : u32, cols : u32 }
+struct Mark { height : f32, wear : f32, groove : f32 }
+fn isle(k : u32) -> Isle { let o = 3u + 9u * k;
+  return Isle(vec2<f32>(f32(B[o]), f32(B[o + 1u])), vec2<f32>(f32(B[o + 2u]), f32(B[o + 3u])), f32(B[o + 4u]) * 0.001, B[o + 5u] == 1u, B[o + 6u], B[o + 7u]); }
+fn line(d : f32, half : f32) -> f32 { return 1.0 - smoothstep(half * 0.6, half * 1.4, abs(d)); }
+
+// p and every length in millimetres of the model
+fn marks(q : Isle, p : vec2<f32>, ragged : f32) -> Mark {
+  let s = q.size / q.mm;
+  var out = Mark(0.0, 0.0, 0.0);
+  let bevel = 1.1 * (0.5 + 1.2 * ragged);
+  if (q.cap) {
+    let c = (p - 0.5 * s) / max(0.5 * s, vec2<f32>(0.01));
+    let r = length(c);
+    let rim = (1.0 - r) * 0.5 * min(s.x, s.y);
+    out.wear = 1.0 - smoothstep(bevel * 0.5, bevel, rim);
+    out.height = -0.5 * (1.0 - smoothstep(0.0, 1.2, rim));
+    if (min(s.x, s.y) > 24.0) { out.groove = line(rim - 0.16 * min(s.x, s.y), 0.55); }
+  } else {
+    let end = min(p.y, s.y - p.y);
+    out.wear = 1.0 - smoothstep(bevel * 0.5, bevel, end);
+    out.height = -0.5 * (1.0 - smoothstep(0.0, 1.2, end));
+    for (var k = 0u; k < q.cols; k = k + 1u) {
+      let x = f32(B[q.col + k]) / q.mm;
+      out.wear = max(out.wear, 1.0 - smoothstep(bevel * 0.3, bevel * 0.8, abs(p.x - x)));
+    }
+    if (s.y > 24.0 && s.x > 40.0) {
+      out.groove = line(end - 6.0, 0.55);
+      let pitch = s.x / max(1.0, round(s.x / 62.0));
+      let at = vec2<f32>((fract(p.x / pitch) - 0.5) * pitch, end - 11.0);
+      let r = length(at) / 1.4;
+      if (r < 1.0) { out.height = out.height + 0.7 * sqrt(1.0 - r * r); out.wear = max(out.wear, 0.6 * (1.0 - r)); }
+      else if (r < 1.5) { out.groove = max(out.groove, 0.5 * (1.5 - r) * 2.0); }
+    }
+  }
+  out.height = out.height - 0.8 * out.groove;
+  return out;
+}
+
+fn paint(i : u32) {
+  let size = B[1];
+  let at = vec2<f32>(f32(i % size), f32(i / size)) + 0.5;
+  var near = 1e9; var found = -1;
+  for (var k = 0u; k < B[2]; k = k + 1u) {
+    let q = isle(k);
+    let d = length(max(max(q.at - at, at - q.at - q.size), vec2<f32>(0.0)));
+    if (d < near) { near = d; found = i32(k); }
+  }
+  var colour = vec3<f32>(0.62, 0.62, 0.63); var nor = vec3<f32>(0.0, 0.0, 1.0); var rough = 0.55; var metal = 1.0;
+  if (found >= 0 && near <= 6.0) {
+    let q = isle(u32(found));
+    let px = clamp(at - q.at, vec2<f32>(0.0), q.size);
+    let p = px / q.mm;
+    let seed = vec2<f32>(f32(found) * 17.3, f32(found) * 5.1);
+    let grain = fbm(p / 9.0 + seed);
+    let fine = noise(p / 0.9 + seed);
+    let m = marks(q, p, noise(p / 3.0 + seed));
+    let h = 0.35;
+    let dx = marks(q, p + vec2<f32>(h, 0.0), noise(p / 3.0 + seed)).height - marks(q, p - vec2<f32>(h, 0.0), noise(p / 3.0 + seed)).height;
+    let dy = marks(q, p + vec2<f32>(0.0, h), noise(p / 3.0 + seed)).height - marks(q, p - vec2<f32>(0.0, h), noise(p / 3.0 + seed)).height;
+    let pit = (noise(p / 2.2 + seed + h) - noise(p / 2.2 + seed - h)) * 0.06;
+    nor = normalize(vec3<f32>(-dx / (2.0 * h) - pit, dy / (2.0 * h), 1.0));
+    let dust = clamp(m.groove * 0.9 + smoothstep(0.62, 0.85, fbm(p / 23.0 + seed + 31.0)) * 0.55, 0.0, 1.0);
+    colour = vec3<f32>(0.56, 0.56, 0.57) * (0.82 + 0.36 * grain) * (0.95 + 0.1 * fine);
+    colour = mix(colour, vec3<f32>(0.95, 0.93, 0.9), m.wear * (0.55 + 0.45 * fine));
+    colour = mix(colour, vec3<f32>(0.34, 0.29, 0.22), dust * 0.6);
+    rough = clamp(0.5 + 0.25 * (grain - 0.5) - 0.24 * m.wear + 0.35 * dust, 0.05, 1.0);
+    metal = 1.0 - 0.55 * dust;
+  }
+  let n = size * size;
+  O[i] = pack4x8unorm(vec4<f32>(colour, 1.0));
+  O[n + i] = pack4x8unorm(vec4<f32>(nor * 0.5 + 0.5, 1.0));
+  O[2u * n + i] = pack4x8unorm(vec4<f32>(1.0, rough, metal, 1.0));
+}
+fn summed(row : u32) {
+  let size = B[1]; var s = 0u; var t = 0u; let n = 4u * size;
+  for (var x = 0u; x < size; x = x + 1u) {
+    let w = O[row * size + x];
+    for (var c = 0u; c < 4u; c = c + 1u) {
+      let v = (w >> (8u * c)) & 255u;
+      s = s + v;
+      t = (t + (n - 4u * x - c) * v) % 65521u;
+    }
+  }
+  O[3u * size * size + 2u * row] = s;
+  O[3u * size * size + 2u * row + 1u] = t;
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  if (A[0] == 0u && B[0] == 4294967295u) { return; }
+  if (B[0] == 1u) {
+    for (var r = gid.x; r < 3u * B[1]; r = r + nw.x * 64u) { summed(r); }
+    return;
+  }
+  for (var i = gid.x; i < B[1] * B[1]; i = i + nw.x * 64u) { paint(i); }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureWear.PW_OPEN -> GPU_OPEN
+      PictureWear.PW_RUN -> GPU_RUN
+      PictureWear.PW_STEP -> GPU_STEP
+      PictureWear.PW_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  trait PngWork = Png.traits.PngDecoder {
+    listens {
+      PictureWear.PW_PNG -> PNG_ENCODE
+    }
+  }
+
+  page boot as PictureWearPage -> PictureWear, Gpu, PngWork
+}
