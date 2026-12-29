@@ -28,7 +28,7 @@ orbital NotifyOnEventOrbital {
   entity NotificationRecord [persistent: notifications] {
 
     @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (= (object/get @entity recipient) @user.id))
     @read (or (= @user.program true) (= @user.roster false) (= (object/get @entity recipient) @user.id))
     @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["recipient", "read"] }
@@ -1182,6 +1182,13 @@ orbital NotifyOnEventOrbital {
         @description "Deliver the same in-app notification to several people's inboxes."
         @synonyms "notify everyone mentioned, fan out"
         @tier "domain"
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+        @label "Step owner"
+        @description "Who this trait's steps act as: a repeat delivery rewrites the recipient's row, which only the program may do. Keep it on the boot page."
+        @tier "infra"
     }
   }
 

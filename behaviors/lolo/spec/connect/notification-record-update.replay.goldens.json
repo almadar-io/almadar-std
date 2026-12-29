@@ -1,0 +1,20 @@
+{
+ "atom": "spec/connect/notification-record-update.lolo",
+ "orbital": "NotificationRecordUpdate",
+ "trait": "Asking",
+ "note": "A NotificationRecord is changed by its recipient or by a program step; another signed-in person is refused.",
+ "cases": [
+  {"id": "another-signed-in-persons-update-is-refused", "defaults": ["Writer"], "steps": [
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"ASK_DELIVER","payload":{"message":"first"},"session":"u2","identity":{"id":"u2","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"INBOX_DELIVERED"}],"neverEmits":["INBOX_DELIVERY_FAILED"]}},
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"MARK","payload":{},"session":"u2","identity":{"id":"u2","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"ASKER_REFUSED","payload":{}}],"neverEmits":["ASKER_MARKED"]}}
+  ]},
+  {"id": "control-the-recipients-update-passes", "defaults": ["Writer"], "steps": [
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"ASK_DELIVER","payload":{"message":"first"},"session":"u2","identity":{"id":"u2","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"INBOX_DELIVERED"}],"neverEmits":["INBOX_DELIVERY_FAILED"]}},
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"MARK","payload":{},"session":"u1","identity":{"id":"u1","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"ASKER_MARKED","payload":{}}],"neverEmits":["ASKER_REFUSED"]}}
+  ]},
+  {"id": "the-program-writer-rewrites-a-row-when-another-person-asks-again", "defaults": ["Writer"], "steps": [
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"ASK_DELIVER","payload":{"message":"first"},"session":"u2","identity":{"id":"u2","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"INBOX_DELIVERED"}],"neverEmits":["INBOX_DELIVERY_FAILED"]}},
+   {"trait":"Asking","from":"idle","entity":{"id":"a"},"event":"ASK_DELIVER","payload":{"message":"again"},"session":"u2","identity":{"id":"u2","name":"U","email":"u@x","role":"member"},"expect":{"emits":[{"event":"INBOX_DELIVERED"}],"neverEmits":["INBOX_DELIVERY_FAILED"]}}
+  ]}
+ ]
+}

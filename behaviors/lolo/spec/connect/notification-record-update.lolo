@@ -1,0 +1,59 @@
+app notification-record-update [
+  version: "1.0.0",
+  description: "Fixture for the NotificationRecord update rule of std-notify-on-event: only the recipient or a program step changes a row."
+]
+uses Notify from "std/behaviors/std-notify-on-event"
+
+orbital NotificationRecordUpdate {
+  entity Asker [runtime] {
+    id : string!
+  }
+
+  entity Member [persistent: members, identity] {
+    @read (= (object/get @entity id) @user.id)
+    @create (= @user.program true)
+    @update none "Members are kept."
+    @delete none "Members are kept."
+    id : string!
+    role : "member" | "admin" = member
+  }
+
+  trait Asking -> Asker {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: button, label: "Mark read", action: MARK })
+      ASK_DELIVER -> idle
+        (emit WANT_DELIVER { recipient: "u1", message: @payload.message, dedupeKey: "k" })
+      MARK -> idle
+        (persist update NotificationRecord { id: "u1:k", read: true } { emit: { success: MARKED, failure: MARK_REFUSED } })
+      MARKED -> idle
+        (emit ASKER_MARKED { })
+      MARK_REFUSED -> idle
+        (emit ASKER_REFUSED { })
+    }
+
+    emits {
+      WANT_DELIVER -> external { recipient : string!, message : string!, dedupeKey : string! }
+      ASKER_MARKED -> external { }
+      ASKER_REFUSED -> external { }
+    }
+
+    listens {
+      ASK_DELIVER { message : string! } @description "Ask for a notification to u1."
+      MARK { } @description "Mark u1's notification read."
+      MARKED { id : string } @description "The row was written."
+      MARK_REFUSED { error : string! } @description "The row was not written."
+    }
+  }
+
+  trait Writer = Notify.traits.InboxDelivery {
+    listens {
+      Asking.WANT_DELIVER -> INBOX_DELIVER
+    }
+  }
+
+  page boot as WriterStart -> Writer
+  page "/" as AskingHome -> Asking
+}
