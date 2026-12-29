@@ -217,7 +217,7 @@ orbital MeshLayersOrbital {
         hide : number! @description "How far from an outer layer's open edge a triangle must lie to be hidden.",
         fade : number? @description "Over what way along a garment a shift of its pulled places fades out; 0.06 m when not given.",
         deepest : number? @description "The deepest crossing this removes; a deeper one is refused. 0.03 m when not given.",
-        still : boolean? @description "The outermost layer stays exactly as made and nothing is pushed out: whatever an outer layer covers more than hide from its openings is hidden wherever it stands, only the strip within hide of an opening is brought inward under it, and only there is a crossing counted or refused."
+        still : boolean? @description "The outermost layer stays exactly as made and nothing is pushed out: whatever an outer layer covers, along the facing and along four lines 45 degrees off it, more than hide from its openings is hidden wherever it stands, only the strip within hide of an opening is brought inward under it, and only there is a crossing counted or refused."
       }
         @description "Untangle these garments worn together."
         @synonyms "layer clothes, stop trousers poking through a tunic, combine garments"
@@ -440,12 +440,22 @@ fn apply(i : u32) {
   s = max(s, min(least, 0.0));
   S(i, 24u, s); SV(i, 0u, vecA(A[8] + 3u * i) + d * s);
 }
+// seen from every side: four lines tilted 45 degrees off the facing each meet the layers over too
+fn closed(p : vec3<f32>, d : vec3<f32>, h : f32, k : u32) -> bool {
+  var side = vec3<f32>(1.0, 0.0, 0.0); if (abs(d.x) > 0.9) { side = vec3<f32>(0.0, 1.0, 0.0); }
+  let u = unit(cross(d, side)); let v = cross(d, u);
+  var tilt = array<vec3<f32>, 4>(u, -u, v, -v);
+  for (var n = 0u; n < 4u; n = n + 1u) {
+    if (!cover(p, unit(d + tilt[n]), A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01).hit) { return false; }
+  }
+  return true;
+}
 fn deepAt(i : u32) {
   let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let k = layerOf(i); var deep = 0u;
   if (k + 1u < nlay()) {
     let all = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
     if (all.hit && all.t < -0.000001 && (!still() || seen(p, all.tri))) { atomicAdd(&B[5u], 1u); }
-    if (still() && all.hit && !seen(p, all.tri)) { deep = 1u; }
+    if (still() && all.hit && !seen(p, all.tri) && closed(p, d, h, k)) { deep = 1u; }
     for (var j = k + 1u; j < nlay(); j = j + 1u) {
       let at0 = A[A[10] + 4u * j + 2u];
       let under = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -h - 0.01);
