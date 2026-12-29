@@ -1,6 +1,6 @@
 app std-picture-strands [
   version: "1.0.0",
-  description: "std-picture-strands — draws the pictures of hair cards, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A game draws hair, a beard, fur or a fringe as narrow strips of mesh that all share one picture of strands. PICTURE_STRANDS { tag, width, height, seed, kinds } makes that picture: one column per kind side by side, from dense for the layer that hides the scalp to a few single strands for the outline; the strands run from the root at the top to the tip at the bottom, the same way in every column, as the hair light of the renderer needs them. A kind says how many strands it has, how wide one is as a share of its column, how far the strands gather into locks towards the tip, how much they wave how unevenly they end, and with early also how unevenly they begin, as the edge of a beard or a hairline needs it. It answers PICTURE_STRANDED { tag, width, height, colour, normal, surface } as raw 8-bit RGBA: colour is neutral grey, so that a tint gives any hair colour, darker at the root and on strands that lie deeper, with the cover in alpha, and between the strands it keeps the colour of the nearest one, so that no edge turns dark; normal is each strand as a round rod; surface holds open (red), rough (green) and metal (blue), as glTF packs them. Draw it cut out (glTF alphaMode MASK), never blended. The same request gives the same picture on every device. METHOD: strands differ in colour, depth and length, root darker than tip, dense to wispy kinds in one sheet. Sources: 80.lv tips-tricks-on-hair-for-games, 80.lv making-hair-and-beards-for-aaa-games, gamesartist.co.uk realistic-hairstyle. Pure maths with no file access; the caller stores the pictures."
+  description: "std-picture-strands — draws the pictures of hair cards, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A game draws hair, a beard, fur or a fringe as narrow strips of mesh that all share one picture of strands. PICTURE_STRANDS { tag, width, height, seed, kinds } makes that picture: one column per kind side by side, from dense for the layer that hides the scalp to a few single strands for the outline; the strands run from the root at the top to the tip at the bottom, the same way in every column, as the hair light of the renderer needs them. A kind says how many strands it has, how wide one is as a share of its column, how far the strands gather into locks towards the tip, how much they wave how unevenly they end, and with early also how unevenly they begin, as the edge of a beard or a hairline needs it. It answers PICTURE_STRANDED { tag, width, height, colour, normal, surface } as raw 8-bit RGBA: colour is neutral grey, so that a tint gives any hair colour, darker at the root and on strands that lie deeper, with the cover in alpha, and between the strands it keeps the colour of the nearest one, so that no edge turns dark; normal is each strand as a round rod that also leans a little along itself, each by another amount, so that the shine breaks from strand to strand instead of lying over a whole lock as one patch (the shift picture of Scheuermann 2004, Practical real-time hair rendering and shading); surface holds open (red), rough (green) and metal (blue), as glTF packs them. Draw it cut out (glTF alphaMode MASK), never blended. The same request gives the same picture on every device. METHOD: strands differ in colour, depth and length, root darker than tip, dense to wispy kinds in one sheet. Sources: 80.lv tips-tricks-on-hair-for-games, 80.lv making-hair-and-beards-for-aaa-games, gamesartist.co.uk realistic-hairstyle. Pure maths with no file access; the caller stores the pictures."
 ]
 ;; @capabilities "make a hair card texture, hair strands alpha texture, beard texture, fur strands picture, eyelash or fringe texture, hair normal map"
 
@@ -120,7 +120,7 @@ fn drawn(i : u32) {
   let k = 5u + 6u * kind;
   let count = B[k];
   let wide = f32(B[k + 1u]) / 1000.0; let gather = f32(B[k + 2u]) / 1000.0; let wave = f32(B[k + 3u]) / 1000.0; let ragged = f32(B[k + 4u]) / 1000.0; let early = f32(B[k + 5u]) / 1000.0;
-  var cover = 0.0; var top = -1.0; var lean = 0.0; var shade = 1.0; var gap = 1e9; var nearest = 1.0; var rough = 0.5;
+  var cover = 0.0; var top = -1.0; var lean = 0.0; var tilt = 0.0; var shade = 1.0; var gap = 1e9; var nearest = 1.0; var rough = 0.5;
   for (var s = 0u; s < count; s = s + 1u) {
     let a = dice(s, kind, 0u); let b = dice(s, kind, 1u); let c = dice(s, kind, 2u); let d = dice(s, kind, 3u); let deep = dice(s, kind, 4u);
     let ends = 1.0 - ragged * d * d;
@@ -136,12 +136,12 @@ fn drawn(i : u32) {
     let here = clamp(half - abs(off) + 0.5, 0.0, 1.0) * smoothstep(0.0, 0.25, taper) * select(1.0, smoothstep(0.0, 0.06, v - begins), early > 0.0);
     let tone = (0.7 + 0.45 * b) * mix(0.6, 1.0, deep);
     if (abs(off) - half < gap) { gap = abs(off) - half; nearest = tone; }
-    if (here > 0.4 && deep > top) { top = deep; lean = clamp(off / half, -1.0, 1.0); shade = tone; rough = 0.42 + 0.2 * a; }
+    if (here > 0.4 && deep > top) { top = deep; lean = clamp(off / half, -1.0, 1.0); tilt = 0.7 * (dice(s, kind, 5u) - 0.5) + 0.1 * sin(6.2832 * (v * (3.0 + 4.0 * a) + c)); shade = tone; rough = 0.42 + 0.2 * a; }
     cover = max(cover, here);
   }
   let tone = select(nearest, shade, top >= 0.0) * mix(0.5, 1.0, smoothstep(0.0, 0.3, v));
   let grey = pow(clamp(tone * 0.85, 0.0, 1.0), 1.0 / 2.2);
-  let n = normalize(vec3<f32>(lean * 0.75, 0.0, 1.0));
+  let n = normalize(vec3<f32>(lean * 0.75, tilt, 1.0));
   let size = w * h;
   O[i] = pack4x8unorm(vec4<f32>(grey, grey, grey, cover));
   O[size + i] = pack4x8unorm(vec4<f32>(n * 0.5 + 0.5, 1.0));
