@@ -10,7 +10,7 @@ type GrainSolid = { shape : "box" | "ball" | "post"!, x : number!, y : number!, 
 type GrainHand = { sheet : int!, u : number!, v : number!, reach : number!, from : number!, until : number!, x : number!, y : number!, z : number!, speed : number! }
 type GrainSkin = { part : string!, kind : "water" | "sand" | "rubble"!, x : number!, z : number!, w : number!, d : number!, side : int!, color : [number]!, late : [number]! }
 type GrainPull = { from : number!, vx : number!, vz : number! }
-type GrainSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame" | "none"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]!, pull : GrainPull? }
+type GrainSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame" | "none"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]!, pull : GrainPull?, bend : number? }
 type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
 type GpuPiece = { offset : int!, length : int! }
 type GrainPush = { x : number!, y : number!, z : number! }
@@ -73,7 +73,7 @@ orbital PhysicsGrainsOrbital {
                 @s.x @s.y @s.z @s.from
                 @s.wx @s.wy @s.wz (if (= @s.pull null) 0 @s.pull.from)
                 @s.hx @s.hy @s.hz @s.slack
-                0.0078125 (if (= @s.pull null) 0 @s.pull.vx) (array/indexOf ["top", "left", "corners", "frame", "none"] @s.held) @s.weight)
+                (default @s.bend 0) (if (= @s.pull null) 0 @s.pull.vx) (array/indexOf ["top", "left", "corners", "frame", "none"] @s.held) @s.weight)
               (array/concat (array/concat @s.color (list @s.stripes)) (array/concat @s.late (list (if (= @s.pull null) 0 @s.pull.vz))))))))
             (array/concat (array/flatten (array/map @config.solids (fn q (list (array/indexOf ["box", "ball", "post"] @q.shape) @q.from @q.until 0
               @q.x @q.y @q.z 0
@@ -203,7 +203,7 @@ orbital PhysicsGrainsOrbital {
         @tier "domain"
       sheets : [GrainSheet] = []
         @label "Sheets"
-        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners, at all four as an awning, or nowhere, so that it falls and lies over the solids. With pull its top edge is gripped at the second from and drawn with the speed vx vz until it has gone as far as the sheet is long, then let go. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 is color alone, 1 is color with a hem of late along its sides and foot. It hangs from the second from on, blows in the wind and lies on the solids and the ground."
+        @description "Cloth: side x side corners for a plane with as many segments less one. The corner x y z is its upper left as you face it, wx wy wz leads along its whole width and hx hy hz along its whole height, in metres. held says where it is fastened: along the top, along the left as a flag, at the two upper corners, at all four as an awning, or nowhere, so that it falls and lies over the solids. With pull its top edge is gripped at the second from and drawn with the speed vx vz until it has gone as far as the sheet is long, then let go. slack is how much of its width the fastened edge spans (1 taut, less makes folds), weight how little the wind moves it (1 is heavy cloth). It is coloured in stripes that alternate color and late along its width; 0 is color alone, 1 is color with a hem of late along its sides and foot. It hangs from the second from on, blows in the wind and lies on the solids and the ground. bend is the bending length in metres, as the textile test measures it (ASTM D1388): cloth resists folds sharper than that, however fine its corners are; without it every corner folds freely, like tissue. About 0.01 for silk, 0.02 to 0.03 for linen, more for felt; it works from three corners upward."
         @tier "domain"
       solids : [GrainSolid] = []
         @label "Solids"
@@ -412,7 +412,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     if (me.w < 0.0) { shift = select(vec3(0.0, -1.0, 0.0), shift, stands); } state[3u * n + i] = vec4(shift, state[3u * n + i].w); return;
   }
   if (phase == 5u) {
-    var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, select(r, max(r, s.size), s.kind == CLOTH), meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
+    var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, select(r, max(r, 0.0078125), s.kind == CLOTH), meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
     for (var k = 0u; k < many(4u).x; k = k + 1u) { let e = outOf(k, p, size); if (e.w > 0.0) { p = p + e.xyz * e.w; normal = e.xyz; solid = solidSpeed(k); let rel = (p - was) - solid * dt; let along = rel - e.xyz * dot(rel, e.xyz); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * e.w; p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip) * select(1.0, 0.0, s.kind == SMOKE || s.kind == SPARK); } }
     if (p.y < floor0 + size) { let deep = floor0 + size - p.y; p.y = floor0 + size; normal = vec3(0.0, 1.0, 0.0); solid = vec3(0.0); let along = vec3(p.x - was.x, 0.0, p.z - was.z); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * deep; if (s.kind <= RUBBLE || s.kind == CLOTH) { p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); } }
     // a grain that hardly moves stays where it lies, as sand does
@@ -475,7 +475,13 @@ fn cloth(i : u32, phase : u32) {
       for (var y = -2; y <= 2; y = y + 1) { for (var x = -2; x <= 2; x = x + 1) {
         let far = abs(x) + abs(y); if (far == 0 || far > 2) { continue; } let at = c + vec2(x, y); if (any(at < vec2(0)) || any(at >= vec2(m))) { continue; }
         let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = length(vec2(f32(x) * wide, f32(y) * tall)); let hold = select(select(0.12, 0.35, x != 0 && y != 0), 1.0, far == 1);
-        shift = shift - d * ((l - rest) / max(l, 1e-6) * hold * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + hold; } } shift = shift * (1.8 / all); }
+        shift = shift - d * ((l - rest) / max(l, 1e-6) * hold * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + hold; } }
+      // the bending length: corners that far apart along the threads push each other away when the cloth folds sharper (Müller et al. 2007, distance over the fold)
+      if (s.size > 0.0) { let reach = vec2(i32(round(s.size / wide)), i32(round(s.size / tall)));
+        for (var e = 0; e < 4; e = e + 1) { let step = select(vec2(0, reach.y), vec2(reach.x, 0), e < 2) * select(-1, 1, (e & 1) == 0); let at = c + step; if (max(abs(step.x), abs(step.y)) < 3 || any(at < vec2(0)) || any(at >= vec2(m))) { continue; }
+          let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = length(vec2(f32(step.x) * wide, f32(step.y) * tall)); if (l >= rest) { continue; }
+          shift = shift + d * ((rest - l) / max(l, 1e-6) * 0.25 * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + 0.25; } }
+      shift = shift * (1.8 / all); }
     state[3u * n + i] = vec4(shift, 0.0); return;
   }
   if (phase == 14u) {
