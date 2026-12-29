@@ -422,7 +422,7 @@ orbital ChatWorkspaceOrbital {
     state listing {
       INIT -> listing
         (set @entity.railDrawn false)
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
       RAIL_SET -> listing
         (set @entity.railDrawn true)
         (set @entity.channelRows (array/reduce (array/filter ?rows (fn row (not (default @row.isDirect false)))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
@@ -465,7 +465,7 @@ orbital ChatWorkspaceOrbital {
       RAIL_RETRY -> listing when @entity.railDrawn
         (emit RELOAD { })
       RAIL_RETRY -> listing
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (emit RELOAD { })
       CHANNEL_ROW -> listing
         (emit CHANNEL_PICKED { channel: (default ?row.channel ""), name: (default ?row.channelName ""), isDirect: false })
@@ -644,7 +644,7 @@ orbital ChatWorkspaceOrbital {
       INIT -> closed
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
       BROWSE_OPEN -> listing
-        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, variant: list, rows: 4 }] })
         (emit BROWSE_REQUESTED { })
       BROWSE_CLOSE -> closed
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
@@ -689,7 +689,7 @@ orbital ChatWorkspaceOrbital {
       BROWSE_FAILED -> listing
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: typography, variant: caption, color: error, className: "px-3 py-1", content: (if (validate/required ?error) (str/concat (i18n/t "couldntLoadChannelsToJoin") " — " ?error) (i18n/t "couldntLoadChannelsToJoin")) }, { type: button, variant: secondary, size: sm, label: @config.retryLabel, action: BROWSE_OPEN }] })
       BROWSE_OPEN -> listing
-        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, variant: list, rows: 4 }] })
         (emit BROWSE_REQUESTED { })
     }
 
@@ -1234,7 +1234,7 @@ orbital ChatWorkspaceOrbital {
       SHOW -> idle
         (set @entity.activeChannel ?channel)
         (set @entity.feedDrawn false)
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
       FEED_SET -> idle when (= ?channel @entity.activeChannel)
         (set @entity.feedModerator (default ?moderator false))
         (set @entity.feedDrawn true)
@@ -1264,7 +1264,7 @@ orbital ChatWorkspaceOrbital {
       FEED_RETRY -> idle when (and (validate/required @entity.activeChannel) @entity.feedDrawn)
         (emit REFRESH { channel: @entity.activeChannel, threadRootId: "" })
       FEED_RETRY -> idle when (validate/required @entity.activeChannel)
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (emit REFRESH { channel: @entity.activeChannel, threadRootId: "" })
       FEED_FAILED -> idle
     }
@@ -1767,13 +1767,13 @@ orbital ChatWorkspaceOrbital {
       SWITCHED -> closed
         (set @entity.activeChannel ?channel)
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
@@ -1823,13 +1823,13 @@ orbital ChatWorkspaceOrbital {
         (set @entity.threadDraft ?value)
       REPLY_QUOTE -> thread
         (set @entity.threadDraft (str/concat "> " (default ?row.content "") " "))
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit REPLY_PRESSED { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot })
         (set @entity.threadDraft "")
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
       REPLY_SEND -> thread
@@ -1837,13 +1837,13 @@ orbital ChatWorkspaceOrbital {
         (emit THREAD_REQUESTED { id: (as (default ?threadRootId "") string) })
       REFRESH -> thread
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
@@ -1859,7 +1859,7 @@ orbital ChatWorkspaceOrbital {
       PANEL_RETRY -> thread when @entity.panelDrawn
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
       PANEL_RETRY -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
     }
@@ -1900,13 +1900,13 @@ orbital ChatWorkspaceOrbital {
           }]
         })
       THREAD_SHOW -> thread
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
         (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: ?channel })
       SWITCHED -> closed
@@ -1920,7 +1920,7 @@ orbital ChatWorkspaceOrbital {
       PANEL_RETRY -> pinned when @entity.panelDrawn
         (emit PINNED_REQUESTED { channel: @entity.activeChannel })
       PANEL_RETRY -> pinned
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm flex-1 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelDrawn false)
         (emit PINNED_REQUESTED { channel: @entity.activeChannel })
     }
@@ -2137,7 +2137,7 @@ orbital ChatWorkspaceOrbital {
       INIT -> closed
         (render-ui main null)
       MEMBERS_SHOW -> open
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
         (set @entity.panelPrivate (default ?isPrivate false))
@@ -2187,7 +2187,7 @@ orbital ChatWorkspaceOrbital {
         (emit MEMBERS_REQUESTED { channel: @entity.panelChannel })
       REFRESH -> open
       MEMBERS_SHOW -> open
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
         (set @entity.panelPrivate (default ?isPrivate false))
@@ -2653,7 +2653,7 @@ orbital ChatWorkspaceOrbital {
       INIT -> closed
         (render-ui main null)
       PICK -> open
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
@@ -2695,7 +2695,7 @@ orbital ChatWorkspaceOrbital {
       HIDE -> closed
         (render-ui main null)
       PICK -> open
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, variant: list, rows: 4 }] })
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
