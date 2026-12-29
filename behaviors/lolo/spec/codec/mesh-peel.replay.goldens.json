@@ -1,0 +1,992 @@
+{
+ "atom": "codec/atoms/std-mesh-peel.lolo",
+ "trait": "MeshPeel",
+ "source": "Counted by hand. The inner shape is a triangle shrunk to the point (0,0,1), so it reaches 1 towards +z and in the directions filled from there.",
+ "cases": [
+  {
+   "id": "drop, keep when off, keep always",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         -0.03,
+         -0.03,
+         3
+        ],
+        [
+         0.03,
+         -0.03,
+         3
+        ],
+        [
+         0,
+         0.06,
+         3
+        ],
+        [
+         -0.01,
+         -0.01,
+         1.2
+        ],
+        [
+         0.01,
+         -0.01,
+         1.2
+        ],
+        [
+         0,
+         0.02,
+         1.2
+        ]
+       ],
+       "corners": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0.1,
+      "most": 0.5,
+      "least": 1,
+      "stand": [
+       0.5,
+       0.5,
+       1000,
+       -1000
+      ],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           -0.03,
+           -0.03,
+           3
+          ],
+          [
+           0.03,
+           -0.03,
+           3
+          ],
+          [
+           0,
+           0.06,
+           3
+          ],
+          [
+           -0.01,
+           -0.01,
+           1.2
+          ],
+          [
+           0.01,
+           -0.01,
+           1.2
+          ],
+          [
+           0,
+           0.02,
+           1.2
+          ]
+         ],
+         "keep": [
+          0,
+          3
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a point just inside is pushed to the gap, a deep one and an outer one stay",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         0,
+         0,
+         0.5
+        ],
+        [
+         0,
+         0,
+         0.9
+        ],
+        [
+         0,
+         0,
+         3
+        ]
+       ],
+       "corners": []
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0.25,
+      "most": 0.5,
+      "least": 0,
+      "stand": [],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           0,
+           0,
+           0.5
+          ],
+          [
+           0,
+           0,
+           1.25
+          ],
+          [
+           0,
+           0,
+           3
+          ]
+         ],
+         "keep": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "directions are read from the centre",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         10,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         10,
+         0,
+         0.9
+        ]
+       ],
+       "corners": []
+      },
+      "centre": [
+       10,
+       0,
+       0
+      ],
+      "gap": 0.25,
+      "most": 0.5,
+      "least": 0,
+      "stand": [],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           10,
+           0,
+           1.25
+          ]
+         ],
+         "keep": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pieces joined at equal places stay, a lone small one goes",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         0,
+         0,
+         3
+        ],
+        [
+         0.1,
+         0,
+         3
+        ],
+        [
+         0,
+         0.1,
+         3
+        ],
+        [
+         0.1,
+         0,
+         3
+        ],
+        [
+         0,
+         0.1,
+         3
+        ],
+        [
+         0.1,
+         0.1,
+         3
+        ],
+        [
+         -0.2,
+         0,
+         3
+        ],
+        [
+         -0.3,
+         0,
+         3
+        ],
+        [
+         -0.2,
+         0.1,
+         3
+        ]
+       ],
+       "corners": [
+        6,
+        7,
+        8,
+        0,
+        1,
+        2,
+        3,
+        5,
+        4
+       ]
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 2,
+      "stand": [
+       -1000,
+       -1000,
+       -1000
+      ],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           0,
+           0,
+           3
+          ],
+          [
+           0.1,
+           0,
+           3
+          ],
+          [
+           0,
+           0.1,
+           3
+          ],
+          [
+           0.1,
+           0,
+           3
+          ],
+          [
+           0,
+           0.1,
+           3
+          ],
+          [
+           0.1,
+           0.1,
+           3
+          ],
+          [
+           -0.2,
+           0,
+           3
+          ],
+          [
+           -0.3,
+           0,
+           3
+          ],
+          [
+           -0.2,
+           0.1,
+           3
+          ]
+         ],
+         "keep": [
+          1,
+          2
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "want must match the triangles",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         0,
+         0,
+         3
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 0,
+      "stand": [],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEEL_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "stand needs one number per outer triangle"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a corner past the points",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        1
+       ]
+      },
+      "outer": {
+       "points": [],
+       "corners": []
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 0,
+      "stand": [],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEEL_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "a corner names no point"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an inner shape without a triangle",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [],
+       "corners": []
+      },
+      "outer": {
+       "points": [],
+       "corners": []
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 0,
+      "stand": [],
+      "agree": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEEL_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "the inner shape has no triangle"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "neighbours vote: a triangle kept alone among dropped ones goes",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         0,
+         5,
+         0
+        ],
+        [
+         1,
+         5,
+         0
+        ],
+        [
+         0.5,
+         5,
+         0.866025
+        ],
+        [
+         -0.5,
+         5,
+         0.866025
+        ],
+        [
+         -1,
+         5,
+         0
+        ],
+        [
+         -0.5,
+         5,
+         -0.866025
+        ],
+        [
+         0.5,
+         5,
+         -0.866025
+        ]
+       ],
+       "corners": [
+        0,
+        1,
+        2,
+        0,
+        2,
+        3,
+        0,
+        3,
+        4,
+        0,
+        4,
+        5,
+        0,
+        5,
+        6,
+        0,
+        6,
+        1
+       ]
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 1,
+      "stand": [
+       1000,
+       -1000,
+       1000,
+       1000,
+       1000,
+       1000
+      ],
+      "agree": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           0,
+           5,
+           0
+          ],
+          [
+           1,
+           5,
+           0
+          ],
+          [
+           0.5,
+           5,
+           0.866025
+          ],
+          [
+           -0.5,
+           5,
+           0.866025
+          ],
+          [
+           -1,
+           5,
+           0
+          ],
+          [
+           -0.5,
+           5,
+           -0.866025
+          ],
+          [
+           0.5,
+           5,
+           -0.866025
+          ]
+         ],
+         "keep": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "neighbours vote: a gap whose corners are mostly kept closes",
+   "steps": [
+    {
+     "event": "MESH_PEEL",
+     "payload": {
+      "tag": "t",
+      "inner": {
+       "points": [
+        [
+         0,
+         0,
+         1
+        ]
+       ],
+       "corners": [
+        0,
+        0,
+        0
+       ]
+      },
+      "outer": {
+       "points": [
+        [
+         0,
+         5,
+         0
+        ],
+        [
+         1,
+         5,
+         0
+        ],
+        [
+         0.5,
+         5,
+         0.866025
+        ],
+        [
+         -0.5,
+         5,
+         0.866025
+        ],
+        [
+         -1,
+         5,
+         0
+        ],
+        [
+         -0.5,
+         5,
+         -0.866025
+        ],
+        [
+         0.5,
+         5,
+         -0.866025
+        ]
+       ],
+       "corners": [
+        0,
+        1,
+        2,
+        0,
+        2,
+        3,
+        0,
+        3,
+        4,
+        0,
+        4,
+        5,
+        0,
+        5,
+        6,
+        0,
+        6,
+        1,
+        0,
+        1,
+        2,
+        0,
+        2,
+        3,
+        0,
+        3,
+        4,
+        0,
+        4,
+        5,
+        0,
+        5,
+        6,
+        0,
+        6,
+        1,
+        0,
+        1,
+        2,
+        0,
+        2,
+        3,
+        0,
+        3,
+        4,
+        0,
+        4,
+        5,
+        0,
+        5,
+        6,
+        0,
+        6,
+        1,
+        0,
+        1,
+        2,
+        0,
+        2,
+        3,
+        0,
+        3,
+        4,
+        0,
+        4,
+        5,
+        0,
+        5,
+        6,
+        0,
+        6,
+        1
+       ]
+      },
+      "centre": [
+       0,
+       0,
+       0
+      ],
+      "gap": 0,
+      "most": 0,
+      "least": 1,
+      "stand": [
+       1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000,
+       -1000
+      ],
+      "agree": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_PEELED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           0,
+           5,
+           0
+          ],
+          [
+           1,
+           5,
+           0
+          ],
+          [
+           0.5,
+           5,
+           0.866025
+          ],
+          [
+           -0.5,
+           5,
+           0.866025
+          ],
+          [
+           -1,
+           5,
+           0
+          ],
+          [
+           -0.5,
+           5,
+           -0.866025
+          ],
+          [
+           0.5,
+           5,
+           -0.866025
+          ]
+         ],
+         "keep": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

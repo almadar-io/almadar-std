@@ -1,0 +1,170 @@
+app std-mesh-marks [
+  version: "1.0.0",
+  description: "std-mesh-marks — turns marks found on a front and a side drawing into wishes for a mesh, in .lolo: where each mark sits on the mesh now and where it belongs, ready for std-mesh-stretch. MESH_MARKS { tag, points, anchors, front, level, low, wide, middle, profile, side, trust, most, still, soft }. A mark sits on the mesh where its anchor says: three points and their three shares. front is where each mark is in the front drawing, x and y in picture pixels, y down. One scale fits both ways of measuring: the height from the mean of the level marks down to the low mark, and the width between the two wide marks. The middle marks' mean x is the drawing's middle line. profile is the outline of the side drawing (same scale, looking to smaller x) at a mark's height, side is a mark seen in the side drawing and its twin that gets the same depth. trust is how much of the side depth is taken, most the largest depth change in units of the height between level and low: profile depths under 0.8 of it count, side depths under it count when their median is under 1.2 of it. When no side mark counts the still marks keep their depth. Every other mark's depth is a smooth spread of the known ones over x and y when more than five are known, otherwise no depth changes. Answers MESH_MARKED { tag, from, to, scale, unit }, unit the height between level and low on the mesh, or MESH_MARKS_FAILED { tag, message }. It knows no body and no creature."
+]
+;; @capabilities "fit a mesh to two drawings, landmarks to 3d targets, front and side reference to mesh marks, depth from a profile line"
+
+type MmAnchor = { at : [number]!, share : [number]! }
+type MmLine = { mark : number!, x : number! }
+type MmSide = { mark : number!, twin : number!, x : number! }
+type MmOne = { v : number! }
+
+orbital MeshMarksOrbital {
+  uses Stretch from "std/behaviors/std-mesh-stretch"
+
+  entity MeshMarksRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    src : [[number]] @description "Where each mark sits on the mesh." = []
+    front : [[number]] = []
+    level : [number] = []
+    low : number = 0
+    wide : [number] = []
+    middle : [number] = []
+    profile : [MmLine] = []
+    side : [MmSide] = []
+    still : [number] = []
+    trust : number = 0
+    most : number = 0
+    soft : number = 0
+    scale : number = 0
+    unit : number = 0
+    rise : number @description "The mesh height of the common origin." = 0
+    drop : number @description "The picture row of the common origin." = 0
+    axis : number @description "The picture column of the middle line." = 0
+    known : [[number]] @description "Marks whose depth change is known: mark, change." = []
+    err : string = ""
+  }
+
+  trait MeshMarks -> @rebindable MeshMarksRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_MARKS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.front ?front)
+        (set @entity.level ?level)
+        (set @entity.low ?low)
+        (set @entity.wide ?wide)
+        (set @entity.middle ?middle)
+        (set @entity.profile ?profile)
+        (set @entity.side ?side)
+        (set @entity.still ?still)
+        (set @entity.trust ?trust)
+        (set @entity.most ?most)
+        (set @entity.soft ?soft)
+        (set @entity.err
+          (let ((n (array/len ?anchors)) (count (array/len ?points)))
+            (if (= @n 0) "marks: no anchors"
+            (if (!= (array/len ?front) @n) "marks: front needs one place per anchor"
+            (if (or (array/some ?points (fn p (!= (array/len @p) 3))) (array/some ?front (fn p (!= (array/len @p) 2)))) "marks: a point is three numbers and a picture place two"
+            (if (array/some ?anchors (fn a (or (!= (array/len @a.at) 3) (!= (array/len @a.share) 3) (array/some @a.at (fn i (or (< @i 0) (>= @i @count) (!= @i (math/floor @i)))))))) "marks: an anchor is three points that exist and three shares"
+            (if (or (= (array/len ?level) 0) (= (array/len ?middle) 0) (!= (array/len ?wide) 2)) "marks: level and middle name marks, wide names two"
+            (if (array/some (array/concat ?level (array/concat ?wide (array/concat ?middle (array/concat ?still (array/concat [?low] (array/concat (array/map ?profile (fn l @l.mark)) (array/concat (array/map ?side (fn s @s.mark)) (array/map ?side (fn s @s.twin))))))))) (fn i (or (< @i 0) (>= @i @n) (!= @i (math/floor @i))))) "marks: a named mark is not there"
+            (if (and (> (array/len ?side) 0) (= (array/len ?profile) 0)) "marks: side marks need a profile"
+            (if (or (< ?soft 0) (< ?most 0)) "marks: soft or most is below 0" ""))))))))))
+        (set @entity.src (if (!= @entity.err "") [] (array/map ?anchors (fn a
+          (array/map [0, 1, 2] (fn e (array/sum (array/map [0, 1, 2] (fn c
+            (* (default (array/nth @a.share @c) 0) (default (array/nth (default (array/nth ?points (default (array/nth @a.at @c) 0)) []) @e) 0)))))))))))
+        (emit MM_CHECKED { })
+      MM_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_MARKS_FAILED { tag: @entity.tag, message: @entity.err })
+      MM_CHECKED -> idle
+        (let ((m (array/len @entity.level)) (low @entity.low)
+              (left (default (array/nth @entity.wide 0) 0)) (right (default (array/nth @entity.wide 1) 0)))
+          (let ((drop (default (/ (array/sum (array/map @entity.level (fn i (default (array/nth (default (array/nth @entity.front @i) []) 1) 0)))) @m) 0))
+                (rise (default (/ (array/sum (array/map @entity.level (fn i (default (array/nth (default (array/nth @entity.src @i) []) 1) 0)))) @m) 0))
+                (axis (default (/ (array/sum (array/map @entity.middle (fn i (default (array/nth (default (array/nth @entity.front @i) []) 0) 0)))) (array/len @entity.middle)) 0))
+                (lowY (default (array/nth (default (array/nth @entity.front @low) []) 1) 0))
+                (lowH (default (array/nth (default (array/nth @entity.src @low) []) 1) 0))
+                (seen (- (default (array/nth (default (array/nth @entity.front @right) []) 0) 0) (default (array/nth (default (array/nth @entity.front @left) []) 0) 0)))
+                (real (- (default (array/nth (default (array/nth @entity.src @right) []) 0) 0) (default (array/nth (default (array/nth @entity.src @left) []) 0) 0))))
+            (let ((tall (- @lowY @drop)) (span (- @rise @lowH)))
+              (let ((kh (if (and (> @tall 0) (> @span 0)) (default (/ @span @tall) 0) 0))
+                    (kw (if (= @seen 0) 0 (default (/ @real @seen) 0))))
+                (let ((k (if (and (> @kh 0) (> @kw 0)) (math/sqrt (* @kh @kw)) 0)))
+                  (do
+                    (set @entity.scale @k)
+                    (set @entity.unit (* @tall @k))
+                    (set @entity.rise @rise)
+                    (set @entity.drop @drop)
+                    (set @entity.axis @axis)
+                    (set @entity.err (if (= @kh 0) "marks: the low mark is not below the level marks" (if (<= @kw 0) "marks: the wide marks give no scale" "")))))))))
+        (emit MM_SCALED { })
+      MM_SCALED -> idle when (!= @entity.err "")
+        (emit MESH_MARKS_FAILED { tag: @entity.tag, message: @entity.err })
+      MM_SCALED -> idle
+        (let ((k @entity.scale) (bound (* @entity.most @entity.unit)))
+          (let ((ahead : [MmOne] (array/sort (array/map @entity.profile (fn l { v: (+ (default (array/nth (default (array/nth @entity.src @l.mark) []) 2) 0) (* @l.x @k)) })) "v" "asc")))
+            (let ((zero (default (object/get (default (array/nth @ahead (math/floor (/ (array/len @ahead) 2))) { v: 0 }) "v") 0)))
+              (let ((line : [[number]] (array/filter (array/map @entity.profile (fn l [@l.mark, (- (- @zero (* @l.x @k)) (default (array/nth (default (array/nth @entity.src @l.mark) []) 2) 0))])) (fn p (< (math/abs (default (array/nth @p 1) 0)) (* 0.8 @bound)))))
+                    (pairs : [[number]] (array/map @entity.side (fn s [@s.mark, @s.twin, (- (- @zero (* @s.x @k)) (default (array/nth (default (array/nth @entity.src @s.mark) []) 2) 0))]))))
+                (let ((order : [MmOne] (array/sort (array/map @pairs (fn p { v: (default (array/nth @p 2) 0) })) "v" "asc")))
+                  (let ((mid (default (object/get (default (array/nth @order (math/floor (/ (array/len @order) 2))) { v: 0 }) "v") 0)))
+                    (let ((taken : [[number]] (if (>= (math/abs @mid) (* 1.2 @bound)) []
+                            (array/flatten (array/map (array/filter @pairs (fn p (< (math/abs (default (array/nth @p 2) 0)) @bound))) (fn p
+                              [[(default (array/nth @p 0) 0), (* @entity.trust (default (array/nth @p 2) 0))], [(default (array/nth @p 1) 0), (* @entity.trust (default (array/nth @p 2) 0))]]))))))
+                      (let ((all : [[number]] (array/concat @line (array/concat @taken (if (> (array/len @taken) 0) [] (array/map @entity.still (fn i [@i, 0])))))))
+                        (set @entity.known (array/filter (array/map @entity.src (fn (q i)
+                          (let ((hits : [[number]] (array/filter @all (fn p (= (default (array/nth @p 0) -1) @i)))))
+                            (if (= (array/len @hits) 0) [] [@i, (default (array/nth (default (array/nth @hits (- (array/len @hits) 1)) []) 1) 0)])))) (fn p (> (array/len @p) 0))))))))))))
+        (emit MM_PLACED { })
+      MM_PLACED -> idle when (> (array/len @entity.known) 5)
+        (let ((flat : [[number]] (array/map @entity.src (fn q [(default (array/nth @q 0) 0), (default (array/nth @q 1) 0), 0]))))
+          (emit MM_BEND { tag: @entity.tag, points: @flat, soft: @entity.soft,
+            from: (array/map @entity.known (fn p (default (array/nth @flat (default (array/nth @p 0) 0)) []))),
+            to: (array/map @entity.known (fn p (let ((q : [number] (default (array/nth @flat (default (array/nth @p 0) 0)) [])))
+              [(default (array/nth @q 0) 0), (default (array/nth @q 1) 0), (default (array/nth @p 1) 0)]))) }))
+      MM_PLACED -> idle
+        (emit MM_BENT { tag: @entity.tag, points: (array/map @entity.src (fn q [0, 0, 0])) })
+      MM_BENT -> idle
+        (let ((bound (* @entity.most @entity.unit)))
+          (emit MESH_MARKED { tag: @entity.tag, from: @entity.src, scale: @entity.scale, unit: @entity.unit,
+            to: (array/map @entity.src (fn (q i)
+              (let ((f : [number] (default (array/nth @entity.front @i) [])) (z (default (array/nth (default (array/nth ?points @i) []) 2) 0)))
+                [(* (- (default (array/nth @f 0) 0) @entity.axis) @entity.scale),
+                 (- @entity.rise (* (- (default (array/nth @f 1) 0) @entity.drop) @entity.scale)),
+                 (+ (default (array/nth @q 2) 0) (math/max (- 0 @bound) (math/min @bound @z)))]))) }))
+        (set @entity.src [])
+        (set @entity.known [])
+      MM_BEND_FAILED -> idle
+        (emit MESH_MARKS_FAILED { tag: @entity.tag, message: ?message })
+    }
+
+    emits {
+      MESH_MARKED -> external { tag : string!, from : [[number]]!, to : [[number]]!, scale : number!, unit : number! }
+        @description "Where each mark sits on the mesh and where it belongs, in anchor order."
+        @tier "primary"
+      MESH_MARKS_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or gives no scale."
+        @tier "primary"
+      MM_CHECKED -> internal { }
+      MM_SCALED -> internal { }
+      MM_PLACED -> internal { }
+      MM_BENT -> internal { tag : string!, points : [[number]]! }
+      MM_BEND -> internal { tag : string!, points : [[number]]!, from : [[number]]!, to : [[number]]!, soft : number! }
+    }
+
+    listens {
+      MESH_MARKS { tag : string!, points : [[number]]!, anchors : [MmAnchor]!, front : [[number]]!, level : [number]!, low : number!, wide : [number]!, middle : [number]!, profile : [MmLine]!, side : [MmSide]!, trust : number!, most : number!, still : [number]!, soft : number! }
+        @description "Work out where these marks on a mesh belong according to a front and a side drawing."
+        @synonyms "fit marks to drawings, landmarks to targets, depth from a side view"
+      Stretch.MESH_STRETCHED -> MM_BENT
+      MM_BENT { tag : string!, points : [[number]]! }
+      Stretch.MESH_STRETCH_FAILED -> MM_BEND_FAILED
+      MM_BEND_FAILED { tag : string!, message : string! }
+      MM_CHECKED { }
+      MM_SCALED { }
+      MM_PLACED { }
+    }
+  }
+
+  trait Stretch = Stretch.traits.MeshStretch {
+    listens {
+      MeshMarks.MM_BEND -> MESH_STRETCH
+    }
+  }
+
+  page boot as MeshMarksPage -> MeshMarks, Stretch
+}
