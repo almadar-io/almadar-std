@@ -1,0 +1,529 @@
+app std-mesh-layers [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-mesh-layers — untangles garments that were each made alone on the same body when they are worn together, in .lolo with every loop over points and triangles on the GPU through the composed std-gpu-compute. MESH_LAYERS { tag, body, layers, gap, reach, hide } takes the body (points [x, y, z], one normal per point, three point numbers per triangle), the worn layers { id, points, triangles } from the innermost to the outermost (the caller declares the order, nothing is guessed), all triangles wound outward, in metres. It answers MESH_LAYERED { tag, layers: [{ id, points, hidden }], report } — the same points in the same order at their new places, hidden being the numbers of the triangles nobody can see — or MESH_LAYERS_FAILED { tag, message }. METHOD, researched 2026-12-29: clothes are made alone and untangled when combined, in a fixed order inner to outer. ULNeF (Santesteban et al., NeurIPS 2022, https://papers.neurips.cc/paper_files/paper/2022/file/4ee3ac2cd119023c79b0d21c4a464dc7-Paper-Conference.pdf) projects layered surfaces so that every outer layer lies outside every inner one, per combination and without a new simulation; MakeHuman removes what lies wholly covered (https://static.makehumancommunity.org/assets/creatingassets/makeclothes/makeclothes_deletegroups.html). This is the plain geometric form without a trained net. (a) Every garment point gets one direction, once: the normal of the nearest place on the body, passing into the garment's own normal from 0.01 m to reach away from the skin (a skirt between the legs), then averaged 4 rounds over the garment's own edges. Along that line the nearest surface of any outer layer within reach on either side that faces the same way is the cover; a point farther out than cover minus gap is pulled to cover minus gap. (b) No point is pulled nearer to the skin than half the gap; what is missing pushes the three corners of the covering triangle out. Edge middles are tested like points and ask of both their ends. (c) The pulls and pushes pass along the garment's edges, losing all of themselves in a straight line over fade metres of way (0.06), never less than what was asked, so no step is larger than the edge it stands on; a point no layer covers along its line asks nothing of its own and only follows its neighbours. Layers are fitted from the outermost inwards: the layer under the outermost first, then each one further in under all the settled ones; a point already pushed out by a layer under it pushes on the layer over it instead of going back. Each stage is repeated until nothing of it lies outside its cover, at most 10 times. (d) A triangle is hidden when its corners and all their neighbours are covered by one outer layer at least hide metres from every point of that layer's open edges. What cannot be untangled is not shown: an inner triangle with a corner or edge middle still outside a layer that covers that place (hide metres or more from its open edges) is hidden too and counted in report.cut. Points at one place (texture seams) move as one. SCOPE: this removes small crossings of up to about 3 cm (deepest, 0.03) between garments sewn in the right order; an outer garment is sewn over its inner one. A deeper crossing is not forced: the answer is MESH_LAYERS_FAILED naming the two garments and the depth. A piece of an inner garment that stays visible, is cut off by hidden triangles and is smaller than 0.02 m2 is hidden too and counted in report.scraps. LIMITS: the GPU passes are not replayed by the goldens; a crossing farther than reach is not seen; only corners and edge middles are tested, so an edge of one layer can still cut a triangle of another; give gap room for that. The nearest body triangle is searched here because no mesh atom answers it (std-mesh-ride answers only how much of a point it holds, std-mesh-graft searches points). report: before and left are points outside their cover before and after, rounds the rounds that found points or edge middles outside, hidden the covered triangles, cut those hidden because they could not be untangled, largest the largest shift in metres."
+]
+;; @capabilities "layer clothes without poke-through, untangle garments worn together, keep the outer garment outside the inner one, hide covered triangles of clothes"
+
+type LayBody = { points : [[number]]!, normals : [[number]]!, triangles : [number]! }
+type LayGarment = { id : string!, points : [[number]]!, triangles : [number]! }
+type LayWeld = { id : string!, one : [number]!, own : [[number]]!, tris : [number]!, open : [number]!, edges : [number]! }
+type LayOut = { id : string!, points : [[number]]!, hidden : [number]! }
+type LayReport = { before : number!, left : number!, rounds : number!, hidden : number!, cut : number!, scraps : number!, largest : number! }
+
+orbital MeshLayersOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MeshLayersRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    body : LayBody?
+    layers : [LayGarment] = []
+    welds : [LayWeld] = []
+    gap : number = 0
+    reach : number = 0
+    hide : number = 0
+    fade : number = 0
+    deepest : number = 0
+    total : number @description "Welded points of all layers." = 0
+    phase : number @description "0 loaded, 1 prepared, 2 measured, 3 untangling, 4 reading the answer." = 0
+    stage : number @description "The layer being fitted under those over it; from the outermost inwards." = 0
+    tries : number @description "Rounds of this stage after its first." = 0
+    rounds : number = 0
+    before : number = 0
+    err : string = ""
+  }
+
+  trait MeshLayers -> @rebindable MeshLayersRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_LAYERS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.body ?body)
+        (set @entity.layers ?layers)
+        (set @entity.gap ?gap)
+        (set @entity.reach ?reach)
+        (set @entity.hide ?hide)
+        (set @entity.fade (default ?fade 0.06))
+        (set @entity.deepest (default ?deepest 0.03))
+        (set @entity.phase 0)
+        (set @entity.rounds 0)
+        (set @entity.before 0)
+        (emit LY_ASKED { })
+      LY_ASKED -> idle
+        (let ((b : LayBody (default @entity.body { points: [], normals: [], triangles: [] })))
+          (do (set @entity.err
+            (if (< (array/len @entity.layers) 2) "layers: give two layers or more, the innermost first"
+            (if (!= (array/len (array/unique (array/map @entity.layers (fn l @l.id)))) (array/len @entity.layers)) "layers: every layer needs its own id"
+            (if (or (<= @entity.gap 0) (<= @entity.reach @entity.gap) (<= @entity.reach 0.01) (< @entity.hide 0)) "layers: gap is above 0, reach above the gap and above 0.01, hide not below 0"
+            (if (or (<= @entity.deepest 0) (> @entity.deepest 0.06) (>= @entity.deepest @entity.reach) (< @entity.fade @entity.deepest)) "layers: deepest is above 0, at most 0.06 and under reach; fade is at least deepest"
+            (if (or (= (array/len @b.triangles) 0) (!= (array/len @b.normals) (array/len @b.points))) "layers: the body needs triangles and one normal per point"
+            (if (array/some (array/concat [@b.points, @b.normals] (array/map @entity.layers (fn l @l.points))) (fn ps (array/some @ps (fn p (or (!= (array/len @p) 3) (array/some @p (fn v (>= (math/abs @v) 1000)))))))) "layers: a point or normal is three numbers under 1000"
+            (if (array/some (array/concat [{ id: "body", points: @b.points, triangles: @b.triangles }] @entity.layers) (fn m (or (= (array/len @m.triangles) 0) (!= (math/mod (array/len @m.triangles) 3) 0) (array/some @m.triangles (fn i (or (< @i 0) (or (>= @i (array/len @m.points)) (!= (math/floor @i) @i)))))))) "layers: every mesh needs triangles that name its points in threes"
+              ""))))))))
+          (emit LY_CHECKED { })))
+      LY_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_LAYERS_FAILED { tag: @entity.tag, message: @entity.err })
+      LY_CHECKED -> idle
+        (set @entity.welds (array/map @entity.layers (fn l
+          (let ((keys : [string] (array/map @l.points (fn p (str/concat (math/round (* 100000 (default (array/nth @p 0) 0))) "," (math/round (* 100000 (default (array/nth @p 1) 0))) "," (math/round (* 100000 (default (array/nth @p 2) 0))))))))
+            (let ((places (array/groupBy (array/range 0 (array/len @keys)) (fn i (default (array/nth @keys @i) "")))))
+              (let ((own : [number] (array/filter (array/range 0 (array/len @keys)) (fn i (= (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) -1) @i)))))
+                (let ((seat (array/groupBy (array/range 0 (array/len @own)) (fn j (default (array/nth @keys (default (array/nth @own @j) 0)) "")))))
+                  (let ((one : [number] (array/map (array/range 0 (array/len @keys)) (fn i (default (array/first (default (object/get @seat (default (array/nth @keys @i) "")) [])) 0)))))
+                    (let ((tris : [number] (array/map @l.triangles (fn i (default (array/nth @one @i) 0)))))
+                      (let ((ends : [[number]] (array/map (array/range 0 (array/len @tris)) (fn i
+                              (let ((a (default (array/nth @tris @i) 0)) (c (default (array/nth @tris (+ (* 3 (math/floor (/ @i 3))) (math/mod (+ @i 1) 3))) 0)))
+                                [(math/min @a @c), (math/max @a @c)])))))
+                        (let ((uses (array/groupBy (array/range 0 (array/len @ends)) (fn i (str/concat (default (array/nth (default (array/nth @ends @i) []) 0) 0) "," (default (array/nth (default (array/nth @ends @i) []) 1) 0))))))
+                          { id: @l.id, one: @one, tris: @tris,
+                            own: (array/map @own (fn i (default (array/nth @l.points @i) []))),
+                            edges: (array/flatten (array/map (array/filter (array/range 0 (array/len @ends)) (fn i (let ((e : [number] (default (array/nth @ends @i) []))) (and (!= (default (array/nth @e 0) 0) (default (array/nth @e 1) 0)) (= (default (array/first (default (object/get @uses (str/concat (default (array/nth @e 0) 0) "," (default (array/nth @e 1) 0))) [])) -1) @i))))) (fn i (default (array/nth @ends @i) [])))),
+                            open: (array/unique (array/flatten (array/filter @ends (fn e (and (!= (default (array/nth @e 0) 0) (default (array/nth @e 1) 0)) (= (array/len (default (object/get @uses (str/concat (default (array/nth @e 0) 0) "," (default (array/nth @e 1) 0))) [])) 1)))))) })))))))))))
+        (emit LY_WELDED { })
+      LY_WELDED -> idle
+        (set @entity.total (array/sum (array/map @entity.welds (fn w (array/len @w.own)))))
+        (emit LY_OPEN { })
+      LY_OPENED -> idle
+        (let ((b : LayBody (default @entity.body { points: [], normals: [], triangles: [] }))
+              (ws : [LayWeld] @entity.welds)
+              (firsts : [number] (array/map (array/range 0 (array/len @entity.welds)) (fn k (array/sum (array/map (array/slice @entity.welds 0 @k) (fn w (array/len @w.own)))))))
+              (tfirsts : [number] (array/map (array/range 0 (array/len @entity.welds)) (fn k (array/sum (array/map (array/slice @entity.welds 0 @k) (fn w (/ (array/len @w.tris) 3))))))))
+          (let ((pts : [number] (array/map (array/flatten (array/flatten (array/map @ws (fn w @w.own)))) (fn v (+ 1000000000 (math/round (* 1000000 @v))))))
+                (tris : [number] (array/flatten (array/map @ws (fn (w k) (array/map @w.tris (fn i (+ @i (default (array/nth @firsts @k) 0))))))))
+                (table : [number] (array/flatten (array/map @ws (fn (w k) [(default (array/nth @firsts @k) 0), (array/len @w.own), (default (array/nth @tfirsts @k) 0), (/ (array/len @w.tris) 3)]))))
+                (open : [number] (array/flatten (array/map @ws (fn (w k) (array/flatten (array/map @w.open (fn i [(+ @i (default (array/nth @firsts @k) 0)), @k])))))))
+                (bp : [number] (array/map (array/flatten @b.points) (fn v (+ 1000000000 (math/round (* 1000000 @v))))))
+                (bn : [number] (array/map (array/flatten @b.normals) (fn v (+ 1000000000 (math/round (* 1000000 @v))))))
+                (edges : [number] (array/flatten (array/map @ws (fn (w k) (array/flatten (array/map (array/range 0 (/ (array/len @w.edges) 2)) (fn n [(+ (default (array/nth @w.edges (* 2 @n)) 0) (default (array/nth @firsts @k) 0)), (+ (default (array/nth @w.edges (+ 1 (* 2 @n))) 0) (default (array/nth @firsts @k) 0)), @k]))))))))
+            (let ((head : [number] [@entity.total, (/ (array/len @tris) 3), (/ (array/len @b.triangles) 3), (/ (array/len @b.points) 1), (array/len @ws),
+                    (math/round (* 1000000 @entity.gap)), (math/round (* 1000000 @entity.reach)), (math/round (* 1000000 @entity.hide)),
+                    20, (+ 20 (array/len @pts)), (+ 20 (array/len @pts) (array/len @tris)), (+ 20 (array/len @pts) (array/len @tris) (array/len @table)),
+                    (/ (array/len @open) 2), (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open)),
+                    (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open) (array/len @bp)),
+                    (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open) (array/len @bp) (array/len @bn)),
+                    (/ (array/len @edges) 3), (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open) (array/len @bp) (array/len @bn) (array/len @b.triangles)), (math/round (* 1000000 @entity.fade)), (math/round (* 1000000 @entity.deepest))]))
+              (let ((words : [number] (array/concat @head (array/concat @pts (array/concat @tris (array/concat @table (array/concat @open (array/concat @bp (array/concat @bn (array/concat @b.triangles @edges))))))))))
+                (emit LY_RUN {
+                  a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  b: (bytes/concat (array/map [1, 0, 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  size: (math/round (math/max (* 4 (array/len @words)) (* 4 (+ 4 (* 3 @entity.total) (/ (array/len @tris) 3))))),
+                  sizeB: (math/round (* 4 (+ 16 (* 27 @entity.total)))) })))))
+      LY_RESULT -> idle when (= @entity.phase 0)
+        (set @entity.phase 1)
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512)))))
+          (emit LY_STEP { params: (array/map (array/concat [[2, 0, 0], [3, 0, 0]] (array/concat (array/map @chunks (fn c [4, (* 512 @c), 0])) [[5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0]]))
+            (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
+      LY_RESULT -> idle when (= @entity.phase 1)
+        (set @entity.phase 2)
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512)))))
+          (emit LY_STEP { params: (array/map (array/concat [[7, 0, 0]] (array/concat (array/map @chunks (fn c [13, (* 512 @c), 0])) [[16, 0, 0]]))
+            (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
+      LY_RESULT -> idle when (= @entity.phase 2)
+        (set @entity.before (default (bytes/read-uint ?data 0 4 "le") 0))
+        (set @entity.phase 3)
+        (set @entity.stage (- (array/len @entity.welds) 2))
+        (set @entity.tries 0)
+        (emit LY_ROUND { })
+      LY_RESULT -> idle when (and (= @entity.phase 3) (> (default (bytes/read-uint ?data 0 4 "le") 0) 0) (< @entity.tries 9))
+        (set @entity.rounds (+ @entity.rounds 1))
+        (set @entity.tries (+ @entity.tries 1))
+        (emit LY_ROUND { })
+      LY_RESULT -> idle when (and (= @entity.phase 3) (> @entity.stage 0))
+        (set @entity.rounds (if (> (default (bytes/read-uint ?data 0 4 "le") 0) 0) (+ @entity.rounds 1) @entity.rounds))
+        (set @entity.stage (- @entity.stage 1))
+        (set @entity.tries 0)
+        (emit LY_ROUND { })
+      LY_RESULT -> idle when (= @entity.phase 3)
+        (set @entity.rounds (if (> (default (bytes/read-uint ?data 0 4 "le") 0) 0) (+ @entity.rounds 1) @entity.rounds))
+        (set @entity.phase 4)
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512))))
+              (faces : [number] (array/range 0 (math/ceil (/ (array/sum (array/map @entity.welds (fn w (/ (array/len @w.tris) 3)))) 512)))))
+          (emit LY_STEP { params: (array/map (array/concat [[7, 0, 0]] (array/concat (array/map @chunks (fn c [13, (* 512 @c), 0])) (array/concat (array/map @faces (fn c [19, (* 512 @c), 0])) (array/concat [[14, 0, 0], [15, 0, 0], [20, 0, 0]] (array/concat (array/flatten (array/map (array/range 0 64) (fn n [[21, 0, 0], [22, 0, 0]]))) [[23, 0, 0], [24, 0, 0], [25, 0, 0], [26, 0, 0], [27, 0, 0]])))))
+            (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
+      LY_ROUND -> idle
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512))))
+              (sides : [number] (array/range 0 (math/ceil (/ (array/sum (array/map @entity.welds (fn w (/ (array/len @w.edges) 2)))) 512))))
+              (stage : number @entity.stage))
+          (emit LY_STEP { params: (array/map (array/concat [[7, 0, @stage]] (array/concat (array/map @chunks (fn c [8, (* 512 @c), @stage])) (array/concat (array/map @sides (fn c [18, (* 512 @c), @stage])) (array/concat [[9, 0, 0]] (array/concat (array/map (array/range 0 64) (fn n [10, 0, 0])) [[12, 0, 0]])))))
+            (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
+      LY_RESULT -> idle when (and (= @entity.phase 4) (> (math/floor (/ (default (bytes/read-uint ?data 8 4 "le") 0) 65536)) (math/round (* 100000 @entity.deepest))))
+        (let ((word : number (default (bytes/read-uint ?data 8 4 "le") 0)))
+          (let ((inner : LayWeld (default (array/nth @entity.welds (math/floor (/ (math/mod @word 65536) 256))) { id: "", one: [], own: [], tris: [], open: [], edges: [] }))
+                (outer : LayWeld (default (array/nth @entity.welds (math/mod @word 256)) { id: "", one: [], own: [], tris: [], open: [], edges: [] })))
+            (emit MESH_LAYERS_FAILED { tag: @entity.tag, message: (str/concat "layers: " @inner.id " stands " (/ (math/floor (/ @word 65536)) 100000) " m out of " @outer.id ", more than deepest " @entity.deepest " m: sew " @outer.id " over " @inner.id) })))
+        (set @entity.welds [])
+        (set @entity.layers [])
+        (set @entity.body null)
+        (emit LY_CLOSE { })
+      LY_RESULT -> idle when (= @entity.phase 4)
+        (let ((firsts : [number] (array/map (array/range 0 (array/len @entity.welds)) (fn k (array/sum (array/map (array/slice @entity.welds 0 @k) (fn w (array/len @w.own)))))))
+              (tfirsts : [number] (array/map (array/range 0 (array/len @entity.welds)) (fn k (array/sum (array/map (array/slice @entity.welds 0 @k) (fn w (/ (array/len @w.tris) 3))))))))
+          (let ((moved : [[[number]]] (array/map @entity.welds (fn (w k)
+                  (array/map (array/range 0 (array/len @w.own)) (fn j (array/map [0, 1, 2] (fn e
+                    (/ (- (- (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 (+ (default (array/nth @firsts @k) 0) @j)) @e)) 4 "le") 0) 1000000000)
+                           (math/round (* 1000000 (default (array/nth (default (array/nth @w.own @j) []) @e) 0)))) 1000000)))))))))
+            (let ((out : [LayOut] (array/map @entity.welds (fn (w k)
+                    (let ((l : LayGarment (default (array/nth @entity.layers @k) { id: "", points: [], triangles: [] })) (mv : [[number]] (default (array/nth @moved @k) [])))
+                      { id: @w.id,
+                        points: (array/map @l.points (fn (p i) (array/map [0, 1, 2] (fn e (/ (math/round (* 1000000 (+ (default (array/nth @p @e) 0) (default (array/nth (default (array/nth @mv (default (array/nth @w.one @i) 0)) []) @e) 0)))) 1000000))))),
+                        hidden: (array/filter (array/range 0 (/ (array/len @w.tris) 3)) (fn t (> (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) (default (array/nth @tfirsts @k) 0) @t)) 4 "le") 0) 0))) })))))
+              (emit MESH_LAYERED { tag: @entity.tag, layers: @out,
+                report: { before: @entity.before, left: (default (bytes/read-uint ?data 0 4 "le") 0), rounds: @entity.rounds,
+                  hidden: (array/len (array/filter (array/range 0 (array/sum (array/map @entity.welds (fn w (/ (array/len @w.tris) 3))))) (fn t (= (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) @t)) 4 "le") 0) 1)))),
+                  cut: (array/len (array/filter (array/range 0 (array/sum (array/map @entity.welds (fn w (/ (array/len @w.tris) 3))))) (fn t (= (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) @t)) 4 "le") 0) 2)))),
+                  scraps: (default (bytes/read-uint ?data 4 4 "le") 0),
+                  largest: (/ (math/round (* 1000000 (default (array/max (array/map (array/flatten @moved) (fn v (default (math/sqrt (array/sum (array/map @v (fn x (* @x @x))))) 0)))) 0))) 1000000) } }))))
+        (set @entity.welds [])
+        (set @entity.layers [])
+        (set @entity.body null)
+        (emit LY_CLOSE { })
+      LY_FAILED -> idle
+        (set @entity.welds [])
+        (set @entity.layers [])
+        (set @entity.body null)
+        (emit MESH_LAYERS_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit LY_CLOSE { })
+    }
+
+    emits {
+      MESH_LAYERED -> external { tag : string!, layers : [LayOut]!, report : LayReport! }
+        @description "The layers untangled, in the order given, with the triangles nobody can see."
+        @tier "primary"
+      MESH_LAYERS_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      LY_ASKED -> internal { }
+      LY_CHECKED -> internal { }
+      LY_WELDED -> internal { }
+      LY_ROUND -> internal { }
+      LY_OPEN -> internal { }
+      LY_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      LY_STEP -> internal { params : [bytes]! }
+      LY_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_LAYERS {
+        tag : string! @description "The caller's name for the request.",
+        body : LayBody! @description "The body the garments were made on.",
+        layers : [LayGarment]! @description "The worn layers from the innermost to the outermost.",
+        gap : number! @description "Room between two layers, in metres.",
+        reach : number! @description "How far to either side a point looks for the layer over it.",
+        hide : number! @description "How far from an outer layer's open edge a triangle must lie to be hidden.",
+        fade : number? @description "Over what way along a garment a shift of its pulled places fades out; 0.06 m when not given.",
+        deepest : number? @description "The deepest crossing this removes; a deeper one is refused. 0.03 m when not given."
+      }
+        @description "Untangle these garments worn together."
+        @synonyms "layer clothes, stop trousers poking through a tunic, combine garments"
+      LY_ASKED { }
+      LY_CHECKED { }
+      LY_WELDED { }
+      LY_ROUND { }
+      Gpu.GPU_OPENED -> LY_OPENED
+      LY_OPENED { }
+      Gpu.GPU_RESULT -> LY_RESULT
+      LY_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> LY_FAILED
+      LY_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [8, 1, 1]
+      wgsl: "
+// mesh layers: B word 0 names the pass, word 1 the first item of a chunk, word 2 the layer being fitted, word 4 counts points and edge middles outside their cover in a round, word 5 the points outside
+// A: 20 head words, then garment points, garment triangles, 4 words a layer, open points with their layer, body points, body normals, body triangles, garment edges with their layer; coordinates are whole millionths above 1000000000
+// B from word 16: 27 words a point (24 the shift along the direction, 25 the most push and 26 the most pull ever asked, both from where the point was made): 0 place, 3 direction, 6 body normal, 9 height over the skin, 10 push asked, 11 pull asked, 12 push, 13 pull, 14 sums (4), 18 deep, 19 not all round deep, 20 own normal, 23 a layer has covered it; 12 and 13 are packed: the shift here in whole micrometres above, 65535 less the way from its source in parts of fade below. In the scrap passes 14 label, 15 area in square millimetres, 16 next to a hidden triangle, 17 the scrap touches one
+// B word 6: the deepest crossing left, in hundredths of a millimetre above, inner and outer layer below; word 7 the scraps
+// O: the count, the scraps, the deepest crossing, a spare word, then three words a point, then one a garment triangle: 1 hidden, 2 cut, 3 scrap
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn npts() -> u32 { return A[0]; }
+fn ntri() -> u32 { return A[1]; }
+fn nlay() -> u32 { return A[4]; }
+fn gap() -> f32 { return f32(A[5]) * 1.0e-6; }
+fn reach() -> f32 { return f32(A[6]) * 1.0e-6; }
+fn hideAt() -> f32 { return f32(A[7]) * 1.0e-6; }
+fn num(k : u32) -> f32 { return f32(bitcast<i32>(A[k] - 1000000000u)) * 1.0e-6; }
+fn vecA(k : u32) -> vec3<f32> { return vec3<f32>(num(k), num(k + 1u), num(k + 2u)); }
+fn tv(t : u32, c : u32) -> u32 { return A[A[9] + 3u * t + c]; }
+fn at(i : u32, f : u32) -> u32 { return 16u + 27u * i + f; }
+fn G(i : u32, f : u32) -> f32 { return bitcast<f32>(atomicLoad(&B[at(i, f)])); }
+fn S(i : u32, f : u32, v : f32) { atomicStore(&B[at(i, f)], bitcast<u32>(v)); }
+fn V(i : u32, f : u32) -> vec3<f32> { return vec3<f32>(G(i, f), G(i, f + 1u), G(i, f + 2u)); }
+fn SV(i : u32, f : u32, v : vec3<f32>) { S(i, f, v.x); S(i, f + 1u, v.y); S(i, f + 2u, v.z); }
+fn unit(v : vec3<f32>) -> vec3<f32> { let l = length(v); if (l < 1.0e-9) { return vec3<f32>(0.0, 0.0, 1.0); } return v / l; }
+fn addI(i : u32, f : u32, v : f32) { atomicAdd(&B[at(i, f)], bitcast<u32>(i32(round(v)))); }
+fn sumI(i : u32, f : u32) -> f32 { return f32(bitcast<i32>(atomicLoad(&B[at(i, f)]))); }
+fn clearSums(i : u32) { for (var k = 14u; k < 18u; k = k + 1u) { atomicStore(&B[at(i, k)], 0u); } }
+fn layerOf(i : u32) -> u32 { var k = 0u; for (var l = 1u; l < nlay(); l = l + 1u) { if (i >= A[A[10] + 4u * l]) { k = l; } } return k; }
+fn bodyP(i : u32) -> vec3<f32> { return vecA(A[13] + 3u * i); }
+fn bodyN(i : u32) -> vec3<f32> { return vecA(A[14] + 3u * i); }
+
+// the nearest place on a triangle (Ericson, Real-Time Collision Detection 5.1.5), as its two weights
+fn nearest(p : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>) -> vec2<f32> {
+  let ab = b - a; let ac = c - a; let ap = p - a;
+  let d1 = dot(ab, ap); let d2 = dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) { return vec2<f32>(0.0, 0.0); }
+  let bp = p - b; let d3 = dot(ab, bp); let d4 = dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) { return vec2<f32>(1.0, 0.0); }
+  let vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) { return vec2<f32>(d1 / (d1 - d3), 0.0); }
+  let cp = p - c; let d5 = dot(ab, cp); let d6 = dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) { return vec2<f32>(0.0, 1.0); }
+  let vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) { return vec2<f32>(0.0, d2 / (d2 - d6)); }
+  let va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) { let w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return vec2<f32>(1.0 - w, w); }
+  let q = 1.0 / (va + vb + vc);
+  return vec2<f32>(vb * q, vc * q);
+}
+fn toBody(i : u32) {
+  let p = V(i, 0u); var best = 1.0e30; var found = vec2<f32>(0.0); var tri = 0u;
+  for (var t = 0u; t < A[2]; t = t + 1u) {
+    let k = A[15] + 3u * t; let a = bodyP(A[k]); let b = bodyP(A[k + 1u]); let c = bodyP(A[k + 2u]);
+    if (length(cross(b - a, c - a)) < 1.0e-12) { continue; }
+    let w = nearest(p, a, b, c); let e = p - (a + (b - a) * w.x + (c - a) * w.y); let d = dot(e, e);
+    if (d < best) { best = d; found = w; tri = t; }
+  }
+  let k = A[15] + 3u * tri; let i0 = A[k]; let i1 = A[k + 1u]; let i2 = A[k + 2u];
+  let nb = unit(bodyN(i0) * (1.0 - found.x - found.y) + bodyN(i1) * found.x + bodyN(i2) * found.y);
+  let on = bodyP(i0) * (1.0 - found.x - found.y) + bodyP(i1) * found.x + bodyP(i2) * found.y;
+  let dist = sqrt(best); var h = dist; if (dot(p - on, nb) < 0.0) { h = -dist; }
+  let far = smoothstep(0.01, reach(), dist);
+  SV(i, 6u, nb); S(i, 9u, h); SV(i, 3u, unit(nb * (1.0 - far) + V(i, 20u) * far));
+}
+
+// the innermost surface of the layers first..last that the line from p along d meets within reach and that faces the way d does; lowest is how deep the skin lies
+struct Cover { t : f32, tri : u32, hit : bool }
+fn cover(p : vec3<f32>, d : vec3<f32>, first : u32, last : u32, deepest : f32) -> Cover {
+  var c = Cover(1.0e30, 0u, false);
+  for (var t = first; t < last; t = t + 1u) {
+    let a = V(tv(t, 0u), 0u); let e1 = V(tv(t, 1u), 0u) - a; let e2 = V(tv(t, 2u), 0u) - a;
+    let q = cross(d, e2); let det = dot(e1, q);
+    if (abs(det) < 1.0e-12) { continue; }
+    let w = p - a; let u = dot(w, q) / det;
+    if (u < -0.0001 || u > 1.0001) { continue; }
+    let r = cross(w, e1); let v = dot(d, r) / det;
+    if (v < -0.0001 || u + v > 1.0001) { continue; }
+    let far = dot(e2, r) / det;
+    if (far < -reach() || far > reach() || far < deepest || far >= c.t) { continue; }
+    if (dot(unit(cross(e1, e2)), d) < 0.2) { continue; }
+    c = Cover(far, t, true);
+  }
+  return c;
+}
+fn um(x : f32) -> u32 { return u32(round(max(x, 0.0) * 1.0e6)); }
+fn fade() -> f32 { return f32(A[18]) * 1.0e-6; }
+fn deepest() -> f32 { return f32(A[19]) * 1.0e-6; }
+fn seed(v : u32) -> u32 { return (min(v, 65535u) << 16u) | 65535u; }
+fn shift(i : u32, f : u32) -> f32 { return f32(atomicLoad(&B[at(i, f)]) >> 16u) * 1.0e-6; }
+// a shift passes along an edge, losing in a straight line all of itself over fade
+fn pass1(to : u32, src : u32, f : u32, len : f32) {
+  let w = atomicLoad(&B[at(src, f)]); let v = f32(w >> 16u);
+  if (v <= 0.0) { return; }
+  let g = f32(65535u - (w & 65535u)) / 65535.0 * fade(); let on = g + len;
+  if (on >= fade()) { return; }
+  let left = u32(round(v * (fade() - on) / (fade() - g)));
+  if (left == 0u) { return; }
+  atomicMax(&B[at(to, f)], (left << 16u) | (65535u - u32(round(on / fade() * 65535.0))));
+}
+fn spread(e : u32) {
+  let w = A[17] + 3u * e; let a = A[w]; let b = A[w + 1u]; let len = distance(vecA(A[8] + 3u * a), vecA(A[8] + 3u * b));
+  pass1(a, b, 12u, len); pass1(b, a, 12u, len); pass1(a, b, 13u, len); pass1(b, a, 13u, len);
+}
+// the height over the skin where the point now is
+fn heightNow(i : u32) -> f32 { return G(i, 9u) + G(i, 24u) * dot(V(i, 3u), V(i, 6u)); }
+fn castOne(i : u32) {
+  let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let k = layerOf(i); let s = G(i, 24u);
+  if (k < atomicLoad(&B[2])) { return; }
+  // the shift along d at which the point would stand half a gap over the skin
+  var least = (gap() * 0.5 - h) / max(dot(d, V(i, 6u)), 0.3);
+  // a point a layer under it has pushed out has no room below
+  if (atomicLoad(&B[at(i, 25u)]) > 0u) { least = max(least, 0.0); }
+  if (least > 0.0000005) { atomicMax(&B[at(i, 10u)], um(s + least)); }
+  if (k + 1u >= nlay()) { return; }
+  let c = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
+  if (!c.hit) { return; }
+  atomicStore(&B[at(i, 23u)], 1u);
+  if (c.t < -deepest()) { return; }
+  if (c.t < -0.000001) { atomicAdd(&B[4u], 1u); }
+  let want = c.t - gap();
+  if (want >= -0.000001) { return; }
+  let go = max(want, least);
+  if (go < 0.0) { atomicMax(&B[at(i, 11u)], um(-(s + go))); }
+  let missing = go - want;
+  if (missing > 0.000001) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
+}
+// the middle of an edge asks of both its ends
+fn middle(e : u32) {
+  let w = A[17] + 3u * e; let a = A[w]; let b = A[w + 1u]; let k = A[w + 2u];
+  if (k < atomicLoad(&B[2]) || k + 1u >= nlay()) { return; }
+  let p = (V(a, 0u) + V(b, 0u)) * 0.5; let d = unit(V(a, 3u) + V(b, 3u)); let h = (heightNow(a) + heightNow(b)) * 0.5;
+  let c = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
+  if (!c.hit || c.t < -deepest()) { return; }
+  if (c.t < -0.000001) { atomicAdd(&B[4u], 1u); }
+  let want = c.t - gap();
+  if (want >= -0.000001) { return; }
+  var least = min((gap() * 0.5 - h) / max(dot(d, unit(V(a, 6u) + V(b, 6u))), 0.3), 0.0);
+  if (atomicLoad(&B[at(a, 25u)]) > 0u || atomicLoad(&B[at(b, 25u)]) > 0u) { least = 0.0; }
+  let go = max(want, least);
+  if (go < 0.0) { atomicMax(&B[at(a, 11u)], um(-(G(a, 24u) + go))); atomicMax(&B[at(b, 11u)], um(-(G(b, 24u) + go))); }
+  let missing = go - want;
+  if (missing > 0.000001) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
+}
+// whether the place lies within hide of an open edge of the layer
+fn atOpen(p : vec3<f32>, j : u32) -> bool {
+  for (var o = 0u; o < A[12]; o = o + 1u) { if (A[A[11] + 2u * o + 1u] == j && distance(p, V(A[A[11] + 2u * o], 0u)) < hideAt()) { return true; } }
+  return false;
+}
+// whether the place shows through a layer that covers it
+fn through(p : vec3<f32>, d : vec3<f32>, h : f32, k : u32) -> bool {
+  for (var j = k + 1u; j < nlay(); j = j + 1u) {
+    let at0 = A[A[10] + 4u * j + 2u];
+    let c = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -h - 0.01);
+    if (c.hit && c.t < -0.000001 && !atOpen(p, j)) { return true; }
+  }
+  return false;
+}
+fn cutOf(t : u32) {
+  var k = 0u; for (var l = 1u; l < nlay(); l = l + 1u) { if (t >= A[A[10] + 4u * l + 2u]) { k = l; } }
+  var cut = 0u;
+  if (k + 1u < nlay()) {
+    for (var n = 0u; n < 3u && cut == 0u; n = n + 1u) {
+      let a = tv(t, n); let b = tv(t, (n + 1u) % 3u);
+      if (through(V(a, 0u), V(a, 3u), heightNow(a), k) || through((V(a, 0u) + V(b, 0u)) * 0.5, unit(V(a, 3u) + V(b, 3u)), (heightNow(a) + heightNow(b)) * 0.5, k)) { cut = 2u; }
+    }
+  }
+  O[4u + 3u * npts() + t] = cut;
+}
+fn innerTri(t : u32) -> bool { return t < A[A[10] + 4u * (nlay() - 1u) + 2u]; }
+fn label(i : u32) -> u32 { return atomicLoad(&B[at(i, 14u)]); }
+// what is left to see, joined through its points; a small piece that borders hidden cloth is a scrap
+fn scrapTri(pass_ : u32, t : u32) {
+  let v = array<u32, 3>(tv(t, 0u), tv(t, 1u), tv(t, 2u)); let flag = O[4u + 3u * npts() + t];
+  if (pass_ == 23u) { if (flag == 1u || flag == 2u) { for (var c = 0u; c < 3u; c = c + 1u) { atomicStore(&B[at(v[c], 16u)], 1u); } } return; }
+  if (!innerTri(t) || flag != 0u) { return; }
+  if (pass_ == 21u) {
+    let m = min(label(v[0]), min(label(v[1]), label(v[2])));
+    for (var c = 0u; c < 3u; c = c + 1u) { atomicMin(&B[at(label(v[c]), 14u)], m); atomicMin(&B[at(v[c], 14u)], m); }
+  }
+  let root = label(v[0]);
+  if (pass_ == 24u) {
+    let area = 0.5 * length(cross(V(v[1], 0u) - V(v[0], 0u), V(v[2], 0u) - V(v[0], 0u)));
+    atomicAdd(&B[at(root, 15u)], u32(round(area * 1.0e6)));
+    if (atomicLoad(&B[at(v[0], 16u)]) + atomicLoad(&B[at(v[1], 16u)]) + atomicLoad(&B[at(v[2], 16u)]) > 0u) { atomicStore(&B[at(root, 17u)], 1u); }
+  }
+  if (pass_ == 25u && atomicLoad(&B[at(root, 17u)]) == 1u && atomicLoad(&B[at(root, 15u)]) < 20000u) { O[4u + 3u * npts() + t] = 3u; }
+}
+fn apply(i : u32) {
+  let d = V(i, 3u); let least = (gap() * 0.5 - G(i, 9u)) / max(dot(d, V(i, 6u)), 0.3);
+  var s = shift(i, 12u) - shift(i, 13u);
+  if (atomicLoad(&B[at(i, 25u)]) > 0u) { s = shift(i, 12u); }
+  s = max(s, min(least, 0.0));
+  S(i, 24u, s); SV(i, 0u, vecA(A[8] + 3u * i) + d * s);
+}
+fn deepAt(i : u32) {
+  let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let k = layerOf(i); var deep = 0u;
+  if (k + 1u < nlay()) {
+    let all = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
+    if (all.hit && all.t < -0.000001) { atomicAdd(&B[5u], 1u); }
+    for (var j = k + 1u; j < nlay(); j = j + 1u) {
+      let at0 = A[A[10] + 4u * j + 2u];
+      let under = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -h - 0.01);
+      if (under.hit && under.t < -0.000001 && !atOpen(p, j)) { atomicMax(&B[6u], (u32(min(round(-under.t * 1.0e5), 65535.0)) << 16u) | (k << 8u) | j); }
+      let c = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -0.000001);
+      if (!c.hit) { continue; }
+      if (!atOpen(p, j) && !(all.t < -0.000001)) { deep = 1u; }
+    }
+  }
+  atomicStore(&B[at(i, 18u)], deep);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = atomicLoad(&B[0]);
+  if (pass_ == 18u) { let e = atomicLoad(&B[1]) + gid.x; if (e < A[16]) { middle(e); } return; }
+  if (pass_ == 19u) { let t = atomicLoad(&B[1]) + gid.x; if (t < ntri()) { cutOf(t); } return; }
+  if (pass_ == 27u) { if (gid.x == 0u) { O[1] = atomicLoad(&B[7u]); O[2] = atomicLoad(&B[6u]); } return; }
+  if (pass_ == 10u) { for (var e = gid.x; e < A[16]; e = e + st) { spread(e); } return; }
+  if (pass_ == 21u || pass_ == 23u || pass_ == 24u || pass_ == 25u) { for (var t = gid.x; t < ntri(); t = t + st) { scrapTri(pass_, t); } return; }
+  if (pass_ == 16u) { if (gid.x == 0u) { O[0] = atomicLoad(&B[5u]); } return; }
+  if (pass_ == 4u || pass_ == 8u || pass_ == 13u) {
+    let i = atomicLoad(&B[1]) + gid.x;
+    if (i >= npts()) { return; }
+    if (pass_ == 4u) { toBody(i); }
+    if (pass_ == 8u) { castOne(i); }
+    if (pass_ == 13u) { deepAt(i); }
+    return;
+  }
+  if (pass_ == 2u || pass_ == 5u || pass_ == 14u) {
+    for (var t = gid.x; t < ntri(); t = t + st) {
+      let v = array<u32, 3>(tv(t, 0u), tv(t, 1u), tv(t, 2u));
+      if (pass_ == 2u) {
+        let n = unit(cross(V(v[1], 0u) - V(v[0], 0u), V(v[2], 0u) - V(v[0], 0u)));
+        for (var c = 0u; c < 3u; c = c + 1u) { addI(v[c], 14u, n.x * 10000.0); addI(v[c], 15u, n.y * 10000.0); addI(v[c], 16u, n.z * 10000.0); }
+      }
+      if (pass_ == 5u) {
+        for (var c = 0u; c < 3u; c = c + 1u) {
+          for (var o = 1u; o < 3u; o = o + 1u) {
+            let j = v[(c + o) % 3u];
+            let d = V(j, 3u); addI(v[c], 14u, d.x * 10000.0); addI(v[c], 15u, d.y * 10000.0); addI(v[c], 16u, d.z * 10000.0);
+            addI(v[c], 17u, 1.0);
+          }
+        }
+      }
+      if (pass_ == 14u && atomicLoad(&B[at(v[0], 18u)]) * atomicLoad(&B[at(v[1], 18u)]) * atomicLoad(&B[at(v[2], 18u)]) == 0u) {
+        for (var c = 0u; c < 3u; c = c + 1u) { atomicStore(&B[at(v[c], 19u)], 1u); }
+      }
+    }
+    return;
+  }
+  if (pass_ == 7u && gid.x == 0u) { atomicStore(&B[4u], 0u); atomicStore(&B[5u], 0u); atomicStore(&B[6u], 0u); }
+  if (pass_ == 20u && gid.x == 0u) { atomicStore(&B[7u], 0u); }
+  for (var i = gid.x; i < npts(); i = i + st) {
+    if (pass_ == 1u) { SV(i, 0u, vecA(A[8] + 3u * i)); clearSums(i); }
+    if (pass_ == 3u) { SV(i, 20u, unit(vec3<f32>(sumI(i, 14u), sumI(i, 15u), sumI(i, 16u)))); clearSums(i); }
+    if (pass_ == 6u) { let mean = vec3<f32>(sumI(i, 14u), sumI(i, 15u), sumI(i, 16u)) / (10000.0 * max(sumI(i, 17u), 1.0)); SV(i, 3u, unit(V(i, 3u) + mean)); clearSums(i); }
+    if (pass_ == 7u) { atomicStore(&B[at(i, 10u)], 0u); atomicStore(&B[at(i, 11u)], 0u); atomicStore(&B[at(i, 19u)], 0u); clearSums(i); }
+    if (pass_ == 9u) {
+      atomicMax(&B[at(i, 25u)], atomicLoad(&B[at(i, 10u)])); atomicMax(&B[at(i, 26u)], atomicLoad(&B[at(i, 11u)]));
+      atomicStore(&B[at(i, 12u)], seed(atomicLoad(&B[at(i, 25u)])));
+      atomicStore(&B[at(i, 13u)], seed(atomicLoad(&B[at(i, 26u)]) * atomicLoad(&B[at(i, 23u)])));
+    }
+    if (pass_ == 20u) { atomicStore(&B[at(i, 14u)], i); atomicStore(&B[at(i, 15u)], 0u); atomicStore(&B[at(i, 16u)], 0u); atomicStore(&B[at(i, 17u)], 0u); }
+    if (pass_ == 22u) { atomicMin(&B[at(i, 14u)], label(label(i))); }
+    if (pass_ == 26u && label(i) == i && atomicLoad(&B[at(i, 17u)]) == 1u && atomicLoad(&B[at(i, 15u)]) < 20000u && atomicLoad(&B[at(i, 15u)]) > 0u) { atomicAdd(&B[7u], 1u); }
+    if (pass_ == 12u) { apply(i); }
+    if (pass_ == 12u) { if (i == 0u) { O[0] = atomicLoad(&B[4u]); } }
+    if (pass_ == 15u) { if (i == 0u) { O[0] = atomicLoad(&B[5u]); } }
+    if (pass_ == 15u) { let p = V(i, 0u); O[4u + 3u * i] = u32(i32(round(p.x * 1.0e6)) + 1000000000); O[5u + 3u * i] = u32(i32(round(p.y * 1.0e6)) + 1000000000); O[6u + 3u * i] = u32(i32(round(p.z * 1.0e6)) + 1000000000); }
+  }
+  if (pass_ == 15u) {
+    for (var t = gid.x; t < ntri(); t = t + st) {
+      var hid = 1u;
+      for (var c = 0u; c < 3u; c = c + 1u) { let v = tv(t, c); if (atomicLoad(&B[at(v, 18u)]) == 0u || atomicLoad(&B[at(v, 19u)]) == 1u) { hid = 0u; } }
+      if (O[4u + 3u * npts() + t] != 2u) { O[4u + 3u * npts() + t] = hid; }
+    }
+  }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshLayers.LY_OPEN -> GPU_OPEN
+      MeshLayers.LY_RUN -> GPU_RUN
+      MeshLayers.LY_STEP -> GPU_STEP
+      MeshLayers.LY_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshLayersPage -> MeshLayers, Gpu
+}

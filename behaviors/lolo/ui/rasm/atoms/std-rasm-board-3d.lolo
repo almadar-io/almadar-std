@@ -86,6 +86,7 @@ orbital RasmBoard3DOrbital {
     fxRuns : [RasmFxRun3D] @description "The cue emitters drawn in the scene, each until its end (epoch ms)." = []
     wears : Map string [string] @description "What the last RASM_BOARD_WEAR put on each row of RASM_BOARD_BODIES." = {}
     held : RasmHeld3D @description "The buffer and rows of the last RASM_BOARD_BODIES, whose models are in `bodied`; no rows when they must be built anew." = { buffer: null, slots: [] }
+    gone : GpuBuffer? @description "The buffer RASM_BOARD_BODIES_GONE took off: a telling of it that was still on its way is not drawn."
     bodied : [node] @description "The models of `bodied` whose bones or places the last RASM_BOARD_BODIES told, drawn where the solver left them." = []
     fxNext : number @description "Cue emitters started so far; added to each one's seed." = 0
     fxAt : instant? @description "When the next cue emitter ends; null without one, so nothing wakes." = null
@@ -168,10 +169,12 @@ orbital RasmBoard3DOrbital {
         (emit BOARD3D_PAINT { n: @entity.paints })
       RASM_BOARD_LIGHT -> ready
       RASM_BOARD_BODIES_GONE -> ready
+        (when (!= @entity.held.buffer null) (set @entity.gone @entity.held.buffer))
         (set @entity.held { buffer: null, slots: [] })
         (set @entity.bodied [])
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD_BODIES -> ready when (and (!= @entity.gone null) (= ?buffer @entity.gone))
       RASM_BOARD_BODIES -> ready when (and (> (array/len @entity.held.slots) 0) (and (= ?buffer @entity.held.buffer) (= ?slots @entity.held.slots)))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
@@ -517,7 +520,7 @@ orbital RasmBoard3DOrbital {
       RASM_BOARD_WEAR { of : string!  looks : [string]! }
         @description "Draw these models of `bodied` over the row `of` of RASM_BOARD_BODIES as well, moved by the same bones, from the next one on: a wound, a bandage, armour. The list replaces the one before; empty takes everything off."
       RASM_BOARD_BODIES_GONE { }
-        @description "The solver is about to give its memory back: draw none of its bodies until the next RASM_BOARD_BODIES. A scene that still draws from memory that is gone stays black."
+        @description "The solver is about to give its memory back: draw none of its bodies until RASM_BOARD_BODIES tells of another buffer. A scene that still draws from memory that is gone stays black, so say it a beat or two before the solver is stopped."
       RASM_BOARD_BODIES { buffer : GpuBuffer!  slots : [RasmBodySlot3D]! }
         @description "What a physics step on the graphics card left behind (std-physics-bodies' BODIES_SHOWN): each row named in `bodied` is drawn from that memory, its bones or its place, on the ground layout's axes, one cell a metre. The next one replaces it."
         @tier "domain"

@@ -1,10 +1,11 @@
 app std-gltf-cloth [
   version: "1.0.0",
-  description: "std-gltf-cloth — makes a model (.glb) with a texture layout out of settled cloth: a scarf, a cloak, a flag, or long hair whose locks are one narrow sheet each. It is steps 2 and 3 of the asset workflow (modeling, UV unwrapping, texturing, shading and lighting, rendering) for everything that std-physics-grains lets fall. GLTF_CLOTH { tag, sheets, points, material } takes the corners of all sheets one after the other, row by row, as a flat list x y z, x y z ..., and per sheet its side (corners along one edge) and its place in the texture. A cloth is a rectangle before it falls, so that rectangle is its layout and nothing is cut open: u runs along a row from u0 to u1, v from the first row to the last from v0 to v1. Give metres of cloth divided by metres of one repeat for a woven pattern, or one strip of a shared strand picture for a lock. All sheets become one mesh of one primitive with one material, drawn from both sides: cloth stays a single layer, as games have it. material names colour, roughness and three pictures as PNG bytes, colour, normal and surface (glTF metallic-roughness); empty bytes mean none. The floats are encoded by a std-f32 (GLTF_CLOTH_ENCODE answered as GLTF_CLOTH_ENCODED). Answers GLTF_CLOTHED { tag, data, triangles } or GLTF_CLOTH_FAILED { tag, message }. The model carries no normals: std-gltf-smooth gives them, after the part has been carried to its head by std-mesh-stretch."
+  description: "std-gltf-cloth — makes a model (.glb) with a texture layout out of settled cloth: a scarf, a cloak, a flag, or long hair whose locks are one narrow sheet each. It is steps 2 and 3 of the asset workflow (modeling, UV unwrapping, texturing, shading and lighting, rendering) for everything that std-physics-grains lets fall. GLTF_CLOTH { tag, sheets, points, material } takes the corners of all sheets one after the other, row by row, as a flat list x y z, x y z ..., and per sheet its side (corners along one edge) and its place in the texture. Sewn panels: give sew, the eight numbers per corner that std-cloth-pattern answers, and every seam that closes (fourth number 1) is closed exactly before the model is made; a seam that keeps a gap stays as it is. A corner and the partner corner nearest to it, each the other's nearest, both go to their mean place; a corner with no such partner goes on the straight line between the two partner corners at its share; where it falls inside a partner edge, that edge's triangle is split there with a corner of its own (same place to the bit, its own texture place), so no side has a T-junction and std-gltf-smooth, which joins corners at one place, gives both sides one normal (mesh zippering, https://graphics.stanford.edu/papers/zipper/zipper.pdf). The unsewn corners one and two rows in from a sewn corner take 2/3 and 1/3 of its move, so no step is left. A cloth is a rectangle before it falls, so that rectangle is its layout and nothing is cut open: u runs along a row from u0 to u1, v from the first row to the last from v0 to v1. Give metres of cloth divided by metres of one repeat for a woven pattern, or one strip of a shared strand picture for a lock. All sheets become one mesh of one primitive with one material, drawn from both sides: cloth stays a single layer, as games have it. material names colour, roughness and three pictures as PNG bytes, colour, normal and surface (glTF metallic-roughness); empty bytes mean none. The floats are encoded by a std-f32 (GLTF_CLOTH_ENCODE answered as GLTF_CLOTH_ENCODED). Answers GLTF_CLOTHED { tag, data, triangles } or GLTF_CLOTH_FAILED { tag, message }. The model carries no normals: std-gltf-smooth gives them, after the part has been carried to its head by std-mesh-stretch."
 ]
 ;; @capabilities "make a 3d model with uv layout from simulated cloth, scarf, cloak, flag, hair cards, uv unwrapping of cloth"
 
 type ClothSheet = { side : int!, u0 : number!, u1 : number!, v0 : number!, v1 : number!, uv : [number]? }
+type ClothLink = { i : number!, a : number!, b : number!, s : number! }
 type ClothMaterial = { name : string!, color : [number]!, roughness : number!, colour : bytes!, normal : bytes!, surface : bytes!, cutoff : number? }
 
 orbital GltfClothOrbital {
@@ -15,6 +16,10 @@ orbital GltfClothOrbital {
     points : [number] = []
     material : ClothMaterial?
     err : string = ""
+    sew : [number] = []
+    links : [ClothLink] = []
+    uvs : [number] = []
+    order : [number] = []
   }
 
   trait GltfCloth -> @rebindable GltfClothRun {
@@ -27,29 +32,122 @@ orbital GltfClothOrbital {
         (set @entity.sheets ?sheets)
         (set @entity.points ?points)
         (set @entity.material ?material)
+        (set @entity.sew (default ?sew []))
         (set @entity.err
           (if (= (array/len ?sheets) 0) "cloth: no sheets"
             (if (array/some ?sheets (fn s (< @s.side 2))) "cloth: a sheet needs two corners along its edge"
               (if (!= (array/len ?points) (* 3 (array/sum (array/map ?sheets (fn s (* @s.side @s.side)))))) "cloth: the points do not fill the sheets"
-                (if (!= (array/len ?material.color) 4) "cloth: the colour is red, green, blue and alpha" (if (array/some ?sheets (fn s (and (!= @s.uv null) (!= (array/len (default @s.uv [])) (* 2 (* @s.side @s.side)))))) "cloth: uv holds two numbers for every corner of its sheet" ""))))))
+                (if (!= (array/len ?material.color) 4) "cloth: the colour is red, green, blue and alpha" (if (array/some ?sheets (fn s (and (!= @s.uv null) (!= (array/len (default @s.uv [])) (* 2 (* @s.side @s.side)))))) "cloth: uv holds two numbers for every corner of its sheet"
+                  (if (and (> (array/len (default ?sew [])) 0) (!= (array/len (default ?sew [])) (* 8 (array/sum (array/map ?sheets (fn s (* @s.side @s.side))))))) "cloth: sew holds eight numbers for every corner of the sheets" "")))))))
         (emit CLOTH_CHECKED { })
       CLOTH_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_CLOTH_FAILED { tag: @entity.tag, message: @entity.err })
       CLOTH_CHECKED -> idle
-        (emit GLTF_CLOTH_ENCODE { tag: @entity.tag, values: (array/concat @entity.points
-          (array/flatten (array/map @entity.sheets (fn s
+        (set @entity.uvs (array/flatten (array/map @entity.sheets (fn s
             (if (!= @s.uv null) (default @s.uv []) (array/flatten (array/map (array/range 0 @s.side) (fn j
               (array/flatten (array/map (array/range 0 @s.side) (fn i
-                [(+ @s.u0 (default (/ (* @i (- @s.u1 @s.u0)) (- @s.side 1)) 0)), (+ @s.v0 (default (/ (* @j (- @s.v1 @s.v0)) (- @s.side 1)) 0))]))))))))))) })
+                [(+ @s.u0 (default (/ (* @i (- @s.u1 @s.u0)) (- @s.side 1)) 0)), (+ @s.v0 (default (/ (* @j (- @s.v1 @s.v0)) (- @s.side 1)) 0))])))))))))))
+        (set @entity.links (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @entity.sew) 8) 0))) (fn i
+          (array/flatten (array/map [0, 4] (fn w
+            (let ((at (+ (* 8 @i) @w)))
+              (if (!= (default (array/nth @entity.sew (+ @at 3)) 0) 1) []
+                [{ i: @i, a: (default (array/nth @entity.sew @at) 0), b: (default (array/nth @entity.sew (+ @at 1)) 0), s: (default (array/nth @entity.sew (+ @at 2)) 0) }])))))))))
+        (set @entity.order (array/flatten (array/map (array/range 0 (array/len @entity.sheets)) (fn k
+          (let ((sheet : ClothSheet (default (array/nth @entity.sheets @k) { side: 2, u0: 0, u1: 1, v0: 0, v1: 1 })) (at : number (array/sum (array/map (array/slice @entity.sheets 0 @k) (fn o (* @o.side @o.side))))))
+            (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn j (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn i
+              (let ((q : number (+ @at (+ (* @j @sheet.side) @i))))
+                [@q, (+ @q @sheet.side), (+ @q (+ @sheet.side 1)), @q, (+ @q (+ @sheet.side 1)), (+ @q 1)]))))))))))))
+        (emit CLOTH_LINKED { })
+      CLOTH_LINKED -> idle when (= (array/len @entity.links) 0)
+        (emit GLTF_CLOTH_ENCODE { tag: @entity.tag, values: (array/concat @entity.points @entity.uvs) })
+      CLOTH_LINKED -> idle
+        (let ((near : (Map string [number]) (array/reduce @entity.links {} (fn (m l)
+                (object/set @m (str/concat "" @l.i) (array/concat (default (object/get @m (str/concat "" @l.i)) []) [(if (< @l.s 0.5) @l.a @l.b)]))))))
+          (let ((adj : (Map string [number]) (array/reduce @entity.links {} (fn (m l)
+                  (let ((n (if (< @l.s 0.5) @l.a @l.b)))
+                    (if (not (array/some (default (object/get @near (str/concat "" @n)) []) (fn x (= @x @l.i)))) @m
+                      (let ((one (object/set @m (str/concat "" @l.i) (array/concat (default (object/get @m (str/concat "" @l.i)) []) [@n]))))
+                        (object/set @one (str/concat "" @n) (array/concat (default (object/get @one (str/concat "" @n)) []) [@l.i]))))))))
+                (corners (math/floor (default (/ (array/len @entity.points) 3) 0))))
+            (let ((ids : [number] (array/filter (array/range 0 @corners) (fn v (!= (object/get @adj (str/concat "" @v)) null)))))
+              (let ((label : (Map string number) (array/reduce (array/range 0 8) (array/reduce @ids {} (fn (m v) (object/set @m (str/concat "" @v) @v))) (fn (all round)
+                      (array/reduce @ids @all (fn (m v)
+                        (object/set @m (str/concat "" @v) (array/reduce (default (object/get @adj (str/concat "" @v)) []) (default (object/get @m (str/concat "" @v)) @v) (fn (low n)
+                          (math/min @low (default (object/get @m (str/concat "" @n)) @low)))))))))))
+                (if (array/some @ids (fn v (array/some (default (object/get @adj (str/concat "" @v)) []) (fn n (!= (object/get @label (str/concat "" @v)) (object/get @label (str/concat "" @n)))))))
+                  (emit GLTF_CLOTH_FAILED { tag: @entity.tag, message: "cloth: a chain of more than 8 corners is sewn into one place, sew fewer seams into one point" })
+                  (let ((mean : (Map string [number]) (array/reduce (array/filter @ids (fn v (= (object/get @label (str/concat "" @v)) @v))) {} (fn (m r)
+                          (let ((of : [number] (array/filter @ids (fn v (= (object/get @label (str/concat "" @v)) @r)))))
+                            (object/set @m (str/concat "" @r) (array/map [0, 1, 2] (fn e
+                              (default (/ (array/sum (array/map @of (fn v (default (array/nth @entity.points (+ (* 3 @v) @e)) 0)))) (array/len @of)) 0)))))))))
+                    (let ((welded : (Map string [number]) (array/reduce @ids {} (fn (m v)
+                            (object/set @m (str/concat "" @v) (default (object/get @mean (str/concat "" (default (object/get @label (str/concat "" @v)) @v))) [])))))
+                          (loose : [ClothLink] (array/filter @entity.links (fn (l k)
+                            (and (= (object/get @label (str/concat "" @l.i)) null) (or (= @k 0) (!= (object/get (default (array/nth @entity.links (- @k 1)) @l) "i") @l.i)))))))
+                      ;; twice, so that a corner laid on another loose corner finds where that one went
+                      (let ((moved : (Map string [number]) (array/reduce [0, 1] @welded (fn (from pass)
+                              (array/reduce @loose @from (fn (m l)
+                                (let ((pa (default (object/get @m (str/concat "" @l.a)) (array/slice @entity.points (* 3 @l.a) (+ 3 (* 3 @l.a)))))
+                                      (pb (default (object/get @m (str/concat "" @l.b)) (array/slice @entity.points (* 3 @l.b) (+ 3 (* 3 @l.b))))))
+                                  (object/set @m (str/concat "" @l.i) (if (<= @l.s 0) @pa (if (>= @l.s 1) @pb
+                                    (array/map [0, 1, 2] (fn e (+ (* (- 1 @l.s) (default (array/nth @pa @e) 0)) (* @l.s (default (array/nth @pb @e) 0))))))))))))))
+                            (splits : [ClothLink] (array/sort (array/filter @entity.links (fn l
+                              (and (> @l.s 0.001) (< @l.s 0.999)
+                                (or (= (object/get @label (str/concat "" @l.i)) null)
+                                  (and (!= (object/get @label (str/concat "" @l.i)) (object/get @label (str/concat "" @l.a)))
+                                       (!= (object/get @label (str/concat "" @l.i)) (object/get @label (str/concat "" @l.b)))))))) "s" "asc")))
+                        (let ((placed : [[number]] (array/flatten (array/map (array/range 0 (array/len @entity.sheets)) (fn k
+                                (let ((side (default (object/get (default (array/nth @entity.sheets @k) { side: 2, u0: 0, u1: 1, v0: 0, v1: 1 }) "side") 2))
+                                      (at : number (array/sum (array/map (array/slice @entity.sheets 0 @k) (fn o (* @o.side @o.side))))))
+                                  (let ((last (- @side 1)))
+                                    (array/map (array/range 0 (* @side @side)) (fn n
+                                      (let ((v (+ @at @n)) (r (math/floor (default (/ @n @side) 0))) (c (default (math/mod @n @side) 0)))
+                                        (let ((own (object/get @moved (str/concat "" @v))) (was (array/slice @entity.points (* 3 @v) (+ 3 (* 3 @v)))))
+                                          (if (!= @own null) (default @own [])
+                                            (let ((steps : [number] (array/filter [1, 2] (fn d
+                                                    (or (and (= @r @d) (!= (object/get @moved (str/concat "" (+ @at @c))) null))
+                                                        (and (= (- @last @r) @d) (!= (object/get @moved (str/concat "" (+ @at (* @last @side) @c))) null))
+                                                        (and (= @c @d) (!= (object/get @moved (str/concat "" (+ @at (* @r @side)))) null))
+                                                        (and (= (- @last @c) @d) (!= (object/get @moved (str/concat "" (+ @at (* @r @side) @last))) null)))))))
+                                              (if (= (array/len @steps) 0) @was
+                                                (let ((d (default (array/first @steps) 1)))
+                                                  (let ((edge : [number] (array/flatten [
+                                                          (if (= @r @d) [(+ @at @c)] []),
+                                                          (if (= (- @last @r) @d) [(+ @at (* @last @side) @c)] []),
+                                                          (if (= @c @d) [(+ @at (* @r @side))] []),
+                                                          (if (= (- @last @c) @d) [(+ @at (* @r @side) @last)] []) ])))
+                                                    (let ((from : [number] (array/filter @edge (fn b (!= (object/get @moved (str/concat "" @b)) null)))))
+                                                      (array/map [0, 1, 2] (fn e
+                                                        (+ (default (array/nth @was @e) 0)
+                                                           (* (default (/ (- 3 @d) 3) 0)
+                                                              (default (/ (array/sum (array/map @from (fn b
+                                                                (- (default (array/nth (default (object/get @moved (str/concat "" @b)) []) @e) 0) (default (array/nth @entity.points (+ (* 3 @b) @e)) 0))))) (array/len @from)) 0)))))))))))))))))))))
+                              (cutAt : (Map string [number]) (array/reduce (array/range 0 (array/len @splits)) {} (fn (m k)
+                                (let ((l : ClothLink (default (array/nth @splits @k) { i: 0, a: 0, b: 1, s: 0 })))
+                                  (object/set @m (str/concat "" @l.a "," @l.b) (array/concat (default (object/get @m (str/concat "" @l.a "," @l.b)) []) [(+ @corners @k)])))))))
+                          (do
+                            (set @entity.order (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @entity.order) 3) 0))) (fn t
+                              (let ((tri : [number] (array/slice @entity.order (* 3 @t) (+ 3 (* 3 @t)))))
+                                (array/flatten (array/reduce [0, 1, 2] [@tri] (fn (list e)
+                                  (let ((x (default (array/nth @tri @e) 0)) (y (default (array/nth @tri (math/mod (+ @e 1) 3)) 0)))
+                                    (let ((on : [number] (default (object/get @cutAt (str/concat "" (math/min @x @y) "," (math/max @x @y))) [])))
+                                      (if (= (array/len @on) 0) @list
+                                        (array/flatten (array/map @list (fn one
+                                          (if (not (and (array/some @one (fn v (= @v @x))) (array/some @one (fn v (= @v @y))))) [@one]
+                                            (let ((third (default (array/find @one (fn v (and (!= @v @x) (!= @v @y)))) 0))
+                                                  (line : [number] (array/flatten [[@x], (if (< @x @y) @on (array/reverse @on)), [@y]])))
+                                              (array/map (array/range 0 (- (array/len @line) 1)) (fn q
+                                                [(default (array/nth @line @q) 0), (default (array/nth @line (+ @q 1)) 0), @third]))))))))))))))))))
+                            (set @entity.uvs (array/concat @entity.uvs (array/flatten (array/map @splits (fn l
+                              (array/map [0, 1] (fn e
+                                (+ (* (- 1 @l.s) (default (array/nth @entity.uvs (+ (* 2 @l.a) @e)) 0)) (* @l.s (default (array/nth @entity.uvs (+ (* 2 @l.b) @e)) 0))))))))))
+                            (set @entity.points (array/concat (array/flatten @placed) (array/flatten (array/map @splits (fn l (default (object/get @moved (str/concat "" @l.i)) []))))))
+                            (emit GLTF_CLOTH_ENCODE { tag: @entity.tag, values: (array/concat @entity.points @entity.uvs) })))))))))))
       GLTF_CLOTH_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]) (count : number (/ (array/len @entity.points) 3))
               (look : ClothMaterial (default @entity.material { name: "", color: [1, 1, 1, 1], roughness: 1, colour: (bytes/from-string ""), normal: (bytes/from-string ""), surface: (bytes/from-string "") })))
           (let ((floats : bytes (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") @none)))))
-                (order : [number] (array/flatten (array/map (array/range 0 (array/len @entity.sheets)) (fn k
-                  (let ((sheet : ClothSheet (default (array/nth @entity.sheets @k) { side: 2, u0: 0, u1: 1, v0: 0, v1: 1 })) (at : number (array/sum (array/map (array/slice @entity.sheets 0 @k) (fn o (* @o.side @o.side))))))
-                    (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn j (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn i
-                      (let ((q : number (+ @at (+ (* @j @sheet.side) @i))))
-                        [@q, (+ @q @sheet.side), (+ @q (+ @sheet.side 1)), @q, (+ @q (+ @sheet.side 1)), (+ @q 1)]))))))))))))
+                (order : [number] @entity.order)
                 (pictures : [bytes] (array/filter [@look.colour, @look.normal, @look.surface] (fn p (> (bytes/length @p) 0)))))
             (let ((corners : bytes (bytes/concat (array/map @order (fn v (default (bytes/write-uint @v 4 "le") @none)))))
                   (padded : [bytes] (array/map @pictures (fn p (bytes/concat [@p, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @p) 4)) 4)))]))))
@@ -96,10 +194,11 @@ orbital GltfClothOrbital {
       GLTF_CLOTH_FAILED -> external { tag : string!, message : string! }
         @tier "primary"
       CLOTH_CHECKED -> internal { }
+      CLOTH_LINKED -> internal { }
     }
 
     listens {
-      GLTF_CLOTH { tag : string!, sheets : [ClothSheet]!, points : [number]!, material : ClothMaterial! }
+      GLTF_CLOTH { tag : string!, sheets : [ClothSheet]!, points : [number]!, material : ClothMaterial!, sew : [number] }
         @description "Make this cloth a model. uv gives a sheet its own layout, u and v per corner row by row, for a panel with curved edges (std-cloth-pattern: its place on the flat cloth divided by the size of one repeat), in place of u0 to v1. color is red, green, blue and alpha, 0 to 1, linear. cutoff above 0 cuts the model out where the colour picture's alpha is lower (glTF alphaMode MASK), as strands of hair and holes in lace need it."
         @synonyms "cloth to mesh, uv unwrap cloth, hair cards to mesh"
       GLTF_CLOTH_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }

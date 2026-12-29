@@ -643,7 +643,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-945`
+- **G-STD-946** [mechanical] — A page filmed frame by frame shows canvas keyframes at the wrong time. Owner: almadar-std (`net/atoms/std-cdp-screencast.lolo`, `dev/organisms/std-film-export.lolo`). Measured 2026-12-29 on a filmed page: Date and `performance.now()` stood at 19.7 s while the `requestAnimationFrame` stamp and `document.timeline.currentTime` read 150 s, because `Emulation.setVirtualTimePolicy` does not move frame stamps; the canvas counts keyframes from `performance.timeOrigin` plus that stamp, so they ran out before their cue. With the epoch corrected the canvas is always drawing and the clock then never moves (no budget expiry in 4 s; 33.3 ms a frame with `maxVirtualTimeTaskStarvationCount`), which the new `busyTasks` knob answers (0 by default). Left: the epoch correction lives in one take as an `extraChecks` expression (`almadar-behaviors/video/organisms/kflow-promo-take.lolo`) and belongs in the screencast atom. Reproduction: film any page with a `startMs` animation at fps 30. Prevention rung: (3) a filmed page whose animation is compared with its clock.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+Next code: `G-STD-947`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
