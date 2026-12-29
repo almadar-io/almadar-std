@@ -1,0 +1,245 @@
+app std-picture-skin [
+  version: "1.0.0",
+  description: "std-picture-skin — makes the three pictures of real skin from one painted picture of a head, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A head painted after drawings carries drawn light: shadows beside the nose, a dark jaw, a pale forehead. Lit again in a game it looks like a mask. PICTURE_SKIN { tag, width, height, rgba, guide, grain, face, spots, calm } takes the painted picture as raw 8-bit RGBA rows top to bottom, whose alpha says what a texel is (255 skin to work on, 128 skin that only gets the plain skin colour, 0 empty, which gets it too so that no dark edge bleeds in, anything else stays as it is); guide, a photographed skin in the same layout and size (MakeHuman's CC0 skins share the layout of its base mesh, so one guide serves every head); grain, the size in pixels above which light and shadow lie and below which features and pores lie (26 for a head on 2048); face, the outline inside which the painting is believed, as x, y pairs; spots { x, y, r, still, keep, shine }, round places by strength 0 to 1: still has no pores (eyelids, lips), keep believes the painting outside the outline too (brows), shine is taken off the roughness (lips 0.17, nose 0.1, forehead 0.05); and calm, x, y pairs of plain cheek on the guide. Answers PICTURE_SKINNED { tag, width, height, colour, normal, surface }, raw RGBA of the same size: colour without light, normal the pores as a glTF normal picture, surface a glTF metallic-roughness picture without metal; or PICTURE_SKIN_FAILED { tag, message }. HOW IT WORKS: every value is a logarithm, so light is a sum; a wide blur that only listens to texels near the skin's own colour finds the light, and features stay out of it; brightness of the wide part goes nearly whole (0.12 stays), its tint mostly stays (0.7: red cheeks are skin, not light), the guide gives the pores and the red of nose and ears. RESEARCH: the colour picture of a physically lit material holds no light, and removing it needs a guide or known light, because smooth light alone leaves drawn shadows (Unity de-lighting workflow, https://sketchfab.com/blogs/community/unity-photogrammetry-de-lighting-workflow; WildCap, https://arxiv.org/html/2512.11237v1). Skin reflects 2.8 percent head-on, index 1.4, white, no metal (GPU Gems 3 ch. 14, https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch14.html; Filament, https://google.github.io/filament/Filament.md.html); no measured table of roughness by region was found: 0.54 with shinier nose, forehead and lips is ours, judged in the renderer. Pores are never even over the face: none on lips and lids. WHAT DIFFERS FROM FILM AND BIG GAMES: no light passes through the skin, the renderer has no such term. Light whose direction is known is std-mesh-relight's work."
+]
+;; @capabilities "make skin textures, delight a face, remove painted light from a portrait texture, skin pores normal map, skin roughness map, realistic character skin"
+
+type PsSpot = { x : number!, y : number!, r : number!, still : number!, keep : number!, shine : number! }
+
+orbital PictureSkinOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PsRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The painted picture, the guide, then the marks." = ""
+    head : [number] @description "The parameters the program reads." = []
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait PictureSkin -> @rebindable PsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_SKIN -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (set @entity.data (bytes/from-string ""))
+        (set @entity.head [])
+        (set @entity.err (if (or (< ?width 8) (< ?height 8) (> (* ?width ?height) 4194304)) "size: a picture is 8 by 8 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (!= (bytes/length ?guide) (* 4 ?width ?height)) "guide: it has the size of the picture" (if (or (< ?grain 4) (> ?grain 64)) "grain: 4 to 64 pixels" (if (or (< (array/len ?face) 6) (!= (math/mod (array/len ?face) 2) 0)) "face: an outline of 3 or more x, y pairs" (if (or (< (array/len ?calm) 2) (!= (math/mod (array/len ?calm) 2) 0)) "calm: at least one x, y pair on the guide" (if (array/some ?spots (fn s (or (<= @s.r 0) (< @s.x 0) (< @s.y 0)))) "spots: a place inside the picture with a radius above 0" ""))))))))
+        (emit PS_ASKED { rgba: ?rgba, guide: ?guide, grain: ?grain, face: ?face, spots: ?spots, calm: ?calm })
+      PS_ASKED -> idle when (!= @entity.err "")
+        (emit PICTURE_SKIN_FAILED { tag: @entity.tag, message: @entity.err })
+      PS_ASKED -> idle
+        (let ((step (math/max 1 (math/floor (/ @entity.width 64)))) (cheeks : [number] (array/map (array/range 0 (/ (array/len ?calm) 2)) (fn i (* 4 (+ (* @entity.width (math/clamp (math/round (default (array/nth ?calm (+ 1 (* 2 @i))) 0)) 0 (- @entity.height 1))) (math/clamp (math/round (default (array/nth ?calm (* 2 @i)) 0)) 0 (- @entity.width 1))))))))
+          (let ((seen : [number] (array/filter (array/flatten (array/map (array/range 0 (math/floor (/ @entity.height @step))) (fn j (array/map (array/range 0 (math/floor (/ @entity.width @step))) (fn i (* 4 (+ (* @entity.width @step @j) (* @step @i)))))))) (fn at (= (bytes/read-uint ?rgba (+ @at 3) 1 "le") 255)))))
+            (let ((own : [number] (array/map [0, 1, 2] (fn c (default (array/nth (array/sort (array/map @seen (fn at (default (bytes/read-uint ?rgba (+ @at @c) 1 "le") 0)))) (math/floor (/ (array/len @seen) 2))) 0))))
+                  (theirs : [number] (array/map [0, 1, 2] (fn c (default (array/nth (array/sort (array/map @cheeks (fn at (default (bytes/read-uint ?guide (+ @at @c) 1 "le") 0)))) (math/floor (/ (array/len @cheeks) 2))) 0))))
+                  (marks : [number] (array/concat (array/map ?face (fn v (math/round (* 16 (math/max 0 @v))))) (array/flatten (array/map ?spots (fn s [(math/round (* 16 @s.x)), (math/round (* 16 @s.y)), (math/round (* 16 @s.r)), (math/round (* 1000 (math/clamp @s.still 0 1))), (math/round (* 1000 (math/clamp @s.keep 0 1))), (math/round (* 1000 (math/clamp @s.shine 0 1)))]))))))
+              (do
+                (set @entity.err (if (< (array/len @seen) 1) "rgba: no texel has alpha 255" ""))
+                (set @entity.data (bytes/concat [?rgba, ?guide, (bytes/concat (array/map @marks (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))]))
+                (set @entity.head (array/concat (array/concat [@entity.width, @entity.height, (/ (array/len ?face) 2), (array/len ?spots), (* 2 @entity.width @entity.height)] (array/concat @own @theirs)) [(math/round (* 16 ?grain))]))))))
+        (emit PS_CHECKED { })
+      PS_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit PICTURE_SKIN_FAILED { tag: @entity.tag, message: @entity.err })
+      PS_CHECKED -> idle
+        (emit PS_OPEN { })
+      PS_OPENED -> idle
+        (let ((need (* 4 (math/ceil (/ (math/max (bytes/length @entity.data) (* 12 @entity.width @entity.height) (* 4 (+ 64 (* 3 @entity.width @entity.height)))) 4)))))
+          (let ((zeros (array/reduce (array/range 0 28) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc i (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
+            (emit PS_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@entity.data, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat [1] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+      PS_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PS_STEP { params: (array/map [2, 3, 4, 5, 6, 7] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      PS_RESULT -> idle
+        (let ((n (* 4 @entity.width @entity.height)))
+          (emit PICTURE_SKINNED { tag: @entity.tag, width: @entity.width, height: @entity.height, colour: (bytes/slice ?data 0 @n), normal: (bytes/slice ?data @n (* 2 @n)), surface: (bytes/slice ?data (* 2 @n) (* 3 @n)) }))
+        (set @entity.data (bytes/from-string ""))
+        (emit PS_CLOSE { })
+      PS_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit PICTURE_SKIN_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PS_CLOSE { })
+    }
+
+    emits {
+      PICTURE_SKINNED -> external {
+        tag : string!
+        width : number!
+        height : number!
+        colour : bytes!
+        normal : bytes!
+        surface : bytes!
+      }
+        @description "Colour without light, pores and shine, raw RGBA of the same size."
+        @tier "primary"
+      PICTURE_SKIN_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PS_ASKED -> internal { rgba : bytes!, guide : bytes!, grain : number!, face : [number]!, spots : [PsSpot]!, calm : [number]! }
+      PS_CHECKED -> internal { }
+      PS_OPEN -> internal { }
+      PS_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      PS_STEP -> internal { params : [bytes]! }
+      PS_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_SKIN {
+        tag : string!
+        width : number!
+        height : number!
+        rgba : bytes!
+        guide : bytes!
+        grain : number!
+        face : [number]!
+        spots : [PsSpot]!
+        calm : [number]!
+      }
+        @description "Make colour, relief and shine of real skin from this painted head."
+        @synonyms "skin texture, delight a face, remove shadows from a face texture, add pores"
+      Gpu.GPU_OPENED -> PS_OPENED
+      PS_OPENED { }
+      Gpu.GPU_RESULT -> PS_RESULT
+      PS_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PS_FAILED
+      PS_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// picture skin: word 0 of buffer b names the pass
+// A: painted picture, guide, marks (outline in 1/16 pixel, spots of 6 words)
+// B: 64 parameters, six quarter-size fields of 4 floats (painted, guide, rim, and a second copy of each), one height per texel
+// O: colour, normal, surface
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn size() -> vec2<i32> { return vec2<i32>(i32(B[1]), i32(B[2])); }
+fn nPix() -> u32 { return B[1] * B[2]; }
+fn small() -> vec2<i32> { return (size() + vec2<i32>(3)) / 4; }
+fn nSmall() -> u32 { let q = small(); return u32(q.x * q.y); }
+fn grain() -> f32 { return f32(B[12]) / 16.0; }
+fn lg(c : vec3<f32>) -> vec3<f32> { return log(vec3<f32>(0.004) + pow(c, vec3<f32>(2.2))); }
+fn back(c : vec3<f32>) -> vec3<f32> { return pow(clamp(exp(c) - vec3<f32>(0.004), vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2)); }
+fn own() -> vec3<f32> { return lg(vec3<f32>(f32(B[6]), f32(B[7]), f32(B[8])) / 255.0); }
+fn theirs() -> vec3<f32> { return lg(vec3<f32>(f32(B[9]), f32(B[10]), f32(B[11])) / 255.0); }
+fn role(i : u32) -> u32 { return A[i] >> 24u; }
+fn painted(i : u32) -> vec3<f32> { return lg(unpack4x8unorm(A[i]).rgb); }
+fn guided(i : u32) -> vec3<f32> { return lg(unpack4x8unorm(A[nPix() + i]).rgb); }
+fn near(c : vec3<f32>, m : vec3<f32>) -> f32 { let d = dot(c - m, c - m) / 0.12; return 1.0 / (1.0 + d * d); }
+fn place(which : u32, q : u32) -> u32 { return 64u + 4u * (which * nSmall() + q); }
+fn field(which : u32, q : u32) -> vec4<f32> { let o = place(which, q); return bitcast<vec4<f32>>(vec4<u32>(B[o], B[o + 1u], B[o + 2u], B[o + 3u])); }
+fn store(which : u32, q : u32, v : vec4<f32>) { let o = place(which, q); let w = bitcast<vec4<u32>>(v); B[o] = w.x; B[o + 1u] = w.y; B[o + 2u] = w.z; B[o + 3u] = w.w; }
+
+// 1: a quarter of the size; what is near the skin's colour counts, the rest hardly
+fn passSmall(q : u32) {
+  let s = small(); let c = vec2<i32>(i32(q) % s.x, i32(q) / s.x) * 4; let z = size();
+  var p = vec4<f32>(0.0); var g = vec4<f32>(0.0); var on = 0.0;
+  for (var y = 0; y < 4; y = y + 1) { for (var x = 0; x < 4; x = x + 1) {
+    let t = c + vec2<i32>(x, y); if (t.x >= z.x || t.y >= z.y) { continue; }
+    let i = u32(t.y * z.x + t.x); if (role(i) != 255u) { continue; }
+    let a = painted(i); let b = guided(i); let u = near(a, own()); let v = near(b, theirs());
+    p = p + vec4<f32>(a * u, u); g = g + vec4<f32>(b * v, v); on = on + 1.0;
+  } }
+  store(0u, q, p / 16.0); store(1u, q, g / 16.0); store(2u, q, vec4<f32>(on / 16.0));
+}
+
+// 2 to 5: two rounds of a plain blur, along rows, then along columns
+fn passBlur(q : u32, odd : bool) {
+  let s = small(); let c = vec2<i32>(i32(q) % s.x, i32(q) / s.x); let r = i32(round(grain() / 4.0)); let d = select(vec2<i32>(1, 0), vec2<i32>(0, 1), odd);
+  let src = select(0u, 3u, odd); let dst = select(3u, 0u, odd);
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    var sum = vec4<f32>(0.0);
+    for (var e = -r; e <= r; e = e + 1) { let t = c + d * e; if (t.x < 0 || t.y < 0 || t.x >= s.x || t.y >= s.y) { continue; } sum = sum + field(src + k, u32(t.y * s.x + t.x)); }
+    store(dst + k, q, sum / f32(2 * r + 1));
+  }
+}
+
+fn smooth4(which : u32, at : vec2<f32>) -> vec4<f32> {
+  let s = small(); let p = clamp((at + 0.5) / 4.0 - 0.5, vec2<f32>(0.0), vec2<f32>(s) - 1.001); let c = vec2<i32>(floor(p)); let f = p - floor(p); let e = min(c + 1, s - 1);
+  return mix(mix(field(which, u32(c.y * s.x + c.x)), field(which, u32(c.y * s.x + e.x)), f.x), mix(field(which, u32(e.y * s.x + c.x)), field(which, u32(e.y * s.x + e.x)), f.x), f.y);
+}
+fn wide(which : u32, at : vec2<f32>, none : vec3<f32>) -> vec3<f32> { let v = smooth4(which, at); if (v.w < 1.0e-4) { return none; } return v.xyz / v.w; }
+fn mark(k : u32) -> f32 { return f32(A[B[5] + k]); }
+fn corner(k : u32) -> vec2<f32> { return vec2<f32>(mark(2u * k), mark(2u * k + 1u)) / 16.0; }
+// how much the painting is believed: whole well inside the outline, not at all at its edge, so a drawn jaw line stays out
+fn believed(p : vec2<f32>) -> f32 {
+  var inn = false; var best = 1.0e9; let n = B[3]; var j = n - 1u;
+  for (var i = 0u; i < n; i = i + 1u) {
+    let a = corner(i); let c = corner(j); j = i;
+    if ((a.y > p.y) != (c.y > p.y) && p.x < (c.x - a.x) * (p.y - a.y) / (c.y - a.y) + a.x) { inn = !inn; }
+    let e = c - a; let t = clamp(dot(p - a, e) / max(dot(e, e), 1.0e-6), 0.0, 1.0); best = min(best, length(p - a - e * t));
+  }
+  return smoothstep(0.0, 1.0, (select(-best, best, inn) - 0.85 * grain()) / (2.7 * grain()));
+}
+fn spots(p : vec2<f32>) -> vec3<f32> {
+  var v = vec3<f32>(0.0);
+  for (var k = 0u; k < B[4]; k = k + 1u) {
+    let o = 2u * B[3] + 6u * k; let m = smoothstep(0.0, 1.0, 1.0 - length(p - vec2<f32>(mark(o), mark(o + 1u)) / 16.0) * 16.0 / mark(o + 2u));
+    v = max(v, m * vec3<f32>(mark(o + 3u), mark(o + 4u), mark(o + 5u)) / 1000.0);
+  }
+  return v;
+}
+
+// 6: the colour, the shine, and the height of every texel
+fn passSkin(i : u32) {
+  let n = nPix(); let h0 = 64u + 24u * nSmall(); let kind = role(i);
+  B[h0 + i] = 0u; O[2u * n + i] = pack4x8unorm(vec4<f32>(1.0, 0.54, 0.0, 1.0));
+  if (kind == 128u || kind == 0u) { O[i] = pack4x8unorm(vec4<f32>(back(own()), 1.0)); return; }
+  if (kind != 255u) { O[i] = A[i]; return; }
+  let z = size(); let p = vec2<f32>(f32(i32(i) % z.x), f32(i32(i) / z.x)); let mark3 = spots(p); let w = max(believed(p), mark3.y); let soft = 1.0 - mark3.x;
+  let c = painted(i); let low = wide(0u, p, c); let g = guided(i); let gl = wide(1u, p, theirs());
+  let rim = smoothstep(0.62, 0.98, smooth4(2u, p).x); let pores = rim * (0.3 + 0.7 * w) * (g - wide(1u, p, g));
+  let tint = gl - theirs(); let tm = (tint.x + tint.y + tint.z) / 3.0; let off = low - own(); let om = (off.x + off.y + off.z) / 3.0;
+  let base = own() + w * (0.12 * om + 0.7 * (off - om)) + 0.45 * (tint - tm) * (0.4 + 0.6 * w) + 0.12 * clamp(tm, -0.4, 0.4);
+  O[i] = pack4x8unorm(vec4<f32>(back(base + w * (c - low) + clamp(pores, vec3<f32>(-0.16), vec3<f32>(0.16)) * soft * (0.7 - 0.35 * w)), 1.0));
+  let hl = dot(pores, vec3<f32>(0.3, 0.6, 0.1));
+  B[h0 + i] = bitcast<u32>(clamp(hl, -0.2, 0.2) * soft);
+  O[2u * n + i] = pack4x8unorm(vec4<f32>(1.0, clamp(0.54 - mark3.z - 0.25 * hl, 0.3, 1.0), 0.0, 1.0));
+}
+
+// 7: the slope of the heights as a glTF normal picture; an edge of the skin stays flat
+fn passSlope(i : u32) {
+  let n = nPix(); let h0 = 64u + 24u * nSmall(); let z = size(); let x = i32(i) % z.x; let y = i32(i) / z.x; var s = vec2<f32>(0.0);
+  if (x > 0 && y > 0 && x < z.x - 1 && y < z.y - 1 && role(i) == 255u && role(i - 1u) == 255u && role(i + 1u) == 255u && role(i - B[1]) == 255u && role(i + B[1]) == 255u) {
+    s = 1.6 * vec2<f32>(bitcast<f32>(B[h0 + i + 1u]) - bitcast<f32>(B[h0 + i - 1u]), bitcast<f32>(B[h0 + i + B[1]]) - bitcast<f32>(B[h0 + i - B[1]]));
+  }
+  O[n + i] = pack4x8unorm(vec4<f32>(0.5 + 0.5 * normalize(vec3<f32>(-s.x, s.y, 1.0)), 1.0));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let p = B[0];
+  if (p <= 5u) { for (var q = gid.x; q < nSmall(); q = q + st) { if (p == 1u) { passSmall(q); } else { passBlur(q, (p & 1u) == 1u); } } return; }
+  for (var i = gid.x; i < nPix(); i = i + st) { if (p == 6u) { passSkin(i); } else { passSlope(i); } }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureSkin.PS_OPEN -> GPU_OPEN
+      PictureSkin.PS_RUN -> GPU_RUN
+      PictureSkin.PS_STEP -> GPU_STEP
+      PictureSkin.PS_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureSkinPage -> PictureSkin, Gpu
+}
