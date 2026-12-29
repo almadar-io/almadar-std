@@ -1,6 +1,6 @@
 app std-gltf-wear [
   version: "1.0.0",
-  description: "std-gltf-wear — writes a dressed model from what std-mesh-dress found. GLTF_WEAR { tag, body, cloth, skins, covered, points } takes both files as bytes, one mesh of one primitive each, and the garment points as std-mesh-dress placed them; it answers GLTF_WORN { tag, cloth }, the garment as a skinned .glb on the body's own list of joints, whose mesh says in extras.covers which body triangles it covers, by number. The floats go through GLTF_WEAR_ENCODE { tag, values }, answered by std-f32 as GLTF_WEAR_ENCODED. GLTF_BARE { tag, body, pieces } takes the body and the garments worn over it and answers GLTF_BARED { tag, body }, the body without every triangle one of them covers, so that nothing shows through; a body covered whole keeps one triangle without area, because a .glb list of triangles may not be empty. std-gltf-write then attaches the garments as skinned pieces. A refusal is GLTF_WEAR_FAILED { tag, message }."
+  description: "std-gltf-wear — writes a dressed model from what std-mesh-dress found. GLTF_WEAR { tag, body, cloth, skins, covered, points } takes both files as bytes, one mesh each, the body's of one primitive, the garment's of one or more (each keeps its material and pictures; points and skins are numbered one primitive after the other, as std-mesh-dress answers them), and the garment points as std-mesh-dress placed them; it answers GLTF_WORN { tag, cloth }, the garment as a skinned .glb on the body's own list of joints, whose mesh says in extras.covers which body triangles it covers, by number. The floats go through GLTF_WEAR_ENCODE { tag, values }, answered by std-f32 as GLTF_WEAR_ENCODED. GLTF_BARE { tag, body, pieces } takes the body and the garments worn over it and answers GLTF_BARED { tag, body }, the body without every triangle one of them covers, so that nothing shows through; a body covered whole keeps one triangle without area, because a .glb list of triangles may not be empty. std-gltf-write then attaches the garments as skinned pieces. A refusal is GLTF_WEAR_FAILED { tag, message }."
 ]
 ;; @capabilities "write a skinned garment, put clothes on a skeleton, hide body under clothes, skin a glb"
 
@@ -52,7 +52,7 @@ orbital GltfWearOrbital {
         (set @entity.docs (array/map @entity.files (fn f (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 (default (bytes/read-uint @f 12 4 "le") 0)))) "") GwDoc))))
         (set @entity.bins (array/map @entity.files (fn f (let ((at (+ 28 (default (bytes/read-uint @f 12 4 "le") 0)))) (bytes/slice @f @at (+ @at (default (bytes/read-uint @f (- @at 8) 4 "le") 0)))))))
         (set @entity.err (if (array/some @entity.docs (fn d (= @d null))) "wear: a file is not a .glb of the expected shape"
-          (if (array/some @entity.docs (fn d (or (!= (array/len (default (object/get (default @d { asset: { version: "2.0" } }) "meshes") [])) 1) (!= (array/len (default (object/get (default (array/first (default (object/get (default @d { asset: { version: "2.0" } }) "meshes") [])) { primitives: [] }) "primitives") [])) 1)))) "wear: each file holds exactly one mesh of one primitive"
+          (if (or (array/some @entity.docs (fn d (!= (array/len (default (object/get (default @d { asset: { version: "2.0" } }) "meshes") [])) 1))) (!= (array/len (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 0) { asset: { version: "2.0" } }) "meshes") [])) { primitives: [] }) "primitives") [])) 1) (= (array/len (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 1) { asset: { version: "2.0" } }) "meshes") [])) { primitives: [] }) "primitives") [])) 0)) "wear: each file holds exactly one mesh, the body's of one primitive"
             (if (!= (array/len (default (object/get (default (array/first @entity.docs) { asset: { version: "2.0" } }) "skins") [])) 1) "wear: the body has not exactly one skin" (if (!= (array/len ?points) (* 3 (array/len ?skins))) "wear: points and skins do not match" "")))))
         (emit WEAR_OPENED { points: ?points })
       WEAR_OPENED -> idle when (!= @entity.err "")
@@ -68,18 +68,30 @@ orbital GltfWearOrbital {
                   (let ((ifrom (+ (default @iv.byteOffset 0) (default @ia.byteOffset 0))))
                       (let ((cbin : bytes (bytes/concat [@cb, (bytes/concat (array/map ?bits (fn q (default (bytes/write-uint @q 4 "le") @none)))), (bytes/concat (array/flatten (array/map @entity.skins (fn s (array/map @s.joints (fn q (default (bytes/write-uint @q 2 "le") @none))))))), (bytes/slice @bb @ifrom (+ @ifrom (* 64 @ia.count)))]))
                             (lens : [number] [(* 12 @n), (* 16 @n), (* 8 @n), (* 64 @ia.count)]) (va (array/len @ca)) (vb (array/len @cv)))
+                        (let ((prims : [GwPrimitive] (default @cm.primitives [])))
+                        (let ((many : [number] (array/map @prims (fn p (default (object/get (default (array/nth @ca (default (object/get (default @p.attributes {}) "POSITION") -1)) { componentType: 5126, count: 0, type: "VEC3" }) "count") 0))))
+                              (ks : [number] (array/range 0 (array/len @prims))))
+                        (let ((firsts : [number] (array/map @ks (fn k (array/sum (array/slice @many 0 @k))))) (p (array/len @prims)))
                         (let ((ctext : bytes (bytes/from-string (json/stringify (object/merge @cd {
                                 scene: (default @bd.scene 0), scenes: (default @bd.scenes []), nodes: (default @bd.nodes []),
-                                skins: [{ joints: @sk.joints, inverseBindMatrices: (+ @va 3) }],
-                                meshes: [(object/merge @cm { extras: { covers: @entity.covered }, primitives: [(object/merge @cp { attributes: (object/merge (default @cp.attributes {}) { POSITION: @va, WEIGHTS_0: (+ @va 1), JOINTS_0: (+ @va 2) }) })] })],
-                                accessors: (array/concat @ca (array/concat [{ bufferView: @vb, componentType: 5126, count: @n, type: "VEC3",
-                                    min: (array/map @axis (fn a (default (array/min (array/map (array/range 0 @n) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))),
-                                    max: (array/map @axis (fn a (default (array/max (array/map (array/range 0 @n) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))) }]
-                                  [{ bufferView: (+ @vb 1), componentType: 5126, count: @n, type: "VEC4" }, { bufferView: (+ @vb 2), componentType: 5123, count: @n, type: "VEC4" }, { bufferView: (+ @vb 3), componentType: 5126, count: @ia.count, type: "MAT4" }])),
-                                bufferViews: (array/concat @cv (array/map @lens (fn (l k) { buffer: 0, byteOffset: (+ (bytes/length @cb) (array/sum (array/slice @lens 0 @k))), byteLength: @l }))),
+                                skins: [{ joints: @sk.joints, inverseBindMatrices: (+ @va (* 3 @p)) }],
+                                meshes: [(object/merge @cm { extras: { covers: @entity.covered }, primitives: (array/map @ks (fn k
+                                  (let ((cp : GwPrimitive (default (array/nth @prims @k) { attributes: {} })))
+                                    (object/merge @cp { attributes: (object/merge (default @cp.attributes {}) { POSITION: (+ @va @k), WEIGHTS_0: (+ @va @p @k), JOINTS_0: (+ @va (* 2 @p) @k) }) })))) })],
+                                accessors: (array/concat @ca (array/concat (array/concat (array/map @ks (fn k
+                                    (let ((from (default (array/nth @firsts @k) 0)) (count (default (array/nth @many @k) 0)))
+                                      { bufferView: (+ @vb @k), componentType: 5126, count: @count, type: "VEC3",
+                                        min: (array/map @axis (fn a (default (array/min (array/map (array/range @from (+ @from @count)) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))),
+                                        max: (array/map @axis (fn a (default (array/max (array/map (array/range @from (+ @from @count)) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))) })))
+                                  (array/concat (array/map @ks (fn k { bufferView: (+ @vb @p @k), componentType: 5126, count: (default (array/nth @many @k) 0), type: "VEC4" }))
+                                    (array/map @ks (fn k { bufferView: (+ @vb (* 2 @p) @k), componentType: 5123, count: (default (array/nth @many @k) 0), type: "VEC4" }))))
+                                  [{ bufferView: (+ @vb (* 3 @p)), componentType: 5126, count: @ia.count, type: "MAT4" }])),
+                                bufferViews: (array/concat @cv (array/concat (array/flatten (array/map [{ at: 0, wide: 12 }, { at: (* 12 @n), wide: 16 }, { at: (* 28 @n), wide: 8 }] (fn block
+                                    (array/map @ks (fn k { buffer: 0, byteOffset: (+ (bytes/length @cb) @block.at (* @block.wide (default (array/nth @firsts @k) 0))), byteLength: (* @block.wide (default (array/nth @many @k) 0)) })))))
+                                  [{ buffer: 0, byteOffset: (+ (bytes/length @cb) (* 36 @n)), byteLength: (* 64 @ia.count) }])),
                                 buffers: [{ byteLength: (bytes/length @cbin) }] })))))
                           (let ((t1 : bytes (bytes/concat [@ctext, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @ctext) 4)) 4)))])))
-                            (emit GLTF_WORN { tag: @entity.tag, cloth: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @t1) (bytes/length @cbin))), (bytes/length @t1), 1313821514] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@t1]) (array/concat (array/map [(bytes/length @cbin), 5130562] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@cbin]))) }))))))))))
+                            (emit GLTF_WORN { tag: @entity.tag, cloth: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @t1) (bytes/length @cbin))), (bytes/length @t1), 1313821514] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@t1]) (array/concat (array/map [(bytes/length @cbin), 5130562] (fn q (default (bytes/write-uint @q 4 "le") @none))) [@cbin]))) })))))))))))))
       GLTF_BARE -> idle
         (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]) (texts : [string] (array/map (array/concat [?body] ?pieces) (fn f (default (bytes/to-string (bytes/slice @f 20 (+ 20 (default (bytes/read-uint @f 12 4 "le") 0)))) "")))))
           (let ((docs : [GwDoc] (array/map @texts (fn t (default (json/parse @t GwDoc) { asset: { version: "2.0" } })))))

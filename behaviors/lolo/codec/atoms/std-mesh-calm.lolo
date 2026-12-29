@@ -1,10 +1,11 @@
 app std-mesh-calm [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin (behind the nearest skin triangle, within 0.05 m) is pushed to over metres in front of it, and that push is averaged spread times too, never becoming less than asked. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
+  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin (behind the nearest skin triangle, within 0.05 m) is pushed to over metres in front of it, and that push is averaged spread times too, never becoming less than asked. Panels sewn edge to edge need not share points: an open-edge place within 4 mm (in loose) of another open edge of the cloth is drawn back onto it afterwards, so a seam does not open. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
 ]
 ;; @capabilities "smooth carried clothing, delta mush, settle clothes on another body, keep cloth out of the skin, straight front for clothing"
 
+type CalmTie = { v : number!, a : int!, b : int!, t : number! }
 type CalmBin = { a : number!, b : number!, out : [number]! }
 type CalmSlope = { j : number!, slope : number! }
 type CalmPoint = { k : number!, x : number!, z : number!, bin : number! }
@@ -29,6 +30,7 @@ orbital MeshCalmOrbital {
     seat : [number] @description "The place of each point." = []
     starts : [number] @description "Where each place's neighbours begin." = []
     near : [number] @description "The neighbours, place by place." = []
+    ties : [CalmTie] @description "Edge places of the cloth that lie on another open edge of it: the place, that edge's ends and how far along." = []
     body : string @description "What the kept skin weld belongs to." = ""
     welded : [number] @description "The place of each skin corner." = []
     phase : int = 0
@@ -78,6 +80,24 @@ orbital MeshCalmOrbital {
                           (set @entity.seat @seat)
                           (set @entity.starts (array/reduce @links [0] (fn (sofar l) (array/append @sofar (+ (default (array/last @sofar) 0) (array/len @l))))))
                           (set @entity.near (array/flatten @links))
+                          (set @entity.ties
+                            (let ((used (array/groupBy (array/flatten (array/map (array/range 0 (array/len @entity.triangles)) (fn i
+                                      (let ((a (default (array/nth @seat (default (array/nth @entity.triangles @i) 0)) 0)) (b (default (array/nth @seat (default (array/nth @entity.triangles (if (= (math/mod @i 3) 2) (- @i 2) (+ @i 1))) 0)) 0)))
+                                        (if (= @a @b) [] [{ k: (str/concat (math/min @a @b) "-" (math/max @a @b)), a: @a, b: @b }])))) ) "k"))
+                                  (at : [[number]] (array/map @own (fn i (array/map [0, 1, 2] (fn e (default (array/nth @entity.loose (+ @e (* 3 @i))) 0)))))))
+                              (let ((open (array/flatten (array/map (object/values @used) (fn g (if (= (array/len @g) 1) @g []))))))
+                                (array/flatten (array/map (array/unique (array/map @open (fn o @o.a))) (fn v
+                                  (let ((p : [number] (default (array/nth @at @v) [0, 0, 0])))
+                                    (let ((best (array/reduce @open { v: @v, a: -1, b: -1, t: 0, d: 0.000016 } (fn (best o)
+                                            (if (or (= @o.a @v) (= @o.b @v)) @best
+                                              (let ((q : [number] (default (array/nth @at @o.a) [0, 0, 0])) (r : [number] (default (array/nth @at @o.b) [0, 0, 0])))
+                                                (let ((dx (- (default (array/nth @r 0) 0) (default (array/nth @q 0) 0))) (dy (- (default (array/nth @r 1) 0) (default (array/nth @q 1) 0))) (dz (- (default (array/nth @r 2) 0) (default (array/nth @q 2) 0)))
+                                                      (x (- (default (array/nth @p 0) 0) (default (array/nth @q 0) 0))) (y (- (default (array/nth @p 1) 0) (default (array/nth @q 1) 0))) (z (- (default (array/nth @p 2) 0) (default (array/nth @q 2) 0))))
+                                                  (let ((t (math/max 0 (math/min 1 (default (/ (+ (* @x @dx) (* @y @dy) (* @z @dz)) (+ (* @dx @dx) (* @dy @dy) (* @dz @dz))) 0)))))
+                                                    (let ((ex (- @x (* @t @dx))) (ey (- @y (* @t @dy))) (ez (- @z (* @t @dz))))
+                                                      (let ((d (+ (* @ex @ex) (* @ey @ey) (* @ez @ez))))
+                                                        (if (< @d @best.d) { v: @v, a: @o.a, b: @o.b, t: @t, d: @d } @best)))))))))))
+                                      (if (< @best.a 0) [] [{ v: @v, a: @best.a, b: @best.b, t: @best.t }])))))))))
                           (set @entity.cloth (str/concat (array/len @entity.points) ":" (array/len @entity.triangles) ":" @entity.tag)))))))))))
         (emit CALM_LINKED { })
       CALM_LINKED -> idle when (= @entity.body (str/concat (array/len @entity.skin) ":" (array/len @entity.skinTriangles)))
@@ -121,7 +141,13 @@ orbital MeshCalmOrbital {
       CALM_RESULT -> idle when (= @entity.phase 1)
         (let ((back : [number] (array/map (array/range 0 (array/len @entity.seat)) (fn i 0)))
               (read : [number] (array/map (array/range 0 (* 3 (array/len @entity.own))) (fn k (/ (- (default (bytes/read-uint ?data (* 4 @k) 4 "le") 1000000000) 1000000000) 1000000)))))
-          (set @entity.points (array/flatten (array/map @entity.seat (fn v (array/map [0, 1, 2] (fn e (default (array/nth @read (+ @e (* 3 @v))) 0))))))))
+          (let ((tied (array/groupBy @entity.ties (fn x (str/concat "" @x.v)))))
+            (let ((sewn : [number] (array/reduce [0, 1, 2, 3, 4, 5] @read (fn (cur r)
+                    (array/map (array/range 0 (array/len @cur)) (fn k
+                      (let ((tie (array/first (default (object/get @tied (str/concat "" (math/floor (default (/ @k 3) 0)))) []))) (here (default (array/nth @cur @k) 0)) (e (math/mod @k 3)))
+                        (if (= @tie null) @here
+                          (default (/ (+ @here (* (- 1 @tie.t) (default (array/nth @cur (+ @e (* 3 @tie.a))) 0)) (* @tie.t (default (array/nth @cur (+ @e (* 3 @tie.b))) 0))) 2) @here)))))))))
+              (set @entity.points (array/flatten (array/map @entity.seat (fn v (array/map [0, 1, 2] (fn e (default (array/nth @sewn (+ @e (* 3 @v))) 0))))))))))
         (emit CALM_CLOSE { })
         (emit MESH_CALMED { tag: @entity.tag, points: @entity.points })
       CALM_FAILED -> idle

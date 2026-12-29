@@ -1,6 +1,6 @@
 app std-mesh-dress [
   version: "1.0.0",
-  description: "std-mesh-dress — makes an unskinned garment (.glb) follow the skeleton of a skinned body (.glb). GLTF_DRESS { tag, body, cloth, options } takes both files as bytes; the garment already stands in the body's rest pose, and each file holds one mesh of one indexed triangle primitive. A garment point takes the weights of the nearest place on the body's surface when that place is under options.reach away and the two normals differ by under options.angle degrees; every other point is filled by averaging over the garment's own edges, options.rounds times. Points at one place (texture seams) are one point. It answers GLTF_DRESSED { tag, weights, covered, report }: per garment point four joints (the body's joint numbers) and four weights adding up to 1, and the body triangles whose three corners meet the garment within options.cover along their normals, no corner within options.margin of the garment's open edge. Or GLTF_DRESS_FAILED { tag, message }. It knows no garment and no creature. GLTF_POSE { tag, body, values, turns } poses a skinned body: values are its points then its facings, three numbers each, in the order of the file; each turn swings one joint and everything under it by angle degrees about axis through that joint's rest place, mixed by the file's own weights (linear blend skinning). No turn may lie under another, and the nodes above a turned joint are not turned at rest. It answers GLTF_POSED { tag, values, joints }, joints being every joint's posed place, or GLTF_POSE_FAILED { tag, message }. With options.hang, a list of { joint, from, to }, the garment does not take the weights of the body under it: each joint holds the heights between from and to (metres), more the deeper inside, mixed where bands meet and the nearest band alone outside them all. This is how a cloak is bound: it hangs from the shoulders and back, never from the arms, so an arm that moves leaves the cloth alone. METHOD, researched 2026-12-29: game cloaks hang from the spine and collar bones, rigidly or through their own bone chains anchored there with torso collision (std-anim-hang swings such chains), or are runtime cloth pinned to colliders that follow the skeleton: forums.unrealengine.com/t/2876168, developer.apple.com/forums/thread/831708, cryengine.com/docs (Cloth Setup). None weighs a cape on the arms. METHOD, researched 2026-12-29: cloth for game and film characters is draped on a relaxed pose and carried back to the bind pose (Marvelous Designer drapes on any avatar pose and re-simulates; studios simulate in A or relaxed pose and unbind by inverse skinning): docs.marvelousdesigner.com, skinning: Magnenat-Thalmann et al. 1988, linear blend skinning."
+  description: "std-mesh-dress — makes an unskinned garment (.glb) follow the skeleton of a skinned body (.glb). GLTF_DRESS { tag, body, cloth, options } takes both files as bytes; the garment already stands in the body's rest pose, and each file holds one mesh of one indexed triangle primitive. A garment point takes the weights of the nearest place on the body's surface when that place is under options.reach away and the two normals differ by under options.angle degrees; every other point is filled by averaging over the garment's own edges, options.rounds times. Points at one place (texture seams) are one point. A garment may have several primitives (one per material): they are dressed as one, all points together and numbered one primitive after the other, so that parts stay together; options.rigid names primitives (by number) that keep their shape and take the weights of their middle place, as a buckle, a lamp or a scabbard does. It answers GLTF_DRESSED { tag, weights, covered, report }: per garment point four joints (the body's joint numbers) and four weights adding up to 1, and the body triangles whose three corners meet the garment within options.cover along their normals, no corner within options.margin of the garment's open edge. Or GLTF_DRESS_FAILED { tag, message }. It knows no garment and no creature. GLTF_POSE { tag, body, values, turns } poses a skinned body: values are its points then its facings, three numbers each, in the order of the file; each turn swings one joint and everything under it by angle degrees about axis through that joint's rest place, mixed by the file's own weights (linear blend skinning). values may hold more points than the body, as garments worn over it: each of those turns with the share of the nearest body point (every 16th is asked). No turn may lie under another, and the nodes above a turned joint are not turned at rest. It answers GLTF_POSED { tag, values, joints }, joints being every joint's posed place, or GLTF_POSE_FAILED { tag, message }. With options.hang, a list of { joint, from, to }, the garment does not take the weights of the body under it: each joint holds the heights between from and to (metres), more the deeper inside, mixed where bands meet and the nearest band alone outside them all. This is how a cloak is bound: it hangs from the shoulders and back, never from the arms, so an arm that moves leaves the cloth alone. METHOD, researched 2026-12-29: game cloaks hang from the spine and collar bones, rigidly or through their own bone chains anchored there with torso collision (std-anim-hang swings such chains), or are runtime cloth pinned to colliders that follow the skeleton: forums.unrealengine.com/t/2876168, developer.apple.com/forums/thread/831708, cryengine.com/docs (Cloth Setup). None weighs a cape on the arms. METHOD, researched 2026-12-29: cloth for game and film characters is draped on a relaxed pose and carried back to the bind pose (Marvelous Designer drapes on any avatar pose and re-simulates; studios simulate in A or relaxed pose and unbind by inverse skinning): docs.marvelousdesigner.com, skinning: Magnenat-Thalmann et al. 1988, linear blend skinning."
 ]
 ;; @capabilities "dress a skinned model, transfer skin weights to clothing, make a garment follow a skeleton, hide body triangles under clothes"
 
@@ -10,7 +10,7 @@ type DrsFall = { high : number!, low : number!, width : number!, keep : number! 
 type DrsLimb = { bones : [string]!, beside : [string]! }
 type DrsOpening = { outline : [number]!, front : number!, back : number? }
 type DrsNear = { at : number!, d2 : number! }
-type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, limbs : [DrsLimb]?, fall : DrsFall?, open : DrsOpening?, loose : number?, hang : [DrsHang]? }
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, limbs : [DrsLimb]?, fall : DrsFall?, open : DrsOpening?, loose : number?, hang : [DrsHang]?, rigid : [number]? }
 type DrsSkin = { joints : [number]!, weights : [number]! }
 type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
 type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
@@ -44,6 +44,8 @@ orbital MeshDressOrbital {
     docs : [DrsDoc?] = []
     options : DrsOptions = { reach: 0, angle: 0, rounds: 0, cover: 0, margin: 0 }
     rows : [[DrsRow]] @description "Per file positions and indices; for the body also joints and weights." = []
+    parts : [[DrsRow]] @description "Per primitive of the garment its positions and indices." = []
+    rest : [number] @description "The garment points as they came, all primitives together." = []
     shapes : [DrsShape] = []
     surfaces : [DrsSurface] @description "Per file the first point at each point's place, and the unit normal of that place." = []
     joints : [number] @description "Four per body point." = []
@@ -81,7 +83,7 @@ orbital MeshDressOrbital {
                   (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) (strange : [DrsTurn] (array/filter @turns (fn t (not (array/includes @names @t.joint))))))
                     (let ((jo : DrsRow (default (array/nth @rows 0) @none)) (we : DrsRow (default (array/nth @rows 1) @none)) (ib : DrsRow (default (array/nth @rows 2) @none))
                           (up : Map string number (array/reduce (array/range 0 (array/len @nodes)) {} (fn (m i) (array/reduce (default (object/get (default (array/nth @nodes @i) { }) "children") []) @m (fn (mm c) (object/set @mm (str/concat "" @c) @i)))))))
-                      (if (or (> (array/len @strange) 0) (= @jo.count 0) (!= @jo.count @we.count) (= @ib.count 0) (!= (array/len @v) (* 6 @jo.count)))
+                      (if (or (> (array/len @strange) 0) (= @jo.count 0) (!= @jo.count @we.count) (= @ib.count 0) (< (array/len @v) (* 6 @jo.count)) (!= (math/mod (array/len @v) 6) 0))
                         (emit GLTF_POSE_FAILED { tag: @tag, message: "pose: a turn names no joint of the body, or the body and the values are not the same skinned mesh" })
                         (let ((spots : [[number]] (array/map (array/range 0 (array/len @names)) (fn i
                                 (let ((m : [number] (array/map (array/range 0 16) (fn k (let ((u (default (bytes/read-uint @f (+ @ib.from (* @i @ib.step) (* 4 @k)) 4 "le") 0)))
@@ -100,7 +102,7 @@ orbital MeshDressOrbital {
                                        [(+ (* @y @x @v) (* @z @sn)), (- (+ @cs (* @y @y @v)) 1), (- (* @y @z @v) (* @x @sn))],
                                        [(- (* @z @x @v) (* @y @sn)), (+ (* @z @y @v) (* @x @sn)), (- (+ @cs (* @z @z @v)) 1)]])))))))
                           (let ((pivot : [[number]] (array/map @turns (fn t (default (array/nth @spots (array/indexOf @names @t.joint)) [0, 0, 0]))))
-                                (share : [[number]] (array/map (array/range 0 @jo.count) (fn n (array/map (array/range 0 (array/len @turns)) (fn k
+                                (own : [[number]] (array/map (array/range 0 @jo.count) (fn n (array/map (array/range 0 (array/len @turns)) (fn k
                                   (array/sum (array/map [0, 1, 2, 3] (fn o
                                     (if (default (array/nth (default (array/nth @under @k) []) (default (bytes/read-uint @f (+ @jo.from (* @n @jo.step) (* @jo.wide @o)) @jo.wide "le") 0)) false)
                                       (let ((u (default (bytes/read-uint @f (+ @we.from (* @n @we.step) (* @we.wide @o)) @we.wide "le") 0)))
@@ -108,9 +110,17 @@ orbital MeshDressOrbital {
                                           (let ((e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608)))
                                             (if (or (>= @u 2147483648) (= @e 255) (= @e 0)) 0 (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608))))))))
                                       0))))))))))
+                            (let ((all (math/floor (default (/ (array/len @v) 6) 0))) (seen : [number] (array/map (array/range 0 (math/floor (default (/ (+ @jo.count 15) 16) 0))) (fn i (* 16 @i)))))
+                            (let ((share : [[number]] (array/concat @own (array/pmap (array/range @jo.count @all) (fn n
+                                    (let ((x (default (array/nth @v (* 3 @n)) 0)) (y (default (array/nth @v (+ 1 (* 3 @n))) 0)) (z (default (array/nth @v (+ 2 (* 3 @n))) 0)))
+                                      (let ((near : [number] (array/reduce @seen [1000000, 0] (fn (best i)
+                                              (let ((dx (- @x (default (array/nth @v (* 3 @i)) 0))) (dy (- @y (default (array/nth @v (+ 1 (* 3 @i))) 0))) (dz (- @z (default (array/nth @v (+ 2 (* 3 @i))) 0))))
+                                                (let ((far (+ (* @dx @dx) (* @dy @dy) (* @dz @dz))))
+                                                  (if (< @far (default (array/first @best) 0)) [@far, @i] @best)))))))
+                                        (default (array/nth @own (math/floor (default (array/nth @near 1) 0))) []))))))))
                             (emit GLTF_POSED { tag: @tag, 
                               values: (array/map (array/map (array/range 0 (array/len @v)) (fn i
-                                (let ((n (math/mod (math/floor (/ @i 3)) @jo.count)) (c (math/mod @i 3)) (at (- @i (math/mod @i 3))) (place (< @i (* 3 @jo.count))))
+                                (let ((n (default (math/mod (math/floor (/ @i 3)) @all) 0)) (c (math/mod @i 3)) (at (- @i (math/mod @i 3))) (place (< @i (* 3 @all))))
                                   (array/reduce (array/range 0 (array/len @turns)) (default (array/nth @v @i) 0) (fn (sum k)
                                     (let ((part (default (array/nth (default (array/nth @share @n) []) @k) 0)) (o : [number] (default (array/nth @pivot @k) [0, 0, 0])) (row : [number] (default (array/nth (default (array/nth @moves @k) []) @c) [])))
                                       (if (<= @part 0) @sum
@@ -123,7 +133,7 @@ orbital MeshDressOrbital {
                                               (if (default (array/nth (default (array/nth @under @k) []) @j) false)
                                                 (+ @sum (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @row @e) 0) (- (default (array/nth @h @e) 0) (default (array/nth @o @e) 0)))))))
                                                 @sum))))))))
-                                    { name: (default (array/nth @names @j) ""), x: (/ (math/round (* 1000000 (default (array/nth @q 0) 0))) 1000000), y: (/ (math/round (* 1000000 (default (array/nth @q 1) 0))) 1000000), z: (/ (math/round (* 1000000 (default (array/nth @q 2) 0))) 1000000) })))) })))))))))))
+                                    { name: (default (array/nth @names @j) ""), x: (/ (math/round (* 1000000 (default (array/nth @q 0) 0))) 1000000), y: (/ (math/round (* 1000000 (default (array/nth @q 1) 0))) 1000000), z: (/ (math/round (* 1000000 (default (array/nth @q 2) 0))) 1000000) })))) })))))))))))))
       GLTF_DRESS -> idle
         (set @entity.tag ?tag)
         (set @entity.options ?options)
@@ -134,9 +144,13 @@ orbital MeshDressOrbital {
           (if (or (<= @entity.options.reach 0) (< @entity.options.angle 0) (> @entity.options.angle 180) (< @entity.options.rounds 0) (< @entity.options.cover 0) (< @entity.options.margin 0)) "dress: reach is above 0, angle 0 to 180, rounds, cover and margin not below 0"
             (if (array/some @entity.files (fn f (or (< (bytes/length @f) 28) (!= (default (bytes/read-uint @f 0 4 "le") 0) 1179937895)))) "dress: a file is not a .glb file"
               (if (array/some @entity.docs (fn d (= @d null))) "dress: a model is not a glTF document of the expected shape"
-                (if (array/some @entity.docs (fn d (or (!= (array/len (default (object/get (default @d { }) "meshes") [])) 1) (!= (array/len (default (object/get (default (array/first (default (object/get (default @d { }) "meshes") [])) { primitives: [] }) "primitives") [])) 1)))) "dress: each file holds exactly one mesh of one primitive"
+                (if (or (array/some @entity.docs (fn d (!= (array/len (default (object/get (default @d { }) "meshes") [])) 1)))
+                      (!= (array/len (default (object/get (default (array/first (default (object/get (default (array/first @entity.docs) { }) "meshes") [])) { primitives: [] }) "primitives") [])) 1)
+                      (= (array/len (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 1) { }) "meshes") [])) { primitives: [] }) "primitives") [])) 0)) "dress: each file holds exactly one mesh, the body's of one primitive"
+                  (if (and (!= (object/get @entity.options "open") null) (> (array/len (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 1) { }) "meshes") [])) { primitives: [] }) "primitives") [])) 1)) "dress: an opening needs a garment of one primitive"
+                  (if (array/some (default (object/get @entity.options "rigid") []) (fn k (or (< @k 0) (>= @k (array/len (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 1) { }) "meshes") [])) { primitives: [] }) "primitives") [])))))) "dress: rigid names a primitive the garment does not have"
                   (if (array/some (default (object/get (default (array/nth @entity.docs 1) { }) "nodes") []) (fn n (or (!= (object/get @n "matrix") null) (array/some (default (object/get @n "translation") []) (fn x (!= @x 0))) (array/some (default (object/get @n "scale") []) (fn x (!= @x 1))) (array/some (array/take (default (object/get @n "rotation") []) 3) (fn x (!= @x 0)))))) "dress: the garment is placed by its node; its points must already stand in the body's rest pose"
-                    ""))))))
+                    ""))))))))
         (emit DRS_OPENED { })
       DRS_OPENED -> idle when (!= @entity.err "")
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -149,16 +163,24 @@ orbital MeshDressOrbital {
                   (let ((a : DrsAccessor (default (array/nth @as (if (< @i 0) (array/len @as) @i)) { componentType: 0, count: 0, type: "" })))
                     (let ((v : DrsBufferView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })) (wide (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4))) (many (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 0)))))
                       { from: (+ @bin (default @v.byteOffset 0) (default @a.byteOffset 0)), step: (default @v.byteStride (* @wide @many)), wide: @wide, kind: (if (= @a.bufferView null) 0 @a.componentType), count: @a.count, many: @many })))))))))
+          (set @entity.parts (let ((d : DrsDoc (default (array/nth @entity.docs 1) { })) (f : bytes (default (array/nth @entity.files 1) (bytes/from-string ""))))
+            (let ((as : [DrsAccessor] (default @d.accessors [])) (vs : [DrsBufferView] (default @d.bufferViews [])) (prims : [DrsPrim] (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) (bin (+ 28 (default (bytes/read-uint @f 12 4 "le") 0))))
+              (array/map @prims (fn p
+                (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default @p.indices -1)] (fn i
+                  (let ((a : DrsAccessor (default (array/nth @as (if (< @i 0) (array/len @as) @i)) { componentType: 0, count: 0, type: "" })))
+                    (let ((v : DrsBufferView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })) (wide (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4))) (many (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 0)))))
+                      { from: (+ @bin (default @v.byteOffset 0) (default @a.byteOffset 0)), step: (default @v.byteStride (* @wide @many)), wide: @wide, kind: (if (= @a.bufferView null) 0 @a.componentType), count: @a.count, many: @many })))))))))
           (set @entity.err
             (if (array/some (array/range 0 2) (fn m (!= (default (object/get (default (array/first (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs @m) { }) "meshes") [])) { primitives: [] }) "primitives") [])) { attributes: {} }) "mode") 4) 4))) "dress: a surface is not triangles"
-              (if (array/some (array/range 0 2) (fn m (let ((rs : [DrsRow] (default (array/nth @entity.rows @m) [])) (none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
+              (if (array/some (default (object/get (default (array/first (default (object/get (default (array/nth @entity.docs 1) { }) "meshes") [])) { primitives: [] }) "primitives") []) (fn p (!= (default (object/get @p "mode") 4) 4))) "dress: a surface is not triangles"
+              (if (array/some (array/concat @entity.rows @entity.parts) (fn rs (let ((none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
                   (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
                     (or (!= @po.kind 5126) (!= @po.many 3) (< @po.count 1) (!= @ix.many 1) (not (array/includes [5121, 5123, 5125] @ix.kind)) (!= (math/mod @ix.count 3) 0)))))) "dress: a mesh needs float positions and triangle indices"
                 (if (let ((rs : [DrsRow] (default (array/first @entity.rows) [])) (none { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }))
                     (let ((po : DrsRow (default (array/nth @rs 0) @none)) (jo : DrsRow (default (array/nth @rs 2) @none)) (we : DrsRow (default (array/nth @rs 3) @none)))
                       (or (not (array/includes [5121, 5123] @jo.kind)) (not (array/includes [5121, 5123, 5126] @we.kind)) (!= @jo.many 4) (!= @we.many 4) (!= @jo.count @po.count) (!= @we.count @po.count)))) "dress: the body is not skinned with four joints and weights at every point"
-                  (if (array/some (array/range 0 2) (fn m (array/some (default (array/nth @entity.rows @m) []) (fn r (> (+ @r.from (* (- @r.count 1) @r.step) (* @r.wide @r.many)) (bytes/length (default (array/nth @entity.files @m) (bytes/from-string "")))))))) "dress: an accessor runs past the file"
-                    "")))))
+                  (if (array/some (array/range 0 2) (fn m (array/some (if (= @m 0) (default (array/first @entity.rows) []) (array/flatten @entity.parts)) (fn r (> (+ @r.from (* (- @r.count 1) @r.step) (* @r.wide @r.many)) (bytes/length (default (array/nth @entity.files @m) (bytes/from-string "")))))))) "dress: an accessor runs past the file"
+                    ""))))))
           (emit DRS_PLANNED { }))
       DRS_PLANNED -> idle when (!= @entity.err "")
         (emit GLTF_DRESS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -176,10 +198,12 @@ orbital MeshDressOrbital {
               (set @entity.lone (if (and (= (array/len @follow) 1) (= (object/get @entity.options "ease") null)) (object/set {} (str/concat "" (array/indexOf @names (default (array/first @follow) ""))) 1) {}))
               (set @entity.limbs (array/map (default (object/get @entity.options "limbs") []) (fn l { bones: (array/map @l.bones (fn b (str/concat "" (array/indexOf @names @b)))), beside: (array/map @l.beside (fn b (str/concat "" (array/indexOf @names @b)))) })))
               (set @entity.shapes (array/map (array/range 0 2) (fn m
-                (let ((f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))) (rs : [DrsRow] (default (array/nth @entity.rows @m) [])))
-                  (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
-                    { p: (array/map (array/range 0 (* 3 @po.count)) (fn j (+ (if (= @m 0) 0 (default (array/nth (default (object/get @entity.options "move") []) (math/mod @j 3)) 0)) (* (if (= @m 0) 1 (* (default (object/get @entity.options "scale") 1) (if (= (math/mod @j 3) 2) (default (object/get @entity.options "depth") 1) 1))) (let ((u (default (bytes/read-uint @f (+ @po.from (* (math/floor (/ @j 3)) @po.step) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @mm (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))))),
-                      idx: (array/map (array/range 0 @ix.count) (fn i (default (bytes/read-uint @f (+ @ix.from (* @i @ix.step)) @ix.wide "le") 0))) })))))
+                (let ((f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))) (all : [[DrsRow]] (if (= @m 0) [(default (array/first @entity.rows) [])] @entity.parts)))
+                  { p: (array/flatten (array/map @all (fn rs (let ((po : DrsRow (default (array/nth @rs 0) @none))) (array/map (array/range 0 (* 3 @po.count)) (fn j (+ (if (= @m 0) 0 (default (array/nth (default (object/get @entity.options "move") []) (math/mod @j 3)) 0)) (* (if (= @m 0) 1 (* (default (object/get @entity.options "scale") 1) (if (= (math/mod @j 3) 2) (default (object/get @entity.options "depth") 1) 1))) (let ((u (default (bytes/read-uint @f (+ @po.from (* (math/floor (/ @j 3)) @po.step) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (mm (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @mm (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @mm 8388608)))))))))))))))),
+                    idx: (array/flatten (array/map (array/range 0 (array/len @all)) (fn k
+                      (let ((ix : DrsRow (default (array/nth (default (array/nth @all @k) []) 1) @none)) (base : number (array/sum (array/map (array/slice @all 0 @k) (fn rs (default (object/get (default (array/first @rs) @none) "count") 0))))))
+                        (array/map (array/range 0 @ix.count) (fn i (+ @base (default (bytes/read-uint @f (+ @ix.from (* @i @ix.step)) @ix.wide "le") 0)))))))) }))))
+              (set @entity.rest (object/get (default (array/nth @entity.shapes 1) { p: [], idx: [] }) "p"))
               (set @entity.joints (array/map (array/range 0 (* 4 @jo.count)) (fn j (default (bytes/read-uint @body (+ @jo.from (* (math/floor (/ @j 4)) @jo.step) (* @jo.wide (math/mod @j 4))) @jo.wide "le") 0))))
               (set @entity.weights (array/map (array/range 0 (* 4 @we.count)) (fn j (if (and (> (array/len @follow) 0) (not (array/includes @led (default (bytes/read-uint @body (+ @jo.from (* (math/floor (/ @j 4)) @jo.step) (* @jo.wide (math/mod @j 4))) @jo.wide "le") 0)))) 0 (let ((u (default (bytes/read-uint @body (+ @we.from (* (math/floor (/ @j 4)) @we.step) (* @we.wide (math/mod @j 4))) @we.wide "le") 0)))
                 (if (!= @we.kind 5126) @u
@@ -480,8 +504,25 @@ orbital MeshDressOrbital {
                                             (let ((n (if (= (+ @i 1) @ends) 0 (+ @i 1))))
                                               (let ((ax (default (array/nth @line (* 2 @i)) 0)) (ay (default (array/nth @line (+ 1 (* 2 @i))) 0)) (bx (default (array/nth @line (* 2 @n)) 0)) (by (default (array/nth @line (+ 1 (* 2 @n))) 0)))
                                                 (and (!= (> @ay @my) (> @by @my)) (< @mx (+ @ax (* (- @bx @ax) (default (/ (- @my @ay) (- @by @ay)) 0)))))))))) 2))))))))))))
-                        (emit GLTF_DRESSED { tag: @entity.tag, points: @cloth.p, weights: @skins, covered: @covered, opened: @opened,
-                          report: { points: (array/len @cs.one), places: (array/len @places), sure: @sure, smoothed: (- (array/len @places) @sure), hidden: (array/len @covered), triangles: (/ (array/len @body.idx) 3) } })))))))))
+                        (let ((rigid : [number] (default (object/get @entity.options "rigid") [])) (rest : [number] @entity.rest))
+                        (let ((held : [number] (if (= (array/len @rigid) 0) []
+                                (array/flatten (array/map (array/range 0 (array/len @entity.parts)) (fn k
+                                  (let ((first : number (array/sum (array/map (array/slice @entity.parts 0 @k) (fn rs (default (object/get (default (array/first @rs) { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) "count") 0)))))
+                                        (many : number (default (object/get (default (array/first (default (array/nth @entity.parts @k) [])) { from: 0, step: 0, wide: 1, kind: 0, count: 0, many: 0 }) "count") 0)))
+                                    (if (not (array/includes @rigid @k)) (array/map (array/range 0 @many) (fn i -1))
+                                      (let ((mid : [number] (array/map [0, 1, 2] (fn c (default (/ (array/sum (array/map (array/range @first (+ @first @many)) (fn v (default (array/nth @rest (+ @c (* 3 @v))) 0)))) @many) 0)))))
+                                        (let ((near : [number] (array/reduce (array/range @first (+ @first @many)) [1000000, 0] (fn (best v)
+                                                (let ((d : number (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth @rest (+ @c (* 3 @v))) 0) (default (array/nth @mid @c) 0)) 2))))))
+                                                  (if (< @d (default (array/first @best) 0)) [@d, @v] @best))))))
+                                          (array/map (array/range 0 @many) (fn i (default (array/nth @near 1) 0)))))))))))))
+                        (emit GLTF_DRESSED { tag: @entity.tag,
+                          points: (if (= (array/len @held) 0) @cloth.p (array/map (array/range 0 (array/len @cloth.p)) (fn j
+                            (let ((a : number (default (array/nth @held (math/floor (/ @j 3))) -1)) (c : number (math/mod @j 3)))
+                              (if (< @a 0) (default (array/nth @cloth.p @j) 0) (+ (default (array/nth @rest @j) 0) (- (default (array/nth @cloth.p (+ @c (* 3 @a))) 0) (default (array/nth @rest (+ @c (* 3 @a))) 0)))))))),
+                          weights: (if (= (array/len @held) 0) @skins (array/map (array/range 0 (array/len @skins)) (fn v
+                            (default (array/nth @skins (if (< (default (array/nth @held @v) -1) 0) @v (default (array/nth @held @v) @v))) { joints: [0, 0, 0, 0], weights: [0, 0, 0, 0] })))),
+                          covered: @covered, opened: @opened,
+                          report: { points: (array/len @cs.one), places: (array/len @places), sure: @sure, smoothed: (- (array/len @places) @sure), hidden: (array/len @covered), triangles: (/ (array/len @body.idx) 3) } })))))))))))
         (set @entity.files [])
         (set @entity.docs [])
     }
