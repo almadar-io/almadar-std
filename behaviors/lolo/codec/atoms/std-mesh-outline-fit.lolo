@@ -1,0 +1,166 @@
+app std-mesh-outline-fit [
+  version: "1.0.0",
+  description: "std-mesh-outline-fit — scales the part of a mesh behind and above a middle, softly and within limits, until its silhouette from the front and from the side reaches the outlines of two drawings, in .lolo. MESH_OUTLINE_FIT { tag, points, measured, moved, middle, unit, near, front, side, depth, height, width }. points are [x, y, z] each: +y up, +z forward, the mesh mirrored about x = 0. measured names the points whose extents are compared with the drawings, moved the points that are scaled. middle holds the height the levels, pivot and ramps are counted from and the depth behind which points count as the back. unit is the length those and near are counted in. A level is middle.height + level * unit, and its slice is the measured points within near units of it. front and side hold the outline of a drawing, first and last column of every picture row (-1 where a row has none), middleRow, the row middle.height lies on, and unitsPerPixel; front also top, the first row of the figure, and side depthAtColumnZero, the depth of column 0 in a side drawing facing left. worn is a length in the units of points that the drawing shows outside the mesh in that direction. Depth: at every level of depth.levels, how far the drawing's last column, less worn, is behind the middle, over how far the slice's rearmost point is; the middle value of these, the upper one of an even count, held between limits. Height: how far the drawing's top, less worn, is above the pivot, over how far the highest measured point is, held between limits. Width: at every level of width.levels, half the drawn row less worn over the widest of the slice, the middle value, held between limits. A moved point behind middle.depth is scaled in depth about it, the change growing from none at depth.from to all over depth.over units; one above the pivot is scaled in height about it; every one is scaled in width about x = 0, the change growing from width.from over width.over. Answers MESH_OUTLINE_FITTED { tag, points, by: { depth, height, width } } with every number rounded to six places, or MESH_OUTLINE_FIT_FAILED { tag, message }. It knows no body and no creature."
+]
+;; @capabilities "fit a mesh to drawn silhouettes, scale the back and top of a mesh to an outline, match a model's profile to a side drawing, soft limited proportional fit"
+
+type MfRow = { first : number!, last : number! }
+type MfMiddle = { height : number!, depth : number! }
+type MfFront = { rows : [MfRow]!, middleRow : number!, top : number!, unitsPerPixel : number! }
+type MfSide = { rows : [MfRow]!, middleRow : number!, unitsPerPixel : number!, depthAtColumnZero : number! }
+type MfLimits = { least : number!, most : number! }
+type MfDepth = { levels : [number]!, limits : MfLimits!, worn : number!, from : number!, over : number! }
+type MfHeight = { pivot : number!, limits : MfLimits!, worn : number! }
+type MfWidth = { levels : [number]!, limits : MfLimits!, worn : number!, from : number!, over : number! }
+type MfBy = { depth : number!, height : number!, width : number! }
+
+orbital MeshOutlineFitOrbital {
+  entity MeshOutlineFitRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] = []
+    measured : [number] = []
+    moved : [number] = []
+    middle : MfMiddle = { height: 0, depth: 0 }
+    unit : number = 0
+    near : number = 0
+    front : MfFront = { rows: [], middleRow: 0, top: 0, unitsPerPixel: 0 }
+    side : MfSide = { rows: [], middleRow: 0, unitsPerPixel: 0, depthAtColumnZero: 0 }
+    depth : MfDepth = { levels: [], limits: { least: 1, most: 1 }, worn: 0, from: 0, over: 1 }
+    height : MfHeight = { pivot: 0, limits: { least: 1, most: 1 }, worn: 0 }
+    width : MfWidth = { levels: [], limits: { least: 1, most: 1 }, worn: 0, from: 0, over: 1 }
+    seen : [[number]] = []
+    depthSeen : [number] = []
+    heightSeen : [number] = []
+    widthSeen : [number] = []
+    err : string = ""
+  }
+
+  trait MeshOutlineFit -> @rebindable MeshOutlineFitRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_OUTLINE_FIT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.measured ?measured)
+        (set @entity.moved ?moved)
+        (set @entity.middle ?middle)
+        (set @entity.unit ?unit)
+        (set @entity.near ?near)
+        (set @entity.front ?front)
+        (set @entity.side ?side)
+        (set @entity.depth ?depth)
+        (set @entity.height ?height)
+        (set @entity.width ?width)
+        (set @entity.err
+          (let ((count (array/len ?points)))
+            (if (array/some ?points (fn p (!= (array/len @p) 3))) "outline fit: a point is three numbers"
+            (if (array/some (array/concat ?measured ?moved) (fn i (or (< @i 0) (>= @i @count) (!= @i (math/floor @i))))) "outline fit: a named point does not exist"
+            (if (or (<= ?unit 0) (<= ?near 0)) "outline fit: unit and near are above 0"
+            (if (or (<= ?front.unitsPerPixel 0) (<= ?side.unitsPerPixel 0)) "outline fit: unitsPerPixel is above 0"
+            (if (array/some [?depth.limits, ?height.limits, ?width.limits] (fn l (or (<= @l.least 0) (< @l.most @l.least)))) "outline fit: least is above 0 and most is not below it"
+            (if (or (<= ?depth.over 0) (<= ?width.over 0)) "outline fit: over is above 0"
+            (if (< ?front.top 0) "outline fit: the front drawing has no top" "")))))))))
+        (emit MF_CHECKED { })
+      MF_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_OUTLINE_FIT_FAILED { tag: @entity.tag, message: @entity.err })
+        (emit MF_CLEAR { })
+      MF_CHECKED -> idle
+        (set @entity.seen (array/map @entity.measured (fn i (default (array/nth @entity.points @i) []))))
+        (emit MF_MEASURE { })
+      MF_MEASURE -> idle
+        (set @entity.depthSeen
+          (array/filter
+            (array/map @entity.depth.levels (fn h
+              (let ((y (+ @entity.middle.height (* @h @entity.unit)))
+                    (at (math/round (- @entity.side.middleRow (default (/ (* @h @entity.unit) @entity.side.unitsPerPixel) 0)))))
+                (let ((row : MfRow (if (< @at 0) { first: -1, last: -1 } (default (array/nth @entity.side.rows @at) { first: -1, last: -1 })))
+                      (back (array/min (array/map (array/filter @entity.seen (fn p (< (math/abs (- (default (array/nth @p 1) 0) @y)) (* @entity.near @entity.unit)))) (fn p (default (array/nth @p 2) 0))))))
+                  (if (or (< @row.last 0) (>= (default @back @entity.middle.depth) @entity.middle.depth)) -1
+                    (/ (- (- @entity.middle.depth (- @entity.side.depthAtColumnZero (* @row.last @entity.side.unitsPerPixel))) @entity.depth.worn) (- @entity.middle.depth (default @back 0))))))))
+            (fn r (!= @r -1))))
+        (set @entity.widthSeen
+          (array/filter
+            (array/map @entity.width.levels (fn h
+              (let ((y (+ @entity.middle.height (* @h @entity.unit)))
+                    (at (math/round (- @entity.front.middleRow (default (/ (* @h @entity.unit) @entity.front.unitsPerPixel) 0)))))
+                (let ((row (if (< @at 0) { first: -1, last: -1 } (default (array/nth @entity.front.rows @at) { first: -1, last: -1 })))
+                      (wide (default (array/max (array/map (array/filter @entity.seen (fn p (< (math/abs (- (default (array/nth @p 1) 0) @y)) (* @entity.near @entity.unit)))) (fn p (math/abs (default (array/nth @p 0) 0))))) 0)))
+                  (if (or (< @row.first 0) (<= @row.last @row.first) (<= @wide 0)) -1000000000
+                    (/ (- (* (/ (- @row.last @row.first) 2) @entity.front.unitsPerPixel) @entity.width.worn) @wide))))))
+            (fn r (!= @r -1000000000))))
+        (set @entity.heightSeen
+          (let ((pivot (+ @entity.middle.height (* @entity.height.pivot @entity.unit)))
+                (highest (default (array/max (array/map @entity.seen (fn p (default (array/nth @p 1) 0)))) 0))
+                (top (- (+ @entity.middle.height (* (- @entity.front.middleRow @entity.front.top) @entity.front.unitsPerPixel)) @entity.height.worn)))
+            (if (or (= (array/len @entity.seen) 0) (<= @highest @pivot)) [] [(default (/ (- @top @pivot) (- @highest @pivot)) 1)])))
+        (emit MF_SCALE { })
+      MF_SCALE -> idle when (= (array/len @entity.depthSeen) 0)
+        (emit MESH_OUTLINE_FIT_FAILED { tag: @entity.tag, message: "outline fit: no level measures depth" })
+        (emit MF_CLEAR { })
+      MF_SCALE -> idle when (= (array/len @entity.heightSeen) 0)
+        (emit MESH_OUTLINE_FIT_FAILED { tag: @entity.tag, message: "outline fit: no measured point is above the pivot" })
+        (emit MF_CLEAR { })
+      MF_SCALE -> idle when (= (array/len @entity.widthSeen) 0)
+        (emit MESH_OUTLINE_FIT_FAILED { tag: @entity.tag, message: "outline fit: no level measures width" })
+        (emit MF_CLEAR { })
+      MF_SCALE -> idle
+        (let ((dr : [number] (array/sort @entity.depthSeen))
+              (wr : [number] (array/sort @entity.widthSeen)))
+          (let ((sd (math/max @entity.depth.limits.least (math/min @entity.depth.limits.most (default (array/nth @dr (math/floor (/ (array/len @dr) 2))) 1))))
+                (sh (math/max @entity.height.limits.least (math/min @entity.height.limits.most (default (array/nth @entity.heightSeen 0) 1))))
+                (sw (math/max @entity.width.limits.least (math/min @entity.width.limits.most (default (array/nth @wr (math/floor (/ (array/len @wr) 2))) 1))))
+                (pivot (+ @entity.middle.height (* @entity.height.pivot @entity.unit)))
+                (deepFrom (+ @entity.middle.height (* @entity.depth.from @entity.unit)))
+                (deepOver (* @entity.depth.over @entity.unit))
+                (wideFrom (+ @entity.middle.height (* @entity.width.from @entity.unit)))
+                (wideOver (* @entity.width.over @entity.unit))
+                (zc @entity.middle.depth)
+                (chosen : Map string boolean (object/fromEntries (array/map @entity.moved (fn i [(str/concat "" @i), true])))))
+            (emit MESH_OUTLINE_FITTED { tag: @entity.tag,
+              by: { depth: (/ (math/round (* 1000000 @sd)) 1000000), height: (/ (math/round (* 1000000 @sh)) 1000000), width: (/ (math/round (* 1000000 @sw)) 1000000) },
+              points: (array/map @entity.points (fn (p i)
+                (let ((x (default (array/nth @p 0) 0)) (y (default (array/nth @p 1) 0)) (z (default (array/nth @p 2) 0))
+                      (mine (default (object/get @chosen (str/concat "" @i)) false)))
+                  (let ((up (math/max 0 (math/min 1 (default (/ (- @y @deepFrom) @deepOver) 0))))
+                        (out (math/max 0 (math/min 1 (default (/ (- @y @wideFrom) @wideOver) 0)))))
+                    (let ((nx (if @mine (* @x (+ 1 (* (- @sw 1) @out))) @x))
+                          (ny (if (and @mine (> @y @pivot)) (+ @pivot (* (- @y @pivot) @sh)) @y))
+                          (nz (if (and @mine (< @z @zc)) (+ @zc (* (- @z @zc) (+ 1 (* (- @sd 1) @up)))) @z)))
+                      [(/ (math/round (* 1000000 @nx)) 1000000), (/ (math/round (* 1000000 @ny)) 1000000), (/ (math/round (* 1000000 @nz)) 1000000)]))))) })))
+        (emit MF_CLEAR { })
+      MF_CLEAR -> idle
+        (set @entity.points [])
+        (set @entity.measured [])
+        (set @entity.moved [])
+        (set @entity.seen [])
+        (set @entity.front { rows: [], middleRow: 0, top: 0, unitsPerPixel: 0 })
+        (set @entity.side { rows: [], middleRow: 0, unitsPerPixel: 0, depthAtColumnZero: 0 })
+    }
+
+    emits {
+      MESH_OUTLINE_FITTED -> external { tag : string!, points : [[number]]!, by : MfBy! }
+        @description "The points in the order they came, and the three scales used."
+        @tier "primary"
+      MESH_OUTLINE_FIT_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or a drawing measures nothing."
+        @tier "primary"
+      MF_CHECKED -> internal { }
+      MF_MEASURE -> internal { }
+      MF_SCALE -> internal { }
+      MF_CLEAR -> internal { }
+    }
+
+    listens {
+      MESH_OUTLINE_FIT { tag : string!, points : [[number]]!, measured : [number]!, moved : [number]!, middle : MfMiddle!, unit : number!, near : number!, front : MfFront!, side : MfSide!, depth : MfDepth!, height : MfHeight!, width : MfWidth! }
+        @description "Scale the back, top and width of a mesh until its silhouette reaches two drawn outlines."
+        @synonyms "fit a mesh to outlines, match silhouettes of drawings, stretch the back and top to a profile"
+      MF_CHECKED { }
+      MF_MEASURE { }
+      MF_SCALE { }
+      MF_CLEAR { }
+    }
+  }
+}
