@@ -1,10 +1,10 @@
 app std-gltf-loft [
   version: "1.0.0",
-  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. It knows no object by name."
+  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). A part with through above 0 lets that share of the light through, as glass does (KHR_materials_transmission; its refraction is 1.5). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. It knows no object by name."
 ]
 ;; @capabilities "make a 3d model from outlines, loft, lathe, turned object, procedural glb, blade or shield mesh without a modelling tool"
 
-type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]! }
+type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]!, through : number? }
 type LoftSpan = { from : number!, count : number!, order : [number]! }
 
 orbital GltfLoftOrbital {
@@ -56,14 +56,14 @@ orbital GltfLoftOrbital {
                 (lows : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/min (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0))))))
                 (highs : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/max (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0)))))))
             (let ((lens : [number] (array/concat [(bytes/length @points)] (array/map @orders (fn o (bytes/length @o))))) (bin : bytes (bytes/concat (array/concat [@points] @orders))) (kinds : [number] (array/range 0 (array/len @entity.spans))))
-              (let ((head : bytes (bytes/from-string (json/stringify {
-                    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
-                    meshes: [{ primitives: (array/map @kinds (fn k { attributes: { POSITION: (* 2 @k) }, indices: (+ 1 (* 2 @k)), material: @k, mode: 4 })) }],
-                    materials: (array/map @entity.parts (fn p { name: @p.name, pbrMetallicRoughness: { baseColorFactor: @p.color, metallicFactor: @p.metallic, roughnessFactor: @p.roughness } })),
-                    accessors: (array/flatten (array/map @kinds (fn k (let ((s : LoftSpan (default (array/nth @entity.spans @k) { from: 0, count: 0, order: [] })))
-                      [{ bufferView: 0, byteOffset: (* 12 @s.from), componentType: 5126, count: @s.count, type: "VEC3", min: (default (array/nth @lows @k) []), max: (default (array/nth @highs @k) []) }, { bufferView: (+ 1 @k), byteOffset: 0, componentType: 5123, count: (array/len @s.order), type: "SCALAR" }])))),
-                    bufferViews: (array/map (array/range 0 (array/len @lens)) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })),
-                    buffers: [{ byteLength: (bytes/length @bin) }] }))))
+              (let ((head : bytes (bytes/from-string (str/concat "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+                    (if (array/some @entity.parts (fn p (> (default @p.through 0) 0))) "\"extensionsUsed\":[\"KHR_materials_transmission\"]," "")
+                    "\"meshes\":" (json/stringify [{ primitives: (array/map @kinds (fn k { attributes: { POSITION: (* 2 @k) }, indices: (+ 1 (* 2 @k)), material: @k, mode: 4 })) }])
+                    ",\"materials\":[" (str/join (array/map @entity.parts (fn p (str/concat "{\"name\":" (json/stringify @p.name) ",\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @p.color) ",\"metallicFactor\":" (json/stringify @p.metallic) ",\"roughnessFactor\":" (json/stringify @p.roughness) "}" (if (> (default @p.through 0) 0) (str/concat ",\"extensions\":{\"KHR_materials_transmission\":{\"transmissionFactor\":" (json/stringify (default @p.through 0)) "}}") "") "}"))) ",")
+                    "],\"accessors\":" (json/stringify (array/flatten (array/map @kinds (fn k (let ((s : LoftSpan (default (array/nth @entity.spans @k) { from: 0, count: 0, order: [] })))
+                      [{ bufferView: 0, byteOffset: (* 12 @s.from), componentType: 5126, count: @s.count, type: "VEC3", min: (default (array/nth @lows @k) []), max: (default (array/nth @highs @k) []) }, { bufferView: (+ 1 @k), byteOffset: 0, componentType: 5123, count: (array/len @s.order), type: "SCALAR" }])))))
+                    ",\"bufferViews\":" (json/stringify (array/map (array/range 0 (array/len @lens)) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })))
+                    ",\"buffers\":[{\"byteLength\":" (bytes/length @bin) "}]}"))))
                 (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
                   (emit GLTF_LOFTED { tag: @entity.tag, triangles: (/ (array/sum (array/map @entity.spans (fn s (array/len @s.order)))) 3),
                     min: (array/map @axis (fn a (default (array/min (array/map @lows (fn l (default (array/nth @l @a) 0)))) 0))),

@@ -1,0 +1,79 @@
+app std-mesh-wire [
+  version: "1.0.0",
+  description: "std-mesh-wire — wire and bars along a line, in .lolo: the rim and arms of glasses, a lamp's neck, a handle, a hook, a ring, a fence rail. MESH_WIRE { tag, wires } takes wires, each one plain material, a flat list of points x y z it runs through, closed when the last joins the first, a cross section wide by high metres with sides corners round it (4 is a bar, 8 and more are round), and up, the way high points; up must not run along the wire. It answers MESH_WIRED { tag, parts } with parts as std-gltf-loft takes them, one outline per point, or MESH_WIRE_FAILED { tag, message }. The section is as wide in a bend as on the straight, so a bend is given in enough points: a circle of 48 mm in 32. METHOD: a frame is a section swept round its opening and never a block with holes cut out, because cut meshes shade badly; parts that move, such as the arms of glasses, are wires of their own. Pure maths: no file access."
+]
+;; @capabilities "sweep a profile along a path, tube or wire mesh, glasses frame, handle, hook, rail"
+
+type WireLine = { name : string!, color : [number]!, metallic : number!, roughness : number!, points : [number]!, closed : boolean!, wide : number!, high : number!, sides : int!, up : [number]! }
+type WirePart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]! }
+
+orbital MeshWireOrbital {
+  entity MeshWireRun [runtime] {
+    id : string!
+    tag : string = ""
+    parts : [WirePart] = []
+    err : string = ""
+  }
+
+  trait MeshWire -> @rebindable MeshWireRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_WIRE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.parts [])
+        (set @entity.err (if (< (array/len ?wires) 1) "wire: none given" (default (array/find (array/map ?wires (fn w
+          (if (or (< (array/len @w.points) (if @w.closed 9 6)) (!= (math/mod (array/len @w.points) 3) 0)) (str/concat "wire: " @w.name " needs two points x y z, three when closed")
+            (if (or (<= @w.wide 0) (<= @w.high 0) (< @w.sides 3) (!= (array/len @w.up) 3)) (str/concat "wire: " @w.name " needs a width, a height, three sides or more and up as x y z") "")))) (fn m (!= @m ""))) "")))
+        (emit WIRE_CHECKED { wires: ?wires })
+      WIRE_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_WIRE_FAILED { tag: @entity.tag, message: @entity.err })
+      WIRE_CHECKED -> idle
+        (set @entity.parts (array/map ?wires (fn w
+          (let ((many (/ (array/len @w.points) 3)) (axis [0, 1, 2]))
+            { name: @w.name, color: @w.color, metallic: @w.metallic, roughness: @w.roughness, rings: (array/map (array/range 0 (if @w.closed (+ @many 1) @many)) (fn i
+              (let ((here (math/mod @i @many)) (after (if @w.closed (math/mod (+ @i 1) @many) (math/min (- @many 1) (+ @i 1)))) (before (if @w.closed (math/mod (+ @i (- @many 1)) @many) (math/max 0 (- @i 1)))))
+                (let ((t : [number] (array/map @axis (fn e (- (default (array/nth @w.points (+ @e (* 3 (default @after 0)))) 0) (default (array/nth @w.points (+ @e (* 3 (default @before 0)))) 0))))) (u : [number] @w.up))
+                  (let ((tx (default (array/nth @t 0) 0)) (ty (default (array/nth @t 1) 0)) (tz (default (array/nth @t 2) 0)) (ux (default (array/nth @u 0) 0)) (uy (default (array/nth @u 1) 0)) (uz (default (array/nth @u 2) 0)))
+                    (let ((sx (- (* @uy @tz) (* @uz @ty))) (sy (- (* @uz @tx) (* @ux @tz))) (sz (- (* @ux @ty) (* @uy @tx))) (tl (default (math/sqrt (+ (* @tx @tx) (* @ty @ty) (* @tz @tz))) 0)) (ul (default (math/sqrt (+ (* @ux @ux) (* @uy @uy) (* @uz @uz))) 0)))
+                      (let ((sl (default (math/sqrt (+ (* @sx @sx) (* @sy @sy) (* @sz @sz))) 0)))
+                        ;; an outline without points marks a place where up runs along the wire
+                        (if (<= @sl (* 0.001 (* @tl @ul))) []
+                          (let ((side : [number] [(default (/ @sx @sl) 0), (default (/ @sy @sl) 0), (default (/ @sz @sl) 0)]) (way : [number] [(default (/ @tx @tl) 0), (default (/ @ty @tl) 0), (default (/ @tz @tl) 0)]))
+                            (let ((ax (default (array/nth @side 0) 0)) (ay (default (array/nth @side 1) 0)) (az (default (array/nth @side 2) 0)) (wx (default (array/nth @way 0) 0)) (wy (default (array/nth @way 1) 0)) (wz (default (array/nth @way 2) 0)))
+                              (let ((top : [number] [(- (* @wy @az) (* @wz @ay)), (- (* @wz @ax) (* @wx @az)), (- (* @wx @ay) (* @wy @ax))]))
+                                (array/flatten (array/map (array/range 0 @w.sides) (fn k
+                                  (let ((a (* 6.283185307179586 (default (/ (+ @k 0.5) @w.sides) 0))) (grow (if (= @w.sides 4) 1.4142135623730951 1)))
+                                    (array/map @axis (fn e (+ (default (array/nth @w.points (+ @e (* 3 (default @here 0)))) 0) (* 0.5 @grow (+ (* @w.wide (math/cos @a) (default (array/nth @side @e) 0)) (* @w.high (math/sin @a) (default (array/nth @top @e) 0)))))))))))))))))))))) }))))
+        (emit WIRE_DONE { })
+      WIRE_DONE -> idle when (array/some @entity.parts (fn p (array/some @p.rings (fn r (= (array/len @r) 0)))))
+        (emit MESH_WIRE_FAILED { tag: @entity.tag, message: (str/concat "wire: up runs along " (default (array/first (array/map (array/filter @entity.parts (fn p (array/some @p.rings (fn r (= (array/len @r) 0))))) (fn p @p.name))) "")) })
+        (set @entity.parts [])
+      WIRE_DONE -> idle
+        (emit MESH_WIRED { tag: @entity.tag, parts: @entity.parts })
+        (set @entity.parts [])
+    }
+
+    emits {
+      MESH_WIRED -> external { tag : string!, parts : [WirePart]! }
+        @description "Every wire as a row of outlines for std-gltf-loft."
+        @tier "primary"
+      MESH_WIRE_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed, or up runs along a wire."
+        @tier "primary"
+      WIRE_CHECKED -> internal { wires : [WireLine]! }
+      WIRE_DONE -> internal { }
+    }
+
+    listens {
+      MESH_WIRE { tag : string!, wires : [WireLine]! }
+        @description "Run these cross sections along these lines."
+        @synonyms "sweep, extrude along path, tube, pipe, wireframe glasses, wire frame"
+      WIRE_CHECKED { wires : [WireLine]! }
+      WIRE_DONE { }
+    }
+  }
+
+  page boot as MeshWirePage -> MeshWire
+}

@@ -1,6 +1,6 @@
 app std-gltf-smooth [
   version: "1.0.0",
-  description: "std-gltf-smooth — gives a binary glTF (.glb) mesh the normals it came without, so it is lit as a round body and not as folded paper, in .lolo. GLTF_SMOOTH { tag, data, crease } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of the one primitive of the one mesh. A vertex gets the sum of the triangles that meet at its place, larger ones counting more, and vertices at one place (split at texture seams, equal when rounded to 1e-5) count as one. A triangle that turns away from the vertex's own ones by more than crease degrees is left out, so a hard edge between split vertices stays hard; 180 leaves nothing out. The floats are encoded by a std-f32 (GLTF_SMOOTH_ENCODE answered as GLTF_SMOOTH_ENCODED). Answers GLTF_SMOOTH_DONE { tag, data, vertices } with NORMAL added or replaced and everything else as it was, or GLTF_SMOOTH_FAILED { tag, message }."
+  description: "std-gltf-smooth — gives a binary glTF (.glb) mesh the normals it came without, so it is lit as a round body and not as folded paper, in .lolo. GLTF_SMOOTH { tag, data, crease } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of every primitive of the one mesh, one after the other; each primitive is a surface of its own and is never rounded into its neighbour. A vertex gets the sum of the triangles that meet at its place, larger ones counting more, and vertices at one place (split at texture seams, equal when rounded to 1e-5) count as one. A triangle that turns away from the vertex's own ones by more than crease degrees is left out, so a hard edge between split vertices stays hard; 180 leaves nothing out. The floats are encoded by a std-f32 (GLTF_SMOOTH_ENCODE answered as GLTF_SMOOTH_ENCODED). Answers GLTF_SMOOTH_DONE { tag, data, vertices } with NORMAL added or replaced and everything else as it was, or GLTF_SMOOTH_FAILED { tag, message }."
 ]
 ;; @capabilities "add smooth vertex normals to a .glb mesh, stop a 3d model looking faceted, crease angle"
 
@@ -38,6 +38,9 @@ orbital GltfSmoothOrbital {
     places : [GsPlace] = []
     firsts : [number] @description "Where each place begins in places." = []
     err : string = ""
+    part : number @description "The primitive in hand." = 0
+    parts : number @description "How many primitives the mesh has." = 0
+    made : number @description "Vertices given a normal so far." = 0
   }
 
   trait GltfSmooth -> @rebindable GltfSmoothRun {
@@ -49,18 +52,23 @@ orbital GltfSmoothOrbital {
         (set @entity.tag ?tag)
         (set @entity.data ?data)
         (set @entity.edge (math/cos (math/deg-rad ?crease)))
-        (let ((jl : number (default (bytes/read-uint ?data 12 4 "le") 0)))
+        (set @entity.part 0)
+        (set @entity.made 0)
+        (emit GS_OPEN { })
+      GS_OPEN -> idle
+        (let ((jl : number (default (bytes/read-uint @entity.data 12 4 "le") 0)))
           (do
             (set @entity.from (+ 28 @jl))
-            (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @jl))) "") GsDoc))))
-        (set @entity.err (if (or (< (bytes/length ?data) 28) (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895)) "smooth: not a .glb file" (if (= @entity.doc null) "smooth: the model is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.meshes [])) 1) "smooth: the file does not hold exactly one mesh" ""))))
+            (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice @entity.data 20 (+ 20 @jl))) "") GsDoc))))
+        (set @entity.err (if (or (< (bytes/length @entity.data) 28) (!= (default (bytes/read-uint @entity.data 0 4 "le") 0) 1179937895)) "smooth: not a .glb file" (if (= @entity.doc null) "smooth: the model is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.meshes [])) 1) "smooth: the file does not hold exactly one mesh" ""))))
         (emit GS_OPENED { })
       GS_OPENED -> idle when (!= @entity.err "")
         (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
       GS_OPENED -> idle
         (let ((prims : [GsPrim] (default (object/get (default (array/first (default @entity.doc.meshes [])) { primitives: [] }) "primitives") [])) (as : [GsAccessor] (default @entity.doc.accessors [])) (vs : [GsBufferView] (default @entity.doc.bufferViews [])) (noA { componentType: 0, count: 0, type: "" }) (noV { buffer: 0, byteLength: 0 }))
           (do
-            (set @entity.prim (default (array/first @prims) { attributes: {} }))
+            (set @entity.parts (array/len @prims))
+            (set @entity.prim (default (array/nth @prims @entity.part) { attributes: {} }))
             (set @entity.pos (default (array/nth @as (default (object/get (default @entity.prim.attributes {}) "POSITION") (array/len @as))) @noA))
             (set @entity.order (default (array/nth @as (default @entity.prim.indices (array/len @as))) @noA))
             (let ((pv : GsBufferView (default (array/nth @vs (default @entity.pos.bufferView (array/len @vs))) @noV)) (iv : GsBufferView (default (array/nth @vs (default @entity.order.bufferView (array/len @vs))) @noV)))
@@ -69,7 +77,7 @@ orbital GltfSmoothOrbital {
                 (set @entity.posStep (default @pv.byteStride 12))
                 (set @entity.idxAt (+ @entity.from (default @iv.byteOffset 0) (default @entity.order.byteOffset 0)))))
             (set @entity.idxWide (if (= @entity.order.componentType 5123) 2 (if (= @entity.order.componentType 5125) 4 0)))
-            (set @entity.err (if (!= (array/len @prims) 1) "smooth: the mesh is not one piece of surface" (if (!= (default @entity.prim.mode 4) 4) "smooth: the surface is not triangles" (if (or (!= @entity.pos.componentType 5126) (or (!= @entity.pos.type "VEC3") (< @entity.pos.count 1))) "smooth: the mesh has no float positions" (if (or (= @entity.idxWide 0) (!= (math/mod @entity.order.count 3) 0)) "smooth: the mesh has no triangle indices" (if (or (>= @entity.pos.count 67108864) (or (> (+ @entity.posAt (* (- @entity.pos.count 1) @entity.posStep) 12) (bytes/length @entity.data)) (> (+ @entity.idxAt (* @entity.order.count @entity.idxWide)) (bytes/length @entity.data)))) "smooth: an accessor runs past the file" ""))))))))
+            (set @entity.err (if (< (array/len @prims) 1) "smooth: the mesh has no surface" (if (!= (default @entity.prim.mode 4) 4) "smooth: the surface is not triangles" (if (or (!= @entity.pos.componentType 5126) (or (!= @entity.pos.type "VEC3") (< @entity.pos.count 1))) "smooth: the mesh has no float positions" (if (or (= @entity.idxWide 0) (!= (math/mod @entity.order.count 3) 0)) "smooth: the mesh has no triangle indices" (if (or (>= @entity.pos.count 67108864) (or (> (+ @entity.posAt (* (- @entity.pos.count 1) @entity.posStep) 12) (bytes/length @entity.data)) (> (+ @entity.idxAt (* @entity.order.count @entity.idxWide)) (bytes/length @entity.data)))) "smooth: an accessor runs past the file" ""))))))))
         (emit GS_PLANNED { })
       GS_PLANNED -> idle when (!= @entity.err "")
         (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
@@ -117,11 +125,18 @@ orbital GltfSmoothOrbital {
                 buffers: [{ byteLength: (+ @at @long) }],
                 bufferViews: (array/append @views { buffer: 0, byteOffset: @at, byteLength: @long }),
                 accessors: (array/append @accs { bufferView: (array/len @views), componentType: 5126, count: @entity.pos.count, type: "VEC3" }),
-                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: [(object/merge @entity.prim { attributes: (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs)) })] })))
+                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: (array/map (array/range 0 (array/len @m.primitives)) (fn i (if (= @i @entity.part) (object/merge @entity.prim { attributes: (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs)) }) (default (array/nth @m.primitives @i) { attributes: {} })))) })))
               })))))
               (let ((pad (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4)))
                 (let ((jlen (+ (bytes/length @json) @pad)) (blen (+ @at @long)))
-                  (emit GLTF_SMOOTH_DONE { tag: @entity.tag, vertices: @entity.pos.count, data: (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ @jlen @blen)), @jlen, 1313821514] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @json (bytes/from-string (str/slice "   " 0 @pad))) (array/map [@blen, 5130562] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @bin (bytes/slice @zeros 0 (- @at (bytes/length @bin)))) (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") (bytes/from-string "")))))) }))))))
+                  (set @entity.data (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ @jlen @blen)), @jlen, 1313821514] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @json (bytes/from-string (str/slice "   " 0 @pad))) (array/map [@blen, 5130562] (fn n (default (bytes/write-uint @n 4 "le") (bytes/from-string "")))) (list @bin (bytes/slice @zeros 0 (- @at (bytes/length @bin)))) (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") (bytes/from-string ""))))))))))))
+        (set @entity.made (+ @entity.made @entity.pos.count))
+        (set @entity.part (+ @entity.part 1))
+        (emit GS_PARTED { })
+      GS_PARTED -> idle when (< @entity.part @entity.parts)
+        (emit GS_OPEN { })
+      GS_PARTED -> idle
+        (emit GLTF_SMOOTH_DONE { tag: @entity.tag, vertices: @entity.made, data: @entity.data })
       GLTF_SMOOTH_UNENCODED -> idle
         (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: (str/concat "smooth: number " ?index " could not be encoded: " ?reason) })
     }
@@ -136,6 +151,8 @@ orbital GltfSmoothOrbital {
       GLTF_SMOOTH_FAILED -> external { tag : string!  message : string! }
         @description "The model could not be read."
         @tier "primary"
+      GS_OPEN -> internal { }
+      GS_PARTED -> internal { }
       GS_OPENED -> internal { }
       GS_PLANNED -> internal { }
       GS_READ -> internal { }
