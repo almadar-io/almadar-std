@@ -94,7 +94,7 @@ orbital OrbLintExpectationProviderMismatchOrbital {
           []))))))))))))
     (if (= @kind "page") (let ((route (object/get @x "path" "")) (pr (object/get @x "protocol" "")) (expected (object/get @x "traits" [])))
   (if (not (object/has @x "traits")) []
-    (let ((cands (array/map (array/filter @allpg (fn pg (if (!= @pr "") (= (object/get @pg "protocol" "") @pr) (and (= (object/get @pg "protocol" "") "") (= (object/get @pg "path" "") @route)))))
+    (let ((cands (array/map (array/filter @allpg (fn pg (if (!= @pr "") (= (object/get @pg "protocol" "") @pr) (and (= (object/get @pg "protocol" "") "") (= (default (array/first (str/split (object/get @pg "path" "") "?")) "") @route)))))
                     (fn pg (array/map (object/get @pg "traits" []) (fn t (if (!= (object/get @t "ref" "") "") (object/get @t "ref" "") (object/get @t "name" ""))))))))
       (if (or (= (array/len @cands) 0) (array/some @cands (fn m (array/every @expected (fn t (array/includes @m @t)))))) []
         (let ((flat (array/flatten @cands)))
