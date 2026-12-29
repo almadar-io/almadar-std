@@ -6,9 +6,10 @@ app std-mesh-dress [
 
 type DrsLink = { bone : string!, at : number!, soft : number! }
 type DrsSwing = { from : string!, to : string!, near : number! }
+type DrsLimb = { bones : [string]!, beside : [string]! }
 type DrsOpening = { outline : [number]!, front : number!, back : number? }
 type DrsNear = { at : number!, d2 : number! }
-type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, open : DrsOpening?, loose : number? }
+type DrsOptions = { reach : number!, angle : number!, rounds : number!, cover : number!, margin : number!, scale : number?, move : [number]?, ease : number?, bones : [string]?, depth : number?, follow : [string]?, tight : number?, chain : [DrsLink]?, swing : [DrsSwing]?, limbs : [DrsLimb]?, open : DrsOpening?, loose : number? }
 type DrsSkin = { joints : [number]!, weights : [number]! }
 type DrsReport = { points : number!, places : number!, sure : number!, smoothed : number!, hidden : number!, triangles : number! }
 type DrsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, normalized : boolean? }
@@ -48,6 +49,7 @@ orbital MeshDressOrbital {
     sure : [boolean] = []
     push : [number] @description "Per garment point, three numbers: how far it is moved out of the body; 0 for a point that is not the first of its place." = []
     strung : [number] @description "The joints of options.chain." = []
+    limbs : [DrsLimb] @description "options.limbs, each bone as its joint number written out." = []
     held : [Map string number] @description "Per garment place its weight per joint." = []
     spare : [Map string number] @description "The weights under the places that face away from the body, for a crumb that no neighbour reaches." = []
     done : number @description "Rounds of smoothing done." = 0
@@ -105,9 +107,10 @@ orbital MeshDressOrbital {
           (let ((wrap : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @bones (default (array/nth @names @j) "")))))
                 (led : [number] (array/filter (array/range 0 (array/len @names)) (fn j (array/includes @follow (default (array/nth @names @j) "")))))
                 (chain : [string] (array/map (default (object/get @entity.options "chain") []) (fn l @l.bone))))
-           (let ((strange : [string] (array/filter (array/concat @bones @follow @chain (array/flatten (array/map (default (object/get @entity.options "swing") []) (fn w [@w.from, @w.to])))) (fn b (not (array/includes @names @b))))))
+           (let ((strange : [string] (array/filter (array/concat @bones @follow @chain (array/flatten (array/map (default (object/get @entity.options "swing") []) (fn w [@w.from, @w.to]))) (array/flatten (array/map (default (object/get @entity.options "limbs") []) (fn l (array/concat @l.bones @l.beside))))) (fn b (not (array/includes @names @b))))))
             (do
               (set @entity.strung (array/map @chain (fn b (array/indexOf @names @b))))
+              (set @entity.limbs (array/map (default (object/get @entity.options "limbs") []) (fn l { bones: (array/map @l.bones (fn b (str/concat "" (array/indexOf @names @b)))), beside: (array/map @l.beside (fn b (str/concat "" (array/indexOf @names @b)))) })))
               (set @entity.shapes (array/map (array/range 0 2) (fn m
                 (let ((f : bytes (default (array/nth @entity.files @m) (bytes/from-string ""))) (rs : [DrsRow] (default (array/nth @entity.rows @m) [])))
                   (let ((po : DrsRow (default (array/nth @rs 0) @none)) (ix : DrsRow (default (array/nth @rs 1) @none)))
@@ -275,6 +278,15 @@ orbital MeshDressOrbital {
         (let ((cs : DrsSurface (default (array/nth @entity.surfaces 1) { one: [], normal: [] })))
           (let ((bare (array/len (array/filter (array/range 0 (array/len @cs.one)) (fn v (and (= (default (array/nth @cs.one @v) 0) @v) (= (array/len (object/keys (default (array/nth @entity.held @v) {}))) 0)))))))
             (do
+              (when (> (array/len @entity.limbs) 0)
+                (set @entity.held (array/map @entity.held (fn m (array/reduce @entity.limbs @m (fn (held l)
+                  (let ((own : Map string number @held) (limb : DrsLimb @l))
+                    (let ((all (array/sum (array/map (object/keys @own) (fn k (default (object/get @own @k) 0))))) (on (array/sum (array/map @limb.bones (fn k (default (object/get @own @k) 0))))))
+                      (let ((rest (- 1 (math/clamp (default (/ (- (default (/ @on @all) 0) 0.1) 0.25) 0) 0 1))))
+                        (if (>= @rest 1) @own
+                          (let ((kept : Map string number (array/reduce (object/keys @own) {} (fn (acc k) (let ((w (* (default (object/get @own @k) 0) (if (or (array/includes @limb.bones @k) (array/includes @limb.beside @k)) 1 @rest)))) (if (<= @w 0) @acc (object/set @acc @k @w)))))))
+                            (let ((sum (array/sum (array/map (object/keys @kept) (fn k (default (object/get @kept @k) 0))))))
+                              (array/reduce (object/keys @kept) {} (fn (acc k) (object/set @acc @k (default (/ (* (default (object/get @kept @k) 0) @all) @sum) 0))))))))))))))))
               (when (> (array/len @entity.strung) 0)
                 (let ((was : [Map string number] @entity.held) (cloth : DrsShape (default (array/nth @entity.shapes 1) { p: [], idx: [] })) (chain : [DrsLink] (default (object/get @entity.options "chain") [])) (none : DrsLink { bone: "", at: 0, soft: 1 }) (count (array/len @entity.strung)))
                   (set @entity.held (array/map (array/range 0 (array/len @was)) (fn v
@@ -400,7 +412,7 @@ orbital MeshDressOrbital {
 
     listens {
       GLTF_DRESS { tag : string!  body : bytes!  cloth : bytes!  options : DrsOptions! }
-        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. swing lays a limb of the garment along the body's: garment points nearer than near to the line from one bone to the next are turned about the first until their middle lies on the line, all of it up to half of near and less and less beyond. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. loose lets that many garment places which nothing reaches take the weights of the nearest place that has some; without it, or with more of them, the garment is refused. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. depth multiplies the third axis once more, for a garment that came out too flat. tight, 0 to 1, takes that share of the air between the ease and the garment out, less and less towards reach, so that a wide garment sits closer and keeps its folds. chain hangs the garment on a row of bones from the top down, each from the height at on, which its weight reaches over soft above and below; what lies above the first keeps its own weights. open names an opening the garment was drawn with but came out closed, as an open coat does: outline is a shape seen from the front, x and y of each corner in the body's rest pose, and every garment triangle whose middle lies in it, at front or further forward, and with back no further forward than that, is answered in opened. The inner wall of a garment keeps six tenths of the ease, so that it stays under the outer one."
+        @description "Make this garment follow this body. reach and margin in model units, angle in degrees; garment points are multiplied by scale, then moved by move, when these are given. swing lays a limb of the garment along the body's: garment points nearer than near to the line from one bone to the next are turned about the first until their middle lies on the line, all of it up to half of near and less and less beyond. With ease, points closer to the body than that, or inside it, are pushed out to it, and their neighbours softly along. bones names bones of the body that the garment encloses completely, as a boot does a foot: all body they move is covered. loose lets that many garment places which nothing reaches take the weights of the nearest place that has some; without it, or with more of them, the garment is refused. follow names the only bones the garment may take weights from, so that a cloak does not hang on the hands beside it; without it every bone counts. depth multiplies the third axis once more, for a garment that came out too flat. tight, 0 to 1, takes that share of the air between the ease and the garment out, less and less towards reach, so that a wide garment sits closer and keeps its folds. limbs keeps a wide sleeve on its arm: a garment place that hangs by a tenth or more on the bones of a limb lets go of every bone but these and those beside them, by 35 hundredths completely, so that the inner and the outer wall move as one. chain hangs the garment on a row of bones from the top down, each from the height at on, which its weight reaches over soft above and below; what lies above the first keeps its own weights. open names an opening the garment was drawn with but came out closed, as an open coat does: outline is a shape seen from the front, x and y of each corner in the body's rest pose, and every garment triangle whose middle lies in it, at front or further forward, and with back no further forward than that, is answered in opened. The inner wall of a garment keeps six tenths of the ease, so that it stays under the outer one."
         @synonyms "dress a character, skin weight transfer, fit clothes to a skeleton"
     }
   }
