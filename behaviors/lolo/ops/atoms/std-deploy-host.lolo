@@ -96,6 +96,7 @@ orbital DeployHostOrbital {
     sampler : string @description "DeployHost's sampler knob, carried with the run." = ""
     note : string @description "What the row check could not read, for the answer; empty: nothing." = ""
     sampleSize : number @description "DeployHost's sampleSize knob, carried with the run: the most rows read per entity from the store." = 9007199254740991
+    clientTag : string @description "The tag the web client that belongs to this release was uploaded under; both go live in one command. Empty: the release goes live alone." = ""
     checkOnly : boolean @description "A rollback's check: the stored rows are checked against the release named, and AR_CHECKED answers instead of a link." = false
     confirmUnchecked : [string] @description "The <app>:<Entity> tables the caller confirmed may go live unchecked." = []
     sampleTargets : [string] @description "The persistent entities holding a field whose declared type or values changed since the release current held (row/fits `changed`), each checked against the stored values before the release goes live." = []
@@ -199,6 +200,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir "")
         (set @entity.replaceUnreadable false)
         (set @entity.hold "")
+        (set @entity.clientTag "")
         (set @entity.sampleSize (default @payload.sampleSize 9007199254740991))
         (set @entity.sampler (default @payload.sampler ""))
         (set @entity.storedUnread false)
@@ -220,6 +222,7 @@ orbital DeployHostOrbital {
         (set @entity.database (default @payload.database ""))
         (set @entity.replaceUnreadable (default @payload.replaceUnreadable false))
         (set @entity.hold (default @payload.hold ""))
+        (set @entity.clientTag (default @payload.clientTag ""))
         (set @entity.sampleSize (default @payload.sampleSize 9007199254740991))
         (set @entity.sampler (default @payload.sampler ""))
         (set @entity.storedUnread false)
@@ -240,6 +243,7 @@ orbital DeployHostOrbital {
         (set @entity.database (default @payload.database ""))
         (set @entity.replaceUnreadable (default @payload.replaceUnreadable false))
         (set @entity.hold (default @payload.hold ""))
+        (set @entity.clientTag (default @payload.clientTag ""))
         (set @entity.sampleSize (default @payload.sampleSize 9007199254740991))
         (set @entity.sampler (default @payload.sampler ""))
         (set @entity.storedUnread false)
@@ -504,7 +508,7 @@ orbital DeployHostOrbital {
         (set @entity.root "")
         (set @entity.keep 0)
       AR_FIT_OK -> linking when (and (not @entity.checkOnly) (= @entity.hold "") (= @entity.dataDir ""))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && " (if (= @entity.clientTag "") "" (str/concat "( cd '../../public/" @entity.app "' && n=$(readlink 'prepared-" @entity.clientTag "') && if [ -d current ] && [ ! -L current ]; then rm -rf releases/0 && mv current releases/0; fi && ln -sfn \"$n\" current.next && perl -e 'rename shift, shift or exit 1' current.next current && rm -f \"$n/.keep-" @entity.clientTag "\" 'prepared-" @entity.clientTag "' && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; } ) && ")) "ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
       AR_FIT_OK -> dataFolder when (and (not @entity.checkOnly) (= @entity.hold "") (!= @entity.dataDir ""))
         (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
     }
@@ -534,7 +538,7 @@ orbital DeployHostOrbital {
     state dataUploading {
       INIT -> dataUploading
       AR_RSYNC_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.owner ""))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && " (if (= @entity.clientTag "") "" (str/concat "( cd '../../public/" @entity.app "' && n=$(readlink 'prepared-" @entity.clientTag "') && if [ -d current ] && [ ! -L current ]; then rm -rf releases/0 && mv current releases/0; fi && ln -sfn \"$n\" current.next && perl -e 'rename shift, shift or exit 1' current.next current && rm -f \"$n/.keep-" @entity.clientTag "\" 'prepared-" @entity.clientTag "' && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; } ) && ")) "ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
       AR_RSYNC_DONE -> dataOwning when (and (= @payload.exitCode 0) (!= @entity.owner ""))
         (emit AR_REMOTE { stage: (str/concat @entity.app "|data-owner"), host: @entity.host, cmd: (str/concat "chown -R '" (str/join (str/split @entity.owner "'") "'\\''") "' '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
       AR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
@@ -558,7 +562,7 @@ orbital DeployHostOrbital {
     state dataOwning {
       INIT -> dataOwning
       AR_REMOTE_DONE -> linking when (= @payload.exitCode 0)
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && { [ ! -e ../../switches/.lock ] || { echo 'a switch is in progress on this server; finish it or go back first' >&2; exit 1; }; } && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && " (if (= @entity.clientTag "") "" (str/concat "( cd '../../public/" @entity.app "' && n=$(readlink 'prepared-" @entity.clientTag "') && if [ -d current ] && [ ! -L current ]; then rm -rf releases/0 && mv current releases/0; fi && ln -sfn \"$n\" current.next && perl -e 'rename shift, shift or exit 1' current.next current && rm -f \"$n/.keep-" @entity.clientTag "\" 'prepared-" @entity.clientTag "' && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; } ) && ")) "ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do ls -d \"$d\"/.keep-* >/dev/null 2>&1 || rm -rf -- \"$d\"; done; true; }") })
       AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
         (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.stderr })
         (set @entity.app "")
@@ -635,7 +639,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       AR_CHECK { app : string!  host : string!  root : string!  version : number!  confirmUnchecked : [string]?  sampleSize : number?  sampler : string? }
         @tier "internal"
-      AR_START { app : string!  confirmUnchecked : [string]?  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number?  sampler : string? replaceUnreadable : boolean? hold : string? }
+      AR_START { app : string!  confirmUnchecked : [string]?  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number?  sampler : string? replaceUnreadable : boolean? hold : string?  clientTag : string? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -787,7 +791,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), confirmUnchecked: (default ?confirmUnchecked []), replaceUnreadable: (default ?replaceUnreadable false), extensions: @config.appExtensions, sampleSize: @config.sampleSize, sampler: @config.sampler, hold: (default ?hold "") })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), confirmUnchecked: (default ?confirmUnchecked []), replaceUnreadable: (default ?replaceUnreadable false), extensions: @config.appExtensions, sampleSize: @config.sampleSize, sampler: @config.sampler, hold: (default ?hold ""), clientTag: (default ?clientTag "") })
       PUBLISH_CLIENT -> idle when (= @config.host "")
         (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
@@ -1240,7 +1244,7 @@ orbital DeployHostOrbital {
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number!  sampler : string? replaceUnreadable : boolean? hold : string? }
+      DH_APP_START -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number!  sampler : string? replaceUnreadable : boolean? hold : string?  clientTag : string? }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -1303,6 +1307,7 @@ orbital DeployHostOrbital {
         dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
         replaceUnreadable : boolean? @description "A stored program the kernel cannot read is replaced as if there were none; absent or false: the deploy fails on it."
         hold : string? @description "Mark the release prepared-<hold> instead of making it live, and prune nothing; empty or absent: it goes live."
+        clientTag : string? @description "The tag this app's web client was already uploaded under (PUBLISH_CLIENT hold): the release and that client go live in one command. Empty or absent: the release goes live alone."
         database : string? @description "A Postgres database and role of this name are ensured in the stack's postgres service (created when absent, left alone when present, the role's password the stack's POSTGRES_PASSWORD; the pg_stat_statements extension is ensured in the postgres database too) before the release is numbered; a failure answers DEPLOY_FAILED step database and ships nothing. Empty or absent: none."
       }
         @description "Upload localDir as the app's next release, copy its data folder when it names one, and switch current to it; other apps deploy at the same time."
@@ -1843,7 +1848,9 @@ orbital DeployHostOrbital {
 
     state resolving {
       INIT -> resolving
-      FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
+      FL_ORB_DONE -> pairing when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0) (and @entity.client (= @entity.site "") (= @entity.hold "")))
+        (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } })
+      FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0) (not (and @entity.client (= @entity.site "") (= @entity.hold ""))))
         (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database, confirmUnchecked: @entity.confirmUnchecked, replaceUnreadable: @entity.replaceUnreadable, hold: @entity.hold })
         (when @entity.client
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
@@ -1853,6 +1860,29 @@ orbital DeployHostOrbital {
         (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "resolve: " (if (= (str/trim @payload.stderr) "") @payload.stdout @payload.stderr))] })
       FL_ORB_FAILED -> idle
         (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "resolve: " @payload.error)] })
+    }
+
+    state pairing {
+      INIT -> pairing
+      FL_ORB_DONE -> pairing when (= @payload.exitCode 0)
+        (emit FL_SH_RUN { stage: (str/concat @entity.app "|f-static"), argv: ["-c", "{ [ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"; } && { [ -z \"$3\" ] || [ ! -e \"$1/client/web-client/__/firebase/init.json\" ] || { echo \"__/firebase/init.json would replace the sign-in config Firebase Hosting serves for site $3: remove it from the app's static folder\" >&2; exit 1; }; }", "sh", @entity.stageDir, @entity.staticDir, @entity.site] })
+      FL_ORB_DONE -> idle when (!= @payload.exitCode 0)
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "client: " (if (= (str/trim @payload.stderr) "") @payload.stdout @payload.stderr))] })
+      FL_ORB_FAILED -> idle
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "client: " @payload.error)] })
+      FL_SH_DONE -> pairing when (= @payload.exitCode 0)
+        (emit CLIENT_PUBLISH { app: @entity.app, site: @entity.site, dir: (str/concat @entity.stageDir "/client/web-client"), shellDir: (if (= @entity.shellOrigin "") "" (str/concat @entity.stageDir "/client/web-shell")), authIssuer: @entity.authIssuer, googleClientId: @entity.googleClientId, authApp: @entity.authApp, hold: "with-release" })
+      FL_SH_DONE -> idle when (!= @payload.exitCode 0)
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "static: " (if (= (str/trim @payload.stderr) "") @payload.stdout @payload.stderr))] })
+      FL_SH_FAILED -> idle
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "static: " @payload.error)] })
+      FL_PART_DONE -> shipping
+        (set @entity.pending (- @entity.pending 1))
+        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database, confirmUnchecked: @entity.confirmUnchecked, replaceUnreadable: @entity.replaceUnreadable, hold: "", clientTag: "with-release" })
+        (when (and @config.publishIndexes (!= @entity.firestoreDatabase ""))
+          (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-indexes"), argv: ["firestore-indexes", (str/concat @entity.stageDir "/release/app.orb"), "--out", (str/concat @entity.stageDir "/firestore.indexes.json")] }))
+      FL_PART_FAILED -> idle
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [@payload.error] })
     }
 
     state shipping {
@@ -1915,7 +1945,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_ORB_RUN -> internal { stage : string!  argv : [string]!  env : (Map string string)? }
         @tier "internal"
-      FL_DEPLOY_APP -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  dataDir : string!  database : string!  replaceUnreadable : boolean!  hold : string! }
+      FL_DEPLOY_APP -> internal { confirmUnchecked : [string]?  app : string!  localDir : string!  dataDir : string!  database : string!  replaceUnreadable : boolean!  hold : string!  clientTag : string? }
         @tier "internal"
       CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  authApp : string!  hold : string! }
         @description "An app's compiled web client is ready in dir (its pages naming the shell build in shellDir when that is not empty) for its hosting site (empty for a client served from disk) with the auth it declares; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
