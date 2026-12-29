@@ -1,0 +1,78 @@
+app std-hair-braid [
+  version: "1.0.0",
+  description: "std-hair-braid — lays the cards of hair that is plaited, coiled or tied, in .lolo: a rope of strands along a path. HAIR_BRAID { tag, side, ropes } takes the corners along a side of every card and the ropes. A rope follows path, two or more places [x, y, z] in metres joined by a smooth curve, from the head to the tip. strands is how many it is made of: 3 is a braid, 1 is a plain rope, as a bun is one wound up or a tail one that hangs. turns is how often a strand goes from one side to the other and back, round is half the width of the rope, and thin says how much of it is left at even steps along the path, so a braid starts gathered and ends in a point. flat is the way the broad side looks, for a coil the axis it is wound round. Each strand is a round bundle covered with cards, cards of them round it and pieces one after the other along it, overlapping like roof tiles and staggered so that no seam lies on a seam; the strands of the picture run along the path. kind names the column of the strand picture. It answers HAIR_BRAIDED { tag, side, kinds, points }: the column of every card and all corners as x y z, row by row from the root, as std-gltf-cloth takes them, or HAIR_BRAID_FAILED { tag, message }. METHOD, researched 2026-12-29: the middle of each strand of a three-strand braid is a sine across and a sine of twice the speed in depth, the strands a third of a turn apart (arXiv 2506.23072; Yuksel and others, Pixar, cornrows paper); artists build a braid as solid strands first and put loose hairs over it (cgmasteracademy.com, medieval braid). A plait is a figure, not a fall of cloth: it is laid out, not simulated. It knows no head and no creature."
+]
+;; @capabilities "braid hair cards, plait, bun, hair knot, ponytail rope, coil of hair, twisted rope mesh"
+
+type BraidRope = { path : [[number]]!, strands : int!, turns : number!, round : number!, thin : [number]!, flat : [number]!, cards : int!, pieces : int!, kind : int! }
+type BraidCard = { rope : BraidRope!, strand : number!, card : number!, piece : number! }
+
+orbital HairBraidOrbital {
+  entity HairBraidRun [runtime] {
+    id : string!
+    tag : string = ""
+    side : int = 7
+    ropes : [BraidRope] = []
+    err : string = ""
+  }
+
+  trait HairBraid -> @rebindable HairBraidRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      HAIR_BRAID -> idle
+        (set @entity.tag ?tag)
+        (set @entity.side ?side)
+        (set @entity.ropes ?ropes)
+        (set @entity.err (if (or (< ?side 3) (> ?side 32)) "braid: a card has 3 to 32 corners along a side" (if (= (array/len ?ropes) 0) "braid: no ropes" (if (array/some ?ropes (fn r (or (< (array/len @r.path) 2) (array/some @r.path (fn p (!= (array/len @p) 3)))))) "braid: a path is two or more places of three numbers" (if (array/some ?ropes (fn r (or (< @r.strands 1) (< @r.cards 1) (< @r.pieces 1) (<= @r.round 0) (< @r.kind 0) (= (array/len @r.thin) 0) (!= (array/len @r.flat) 3)))) "braid: a rope has strands, cards, pieces, a width, thin, flat and a kind" "")))))
+        (emit BRAID_SET { })
+      BRAID_SET -> idle when (!= @entity.err "")
+        (emit HAIR_BRAID_FAILED { tag: @entity.tag, message: @entity.err })
+      BRAID_SET -> idle
+        (let ((all : [BraidCard] (array/flatten (array/map @entity.ropes (fn r (array/flatten (array/map (array/range 0 @r.strands) (fn m (array/flatten (array/map (array/range 0 @r.pieces) (fn k (array/map (array/range 0 @r.cards) (fn c { rope: @r, strand: @m, card: @c, piece: @k }))))))))))))
+              (last (math/max 1 (- @entity.side 1))) (tau 6.283185307179586))
+          (emit HAIR_BRAIDED { tag: @entity.tag, side: @entity.side, kinds: (array/map @all (fn a @a.rope.kind)),
+            points: (array/flatten (array/pmap @all (fn a (let ((r : BraidRope @a.rope)) (array/flatten (array/map (array/range 0 @entity.side) (fn j
+              (let ((s (math/min 1 (default (/ (+ @a.piece (* 1.25 (default (/ @j @last) 0))) @r.pieces) 0))) (n (array/len @r.path)))
+                (let ((k (math/min (- @n 2) (math/floor (* @s (- @n 1))))))
+                  (let ((f (- (* @s (- @n 1)) @k)) (q : [[number]] (array/map [-1, 0, 1, 2] (fn o (default (array/nth @r.path (math/clamp (+ @k @o) 0 (- @n 1))) [0, 0, 0])))))
+                    (let ((at : [number] (array/map [0, 1, 2] (fn e (let ((a0 (default (array/nth (default (array/nth @q 0) []) @e) 0)) (a1 (default (array/nth (default (array/nth @q 1) []) @e) 0)) (a2 (default (array/nth (default (array/nth @q 2) []) @e) 0)) (a3 (default (array/nth (default (array/nth @q 3) []) @e) 0)))
+                            (* 0.5 (+ (* 2 @a1) (* @f (- @a2 @a0)) (* @f @f (+ (* 2 @a0) (* -5 @a1) (* 4 @a2) (* -1 @a3))) (* @f @f @f (+ (* -1 @a0) (* 3 @a1) (* -3 @a2) @a3))))))))
+                          (way : [number] (array/map [0, 1, 2] (fn e (let ((a0 (default (array/nth (default (array/nth @q 0) []) @e) 0)) (a1 (default (array/nth (default (array/nth @q 1) []) @e) 0)) (a2 (default (array/nth (default (array/nth @q 2) []) @e) 0)) (a3 (default (array/nth (default (array/nth @q 3) []) @e) 0)))
+                            (+ (- @a2 @a0) (* 2 @f (+ (* 2 @a0) (* -5 @a1) (* 4 @a2) (* -1 @a3))) (* 3 @f @f (+ (* -1 @a0) (* 3 @a1) (* -3 @a2) @a3))))))))
+                      (let ((wl (math/max 0.000000001 (default (math/sqrt (array/sum (array/map @way (fn v (* @v @v))))) 0))))
+                        (let ((t : [number] (array/map @way (fn v (/ @v @wl)))))
+                          (let ((dot (array/sum (array/map @r.flat (fn (v e) (* @v (default (array/nth @t @e) 0)))))))
+                            (let ((up : [number] (array/map @r.flat (fn (v e) (- @v (* @dot (default (array/nth @t @e) 0)))))))
+                              (let ((ul (math/max 0.000000001 (default (math/sqrt (array/sum (array/map @up (fn v (* @v @v))))) 0))))
+                                (let ((nx (/ (default (array/nth @up 0) 0) @ul)) (ny (/ (default (array/nth @up 1) 0) @ul)) (nz (/ (default (array/nth @up 2) 0) @ul)) (tx (default (array/nth @t 0) 0)) (ty (default (array/nth @t 1) 0)) (tz (default (array/nth @t 2) 0))
+                                      (turn (* @tau (+ (* @r.turns @s) (default (/ @a.strand @r.strands) 0))))
+                                      (left (let ((h (* @s (- (array/len @r.thin) 1)))) (let ((low (math/floor @h))) (+ (* (- (+ 1 @low) @h) (default (array/nth @r.thin @low) 0)) (* (- @h @low) (default (array/nth @r.thin (math/min (- (array/len @r.thin) 1) (+ 1 @low))) 0)))))))
+                                  (let ((n3 : [number] [@nx, @ny, @nz]) (b3 : [number] [(- (* @ty @nz) (* @tz @ny)), (- (* @tz @nx) (* @tx @nz)), (- (* @tx @ny) (* @ty @nx))])
+                                        (bundle (* @r.round @left (if (= @r.strands 1) 1 0.5))) (over (if (= @r.strands 1) 0 (* 0.5 @r.round @left (math/sin @turn)))) (deep (if (= @r.strands 1) 0 (* 0.35 @r.round @left (math/sin (* 2 @turn))))))
+                                    (array/flatten (array/map (array/range 0 @entity.side) (fn i
+                                      (let ((angle (default (/ (* @tau (+ @a.card (* 0.5 (math/mod @a.piece 2)) (* 1.35 (- (default (/ @i @last) 0) 0.5)))) @r.cards) 0)))
+                                        (array/map [0, 1, 2] (fn e (default (/ (math/round (* 1000000 (+ (default (array/nth @at @e) 0) (* (default (array/nth @b3 @e) 0) (+ @over (* @bundle (math/sin @angle)))) (* (default (array/nth @n3 @e) 0) (+ @deep (* @bundle (math/cos @angle))))))) 1000000) 0))))))))))))))))))))))))) }))
+    }
+
+    emits {
+      HAIR_BRAIDED -> external { tag : string!, side : int!, kinds : [int]!, points : [number]! }
+        @description "Every card's column of the strand picture and all corners, x y z."
+        @tier "primary"
+      HAIR_BRAID_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed."
+        @tier "primary"
+      BRAID_SET -> internal { }
+    }
+
+    listens {
+      HAIR_BRAID { tag : string!, side : int!, ropes : [BraidRope]! }
+        @description "Lay these ropes of hair."
+        @synonyms "braid, plait, bun, ponytail, coil of hair, rope"
+      BRAID_SET { }
+    }
+  }
+
+  page boot as HairBraidPage -> HairBraid
+}
