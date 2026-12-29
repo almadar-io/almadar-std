@@ -653,7 +653,17 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
-Next code: `G-STD-948`
+- **G-STD-948** [mechanical] — An error notice whose message key has no text is not shown at all: `std-collection-fetch` joins `(i18n/t key)` with the error text, and a missing text is null, so the step fails with "Type mismatch: expected string, number or boolean, got null". Owner: almadar-std (`ui/core/atoms/std-collection-fetch.lolo` 41-43, 128-130). `orb validate` refuses an app that states a key without a text, so an app that validates does not meet it; the golden `collection-fetch-rows`, case "a failure message key toasts the catalog text", names a key the atom has no text for. Fix: the atom carries its own `loadListFailed` text, or falls back to `failureMessage`. Prevention rung: (2) `orb validate` (in place for apps).
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-949** [mechanical] — The `.lolo` kernel does not know that every session trait has a process of its own (native since core aa6c7927, 2026-12-29): it reports `session:s1` where the Rust kernel reports `session-trait:Desk@s1`, and a keyed row of a route page is recorded per session on one side only. Owner: almadar-std (`kernel/atoms/std-kernel-dispatch.lolo`, `std-kernel-process.lolo`). Three cases of `kernel-dispatch` are red for it (first delivery to a keyed row from a new session; which process stepped a boot trait and a route trait; a cascade longer than a turn); states and outcomes agree in the last two. Kernel parity is after v20 (owner 2026-12-28). Prevention rung: (3) kernel parity, which reports it.
+  Pillar: 1. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+Next code: `G-STD-950`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
