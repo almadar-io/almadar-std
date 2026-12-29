@@ -378,7 +378,7 @@ orbital OrbPackagesOrbital {
       PKG_FAILED -> ready
         (emit PACKAGES_ANSWERED { status: 500, body: "", stderr: (default @payload.error "") })
       PKG_W_START -> walking
-        (set @entity.rungs (array/append (let ((segs (array/filter (str/split @entity.cwd "/") (fn s (!= @s ""))))) (array/map (array/range 0 (+ (array/len @segs) 1)) (fn k (str/concat (str/join (array/map (array/slice @segs 0 (- (array/len @segs) @k)) (fn s (str/concat "/" @s))) "") "/node_modules")))) "~/.orb/node_modules"))
+        (set @entity.rungs (array/append (let ((segs (array/filter (str/split @entity.cwd "/") (fn s (!= @s ""))))) (array/map (array/range 0 (+ (array/len @segs) (if (str/startsWith @entity.cwd "/") 1 0))) (fn k (str/concat (str/join (array/map (array/slice @segs 0 (- (array/len @segs) @k)) (fn s (str/concat "/" @s))) "") "/node_modules")))) "~/.orb/node_modules"))
         (set @entity.wr 0)
         (set @entity.wpkgs [])
         (set @entity.wrows [])
