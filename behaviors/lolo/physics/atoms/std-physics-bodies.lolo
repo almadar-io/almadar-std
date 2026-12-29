@@ -1,7 +1,7 @@
 app std-physics-bodies [
   version: "2.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-physics-bodies - the one world of the physics engine: figures that follow their animation clips as firmly as each step asks (exactly, softly, or not at all once they fall), the things in their hands, loose and fixed things, driven platforms, and cars with springs, tyres and a driver, all touching each other and one ground. Bodies are capsules and boxes with mass and friction; joints have limits. Solved on the GPU by augmented vertex block descent (Giles, Diaz, Yuksel 2025): neighbours of one colour never move at once, contacts are found through a grid. BODIES_START loads the world; every BODIES_STEP covers the time its clock moved on, so a late step loses nothing. With the graphics program reading back it answers BODIES_MOVED with the place and turn of every body; with readback off BODIES_SHOWN with the memory itself; with touches on BODIES_TOUCHED follows, saying which body was touched by what, how hard, how fast and where: 48-byte bone matrices for figures, 64-byte places for everything else that is drawn. The node keeps no clock: whoever owns the simulation steps it. Units are metres, kilograms, seconds, newtons and radians, y is up; a body with mass 0 stands still, a capsule lies along its own y axis, a car looks along its own z axis. A wheel feels what it stands on and moves with it, but does not press a loose thing down; px to ow say where its drawn model sits on the hub."
+  description: "std-physics-bodies - the one world of the physics engine: figures that follow their animation clips as firmly as each step asks (exactly, softly, or not at all once they fall), the things in their hands, loose and fixed things, driven platforms, and cars with springs, tyres and a driver, all touching each other and one ground. Bodies are capsules and boxes with mass and friction; joints have limits. Solved on the GPU by augmented vertex block descent (Giles, Diaz, Yuksel 2025): neighbours of one colour never move at once, contacts are found through a grid. BODIES_START loads the world; every BODIES_STEP covers the time its clock moved on, so a late step loses nothing. With the graphics program reading back it answers BODIES_MOVED with the place and turn of every body; with readback off BODIES_SHOWN with the memory itself, and BODIES_MOVED too when places is on; with touches on BODIES_TOUCHED follows, saying which body was touched by what, how hard, how fast and where: 48-byte bone matrices for figures, 64-byte places for everything else that is drawn. The node keeps no clock: whoever owns the simulation steps it. Units are metres, kilograms, seconds, newtons and radians, y is up; a body with mass 0 stands still, a capsule lies along its own y axis, a car looks along its own z axis. A wheel feels what it stands on and moves with it, but does not press a loose thing down; px to ow say where its drawn model sits on the hub."
 ]
 ;; @capabilities "rigid body physics, ragdoll, vehicle suspension and tyres, joints with limits, stacking, friction, simulation on the GPU"
 
@@ -291,7 +291,8 @@ orbital PhysicsBodiesOrbital {
         (set @entity.feltAt (array/first @entity.asked))
         (set @entity.asked (array/drop @entity.asked 1))
         (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
-        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
+        (when (and @config.places (!= ?data null)) (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice (default ?data (bytes/from-string "")) 0 (* 32 (array/len @entity.ids))) }))
+        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (if @config.places (bytes/slice (default ?data (bytes/from-string "")) (* 32 (array/len @entity.ids)) (* 2 (* 32 (array/len @entity.ids)))) (default ?data (bytes/from-string ""))) }))
       BODIES_GPU_FAILED -> idle
         (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit BODIES_CLOSE { })
@@ -323,7 +324,7 @@ orbital PhysicsBodiesOrbital {
         (set @entity.runs (array/append @entity.runs "step"))
         (emit BODIES_RUN { data: (bytes/concat (array/concat [@entity.front] (let ((nought : bytes (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))) (array/map @entity.aims (fn v (if (= @v 0) @nought (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string "")))))))),
           order: (array/concat (array/concat [2, 3] (array/concat (if @entity.carried [33] []) (if @config.touches [29] []))) (array/concat (array/flatten (array/map (array/range 0 (* @entity.beats @config.smallSteps)) (fn e
-            (array/concat (array/concat (array/concat [1, 4, 5, 6, 8, 7, 8] (if (> (array/len @entity.cars) 0) [9] [])) (array/take (array/drop [10, 11, 12, 13, 14, 15, 16, 17] @e) 1)) (array/concat (array/flatten (array/map (array/range 0 @config.passes) (fn i [18, 19, 20, 21, 22, 23, 24, 25, 26]))) (if @config.touches [30, 27] [27])))))) [28])), read: (if @config.touches { offset: (+ @entity.shown (* 32 (array/len @entity.ids))), length: (* 32 (array/len @entity.ids)) } null) })
+            (array/concat (array/concat (array/concat [1, 4, 5, 6, 8, 7, 8] (if (> (array/len @entity.cars) 0) [9] [])) (array/take (array/drop [10, 11, 12, 13, 14, 15, 16, 17] @e) 1)) (array/concat (array/flatten (array/map (array/range 0 @config.passes) (fn i [18, 19, 20, 21, 22, 23, 24, 25, 26]))) (if @config.touches [30, 27] [27])))))) [28])), read: (if (or @config.touches @config.places) { offset: (+ @entity.shown (if @config.places 0 (* 32 (array/len @entity.ids)))), length: (* (if (and @config.touches @config.places) 2 1) (* 32 (array/len @entity.ids))) } null) })
         (when (< (array/len @entity.asked) @config.flights) (emit BODIES_ROOM { }))
       BODIES_STEP -> aiming
       BODIES_RESULT -> aiming when (= (default (array/first @entity.runs) "step") "between")
@@ -349,7 +350,8 @@ orbital PhysicsBodiesOrbital {
         (set @entity.feltAt (array/first @entity.asked))
         (set @entity.asked (array/drop @entity.asked 1))
         (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
-        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
+        (when (and @config.places (!= ?data null)) (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice (default ?data (bytes/from-string "")) 0 (* 32 (array/len @entity.ids))) }))
+        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (if @config.places (bytes/slice (default ?data (bytes/from-string "")) (* 32 (array/len @entity.ids)) (* 2 (* 32 (array/len @entity.ids)))) (default ?data (bytes/from-string ""))) }))
       BODIES_GPU_FAILED -> idle
         (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit BODIES_CLOSE { })
@@ -395,7 +397,8 @@ orbital PhysicsBodiesOrbital {
         (set @entity.feltAt (array/first @entity.asked))
         (set @entity.asked (array/drop @entity.asked 1))
         (emit BODIES_SHOWN { buffer: ?buffer, slots: @entity.slots })
-        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (default ?data (bytes/from-string "")) }))
+        (when (and @config.places (!= ?data null)) (emit BODIES_MOVED { ids: @entity.ids, data: (bytes/slice (default ?data (bytes/from-string "")) 0 (* 32 (array/len @entity.ids))) }))
+        (when (and @config.touches (!= ?data null)) (emit BODIES_FELT { data: (if @config.places (bytes/slice (default ?data (bytes/from-string "")) (* 32 (array/len @entity.ids)) (* 2 (* 32 (array/len @entity.ids)))) (default ?data (bytes/from-string ""))) }))
       BODIES_GPU_FAILED -> idle
         (emit BODIES_FAILED { message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit BODIES_CLOSE { })
@@ -488,6 +491,8 @@ orbital PhysicsBodiesOrbital {
         @description "Whether a step covers exactly the time that passed, its beats longer or shorter than stepMs (a small step at least one millisecond), instead of whole beats: slowed time then moves on every step. The same scene may end differently on another machine, so a film leaves it off. Not together with smooth."
       touches : boolean = false
         @description "Whether every step also tells who was touched by what (BODIES_TOUCHED). It costs one more round on the graphics card in every small step and 32 bytes read back for each body."
+      places : boolean = false
+        @description "Whether every step also says where every body is (BODIES_MOVED) while the graphics program's readback is off, for a game that must know where a loose ball went. It costs 32 bytes read back for each body, and what is drawn stays on the card. With readback on they are said anyway."
       touchSpeed : number = 0
         @description "Tell only touches whose speed and slide together reach this many metres a second; 0 tells all of them, resting ones too."
     }

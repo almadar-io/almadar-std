@@ -58,7 +58,7 @@ orbital PhysicsGrainsOrbital {
             (+ (array/len @config.solids) (array/len @config.hands)) @config.ground (if (= @config.skin null) -1 (array/indexOf ["water", "sand", "rubble"] @config.skin.kind)) (if (= @config.skin null) 0 @config.skin.side)
             (if (= @config.skin null) 0 @config.skin.x) (if (= @config.skin null) 0 @config.skin.z) (if (= @config.skin null) 1 @config.skin.w) (if (= @config.skin null) 1 @config.skin.d))
           (array/concat
-            (if (= @config.skin null) (list 1 1 1 1 1 1 1 1) (array/concat @config.skin.color @config.skin.late))
+            (array/concat (if (= @config.skin null) (list 1 1 1 1 1 1 1) (array/concat @config.skin.color (array/take @config.skin.late 3))) (list (if @config.layers -1 (if (= @config.skin null) 1 (default (array/nth @config.skin.late 3) 1)))))
           (array/concat
             (array/flatten (array/map @config.sources (fn (s i) (array/concat
               (list (array/reduce (array/take @config.sources @i) 0 (fn (sum o) (+ @sum @o.count))) @s.count (array/indexOf ["water", "sand", "rubble", "spark", "smoke", "blade"] @s.kind) @s.hold
@@ -209,6 +209,10 @@ orbital PhysicsGrainsOrbital {
         @label "Solids"
         @description "What the grains meet: a box w h d, a ball or an upright post w wide, its middle at x y z, turned by yaw about the upright axis, there between the seconds from and until, moving with vx vy vz since from."
         @tier "domain"
+      layers : boolean = false
+        @label "Layers"
+        @description "Whether sheets feel each other and themselves: corners that are not neighbours keep two radii apart and rub with friction, so that a wound scarf lies in layers. Dearer; needs a radius of about half the wanted thickness."
+        @tier "domain"
       hands : [GrainHand] = []
         @label "Hands"
         @description "Grips on the sheets, as a dresser's fingers: from the second from until the second until, every corner of sheet number sheet within reach metres of the place u v (0 to 1 along its width and its height) goes straight to x y z at speed metres per second and stays there; then it is let go. Several hands one after the other lead a corner along a path, so that a scarf is crossed under a chin or a cloak closed."
@@ -276,7 +280,7 @@ orbital PhysicsGrainsOrbital {
 @group(0) @binding(0) var<storage, read_write> state : array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read> plan : array<vec4<u32>>;
 @group(0) @binding(2) var<storage, read_write> out : array<atomic<u32>>;
-// plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow
+// plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow, w below 0 when the sheets feel each other
 // source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
 // a sheet is a source of kind 6: first, count, kind, corners along a side | upper left corner, from second | along the width, second its top edge is pulled from | along the height, slack | thickness, pull along x, where held, weight | colour, stripes | other colour, pull along z. Its corners are drawn from 8 words each (place, facing), from the first grain's 16 words on
 // solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second (3 is a hand: first corner of its sheet | target, speed | place on the sheet, reach) | centre | half size, turn about y | speed
@@ -310,7 +314,9 @@ fn swirl(p : vec3<f32>, t : f32) -> vec3<f32> {
   let a = p * 1.7 + vec3(0.0, -0.6 * t, 0.2 * t); let b = p * 3.9 + vec3(1.3, 0.5 * t, 4.1);
   return vec3(cos(a.y) - sin(a.z), cos(a.z) - sin(a.x), cos(a.x) - sin(a.y)) * 0.6 + vec3(cos(b.y) - sin(b.z), cos(b.z) - sin(b.x), cos(b.x) - sin(b.y)) * 0.3;
 }
-fn meets(kind : u32) -> bool { return kind <= RUBBLE; }
+fn meets(kind : u32) -> bool { return kind <= RUBBLE || (kind == CLOTH && f4(7u).w < 0.0); }
+// two corners of one sheet that lie that close when it is flat are no layers
+fn sewn(i : u32, k : u32, s : Source, r : f32) -> bool { if (s.kind != CLOTH || k < s.first || k >= s.first + s.count) { return false; } let d = (spot(i - s.first, s) - spot(k - s.first, s)) * vec2(length(s.half), length(s.speed)); return length(d) < 5.0 * r; }
 // how far out of a solid a point must go; the way out in xyz, how deep in w
 fn outOf(k : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
   let a = 8u + 7u * many(0u).w + 4u * k; let head = f4(a); let t = clock(); if (t < head.y || t >= head.z || head.x == 3.0) { return vec4(0.0); }
@@ -393,7 +399,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     let rest = 1.0 / (8.0 * r * r * r); let mine = state[3u * n + i].w; let c = cellOf(me.xyz, h); var touch = 0.0; var push = vec3(0.0); let was = state[2u * n + i].xyz;
     for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
       let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
-      while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at)) {
+      while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at) && !sewn(i, k, s, r)) {
         let t = source(sourceOf(k)); let d = me.xyz - o; let l = length(d); stands = stands || (state[k].w < 0.0 && d.y > r && d.y < 2.5 * r && length(d.xz) < 0.5 * r);
         if (s.kind == WATER && t.kind == WATER) { let q = soft(l * l, h) / soft(0.09 * h * h, h); shift = shift + (mine + state[3u * n + k].w - 0.0001 * h * h * q * q * q * q) * slope(d, h) / rest; }
         else if (l < 2.0 * r * (1.0 + NEAR) && l > 1e-6) {
@@ -402,7 +408,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
         } }
         j = atomicLoad(&out[nexts + j - 1u]); }
     } } }
-    shift = shift + push * select(1.0, 1.4 / touch, touch > 1.4); let l = length(shift); if (l > r) { shift = shift * (r / l); } }
+    shift = shift + push * select(1.0, 1.4 / touch, touch > 1.4); let l = length(shift); if (l > r) { shift = shift * (r / l); } if (s.kind == CLOTH && me.w > 0.5) { shift = vec3(0.0); } }
     if (me.w < 0.0) { shift = select(vec3(0.0, -1.0, 0.0), shift, stands); } state[3u * n + i] = vec4(shift, state[3u * n + i].w); return;
   }
   if (phase == 5u) {

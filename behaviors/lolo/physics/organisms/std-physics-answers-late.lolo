@@ -3,7 +3,7 @@ app std-physics-answers-late [
   gpu: { "device:67108864": [open, compute, readback] },
   stdio: [out],
   sys: [self-signal],
-  description: "std-physics-answers-late - the answers of std-physics-answers again, with steps that cover exactly the time that passed while every eighth one comes 12 ms late, as in a game on a busy machine. The answers must be the same, except that a tower at rest may twitch by up to a millimetre (G-STD-938). Run it with `orb run`."
+  description: "std-physics-answers-late - the answers of std-physics-answers again, with steps that cover exactly the time that passed while every eighth one comes 12 ms late, as in a game on a busy machine, and with only the places and touches read back from the card, as in a game that draws from it. The answers must be the same, except that a tower at rest may twitch by up to a millimetre (G-STD-938). Run it with `orb run`."
 ]
 ;; @capabilities "check the physics solver against known answers when steps come late"
 
@@ -15,7 +15,10 @@ orbital PhysicsAnswersOrbital = Answers.orbitals.PhysicsAnswersOrbital {
       config { lateMs: 12, towerStill: 0.001 }
     }
     Phys {
-      config { exactTime: true }
+      config { exactTime: true, places: true }
+    }
+    Card {
+      config { readback: false }
     }
   }
 }

@@ -1,0 +1,113 @@
+app std-gltf-cloth [
+  version: "1.0.0",
+  description: "std-gltf-cloth — makes a model (.glb) with a texture layout out of settled cloth: a scarf, a cloak, a flag, or long hair whose locks are one narrow sheet each. It is steps 2 and 3 of the asset workflow (modeling, UV unwrapping, texturing, shading and lighting, rendering) for everything that std-physics-grains lets fall. GLTF_CLOTH { tag, sheets, points, material } takes the corners of all sheets one after the other, row by row, as a flat list x y z, x y z ..., and per sheet its side (corners along one edge) and its place in the texture. A cloth is a rectangle before it falls, so that rectangle is its layout and nothing is cut open: u runs along a row from u0 to u1, v from the first row to the last from v0 to v1. Give metres of cloth divided by metres of one repeat for a woven pattern, or one strip of a shared strand picture for a lock. All sheets become one mesh of one primitive with one material, drawn from both sides: cloth stays a single layer, as games have it. material names colour, roughness and three pictures as PNG bytes, colour, normal and surface (glTF metallic-roughness); empty bytes mean none. The floats are encoded by a std-f32 (GLTF_CLOTH_ENCODE answered as GLTF_CLOTH_ENCODED). Answers GLTF_CLOTHED { tag, data, triangles } or GLTF_CLOTH_FAILED { tag, message }. The model carries no normals: std-gltf-smooth gives them, after the part has been carried to its head by std-mesh-stretch."
+]
+;; @capabilities "make a 3d model with uv layout from simulated cloth, scarf, cloak, flag, hair cards, uv unwrapping of cloth"
+
+type ClothSheet = { side : int!, u0 : number!, u1 : number!, v0 : number!, v1 : number! }
+type ClothMaterial = { name : string!, color : [number]!, roughness : number!, colour : bytes!, normal : bytes!, surface : bytes! }
+
+orbital GltfClothOrbital {
+  entity GltfClothRun [runtime] {
+    id : string!
+    tag : string = ""
+    sheets : [ClothSheet] = []
+    points : [number] = []
+    material : ClothMaterial?
+    err : string = ""
+  }
+
+  trait GltfCloth -> @rebindable GltfClothRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_CLOTH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.sheets ?sheets)
+        (set @entity.points ?points)
+        (set @entity.material ?material)
+        (set @entity.err
+          (if (= (array/len ?sheets) 0) "cloth: no sheets"
+            (if (array/some ?sheets (fn s (< @s.side 2))) "cloth: a sheet needs two corners along its edge"
+              (if (!= (array/len ?points) (* 3 (array/sum (array/map ?sheets (fn s (* @s.side @s.side)))))) "cloth: the points do not fill the sheets"
+                (if (!= (array/len ?material.color) 4) "cloth: the colour is red, green, blue and alpha" "")))))
+        (emit CLOTH_CHECKED { })
+      CLOTH_CHECKED -> idle when (!= @entity.err "")
+        (emit GLTF_CLOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      CLOTH_CHECKED -> idle
+        (emit GLTF_CLOTH_ENCODE { tag: @entity.tag, values: (array/concat @entity.points
+          (array/flatten (array/map @entity.sheets (fn s
+            (array/flatten (array/map (array/range 0 @s.side) (fn j
+              (array/flatten (array/map (array/range 0 @s.side) (fn i
+                [(+ @s.u0 (default (/ (* @i (- @s.u1 @s.u0)) (- @s.side 1)) 0)), (+ @s.v0 (default (/ (* @j (- @s.v1 @s.v0)) (- @s.side 1)) 0))])))))))))) })
+      GLTF_CLOTH_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]) (count : number (/ (array/len @entity.points) 3))
+              (look : ClothMaterial (default @entity.material { name: "", color: [1, 1, 1, 1], roughness: 1, colour: (bytes/from-string ""), normal: (bytes/from-string ""), surface: (bytes/from-string "") })))
+          (let ((floats : bytes (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") @none)))))
+                (order : [number] (array/flatten (array/map (array/range 0 (array/len @entity.sheets)) (fn k
+                  (let ((sheet : ClothSheet (default (array/nth @entity.sheets @k) { side: 2, u0: 0, u1: 1, v0: 0, v1: 1 })) (at : number (array/sum (array/map (array/slice @entity.sheets 0 @k) (fn o (* @o.side @o.side))))))
+                    (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn j (array/flatten (array/map (array/range 0 (- @sheet.side 1)) (fn i
+                      (let ((q : number (+ @at (+ (* @j @sheet.side) @i))))
+                        [@q, (+ @q @sheet.side), (+ @q (+ @sheet.side 1)), @q, (+ @q (+ @sheet.side 1)), (+ @q 1)]))))))))))))
+                (pictures : [bytes] (array/filter [@look.colour, @look.normal, @look.surface] (fn p (> (bytes/length @p) 0)))))
+            (let ((corners : bytes (bytes/concat (array/map @order (fn v (default (bytes/write-uint @v 4 "le") @none)))))
+                  (padded : [bytes] (array/map @pictures (fn p (bytes/concat [@p, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @p) 4)) 4)))]))))
+                  (hasColour : number (if (> (bytes/length @look.colour) 0) 1 0)) (hasNormal : number (if (> (bytes/length @look.normal) 0) 1 0)))
+              (let ((bin : bytes (bytes/concat (array/concat [@floats, @corners] @padded))) (start : number (+ (bytes/length @floats) (bytes/length @corners))))
+                (let ((head : bytes (bytes/from-string (str/concat
+                      "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+                      "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},\"indices\":2,\"material\":0,\"mode\":4}]}],"
+                      "\"materials\":[{\"name\":" (json/stringify @look.name) ",\"doubleSided\":true,\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @look.color) ",\"metallicFactor\":" (if (> (bytes/length @look.surface) 0) "1" "0") ",\"roughnessFactor\":" (json/stringify @look.roughness)
+                      (if (= @hasColour 1) ",\"baseColorTexture\":{\"index\":0}" "")
+                      (if (> (bytes/length @look.surface) 0) (str/concat ",\"metallicRoughnessTexture\":{\"index\":" (+ @hasColour @hasNormal) "}") "") "}"
+                      (if (= @hasNormal 1) (str/concat ",\"normalTexture\":{\"index\":" @hasColour "}") "") "}],"
+                      (if (> (array/len @pictures) 0) (str/concat
+                        "\"samplers\":[{\"magFilter\":9729,\"minFilter\":9987,\"wrapS\":10497,\"wrapT\":10497}],\"textures\":[" (str/join (array/map (array/range 0 (array/len @pictures)) (fn k (str/concat "{\"sampler\":0,\"source\":" @k "}"))) ",")
+                        "],\"images\":[" (str/join (array/map (array/range 0 (array/len @pictures)) (fn k (str/concat "{\"mimeType\":\"image/png\",\"bufferView\":" (+ 3 @k) "}"))) ",") "],") "")
+                      "\"accessors\":" (json/stringify [
+                        { bufferView: 0, componentType: 5126, count: @count, type: "VEC3",
+                          min: (array/map @axis (fn a (default (array/min (array/map (array/range 0 @count) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))),
+                          max: (array/map @axis (fn a (default (array/max (array/map (array/range 0 @count) (fn v (default (array/nth ?rounded (+ @a (* 3 @v))) 0)))) 0))) },
+                        { bufferView: 1, componentType: 5126, count: @count, type: "VEC2" },
+                        { bufferView: 2, componentType: 5125, count: (array/len @order), type: "SCALAR" }])
+                      ",\"bufferViews\":" (json/stringify (array/concat [
+                        { buffer: 0, byteOffset: 0, byteLength: (* 12 @count) },
+                        { buffer: 0, byteOffset: (* 12 @count), byteLength: (* 8 @count) },
+                        { buffer: 0, byteOffset: (* 20 @count), byteLength: (bytes/length @corners) }]
+                        (array/map (array/range 0 (array/len @pictures)) (fn k { buffer: 0, byteOffset: (+ @start (array/sum (array/map (array/slice @padded 0 @k) (fn p (bytes/length @p))))), byteLength: (bytes/length (default (array/nth @pictures @k) @none)) }))))
+                      ",\"buffers\":[{\"byteLength\":" (bytes/length @bin) "}]}"))))
+                  (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
+                    (emit GLTF_CLOTHED { tag: @entity.tag, triangles: (/ (array/len @order) 3),
+                      data: (bytes/concat (array/concat
+                        (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text])
+                        (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) })))))))
+      GLTF_CLOTH_REFUSED -> idle when (= ?tag @entity.tag)
+        (emit GLTF_CLOTH_FAILED { tag: @entity.tag, message: (str/concat "cloth: number " ?index ": " ?reason) })
+    }
+
+    emits {
+      GLTF_CLOTH_ENCODE -> external { tag : string!, values : [number]! }
+        @description "For a std-f32's F32_ENCODE."
+        @tier "primary"
+      GLTF_CLOTHED -> external { tag : string!, data : bytes!, triangles : number! }
+        @description "The cloth as a .glb with its texture layout, without normals."
+        @tier "primary"
+      GLTF_CLOTH_FAILED -> external { tag : string!, message : string! }
+        @tier "primary"
+      CLOTH_CHECKED -> internal { }
+    }
+
+    listens {
+      GLTF_CLOTH { tag : string!, sheets : [ClothSheet]!, points : [number]!, material : ClothMaterial! }
+        @description "Make this cloth a model. color is red, green, blue and alpha, 0 to 1, linear."
+        @synonyms "cloth to mesh, uv unwrap cloth, hair cards to mesh"
+      GLTF_CLOTH_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
+        @description "The encoder's F32_ENCODED."
+      GLTF_CLOTH_REFUSED { tag : string!, index : number!, reason : string! }
+        @description "The encoder's F32_REFUSED."
+    }
+  }
+
+  page boot as GltfClothStart -> GltfCloth
+}
