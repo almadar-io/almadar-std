@@ -1,12 +1,13 @@
 app std-mesh-layers [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-mesh-layers — untangles garments that were each made alone on the same body when they are worn together, in .lolo with every loop over points and triangles on the GPU through the composed std-gpu-compute. MESH_LAYERS { tag, body, layers, gap, reach, hide } takes the body (points [x, y, z], one normal per point, three point numbers per triangle), the worn layers { id, points, triangles } from the innermost to the outermost (the caller declares the order, nothing is guessed), all triangles wound outward, in metres. It answers MESH_LAYERED { tag, layers: [{ id, points, hidden }], report } — the same points in the same order at their new places, hidden being the numbers of the triangles nobody can see — or MESH_LAYERS_FAILED { tag, message }. METHOD, researched 2026-12-29: clothes are made alone and untangled when combined, in a fixed order inner to outer. ULNeF (Santesteban et al., NeurIPS 2022, https://papers.neurips.cc/paper_files/paper/2022/file/4ee3ac2cd119023c79b0d21c4a464dc7-Paper-Conference.pdf) projects layered surfaces so that every outer layer lies outside every inner one, per combination and without a new simulation; MakeHuman removes what lies wholly covered (https://static.makehumancommunity.org/assets/creatingassets/makeclothes/makeclothes_deletegroups.html). This is the plain geometric form without a trained net. (a) Every garment point gets one direction, once: the normal of the nearest place on the body, passing into the garment's own normal from 0.01 m to reach away from the skin (a skirt between the legs), then averaged 4 rounds over the garment's own edges. Along that line the nearest surface of any outer layer within reach on either side that faces the same way is the cover; a point farther out than cover minus gap is pulled to cover minus gap. (b) No point is pulled nearer to the skin than half the gap; what is missing pushes the three corners of the covering triangle out. Edge middles are tested like points and ask of both their ends. (c) The pulls and pushes pass along the garment's edges, losing all of themselves in a straight line over fade metres of way (0.06), never less than what was asked, so no step is larger than the edge it stands on; a point no layer covers along its line asks nothing of its own and only follows its neighbours. Layers are fitted from the outermost inwards: the layer under the outermost first, then each one further in under all the settled ones; a point already pushed out by a layer under it pushes on the layer over it instead of going back. Each stage is repeated until nothing of it lies outside its cover, at most 10 times. (d) A triangle is hidden when its corners and all their neighbours are covered by one outer layer at least hide metres from every point of that layer's open edges. What cannot be untangled is not shown: an inner triangle with a corner or edge middle still outside a layer that covers that place (hide metres or more from its open edges) is hidden too and counted in report.cut. Points at one place (texture seams) move as one. SCOPE: this removes small crossings of up to about 3 cm (deepest, 0.03) between garments sewn in the right order; an outer garment is sewn over its inner one. A deeper crossing is not forced: the answer is MESH_LAYERS_FAILED naming the two garments and the depth. A piece of an inner garment that stays visible, is cut off by hidden triangles and is smaller than 0.02 m2 is hidden too and counted in report.scraps. LIMITS: the GPU passes are not replayed by the goldens; a crossing farther than reach is not seen; only corners and edge middles are tested, so an edge of one layer can still cut a triangle of another; give gap room for that. The nearest body triangle is searched here because no mesh atom answers it (std-mesh-ride answers only how much of a point it holds, std-mesh-graft searches points). report: before and left are points outside their cover before and after, rounds the rounds that found points or edge middles outside, hidden the covered triangles, cut those hidden because they could not be untangled, largest the largest shift in metres."
+  description: "std-mesh-layers — untangles garments that were each made alone on the same body when they are worn together, in .lolo with every loop over points and triangles on the GPU through the composed std-gpu-compute. MESH_LAYERS { tag, body, layers, gap, reach, hide } takes the body (points [x, y, z], one normal per point, three point numbers per triangle), the worn layers { id, points, triangles } from the innermost to the outermost (the caller declares the order, nothing is guessed), all triangles wound outward, in metres. A layer with inside: true is wound inward and is read turned. A layer with shown [{ low, high }] keeps every triangle whose middle lies in one of those boxes, whatever covers it (the inner robe behind an open front). It answers MESH_LAYERED { tag, layers: [{ id, points, hidden }], report } — the same points in the same order at their new places, hidden being the numbers of the triangles nobody can see — or MESH_LAYERS_FAILED { tag, message }. METHOD, researched 2026-12-29: clothes are made alone and untangled when combined, in a fixed order inner to outer. ULNeF (Santesteban et al., NeurIPS 2022, https://papers.neurips.cc/paper_files/paper/2022/file/4ee3ac2cd119023c79b0d21c4a464dc7-Paper-Conference.pdf) projects layered surfaces so that every outer layer lies outside every inner one, per combination and without a new simulation; MakeHuman removes what lies wholly covered (https://static.makehumancommunity.org/assets/creatingassets/makeclothes/makeclothes_deletegroups.html). This is the plain geometric form without a trained net. (a) Every garment point gets one direction, once: the normal of the nearest place on the body, passing into the garment's own normal from 0.01 m to reach away from the skin (a skirt between the legs), then averaged 4 rounds over the garment's own edges. Along that line the nearest surface of any outer layer within reach on either side that faces the same way is the cover; a point farther out than cover minus gap is pulled to cover minus gap. (b) No point is pulled nearer to the skin than half the gap; what is missing pushes the three corners of the covering triangle out. Edge middles are tested like points and ask of both their ends. (c) The pulls and pushes pass along the garment's edges, losing all of themselves in a straight line over fade metres of way (0.06), never less than what was asked, so no step is larger than the edge it stands on; a point no layer covers along its line asks nothing of its own and only follows its neighbours. Layers are fitted from the outermost inwards: the layer under the outermost first, then each one further in under all the settled ones; a point already pushed out by a layer under it pushes on the layer over it instead of going back. Each stage is repeated until nothing of it lies outside its cover, at most 10 times. (d) A triangle is hidden when its corners and all their neighbours are covered by one outer layer at least hide metres from every point of that layer's open edges. What cannot be untangled is not shown: an inner triangle with a corner or edge middle still outside a layer that covers that place (hide metres or more from its open edges) is hidden too and counted in report.cut. Points at one place (texture seams) move as one. SCOPE: this removes small crossings of up to about 3 cm (deepest, 0.03) between garments sewn in the right order; an outer garment is sewn over its inner one. A deeper crossing is not forced: the answer is MESH_LAYERS_FAILED naming the two garments and the depth. A piece of an inner garment that stays visible, is cut off by hidden triangles and is smaller than 0.02 m2 is hidden too and counted in report.scraps. PRESSING (press above 0): a strapped guard is rigid and the cloth under a strap or plate gives way, so the outermost layer is taken as such guards and each cloth point under one, or press metres beside it, is moved to gap metres under its innermost surface along the point's own line, the move fading over fade; no triangle is dropped, so no cut edge shows. LIMITS: the GPU passes are not replayed by the goldens; a crossing farther than reach is not seen; only corners and edge middles are tested, so an edge of one layer can still cut a triangle of another; give gap room for that. The nearest body triangle is searched here because no mesh atom answers it (std-mesh-ride answers only how much of a point it holds, std-mesh-graft searches points). report: before and left are points outside their cover before and after, rounds the rounds that found points or edge middles outside, hidden the covered triangles, cut those hidden because they could not be untangled, largest the largest shift in metres."
 ]
 ;; @capabilities "layer clothes without poke-through, untangle garments worn together, keep the outer garment outside the inner one, hide covered triangles of clothes"
 
 type LayBody = { points : [[number]]!, normals : [[number]]!, triangles : [number]! }
-type LayGarment = { id : string!, points : [[number]]!, triangles : [number]! }
+type LayBox = { low : [number]!, high : [number]! }
+type LayGarment = { id : string!, points : [[number]]!, triangles : [number]!, inside : boolean?, shown : [LayBox]? }
 type LayWeld = { id : string!, one : [number]!, own : [[number]]!, tris : [number]!, open : [number]!, edges : [number]! }
 type LayOut = { id : string!, points : [[number]]!, hidden : [number]! }
 type LayReport = { before : number!, left : number!, rounds : number!, hidden : number!, cut : number!, scraps : number!, largest : number! }
@@ -26,6 +27,7 @@ orbital MeshLayersOrbital {
     fade : number = 0
     deepest : number = 0
     still : boolean = false
+    press : number @description "Above 0 the outermost layer is a rigid strapped guard that presses the cloth under it." = 0
     total : number @description "Welded points of all layers." = 0
     phase : number @description "0 loaded, 1 prepared, 2 measured, 3 untangling, 4 reading the answer." = 0
     stage : number @description "The layer being fitted under those over it; from the outermost inwards." = 0
@@ -50,6 +52,7 @@ orbital MeshLayersOrbital {
         (set @entity.fade (default ?fade 0.06))
         (set @entity.deepest (default ?deepest 0.03))
         (set @entity.still (default ?still false))
+        (set @entity.press (default ?press 0))
         (set @entity.phase 0)
         (set @entity.rounds 0)
         (set @entity.before 0)
@@ -61,10 +64,11 @@ orbital MeshLayersOrbital {
             (if (!= (array/len (array/unique (array/map @entity.layers (fn l @l.id)))) (array/len @entity.layers)) "layers: every layer needs its own id"
             (if (or (<= @entity.gap 0) (<= @entity.reach @entity.gap) (<= @entity.reach 0.01) (< @entity.hide 0)) "layers: gap is above 0, reach above the gap and above 0.01, hide not below 0"
             (if (or (<= @entity.deepest 0) (> @entity.deepest 0.06) (>= @entity.deepest @entity.reach) (< @entity.fade @entity.deepest)) "layers: deepest is above 0, at most 0.06 and under reach; fade is at least deepest"
+            (if (or (< @entity.press 0) (> @entity.press 0.03)) "layers: press is from 0 to 0.03"
             (if (or (= (array/len @b.triangles) 0) (!= (array/len @b.normals) (array/len @b.points))) "layers: the body needs triangles and one normal per point"
             (if (array/some (array/concat [@b.points, @b.normals] (array/map @entity.layers (fn l @l.points))) (fn ps (array/some @ps (fn p (or (!= (array/len @p) 3) (array/some @p (fn v (>= (math/abs @v) 1000)))))))) "layers: a point or normal is three numbers under 1000"
             (if (array/some (array/concat [{ id: "body", points: @b.points, triangles: @b.triangles }] @entity.layers) (fn m (or (= (array/len @m.triangles) 0) (!= (math/mod (array/len @m.triangles) 3) 0) (array/some @m.triangles (fn i (or (< @i 0) (or (>= @i (array/len @m.points)) (!= (math/floor @i) @i)))))))) "layers: every mesh needs triangles that name its points in threes"
-              ""))))))))
+              "")))))))))
           (emit LY_CHECKED { })))
       LY_CHECKED -> idle when (!= @entity.err "")
         (emit MESH_LAYERS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -75,7 +79,7 @@ orbital MeshLayersOrbital {
               (let ((own : [number] (array/filter (array/range 0 (array/len @keys)) (fn i (= (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) -1) @i)))))
                 (let ((seat (array/groupBy (array/range 0 (array/len @own)) (fn j (default (array/nth @keys (default (array/nth @own @j) 0)) "")))))
                   (let ((one : [number] (array/map (array/range 0 (array/len @keys)) (fn i (default (array/first (default (object/get @seat (default (array/nth @keys @i) "")) [])) 0)))))
-                    (let ((tris : [number] (array/map @l.triangles (fn i (default (array/nth @one @i) 0)))))
+                    (let ((tris : [number] (array/map (array/range 0 (array/len @l.triangles)) (fn n (let ((turn (if (default (object/get @l "inside") false) (default (math/mod @n 3) 0) 0))) (default (array/nth @one (default (array/nth @l.triangles (+ @n (if (= @turn 1) 1 (if (= @turn 2) -1 0)))) 0)) 0))))))
                       (let ((ends : [[number]] (array/map (array/range 0 (array/len @tris)) (fn i
                               (let ((a (default (array/nth @tris @i) 0)) (c (default (array/nth @tris (+ (* 3 (math/floor (/ @i 3))) (math/mod (+ @i 1) 3))) 0)))
                                 [(math/min @a @c), (math/max @a @c)])))))
@@ -101,7 +105,7 @@ orbital MeshLayersOrbital {
                 (bn : [number] (array/map (array/flatten @b.normals) (fn v (+ 1000000000 (math/round (* 1000000 @v))))))
                 (edges : [number] (array/flatten (array/map @ws (fn (w k) (array/flatten (array/map (array/range 0 (/ (array/len @w.edges) 2)) (fn n [(+ (default (array/nth @w.edges (* 2 @n)) 0) (default (array/nth @firsts @k) 0)), (+ (default (array/nth @w.edges (+ 1 (* 2 @n))) 0) (default (array/nth @firsts @k) 0)), @k]))))))))
             (let ((head : [number] [@entity.total, (/ (array/len @tris) 3), (/ (array/len @b.triangles) 3), (/ (array/len @b.points) 1), (array/len @ws),
-                    (math/round (* 1000000 @entity.gap)), (math/round (* 1000000 @entity.reach)), (math/round (* 1000000 @entity.hide)),
+                    (math/round (* 1000000 @entity.gap)), (math/round (* 1000000 @entity.reach)), (math/round (* 1000000 (if (> @entity.press 0) @entity.press @entity.hide))),
                     20, (+ 20 (array/len @pts)), (+ 20 (array/len @pts) (array/len @tris)), (+ 20 (array/len @pts) (array/len @tris) (array/len @table)),
                     (/ (array/len @open) 2), (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open)),
                     (+ 20 (array/len @pts) (array/len @tris) (array/len @table) (array/len @open) (array/len @bp)),
@@ -110,13 +114,18 @@ orbital MeshLayersOrbital {
               (let ((words : [number] (array/concat @head (array/concat @pts (array/concat @tris (array/concat @table (array/concat @open (array/concat @bp (array/concat @bn (array/concat @b.triangles @edges))))))))))
                 (emit LY_RUN {
                   a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
-                  b: (bytes/concat (array/map [1, 0, 0, (if @entity.still 1 0)] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  b: (bytes/concat (array/map [1, 0, 0, (if (> @entity.press 0) 2 (if @entity.still 1 0))] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
                   size: (math/round (math/max (* 4 (array/len @words)) (* 4 (+ 4 (* 3 @entity.total) (/ (array/len @tris) 3))))),
                   sizeB: (math/round (* 4 (+ 16 (* 27 @entity.total)))) })))))
       LY_RESULT -> idle when (= @entity.phase 0)
         (set @entity.phase 1)
         (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512)))))
           (emit LY_STEP { params: (array/map (array/concat [[2, 0, 0], [3, 0, 0]] (array/concat (array/map @chunks (fn c [4, (* 512 @c), 0])) [[5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0], [5, 0, 0], [6, 0, 0]]))
+            (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
+      LY_RESULT -> idle when (and (= @entity.phase 1) (> @entity.press 0))
+        (set @entity.phase 4)
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ @entity.total 512)))))
+          (emit LY_STEP { params: (array/map (array/concat [[7, 0, 0]] (array/concat (array/map @chunks (fn c [28, (* 512 @c), 0])) (array/concat [[9, 0, 0]] (array/concat (array/map (array/range 0 64) (fn n [10, 0, 0])) [[12, 0, 0], [15, 0, 0]]))))
             (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))
       LY_RESULT -> idle when (= @entity.phase 1)
         (set @entity.phase 2)
@@ -171,7 +180,7 @@ orbital MeshLayersOrbital {
                     (let ((l : LayGarment (default (array/nth @entity.layers @k) { id: "", points: [], triangles: [] })) (mv : [[number]] (default (array/nth @moved @k) [])))
                       { id: @w.id,
                         points: (array/map @l.points (fn (p i) (array/map [0, 1, 2] (fn e (/ (math/round (* 1000000 (+ (default (array/nth @p @e) 0) (default (array/nth (default (array/nth @mv (default (array/nth @w.one @i) 0)) []) @e) 0)))) 1000000))))),
-                        hidden: (array/filter (array/range 0 (/ (array/len @w.tris) 3)) (fn t (> (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) (default (array/nth @tfirsts @k) 0) @t)) 4 "le") 0) 0))) })))))
+                        hidden: (array/filter (array/range 0 (/ (array/len @w.tris) 3)) (fn t (and (> (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) (default (array/nth @tfirsts @k) 0) @t)) 4 "le") 0) 0) (not (array/some (default (object/get @l "shown") []) (fn box (array/every [0, 1, 2] (fn e (let ((mid : number (default (/ (array/sum (array/map [0, 1, 2] (fn c (default (array/nth (default (array/nth @l.points (default (array/nth @l.triangles (+ (* 3 @t) @c)) 0)) []) @e) 0)))) 3) 0))) (and (>= @mid (default (array/nth @box.low @e) 0)) (<= @mid (default (array/nth @box.high @e) 0)))))))))))) })))))
               (emit MESH_LAYERED { tag: @entity.tag, layers: @out,
                 report: { before: @entity.before, left: (default (bytes/read-uint ?data 0 4 "le") 0), rounds: @entity.rounds,
                   hidden: (array/len (array/filter (array/range 0 (array/sum (array/map @entity.welds (fn w (/ (array/len @w.tris) 3))))) (fn t (= (default (bytes/read-uint ?data (* 4 (+ 4 (* 3 @entity.total) @t)) 4 "le") 0) 1)))),
@@ -217,6 +226,7 @@ orbital MeshLayersOrbital {
         hide : number! @description "How far from an outer layer's open edge a triangle must lie to be hidden.",
         fade : number? @description "Over what way along a garment a shift of its pulled places fades out; 0.06 m when not given.",
         deepest : number? @description "The deepest crossing this removes; a deeper one is refused. 0.03 m when not given.",
+        press : number? @description "Above 0 the outermost layer is a rigid strapped guard (a forearm guard, a greave, a shoulder plate) and presses the cloth as the strap does: a cloth point under it or within press metres beside it is moved inward until it lies gap metres under the guard's inner surface (a layer further in one gap deeper for every layer over it), never nearer to the skin than half the gap; the pull fades along the cloth over fade metres. Cloth that would have to move more than deepest hangs over the guard and stays. Nothing is hidden, nothing of the guard moves, hide and still are not read. About 0.006 with gap 0.003 and fade 0.03.",
         still : boolean? @description "The outermost layer stays exactly as made and nothing is pushed out: whatever an outer layer covers, along the facing and along four lines 45 degrees off it, more than hide from its openings is hidden wherever it stands, only the strip within hide of an opening is brought inward under it, and only there is a crossing counted or refused."
       }
         @description "Untangle these garments worn together."
@@ -242,7 +252,7 @@ orbital MeshLayersOrbital {
 // mesh layers: B word 0 names the pass, word 1 the first item of a chunk, word 2 the layer being fitted, word 4 counts points and edge middles outside their cover in a round, word 5 the points outside
 // A: 20 head words, then garment points, garment triangles, 4 words a layer, open points with their layer, body points, body normals, body triangles, garment edges with their layer; coordinates are whole millionths above 1000000000
 // B from word 16: 27 words a point (24 the shift along the direction, 25 the most push and 26 the most pull ever asked, both from where the point was made): 0 place, 3 direction, 6 body normal, 9 height over the skin, 10 push asked, 11 pull asked, 12 push, 13 pull, 14 sums (4), 18 deep, 19 not all round deep, 20 own normal, 23 a layer has covered it; 12 and 13 are packed: the shift here in whole micrometres above, 65535 less the way from its source in parts of fade below. In the scrap passes 14 label, 15 area in square millimetres, 16 next to a hidden triangle, 17 the scrap touches one
-// B word 3: 1 when the outermost stays still
+// B word 3: 1 when the outermost stays still, 2 when it presses (then A word 7 is the margin beside it)
 // B word 6: the deepest crossing left, in hundredths of a millimetre above, inner and outer layer below; word 7 the scraps
 // O: the count, the scraps, the deepest crossing, a spare word, then three words a point, then one a garment triangle: 1 hidden, 2 cut, 3 scrap
 @group(0) @binding(0) var<storage, read> A : array<u32>;
@@ -468,6 +478,40 @@ fn deepAt(i : u32) {
   atomicStore(&B[at(i, 18u)], deep);
 }
 
+// the innermost place, whichever way the surface faces, where the line from p along d meets the triangles from first on
+fn inner(p : vec3<f32>, d : vec3<f32>, first : u32, deepest : f32) -> f32 {
+  var best = 1.0e30;
+  for (var t = first; t < ntri(); t = t + 1u) {
+    let a = V(tv(t, 0u), 0u); let e1 = V(tv(t, 1u), 0u) - a; let e2 = V(tv(t, 2u), 0u) - a;
+    let q = cross(d, e2); let det = dot(e1, q);
+    if (abs(det) < 1.0e-12) { continue; }
+    let w = p - a; let u = dot(w, q) / det;
+    if (u < -0.0001 || u > 1.0001) { continue; }
+    let r = cross(w, e1); let v = dot(d, r) / det;
+    if (v < -0.0001 || u + v > 1.0001) { continue; }
+    let far = dot(e2, r) / det;
+    if (far >= deepest && far <= reach() && far < best) { best = far; }
+  }
+  return best;
+}
+// a strapped guard presses the cloth under it and hideAt beside it to a gap under its inner surface
+fn pressOne(i : u32) {
+  let k = layerOf(i);
+  if (k + 1u >= nlay()) { return; }
+  let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let first = A[A[10] + 4u * (nlay() - 1u) + 2u];
+  var side = vec3<f32>(1.0, 0.0, 0.0); if (abs(d.x) > 0.9) { side = vec3<f32>(0.0, 1.0, 0.0); }
+  let u = unit(cross(d, side)) * hideAt(); let v = cross(d, unit(u)) * hideAt();
+  var at0 = array<vec3<f32>, 5>(vec3<f32>(0.0), u, -u, v, -v);
+  var best = 1.0e30;
+  for (var n = 0u; n < 5u; n = n + 1u) { best = min(best, inner(p + at0[n], d, first, -h - 0.01)); }
+  if (best > reach()) { return; }
+  let want = best - gap() * f32(nlay() - 1u - k);
+  // cloth standing further out than deepest hangs over the guard and is not strapped under it
+  if (want >= 0.0 || want < -deepest()) { return; }
+  atomicStore(&B[at(i, 23u)], 1u);
+  atomicMax(&B[at(i, 11u)], um(-want));
+}
+
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
   let st = nw.x * 64u; let pass_ = atomicLoad(&B[0]);
@@ -477,12 +521,13 @@ fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups)
   if (pass_ == 10u) { for (var e = gid.x; e < A[16]; e = e + st) { spread(e); } return; }
   if (pass_ == 21u || pass_ == 23u || pass_ == 24u || pass_ == 25u) { for (var t = gid.x; t < ntri(); t = t + st) { scrapTri(pass_, t); } return; }
   if (pass_ == 16u) { if (gid.x == 0u) { O[0] = atomicLoad(&B[5u]); } return; }
-  if (pass_ == 4u || pass_ == 8u || pass_ == 13u) {
+  if (pass_ == 4u || pass_ == 8u || pass_ == 13u || pass_ == 28u) {
     let i = atomicLoad(&B[1]) + gid.x;
     if (i >= npts()) { return; }
     if (pass_ == 4u) { toBody(i); }
     if (pass_ == 8u) { castOne(i); }
     if (pass_ == 13u) { deepAt(i); }
+    if (pass_ == 28u) { pressOne(i); }
     return;
   }
   if (pass_ == 2u || pass_ == 5u || pass_ == 14u) {

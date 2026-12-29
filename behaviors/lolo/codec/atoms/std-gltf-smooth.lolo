@@ -1,13 +1,16 @@
 app std-gltf-smooth [
   version: "1.0.0",
-  description: "std-gltf-smooth — gives a binary glTF (.glb) mesh the normals it came without, so it is lit as a round body and not as folded paper, in .lolo. GLTF_SMOOTH { tag, data, crease } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of every primitive of the one mesh, one after the other; each primitive is a surface of its own and is never rounded into its neighbour. A vertex gets the sum of the triangles that meet at its place, larger ones counting more, and vertices at one place (split at texture seams, equal when rounded to 1e-5) count as one. A triangle that turns away from the vertex's own ones by more than crease degrees is left out, so a hard edge between split vertices stays hard; 180 leaves nothing out. The floats are encoded by a std-f32 (GLTF_SMOOTH_ENCODE answered as GLTF_SMOOTH_ENCODED). Answers GLTF_SMOOTH_DONE { tag, data, vertices } with NORMAL added or replaced and everything else as it was, or GLTF_SMOOTH_FAILED { tag, message }."
+  description: "std-gltf-smooth — gives a binary glTF (.glb) mesh the normals it came without, so it is lit as a round body and not as folded paper, in .lolo. GLTF_SMOOTH { tag, data, crease, core, split } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of every primitive of the one mesh, one after the other; each primitive is a surface of its own and is never rounded into its neighbour. With core, a list of points [x, y, z] inside the body the surfaces cover, a vertex instead looks away from the nearest of them and every triangle is wound to face away too, for a renderer turns the normal of a triangle seen from behind, so that many thin sheets, hair cards above all, are lit as the one volume they lie on (normals taken from the base mesh, as hair cards are made: gamesartist.co.uk/realistic-hairstyle). Without it a vertex gets the sum of the triangles that meet at its place, larger ones counting more, and vertices at one place (split at texture seams, equal when rounded to 1e-5) count as one. A triangle that turns away from the vertex's own ones by more than crease degrees is left out, so a hard edge between split vertices stays hard; 180 leaves nothing out. split, in degrees, 0 or absent for off, gives a hard edge to a mesh whose faces share points: where two faces at one point meet at more than that angle the point is doubled, every attribute copied (position, texture place, joints, weights), so each side keeps its own normal, and no face beyond it is rounded in; a surface with tangents gets them computed anew from its texture places; a morphing surface is refused. The floats are encoded by a std-f32 (GLTF_SMOOTH_ENCODE answered as GLTF_SMOOTH_ENCODED). Answers GLTF_SMOOTH_DONE { tag, data, vertices } with NORMAL added or replaced and everything else as it was, or GLTF_SMOOTH_FAILED { tag, message }."
 ]
 ;; @capabilities "add smooth vertex normals to a .glb mesh, stop a 3d model looking faceted, crease angle"
 
 type GsAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
 type GsBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
 type GsBuffer = { byteLength : number! }
-type GsPrim = { attributes : Map string number, indices : number?, mode : number? }
+type GsPrim = { attributes : Map string number, indices : number?, mode : number?, targets : [Map string number]? }
+type GsRun = { v : number!, gs : [[number]]! }
+type GsExtra = { v : number!, cs : [number]! }
+type GsSeat = { c : number!, id : number! }
 type GsMesh = { primitives : [GsPrim]! }
 type GsDoc = { buffers : [GsBuffer]?, accessors : [GsAccessor]?, bufferViews : [GsBufferView]?, meshes : [GsMesh]? }
 type GsKey = { k : number! }
@@ -38,9 +41,11 @@ orbital GltfSmoothOrbital {
     places : [GsPlace] = []
     firsts : [number] @description "Where each place begins in places." = []
     err : string = ""
+    split : number @description "Degrees beyond which a shared point is doubled; 0 off." = 0
     part : number @description "The primitive in hand." = 0
     parts : number @description "How many primitives the mesh has." = 0
     made : number @description "Vertices given a normal so far." = 0
+    core : [[number]] @description "Points inside the body the mesh is a surface of; empty takes the normals from the triangles." = []
   }
 
   trait GltfSmooth -> @rebindable GltfSmoothRun {
@@ -51,7 +56,9 @@ orbital GltfSmoothOrbital {
       GLTF_SMOOTH -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
-        (set @entity.edge (math/cos (math/deg-rad ?crease)))
+        (set @entity.core (default ?core []))
+        (set @entity.split (default ?split 0))
+        (set @entity.edge (math/cos (math/deg-rad (if (> (default ?split 0) 0) (math/min ?crease (default ?split 0)) ?crease))))
         (set @entity.part 0)
         (set @entity.made 0)
         (emit GS_OPEN { })
@@ -85,9 +92,86 @@ orbital GltfSmoothOrbital {
         (set @entity.idx (let ((region (bytes/slice @entity.data @entity.idxAt (+ @entity.idxAt (* @entity.order.count @entity.idxWide))))) (array/map (array/range 0 @entity.order.count) (fn i (default (bytes/read-uint @region (* @i @entity.idxWide) @entity.idxWide "le") 0)))))
         (set @entity.p (let ((region (bytes/slice @entity.data @entity.posAt (+ @entity.posAt (* (- @entity.pos.count 1) @entity.posStep) 12)))) (array/map (array/range 0 (* 3 @entity.pos.count)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @entity.posStep) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608))))))))))))
         (set @entity.err (if (array/some @entity.idx (fn i (>= @i @entity.pos.count))) "smooth: an index is past the vertex count" ""))
-        (emit GS_READ { })
+        (set @entity.idx (if (= (array/len @entity.core) 0) @entity.idx (array/flatten (array/map (array/range 0 (math/floor (/ @entity.order.count 3))) (fn t (let ((a : number (default (array/nth @entity.idx (* 3 @t)) 0)) (b : number (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0)) (c : number (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0)))
+          (let ((pa : [number] (array/map [0, 1, 2] (fn e (default (array/nth @entity.p (+ @e (* 3 @a))) 0)))) (pb : [number] (array/map [0, 1, 2] (fn e (default (array/nth @entity.p (+ @e (* 3 @b))) 0)))) (pc : [number] (array/map [0, 1, 2] (fn e (default (array/nth @entity.p (+ @e (* 3 @c))) 0)))))
+            (let ((mid : [number] (array/map [0, 1, 2] (fn e (/ (+ (default (array/nth @pa @e) 0) (+ (default (array/nth @pb @e) 0) (default (array/nth @pc @e) 0))) 3)))) (u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @pb @e) 0) (default (array/nth @pa @e) 0))))) (w : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @pc @e) 0) (default (array/nth @pa @e) 0))))))
+              (let ((away : [[number]] (array/map @entity.core (fn k (array/map [0, 1, 2] (fn e (- (default (array/nth @mid @e) 0) (default (array/nth @k @e) 0))))))))
+                (let ((far : [number] (array/map @away (fn d (array/sum (array/map @d (fn q (* @q @q))))))))
+                  (let ((low : number (default (array/min @far) 0)))
+                    (let ((out : [number] (default (array/nth @away (default (array/find (array/range 0 (array/len @far)) (fn i (= (default (array/nth @far @i) 0) @low))) 0)) [0, 0, 1])) (face : [number] [(- (* (default (array/nth @u 1) 0) (default (array/nth @w 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @w 1) 0))), (- (* (default (array/nth @u 2) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @w 2) 0))), (- (* (default (array/nth @u 0) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @w 0) 0)))]))
+                      (if (< (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @face @e) 0) (default (array/nth @out @e) 0))))) 0) [@a, @c, @b] [@a, @b, @c])))))))))))))
+        (set @entity.data (if (= (array/len @entity.core) 0) @entity.data (bytes/concat (array/concat (array/concat (list (bytes/slice @entity.data 0 @entity.idxAt)) (array/map @entity.idx (fn i (default (bytes/write-uint @i @entity.idxWide "le") (bytes/from-string ""))))) (list (bytes/slice @entity.data (+ @entity.idxAt (* @entity.order.count @entity.idxWide)) (bytes/length @entity.data)))))))
+        (if (> @entity.split 0) (emit GS_SPLIT { }) (emit GS_READ { }))
       GS_READ -> idle when (!= @entity.err "")
         (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      GS_SPLIT -> idle when (!= @entity.err "")
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      GS_SPLIT -> idle when (> (array/len (default @entity.prim.targets [])) 0)
+        (emit GLTF_SMOOTH_FAILED { tag: @entity.tag, message: "smooth: split cannot double the points of a morphing surface" })
+      GS_SPLIT -> idle
+        (let ((big 67108864) (near (- (math/cos (math/deg-rad @entity.split)) 0.000000001)) (n @entity.pos.count))
+          (let ((unit : [[number]] (array/map (array/range 0 (math/floor (/ @entity.order.count 3))) (fn t
+                  (let ((a (* 3 (default (array/nth @entity.idx (* 3 @t)) 0))) (b (* 3 (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0))))
+                    (let ((u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @entity.p (+ @b @e)) 0) (default (array/nth @entity.p (+ @a @e)) 0))))) (w : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @entity.p (+ @c @e)) 0) (default (array/nth @entity.p (+ @a @e)) 0))))))
+                      (let ((x (- (* (default (array/nth @u 1) 0) (default (array/nth @w 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @w 1) 0)))) (y (- (* (default (array/nth @u 2) 0) (default (array/nth @w 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @w 2) 0)))) (z (- (* (default (array/nth @u 0) 0) (default (array/nth @w 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @w 0) 0)))))
+                        (let ((l (default (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z))) 0)))
+                          [(default (/ @x @l) 0), (default (/ @y @l) 0), (default (/ @z @l) 0)])))))))
+                (corners : [GsKey] (array/sort (array/map (array/range 0 @entity.order.count) (fn i { k: (+ (* (default (array/nth @entity.idx @i) 0) @big) @i) })) "k" "asc")))
+            (let ((heads (array/filter (array/range 0 (array/len @corners)) (fn i (or (= @i 0) (!= (math/floor (/ (object/get (default (array/nth @corners @i) { k: 0 }) "k") @big)) (math/floor (/ (object/get (default (array/nth @corners (- @i 1)) { k: 0 }) "k") @big))))))))
+              (let ((runs : [GsRun] (array/map @heads (fn (from h)
+                      (let ((mine : [number] (array/map (array/slice @corners @from (default (array/nth @heads (+ @h 1)) (array/len @corners))) (fn c (math/mod @c.k @big)))))
+                        (let ((flat : [number] (array/filter @mine (fn c (= (array/sum (array/map (default (array/nth @unit (math/floor (/ @c 3))) []) (fn q (* @q @q)))) 0)))))
+                          (let ((gs : [[number]] (array/reduce (array/filter @mine (fn c (not (array/includes @flat @c)))) [] (fn (sum c)
+                                  (let ((mn : [number] (default (array/nth @unit (math/floor (/ @c 3))) [0, 0, 0])))
+                                    (let ((touch : [boolean] (array/map @sum (fn g (array/some @g (fn d (>= (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth @mn @e) 0) (default (array/nth (default (array/nth @unit (math/floor (/ @d 3))) []) @e) 0))))) @near)))))))
+                                      (array/append (array/filter @sum (fn (g i) (not (default (array/nth @touch @i) false))))
+                                        (array/append (array/flatten (array/filter @sum (fn (g i) (default (array/nth @touch @i) false)))) @c))))))))
+                            { v: (math/floor (/ (object/get (default (array/nth @corners @from) { k: 0 }) "k") @big)), gs: (if (= (array/len @gs) 0) [@flat] (array/map @gs (fn (g i) (if (= @i 0) (array/concat @g @flat) @g)))) })))))))
+                (let ((extras : [GsExtra] (array/flatten (array/map @runs (fn r (array/map (array/drop @r.gs 1) (fn cs { v: @r.v, cs: @cs })))))))
+                  (let ((src : [number] (array/concat (array/range 0 @n) (array/map @extras (fn x @x.v))))
+                        (seats : [GsSeat] (array/sort (array/concat
+                          (array/flatten (array/map @runs (fn r (array/map (default (array/first @r.gs) []) (fn c { c: @c, id: @r.v })))))
+                          (array/flatten (array/map @extras (fn (x i) (array/map @x.cs (fn c { c: @c, id: (+ @n @i) })))))) "c" "asc")))
+                    (let ((ids : [number] (array/map @seats (fn s @s.id))) (total (array/len @src))
+                          (d : GsDoc (default @entity.doc { })) (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))
+                          (names : [string] (object/keys (default @entity.prim.attributes {}))))
+                      (let ((bin : bytes (bytes/slice @entity.data @entity.from (+ @entity.from (default (bytes/read-uint @entity.data (- @entity.from 8) 4 "le") 0))))
+                            (views (default @d.bufferViews [])) (accs (default @d.accessors []))
+                            (wide (if (> @total 65535) 4 @entity.idxWide)))
+                        (let ((olds : [GsAccessor] (array/map @names (fn name (default (array/nth @accs (default (object/get (default @entity.prim.attributes {}) @name) 0)) { componentType: 0, count: 0, type: "" })))))
+                          (let ((elems : [number] (array/map @olds (fn a (* (if (= @a.type "SCALAR") 1 (if (= @a.type "VEC2") 2 (if (= @a.type "VEC3") 3 4))) (if (or (= @a.componentType 5120) (= @a.componentType 5121)) 1 (if (or (= @a.componentType 5122) (= @a.componentType 5123)) 2 4)))))))
+                            (let ((pads : [number] (array/map @elems (fn e (* 4 (math/ceil (/ @e 4)))))))
+                              (let ((chunks : [bytes] (array/append (array/map @olds (fn (a j)
+                                      (let ((view : GsBufferView (default (array/nth @views (default @a.bufferView 0)) { buffer: 0, byteLength: 0 })) (elem (default (array/nth @elems @j) 4)) (out (default (array/nth @pads @j) 4)))
+                                        (let ((at (+ @entity.from (default @view.byteOffset 0) (default @a.byteOffset 0))) (step (default @view.byteStride @elem)))
+                                          (bytes/concat (array/flatten (array/map @src (fn s [(bytes/slice @entity.data (+ @at (* @s @step)) (+ @at (* @s @step) @elem)), (bytes/slice @zeros 0 (- @out @elem))])))))))) 
+                                      (bytes/concat (array/append (array/map @ids (fn i (default (bytes/write-uint @i @wide "le") (bytes/from-string "")))) (bytes/slice @zeros 0 (math/mod (- 4 (math/mod (* @wide (array/len @ids)) 4)) 4)))))))
+                                (let ((base (+ (bytes/length @bin) (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))))
+                                  (let ((offs : [number] (array/map (array/range 0 (array/len @chunks)) (fn i (+ @base (array/sum (array/map (array/take @chunks @i) (fn c (bytes/length @c)))))))))
+                                    (let ((blen (+ @base (array/sum (array/map @chunks (fn c (bytes/length @c)))))) (k (array/len @names)))
+                                      (let ((prim : GsPrim (object/merge @entity.prim { indices: (+ (array/len @accs) @k), attributes: (array/reduce (array/range 0 @k) (default @entity.prim.attributes {}) (fn (m j) (object/set @m (default (array/nth @names @j) "") (+ (array/len @accs) @j)))) })))
+                                        (let ((moreViews : [GsBufferView] (array/concat @views (array/map @chunks (fn (c j) (if (and (< @j @k) (!= (default (array/nth @pads @j) 0) (default (array/nth @elems @j) 0))) { buffer: 0, byteOffset: (default (array/nth @offs @j) 0), byteLength: (bytes/length @c), byteStride: (default (array/nth @pads @j) 4) } { buffer: 0, byteOffset: (default (array/nth @offs @j) 0), byteLength: (bytes/length @c) }))))) (moreAccs : [GsAccessor] (array/concat @accs (array/append (array/map @olds (fn (a j) (object/merge @a { bufferView: (+ (array/len @views) @j), byteOffset: 0, count: @total }))) { bufferView: (+ (array/len @views) @k), componentType: (if (= @wide 4) 5125 5123), count: (array/len @ids), type: "SCALAR", byteOffset: 0 }))))
+                                        (let ((next : GsDoc (object/merge @d {
+                                                buffers: [{ byteLength: @blen }],
+                                                bufferViews: @moreViews,
+                                                accessors: @moreAccs,
+                                                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: (array/map (array/range 0 (array/len @m.primitives)) (fn i (if (= @i @entity.part) @prim (default (array/nth @m.primitives @i) { attributes: {} })))) })))
+                                              })))
+                                          (let ((json (bytes/from-string (json/stringify @next))))
+                                            (let ((jlen (+ (bytes/length @json) (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4))) (spot (default (array/findIndex @names (fn q (= @q "POSITION"))) 0)))
+                                              (do
+                                                (set @entity.data (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ @jlen @blen)), @jlen, 1313821514] (fn q (default (bytes/write-uint @q 4 "le") (bytes/from-string "")))) (list @json (bytes/from-string (str/slice "   " 0 (- @jlen (bytes/length @json)))) )) (array/concat (array/map [@blen, 5130562] (fn q (default (bytes/write-uint @q 4 "le") (bytes/from-string "")))) (array/concat (list @bin (bytes/slice @zeros 0 (- @base (bytes/length @bin)))) @chunks)))))
+                                                (set @entity.doc @next)
+                                                (set @entity.from (+ 28 @jlen))
+                                                (set @entity.prim @prim)
+                                                (set @entity.pos (default (array/nth (default @next.accessors []) (+ (array/len @accs) @spot)) @entity.pos))
+                                                (set @entity.posAt (+ 28 @jlen (default (array/nth @offs @spot) 0)))
+                                                (set @entity.posStep 12)
+                                                (set @entity.idxAt (+ 28 @jlen (default (array/nth @offs @k) 0)))
+                                                (set @entity.idxWide @wide)
+                                                (set @entity.idx @ids)
+                                                (set @entity.p (array/flatten (array/map @src (fn s (array/slice @entity.p (* 3 @s) (+ 3 (* 3 @s)))))))
+                                                (emit GS_READ { }))))))))))))))))))))))
       GS_READ -> idle
         (let ((tris (math/floor (/ @entity.order.count 3))) (big 67108864))
           (do
@@ -116,16 +200,44 @@ orbital GltfSmoothOrbital {
                             (or (= @ol 0) (>= (+ (* @fx @ox) (+ (* @fy @oy) (* @fz @oz))) (- (* (* @entity.edge @ol) (math/sqrt (+ (* @fx @fx) (+ (* @fy @fy) (* @fz @fz))))) 0.000000000001))))))))
                           (let ((x (array/sum (array/map @near (fn t (default (array/nth @entity.faces @t) 0))))) (y (array/sum (array/map @near (fn t (default (array/nth @entity.faces (+ @t 1)) 0))))) (z (array/sum (array/map @near (fn t (default (array/nth @entity.faces (+ @t 2)) 0))))))
                             (let ((l (math/sqrt (+ (* @x @x) (+ (* @y @y) (* @z @z))))))
-                              (if (> @l 0) { v: @v, x: (/ @x @l), y: (/ @y @l), z: (/ @z @l) } { v: @v, x: 0, y: 0, z: 1 }))))))))))))) "v" "asc")))
-            (emit GLTF_SMOOTH_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @turned (fn n [@n.x, @n.y, @n.z]))) })))
+                              (if (> (array/len @entity.core) 0) (let ((d : [[number]] (array/map @entity.core (fn c (array/map [0, 1, 2] (fn e (- (default (array/nth @entity.p (+ @e (* 3 @v))) 0) (default (array/nth @c @e) 0)))))))) (let ((far : [number] (array/map @d (fn w (array/sum (array/map @w (fn q (* @q @q)))))))) (let ((low : number (default (array/min @far) 0))) (let ((w : [number] (default (array/nth @d (default (array/find (array/range 0 (array/len @far)) (fn i (= (default (array/nth @far @i) 0) @low))) 0)) [0, 0, 1]))) (let ((n : number (math/max 0.000000001 (default (math/sqrt @low) 0)))) { v: @v, x: (default (/ (default (array/nth @w 0) 0) @n) 0), y: (default (/ (default (array/nth @w 1) 0) @n) 0), z: (default (/ (default (array/nth @w 2) 0) @n) 1) }))))) (if (> @l 0) { v: @v, x: (/ @x @l), y: (/ @y @l), z: (/ @z @l) } { v: @v, x: 0, y: 0, z: 1 })))))))))))))) "v" "asc")))
+            (if (or (<= @entity.split 0) (or (= (object/get (default @entity.prim.attributes {}) "TANGENT") null) (= (object/get (default @entity.prim.attributes {}) "TEXCOORD_0") null)))
+              (emit GLTF_SMOOTH_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @turned (fn n [@n.x, @n.y, @n.z]))) })
+              (emit GS_TANGENTS { normals: (array/flatten (array/map @turned (fn n [@n.x, @n.y, @n.z]))) }))))
+      GS_TANGENTS -> idle
+        (let ((big 67108864) (d : GsDoc (default @entity.doc { })))
+          (let ((ta : GsAccessor (default (array/nth (default @d.accessors []) (default (object/get (default @entity.prim.attributes {}) "TEXCOORD_0") 0)) { componentType: 0, count: 0, type: "" })))
+            (let ((tv : GsBufferView (default (array/nth (default @d.bufferViews []) (default @ta.bufferView 0)) { buffer: 0, byteLength: 0 })))
+              (let ((uv : [number] (let ((at (+ @entity.from (default @tv.byteOffset 0) (default @ta.byteOffset 0))) (step (default @tv.byteStride 8)))
+                      (array/map (array/range 0 (* 2 @entity.pos.count)) (fn j (let ((u (default (bytes/read-uint @entity.data (+ @at (* (math/floor (/ @j 2)) @step) (* 4 (math/mod @j 2))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (f (math/mod @u 8388608)))
+                        (default (* (if (= @s 1) -1 1) (if (= @e 0) 0 (* (+ 1 (default (/ @f 8388608) 0)) (default (math/pow 2 (- @e 127)) 0)))) 0))))))))
+                (let ((axes : [[number]] (array/map (array/range 0 (math/floor (/ @entity.order.count 3))) (fn t
+                        (let ((a (default (array/nth @entity.idx (* 3 @t)) 0)) (b (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0)) (c (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0)))
+                          (let ((u1 (- (default (array/nth @uv (* 2 @b)) 0) (default (array/nth @uv (* 2 @a)) 0))) (v1 (- (default (array/nth @uv (+ 1 (* 2 @b))) 0) (default (array/nth @uv (+ 1 (* 2 @a))) 0))) (u2 (- (default (array/nth @uv (* 2 @c)) 0) (default (array/nth @uv (* 2 @a)) 0))) (v2 (- (default (array/nth @uv (+ 1 (* 2 @c))) 0) (default (array/nth @uv (+ 1 (* 2 @a))) 0)))
+                                (p1 : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @entity.p (+ (* 3 @b) @e)) 0) (default (array/nth @entity.p (+ (* 3 @a) @e)) 0))))) (p2 : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @entity.p (+ (* 3 @c) @e)) 0) (default (array/nth @entity.p (+ (* 3 @a) @e)) 0))))))
+                            (let ((det (- (* @u1 @v2) (* @u2 @v1))))
+                              (array/concat
+                                (array/map [0, 1, 2] (fn e (default (/ (- (* (default (array/nth @p1 @e) 0) @v2) (* (default (array/nth @p2 @e) 0) @v1)) @det) 0)))
+                                (array/map [0, 1, 2] (fn e (default (/ (- (* (default (array/nth @p2 @e) 0) @u1) (* (default (array/nth @p1 @e) 0) @u2)) @det) 0)))))))))))
+                  (let ((four : [number] (array/flatten (array/map (array/range 0 @entity.pos.count) (fn v
+                          (let ((ts : [number] (array/map (array/slice @entity.corners (default (array/nth @entity.starts @v) 0) (default (array/nth @entity.starts (+ @v 1)) (array/len @entity.corners))) (fn c (math/mod @c.k @big))))
+                                (m : [number] (array/slice ?normals (* 3 @v) (+ 3 (* 3 @v)))))
+                            (let ((sum : [number] (array/map (array/range 0 6) (fn e (array/sum (array/map @ts (fn t (default (array/nth (default (array/nth @axes @t) []) @e) 0))))))))
+                              (let ((mx (default (array/nth @m 0) 0)) (my (default (array/nth @m 1) 0)) (mz (default (array/nth @m 2) 0)) (sx (default (array/nth @sum 0) 0)) (sy (default (array/nth @sum 1) 0)) (sz (default (array/nth @sum 2) 0)))
+                                (let ((along (+ (* @mx @sx) (* @my @sy) (* @mz @sz))))
+                                  (let ((x (- @sx (* @mx @along))) (y (- @sy (* @my @along))) (z (- @sz (* @mz @along))))
+                                    (let ((l (default (math/sqrt (+ (* @x @x) (* @y @y) (* @z @z))) 0)))
+                                      (let ((side (+ (* (- (* @my @z) (* @mz @y)) (default (array/nth @sum 3) 0)) (* (- (* @mz @x) (* @mx @z)) (default (array/nth @sum 4) 0)) (* (- (* @mx @y) (* @my @x)) (default (array/nth @sum 5) 0)))))
+                                        [(default (/ @x @l) 1), (default (/ @y @l) 0), (default (/ @z @l) 0), (if (< @side 0) -1 1)]))))))))))))
+                    (emit GLTF_SMOOTH_ENCODE { tag: @entity.tag, values: (array/concat ?normals @four) })))))))
       GLTF_SMOOTH_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((d : GsDoc (default @entity.doc { })) (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))) (bin (bytes/slice @entity.data @entity.from (+ @entity.from (default (bytes/read-uint @entity.data (- @entity.from 8) 4 "le") 0)))))
-          (let ((at (+ (bytes/length @bin) (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))) (long (* 12 @entity.pos.count)) (views (default @d.bufferViews [])) (accs (default @d.accessors [])))
+          (let ((at (+ (bytes/length @bin) (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))) (with (= (array/len ?bits) (* 7 @entity.pos.count))) (long (* (if (= (array/len ?bits) (* 7 @entity.pos.count)) 28 12) @entity.pos.count)) (views (default @d.bufferViews [])) (accs (default @d.accessors [])))
             (let ((json (bytes/from-string (json/stringify (object/merge @d {
                 buffers: [{ byteLength: (+ @at @long) }],
-                bufferViews: (array/append @views { buffer: 0, byteOffset: @at, byteLength: @long }),
-                accessors: (array/append @accs { bufferView: (array/len @views), componentType: 5126, count: @entity.pos.count, type: "VEC3" }),
-                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: (array/map (array/range 0 (array/len @m.primitives)) (fn i (if (= @i @entity.part) (object/merge @entity.prim { attributes: (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs)) }) (default (array/nth @m.primitives @i) { attributes: {} })))) })))
+                bufferViews: (if @with (array/append (array/append @views { buffer: 0, byteOffset: @at, byteLength: (* 12 @entity.pos.count) }) { buffer: 0, byteOffset: (+ @at (* 12 @entity.pos.count)), byteLength: (* 16 @entity.pos.count) }) (array/append @views { buffer: 0, byteOffset: @at, byteLength: @long })),
+                accessors: (if @with (array/append (array/append @accs { bufferView: (array/len @views), componentType: 5126, count: @entity.pos.count, type: "VEC3" }) { bufferView: (+ 1 (array/len @views)), componentType: 5126, count: @entity.pos.count, type: "VEC4" }) (array/append @accs { bufferView: (array/len @views), componentType: 5126, count: @entity.pos.count, type: "VEC3" })),
+                meshes: (array/map (default @d.meshes []) (fn m (object/merge @m { primitives: (array/map (array/range 0 (array/len @m.primitives)) (fn i (if (= @i @entity.part) (object/merge @entity.prim { attributes: (if @with (object/set (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs)) "TANGENT" (+ 1 (array/len @accs))) (object/set (default @entity.prim.attributes {}) "NORMAL" (array/len @accs))) }) (default (array/nth @m.primitives @i) { attributes: {} })))) })))
               })))))
               (let ((pad (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4)))
                 (let ((jlen (+ (bytes/length @json) @pad)) (blen (+ @at @long)))
@@ -156,12 +268,14 @@ orbital GltfSmoothOrbital {
       GS_OPENED -> internal { }
       GS_PLANNED -> internal { }
       GS_READ -> internal { }
+      GS_SPLIT -> internal { }
       GS_SORTED -> internal { }
       GS_SUMMED -> internal { }
+      GS_TANGENTS -> internal { normals : [number]! }
     }
 
     listens {
-      GLTF_SMOOTH { tag : string!  data : bytes!  crease : number! }
+      GLTF_SMOOTH { core : [[number]]?  split : number?  tag : string!  data : bytes!  crease : number! }
         @description "Give this model normals; crease in degrees, 0 to 180."
       GLTF_SMOOTH_ENCODED { bits : [number]!  rounded : [number]!  tag : string! }
         @description "The numbers as 32-bit patterns."

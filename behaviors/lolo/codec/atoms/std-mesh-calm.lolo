@@ -1,7 +1,7 @@
 app std-mesh-calm [
   version: "1.0.0",
   gpu: { "device:67108864": [open, compute, readback] },
-  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin (behind the nearest skin triangle, within 0.05 m) is pushed to over metres in front of it, and that push is averaged spread times too, never becoming less than asked. Panels sewn edge to edge need not share points: an open-edge place within 4 mm (in loose) of another open edge of the cloth is drawn back onto it afterwards, so a seam does not open. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
+  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin or less than over metres in front of the nearest skin triangle (within 0.05 m) is pushed to over metres in front of it, so that a coarse cloth triangle does not let the skin through between its corners, and that push is averaged spread times too, never becoming less than asked. Panels sewn edge to edge need not share points: an open-edge place within 4 mm (in loose) of another open edge of the cloth is drawn back onto it afterwards, so a seam does not open. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. A second trait, MeshShows, is the check that no skin shows through: MESH_SHOWS { tag, points, triangles, skin, skinTriangles, watch, passes, over } looks at the skin triangles named in watch, each at its middle and near its corners: one shows where cloth lies within 0.015 m under it and none within 0.035 m over it. passes times the cloth triangle under such a place is lifted over metres above the skin, then what still shows is counted. It answers MESH_SHOWN { tag, points, shows } or MESH_SHOWS_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
 ]
 ;; @capabilities "smooth carried clothing, delta mush, settle clothes on another body, keep cloth out of the skin, straight front for clothing"
 
@@ -35,6 +35,7 @@ orbital MeshCalmOrbital {
     welded : [number] @description "The place of each skin corner." = []
     phase : int = 0
     err : string = ""
+    watch : [number] @description "The skin triangles watched for showing through." = []
   }
 
   trait MeshCalm -> @rebindable MeshCalmRun {
@@ -240,7 +241,7 @@ fn under(i : u32) {
     let q = skinP(a) * (1.0 - found.x - found.y) + skinP(b) * found.x + skinP(c) * found.y;
     let h = dot(p - q, n);
     let over = f32(A[10]) * 1.0e-6;
-    if (h < 0.0) { push = n * (over - h); }
+    if (h < over) { push = n * (over - h); }
   }
   SV(i, 9u, push); SV(i, 12u, push);
 }
@@ -288,6 +289,181 @@ fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups)
       MeshCalm.CALM_RUN -> GPU_RUN
       MeshCalm.CALM_STEP -> GPU_STEP
       MeshCalm.CALM_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  trait MeshShows -> @rebindable MeshCalmRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_SHOWS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.triangles ?triangles)
+        (set @entity.skin ?skin)
+        (set @entity.skinTriangles ?skinTriangles)
+        (set @entity.watch ?watch)
+        (set @entity.passes (math/floor ?passes))
+        (set @entity.over ?over)
+        (set @entity.err
+          (if (or (= (array/len ?points) 0) (!= (math/mod (array/len ?points) 3) 0) (= (array/len ?triangles) 0) (!= (math/mod (array/len ?triangles) 3) 0) (array/some ?triangles (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?points)))))) "shows: the cloth is points and triangles, in threes"
+            (if (or (!= (math/mod (array/len ?skin) 3) 0) (!= (math/mod (array/len ?skinTriangles) 3) 0) (array/some ?skinTriangles (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?skin)))))) "shows: the skin and its triangles come in threes"
+              (if (or (= (array/len ?watch) 0) (array/some ?watch (fn t (or (< @t 0) (>= (* 3 @t) (array/len ?skinTriangles)))))) "shows: watch names skin triangles"
+                (if (or (< ?passes 0) (< ?over 0)) "shows: passes and over are not below 0" "")))))
+        (emit SHOWS_CHECKED { })
+      SHOWS_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_SHOWS_FAILED { tag: @entity.tag, message: @entity.err })
+      SHOWS_CHECKED -> idle
+        (let ((n (math/floor (default (/ (array/len @entity.points) 3) 0))))
+          (let ((keys : [string] (array/map (array/range 0 @n) (fn i (str/concat (math/round (* 100000 (default (array/nth @entity.points (* 3 @i)) 0))) "," (math/round (* 100000 (default (array/nth @entity.points (+ 1 (* 3 @i))) 0))) "," (math/round (* 100000 (default (array/nth @entity.points (+ 2 (* 3 @i))) 0))))))))
+            (let ((places (array/groupBy (array/range 0 @n) (fn i (default (array/nth @keys @i) "")))))
+              (set @entity.welded (array/map (array/range 0 @n) (fn i (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) 0)))))))
+        (emit SHOWS_WELDED { })
+      SHOWS_WELDED -> idle
+        (set @entity.phase 0)
+        (emit SHOWS_OPEN { })
+      SHOWS_OPENED -> idle
+        (let ((n (math/floor (default (/ (array/len @entity.points) 3) 0))) (t (math/floor (default (/ (array/len @entity.triangles) 3) 0)))
+              (pts : [number] (array/map @entity.points (fn v (+ 1000000000 (math/round (* 1000000 @v))))))
+              (sk : [number] (array/map @entity.skin (fn v (+ 1000000000 (math/round (* 1000000 @v)))))))
+          (let ((head : [number] [@n, @t, (array/len @entity.watch), 16, (+ 16 (array/len @pts)), (+ 16 (array/len @pts) (array/len @entity.triangles)),
+                  (+ 16 (array/len @pts) (array/len @entity.triangles) (array/len @sk)), (+ 16 (array/len @pts) (array/len @entity.triangles) (array/len @sk) (array/len @entity.skinTriangles)),
+                  (+ 16 (array/len @pts) (array/len @entity.triangles) (array/len @sk) (array/len @entity.skinTriangles) (array/len @entity.watch)),
+                  (math/round (* 1000000 @entity.over)), 0, 0, 0, 0, 0, 0]))
+            (let ((words : [number] (array/flatten [@head, @pts, @entity.triangles, @sk, @entity.skinTriangles, @entity.watch, @entity.welded])))
+              (emit SHOWS_RUN {
+                a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                b: (bytes/concat (array/map [1, 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                size: (math/floor (* 4 (+ (* 3 @n) 1))),
+                sizeB: (math/floor (* 4 (+ 16 (* 7 @n)))) }))))
+      SHOWS_RESULT -> idle when (= @entity.phase 0)
+        (set @entity.phase 1)
+        (let ((chunks : [number] (array/range 0 (math/ceil (/ (array/len @entity.watch) 512)))))
+          (let ((push : [[number]] (array/flatten [[[2, 0]], (array/map @chunks (fn c [3, (* 512 @c)])), [[4, 0]]])))
+            (let ((all : [[number]] (array/flatten [(array/flatten (array/map (array/range 0 @entity.passes) (fn p @push))), (array/map @chunks (fn c [5, (* 512 @c)])), [[10, 0]]])))
+              (emit SHOWS_STEP { params: (array/map @all (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) }))))
+      SHOWS_RESULT -> idle when (= @entity.phase 1)
+        (set @entity.points (array/map (array/range 0 (array/len @entity.points)) (fn k (/ (- (default (bytes/read-uint ?data (* 4 @k) 4 "le") 1000000000) 1000000000) 1000000))))
+        (emit SHOWS_CLOSE { })
+        (emit MESH_SHOWN { tag: @entity.tag, points: @entity.points, shows: (math/floor (default (bytes/read-uint ?data (* 4 (array/len @entity.points)) 4 "le") 0)) })
+      SHOWS_FAILED -> idle
+        (emit SHOWS_CLOSE { })
+        (emit MESH_SHOWS_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+    }
+
+    emits {
+      SHOWS_CHECKED -> internal { }
+      SHOWS_WELDED -> internal { }
+      SHOWS_OPEN -> internal { }
+      SHOWS_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      SHOWS_STEP -> internal { params : [bytes]! }
+      SHOWS_CLOSE -> internal { }
+      MESH_SHOWN -> external { tag : string!, points : [number]!, shows : int! }
+        @description "The cloth with what let the skin through lifted, and how many watched skin triangles still show through it."
+      MESH_SHOWS_FAILED -> external { tag : string!, message : string! }
+    }
+
+    listens {
+      MESH_SHOWS { tag : string!, points : [number]!, triangles : [number]!, skin : [number]!, skinTriangles : [number]!, watch : [number]!, passes : number!, over : number! }
+        @description "Lift this cloth wherever the watched skin shows through it, passes times, then count what still shows."
+      ShowCard.GPU_OPENED -> SHOWS_OPENED
+      SHOWS_OPENED { }
+      ShowCard.GPU_RESULT -> SHOWS_RESULT
+      SHOWS_RESULT { data : bytes! }
+      ShowCard.GPU_ERROR -> SHOWS_FAILED
+      SHOWS_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait ShowCard = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [8, 1, 1]
+      wgsl: "
+// what of the skin shows through the cloth. A: head, cloth points, cloth triangles, skin corners, skin triangles, watched triangles, weld of each cloth point; coordinates are whole millionths above 1000000000
+// B from word 16: 7 words a cloth point: 0 place as floats, 3 push asked in millionths of a metre, 4 the summed direction
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+fn npl() -> u32 { return A[0]; }
+fn num(k : u32) -> f32 { return f32(bitcast<i32>(A[k] - 1000000000u)) * 1.0e-6; }
+fn at(i : u32, f : u32) -> u32 { return 16u + 7u * i + f; }
+fn P(i : u32) -> vec3<f32> { return vec3<f32>(bitcast<f32>(atomicLoad(&B[at(i, 0u)])), bitcast<f32>(atomicLoad(&B[at(i, 1u)])), bitcast<f32>(atomicLoad(&B[at(i, 2u)]))); }
+fn SP(i : u32, v : vec3<f32>) { atomicStore(&B[at(i, 0u)], bitcast<u32>(v.x)); atomicStore(&B[at(i, 1u)], bitcast<u32>(v.y)); atomicStore(&B[at(i, 2u)], bitcast<u32>(v.z)); }
+fn weld(i : u32) -> u32 { return A[A[8] + i]; }
+fn skinP(i : u32) -> vec3<f32> { let k = A[5] + 3u * i; return vec3<f32>(num(k), num(k + 1u), num(k + 2u)); }
+// how far along d from p the triangle is met, or 9
+fn ray(p : vec3<f32>, d : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>) -> f32 {
+  let e1 = b - a; let e2 = c - a; let h = cross(d, e2); let det = dot(e1, h);
+  if (abs(det) < 1.0e-12) { return 9.0; }
+  let s = p - a; let u = dot(s, h) / det;
+  if (u < -0.001 || u > 1.001) { return 9.0; }
+  let q = cross(s, e1); let v = dot(d, q) / det;
+  if (v < -0.001 || u + v > 1.001) { return 9.0; }
+  return dot(e2, q) / det;
+}
+// a watched triangle shows when at some sample cloth lies just under the skin and none over it
+fn look(w : u32, lift : bool) -> bool {
+  let tri = A[A[7] + w]; let k = A[6] + 3u * tri;
+  let a = skinP(A[k]); let b = skinP(A[k + 1u]); let c = skinP(A[k + 2u]);
+  let cr = cross(b - a, c - a); let len = length(cr);
+  if (len < 1.0e-12) { return false; }
+  let n = cr / len; let mid = (a + b + c) / 3.0; var shows = false;
+  for (var s = 0u; s < 4u; s = s + 1u) {
+    var p = mid; if (s == 1u) { p = mix(mid, a, 0.85); } if (s == 2u) { p = mix(mid, b, 0.85); } if (s == 3u) { p = mix(mid, c, 0.85); }
+    var over = false; var deep = -0.015; var found = 0u; var any = false;
+    for (var t = 0u; t < A[1]; t = t + 1u) {
+      let j = A[4] + 3u * t; let x = P(A[j]); let y = P(A[j + 1u]); let z = P(A[j + 2u]);
+      if (min(x.y, min(y.y, z.y)) > p.y + 0.06 || max(x.y, max(y.y, z.y)) < p.y - 0.06) { continue; }
+      let h = ray(p, n, x, y, z);
+      if (h >= 0.0 && h < 0.035) { over = true; break; }
+      if (h < 0.0 && h > deep) { deep = h; found = t; any = true; }
+    }
+    if (over || !any) { continue; }
+    shows = true;
+    if (lift) {
+      let amount = u32((f32(A[9]) * 1.0e-6 - deep) * 1.0e6);
+      for (var m = 0u; m < 3u; m = m + 1u) {
+        let i = weld(A[A[4] + 3u * found + m]);
+        atomicMax(&B[at(i, 3u)], amount);
+        atomicAdd(&B[at(i, 4u)], bitcast<u32>(i32(n.x * 1.0e4))); atomicAdd(&B[at(i, 5u)], bitcast<u32>(i32(n.y * 1.0e4))); atomicAdd(&B[at(i, 6u)], bitcast<u32>(i32(n.z * 1.0e4)));
+      }
+    }
+  }
+  return shows;
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = atomicLoad(&B[0]); let arg = atomicLoad(&B[1]); let m = npl();
+  if (pass_ == 1u) { for (var i = gid.x; i < m; i = i + st) { let k = A[3] + 3u * i; SP(i, vec3<f32>(num(k), num(k + 1u), num(k + 2u))); } return; }
+  if (pass_ == 2u) { for (var i = gid.x; i < m; i = i + st) { for (var f = 3u; f < 7u; f = f + 1u) { atomicStore(&B[at(i, f)], 0u); } } return; }
+  if (pass_ == 3u) { let w = arg + gid.x; if (w < A[2]) { let x = look(w, true); } return; }
+  if (pass_ == 4u) {
+    for (var i = gid.x; i < m; i = i + st) {
+      let j = weld(i); let amount = f32(atomicLoad(&B[at(j, 3u)])) * 1.0e-6;
+      let d = vec3<f32>(f32(bitcast<i32>(atomicLoad(&B[at(j, 4u)]))), f32(bitcast<i32>(atomicLoad(&B[at(j, 5u)]))), f32(bitcast<i32>(atomicLoad(&B[at(j, 6u)]))));
+      let l = length(d);
+      if (amount > 0.0 && l > 0.0) { SP(i, P(i) + d / l * amount); }
+    }
+    return;
+  }
+  if (pass_ == 5u) { let w = arg + gid.x; if (w < A[2]) { if (look(w, false)) { atomicAdd(&B[2], 1u); } } return; }
+  if (pass_ == 10u) {
+    for (var i = gid.x; i < m; i = i + st) {
+      let p = P(i);
+      O[3u * i] = u32(i32(round(p.x * 1.0e6)) + 1000000000); O[3u * i + 1u] = u32(i32(round(p.y * 1.0e6)) + 1000000000); O[3u * i + 2u] = u32(i32(round(p.z * 1.0e6)) + 1000000000);
+    }
+    if (gid.x == 0u) { O[3u * m] = atomicLoad(&B[2]); }
+  }
+}
+"
+    }
+    listens {
+      MeshShows.SHOWS_OPEN -> GPU_OPEN
+      MeshShows.SHOWS_RUN -> GPU_RUN
+      MeshShows.SHOWS_STEP -> GPU_STEP
+      MeshShows.SHOWS_CLOSE -> GPU_CLOSE
     }
   }
 
@@ -354,5 +530,5 @@ fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups)
     }
   }
 
-  page boot as MeshCalmPage -> MeshCalm, Card, MeshStraight
+  page boot as MeshCalmPage -> MeshCalm, Card, MeshShows, ShowCard, MeshStraight
 }

@@ -521,7 +521,10 @@ orbital MeshDressOrbital {
                               (if (< @a 0) (default (array/nth @cloth.p @j) 0) (+ (default (array/nth @rest @j) 0) (- (default (array/nth @cloth.p (+ @c (* 3 @a))) 0) (default (array/nth @rest (+ @c (* 3 @a))) 0)))))))),
                           weights: (if (= (array/len @held) 0) @skins (array/map (array/range 0 (array/len @skins)) (fn v
                             (default (array/nth @skins (if (< (default (array/nth @held @v) -1) 0) @v (default (array/nth @held @v) @v))) { joints: [0, 0, 0, 0], weights: [0, 0, 0, 0] })))),
-                          covered: @covered, opened: @opened,
+                          covered: (let ((bare (array/groupBy (array/flatten (let ((under (array/groupBy (array/map @covered (fn t { k: (str/concat "" @t) })) "k")))
+                              (array/map (array/filter (array/range 0 (math/floor (default (/ (array/len @body.idx) 3) 0))) (fn t (= (object/get @under (str/concat "" @t)) null))) (fn t
+                                (array/map [0, 1, 2] (fn e { k: (str/concat "" (default (array/nth @body.idx (+ @e (* 3 @t))) 0)) })))))) "k")))
+                            (array/filter @covered (fn t (not (array/some [0, 1, 2] (fn e (object/has @bare (str/concat "" (default (array/nth @body.idx (+ @e (* 3 @t))) 0))))))))), opened: @opened,
                           report: { points: (array/len @cs.one), places: (array/len @places), sure: @sure, smoothed: (- (array/len @places) @sure), hidden: (array/len @covered), triangles: (/ (array/len @body.idx) 3) } })))))))))))
         (set @entity.files [])
         (set @entity.docs [])
@@ -529,7 +532,7 @@ orbital MeshDressOrbital {
 
     emits {
       GLTF_DRESSED -> external { tag : string!  points : [number]!  weights : [DrsSkin]!  covered : [number]!  opened : [number]!  report : DrsReport! }
-              @description "Per garment point its place, its joints and weights, the body triangles the garment covers, and the garment's own triangles in its declared opening, all by number."
+              @description "Per garment point its place, its joints and weights, the body triangles the garment covers (only those whose neighbours it covers too, so that none is missing at an opening such as a neckline), and the garment's own triangles in its declared opening, all by number."
         @tier "primary"
       GLTF_DRESS_FAILED -> external { tag : string!  message : string! }
         @description "The garment could not be put on the body."
