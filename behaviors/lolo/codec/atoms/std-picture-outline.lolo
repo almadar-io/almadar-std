@@ -1,0 +1,194 @@
+app std-picture-outline [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-picture-outline — reads the outline of one drawn figure on a plain ground, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. PICTURE_OUTLINE { tag, width, height, rgba, apart } takes a picture of 1 by 1 to 4194304 pixels as raw 8-bit RGBA rows top to bottom. The ground has four sample colours, read inset pixels in from the left and right sides, at row inset and at row lowerRow (clamped into a small picture). A pixel differs from the ground when the sum of its red, green and blue differences to the nearest sample is more than apart, 0 to 765; alpha is not read. The ground is only what reaches the picture's edge through pixels that do not differ, side by side or one above the other, so a patch of ground colour enclosed by the figure belongs to the figure. Answers PICTURE_OUTLINED { tag, ground, box, rows }: ground is the colour of the first sample (row inset, left); box holds the first and last column and row with at least 3 figure pixels, -1 where none has; rows holds for every picture row first, the leftmost column from 2 on where two figure pixels stand side by side, and last, the rightmost column from 1 on where two do, -1 where the row has none. Or PICTURE_OUTLINE_FAILED { tag, message }."
+]
+;; @capabilities "outline of a drawn figure, silhouette per row, bounding box of a character on a plain background, profile line of a side drawing"
+
+type PoBox = { left : number!, right : number!, top : number!, bottom : number! }
+type PoRow = { first : number!, last : number! }
+
+orbital PictureOutlineOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PictureOutlineRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The picture, padded to hold the answer." = ""
+    head : [number] @description "The parameters the program reads after the pass: size, apart, the changed flag, the ground samples." = []
+    ground : [number] @description "The first ground sample." = []
+    stepped : boolean @description "Whether a flood step is asked for." = false
+    err : string = ""
+  }
+
+  trait PictureOutline -> @rebindable PictureOutlineRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_OUTLINE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (set @entity.err (if (or (< ?width 1) (< ?height 1) (!= ?width (math/floor ?width)) (!= ?height (math/floor ?height)) (> (* ?width ?height) 4194304)) "size: a picture is 1 to 4194304 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (< ?apart 0) "apart: below 0" ""))))
+        (let ((ix (math/min @config.inset (math/max 0 (- ?width 1)))) (iy (math/min @config.inset (math/max 0 (- ?height 1)))) (rx (math/max 0 (- ?width (+ 1 @config.inset)))) (ly (math/min @config.lowerRow (math/max 0 (- ?height 1)))))
+          (let ((at : [number] [(* 4 (+ (* @iy ?width) @ix)), (* 4 (+ (* @iy ?width) @rx)), (* 4 (+ (* @ly ?width) @ix)), (* 4 (+ (* @ly ?width) @rx))]))
+            (let ((tones : [number] (array/map @at (fn o (+ (default (bytes/at ?rgba @o) 0) (* 256 (default (bytes/at ?rgba (+ @o 1)) 0)) (* 65536 (default (bytes/at ?rgba (+ @o 2)) 0))))))
+                  (first (default (array/first @at) 0)))
+              (do
+                (set @entity.ground [(default (bytes/at ?rgba @first) 0), (default (bytes/at ?rgba (+ @first 1)) 0), (default (bytes/at ?rgba (+ @first 2)) 0)])
+                (set @entity.head (array/concat [?width, ?height, (math/floor (math/max 0 (math/min ?apart 765))), 0] @tones))
+                (set @entity.data (if (!= @entity.err "") (bytes/from-string "") (bytes/concat [?rgba, (bytes/from-string (str/repeat " " (math/max 0 (- (* 4 (+ 8 (* 2 ?height))) (bytes/length ?rgba)))))])))))))
+        (emit PO_CHECKED { })
+      PO_CHECKED -> idle when (!= @entity.err "")
+        (emit PICTURE_OUTLINE_FAILED { tag: @entity.tag, message: @entity.err })
+      PO_CHECKED -> idle
+        (emit PO_OPEN { })
+      PO_OPENED -> idle
+        (emit PO_RUN { sizeB: (math/round (* 4 (+ 32 (* @entity.width @entity.height)))), a: @entity.data, b: (bytes/concat (array/map (array/concat [3] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      PO_RESULT -> idle when (or (not @entity.stepped) (= (default (bytes/read-uint ?data 16 4 "le") 0) 1))
+        (set @entity.stepped true)
+        (emit PO_STEP { params: (array/map (array/concat (array/flatten (array/map (array/range 0 8) (fn r [1, 2]))) [3, 1, 2, 4, 5]) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      PO_RESULT -> idle
+        (let ((right (default (bytes/read-uint ?data 4 4 "le") 0)) (bottom (default (bytes/read-uint ?data 12 4 "le") 0)))
+          (emit PICTURE_OUTLINED { tag: @entity.tag, ground: @entity.ground,
+            box: {
+              left: (if (= @right 0) -1 (- 4000000000 (default (bytes/read-uint ?data 0 4 "le") 0))),
+              right: (- @right 1),
+              top: (if (= @bottom 0) -1 (- 4000000000 (default (bytes/read-uint ?data 8 4 "le") 0))),
+              bottom: (- @bottom 1) },
+            rows: (array/map (array/range 0 @entity.height) (fn y {
+              first: (- (default (bytes/read-uint ?data (+ 32 (* 8 @y)) 4 "le") 0) 1),
+              last: (- (default (bytes/read-uint ?data (+ 36 (* 8 @y)) 4 "le") 0) 1) })) }))
+        (emit PO_CLOSE { })
+      PO_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit PICTURE_OUTLINE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit PO_CLOSE { })
+    }
+
+    emits {
+      PICTURE_OUTLINED -> external { tag : string!, ground : [number]!, box : PoBox!, rows : [PoRow]! }
+        @description "The ground colour, the figure's box and its first and last column in every row."
+        @tier "primary"
+      PICTURE_OUTLINE_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      PO_CHECKED -> internal { }
+      PO_OPEN -> internal { }
+      PO_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      PO_STEP -> internal { params : [bytes]! }
+      PO_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_OUTLINE { tag : string!, width : number!, height : number!, rgba : bytes!, apart : number! }
+        @description "Read the outline of the figure in this picture."
+        @synonyms "silhouette of a drawing, figure outline, bounding box of the character, cut a figure from its background"
+      Gpu.GPU_OPENED -> PO_OPENED
+      PO_OPENED { }
+      Gpu.GPU_RESULT -> PO_RESULT
+      PO_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> PO_FAILED
+      PO_FAILED { error : string!, kind : string! }
+    }
+
+    config {
+      inset : number = 8
+        @description "How far in from the sides, and down from the top, the ground is sampled, in pixels."
+      lowerRow : number = 300
+        @description "The row of the two lower ground samples."
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [64, 1, 1]
+      wgsl: "
+// picture outline: word 0 of buffer b names the pass
+// A: the picture;  O: box (4 words), the changed flag, then from 8 first + 1 and last + 1 of every row
+// B: pass, width, height, apart, changed, 4 ground samples, from 32 one word a pixel: 1 where the ground is
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<atomic<u32>>;
+
+const TOP = 4000000000u;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn differs(i : u32) -> bool {
+  let c = vec3<i32>(unpack4xU8(A[i]).rgb);
+  var near = 1000;
+  for (var k = 0u; k < 4u; k = k + 1u) {
+    let d = abs(c - vec3<i32>(unpack4xU8(P(5u + k)).rgb));
+    near = min(near, d.x + d.y + d.z);
+  }
+  return near > i32(P(3u));
+}
+fn figure(x : u32, y : u32) -> bool { return P(32u + y * P(1u) + x) == 0u; }
+// one pixel of a sweep: ground if it is like the ground and on the edge or next to ground
+fn spread(x : u32, y : u32, before : bool) -> bool {
+  let w = P(1u); let h = P(2u); let i = y * w + x;
+  if (P(32u + i) != 0u) { return true; }
+  if (!(before || x == 0u || y == 0u || x == w - 1u || y == h - 1u) || differs(i)) { return false; }
+  atomicStore(&B[32u + i], 1u); atomicStore(&B[4u], 1u);
+  return true;
+}
+fn passAcross(y : u32) {
+  let w = P(1u);
+  var g = false;
+  for (var x = 0u; x < w; x = x + 1u) { g = spread(x, y, g); }
+  g = false;
+  for (var x = w; x > 0u; x = x - 1u) { g = spread(x - 1u, y, g); }
+}
+fn passDown(x : u32) {
+  let h = P(2u);
+  var g = false;
+  for (var y = 0u; y < h; y = y + 1u) { g = spread(x, y, g); }
+  g = false;
+  for (var y = h; y > 0u; y = y - 1u) { g = spread(x, y - 1u, g); }
+}
+fn passRows(y : u32) {
+  let w = P(1u);
+  if (y == 0u) { atomicStore(&O[4u], P(4u)); }
+  var count = 0u; var first = 0u; var last = 0u;
+  for (var x = 0u; x < w; x = x + 1u) {
+    if (!figure(x, y)) { continue; }
+    count = count + 1u;
+    if (first == 0u && x >= 2u && x + 1u < w && figure(x + 1u, y)) { first = x + 1u; }
+    if (x >= 1u && figure(x - 1u, y)) { last = x + 1u; }
+  }
+  atomicStore(&O[8u + 2u * y], first); atomicStore(&O[9u + 2u * y], last);
+  if (count >= 3u) { atomicMax(&O[2u], TOP - y); atomicMax(&O[3u], y + 1u); }
+}
+fn passColumns(x : u32) {
+  var count = 0u;
+  for (var y = 0u; y < P(2u); y = y + 1u) { if (figure(x, y)) { count = count + 1u; } }
+  if (count >= 3u) { atomicMax(&O[0u], TOP - x); atomicMax(&O[1u], x + 1u); }
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 1u) { for (var y = gid.x; y < P(2u); y = y + st) { passAcross(y); } }
+  if (pass_ == 2u) { for (var x = gid.x; x < P(1u); x = x + st) { passDown(x); } }
+  if (pass_ == 3u && gid.x == 0u) { atomicStore(&B[4u], 0u); for (var k = 0u; k < 4u; k = k + 1u) { atomicStore(&O[k], 0u); } }
+  if (pass_ == 4u) { for (var y = gid.x; y < P(2u); y = y + st) { passRows(y); } }
+  if (pass_ == 5u) { for (var x = gid.x; x < P(1u); x = x + st) { passColumns(x); } }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureOutline.PO_OPEN -> GPU_OPEN
+      PictureOutline.PO_RUN -> GPU_RUN
+      PictureOutline.PO_STEP -> GPU_STEP
+      PictureOutline.PO_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureOutlinePage -> PictureOutline, Gpu
+}

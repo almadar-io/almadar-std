@@ -1,0 +1,474 @@
+{
+ "atom": "codec/atoms/std-picture-outline.lolo",
+ "trait": "PictureOutline",
+ "note": "Counted by hand. The GPU passes are not replayed here: the results are bytes written by hand.",
+ "cases": [
+  {
+   "id": "a picture with the wrong byte count is refused",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "a",
+      "width": 2,
+      "height": 2,
+      "rgba": "AAAAAAAAAAAAAAAA",
+      "apart": 48
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINE_FAILED",
+        "payload": {
+         "tag": "a",
+         "message": "rgba: the bytes are not 4 * width * height"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty picture and a negative distance are refused",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "e",
+      "width": 0,
+      "height": 0,
+      "rgba": "",
+      "apart": 48
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINE_FAILED",
+        "payload": {
+         "tag": "e",
+         "message": "size: a picture is 1 to 4194304 pixels"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "n",
+      "width": 1,
+      "height": 1,
+      "rgba": "AAAAAA==",
+      "apart": -1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINE_FAILED",
+        "payload": {
+         "tag": "n",
+         "message": "apart: below 0"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the ground is sampled inside a small picture and the device is opened",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 4,
+      "height": 3,
+      "rgba": "ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8EBQb/ChQe/woUHv8BAgP/",
+      "apart": 48.9
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "err": "",
+       "head": [
+        4,
+        3,
+        48,
+        0,
+        197121,
+        394500,
+        197121,
+        394500
+       ],
+       "ground": [
+        1,
+        2,
+        3
+       ]
+      }
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the flood is stepped while it changes, then box and rows are read, -1 where a row has none",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 4,
+      "height": 3,
+      "rgba": "ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8EBQb/ChQe/woUHv8BAgP/",
+      "apart": 48.9
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "err": "",
+       "head": [
+        4,
+        3,
+        48,
+        0,
+        197121,
+        394500,
+        197121,
+        394500
+       ],
+       "ground": [
+        1,
+        2,
+        3
+       ]
+      }
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PO_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     },
+     "expect": {
+      "entity": {
+       "stepped": true
+      }
+     }
+    },
+    {
+     "event": "PO_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "/ydr7gQAAAD/J2vuAwAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAEAAAAAAAAAAIAAAA="
+     },
+     "expect": {
+      "entity": {
+       "stepped": true
+      }
+     }
+    },
+    {
+     "event": "PO_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "/ydr7gQAAAD/J2vuAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAEAAAAAAAAAAIAAAA="
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINED",
+        "payload": {
+         "tag": "t",
+         "ground": [
+          1,
+          2,
+          3
+         ],
+         "box": {
+          "left": 1,
+          "right": 3,
+          "top": 1,
+          "bottom": 2
+         },
+         "rows": [
+          {
+           "first": -1,
+           "last": -1
+          },
+          {
+           "first": 2,
+           "last": 3
+          },
+          {
+           "first": -1,
+           "last": 1
+          }
+         ]
+        }
+       },
+       {
+        "event": "PO_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a picture without a figure has no box",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 4,
+      "height": 3,
+      "rgba": "ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8EBQb/ChQe/woUHv8BAgP/",
+      "apart": 48.9
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "err": "",
+       "head": [
+        4,
+        3,
+        48,
+        0,
+        197121,
+        394500,
+        197121,
+        394500
+       ],
+       "ground": [
+        1,
+        2,
+        3
+       ]
+      }
+     }
+    },
+    {
+     "event": "PO_CHECKED",
+     "from": "idle",
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "PO_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     },
+     "expect": {
+      "entity": {
+       "stepped": true
+      }
+     }
+    },
+    {
+     "event": "PO_RESULT",
+     "from": "idle",
+     "payload": {
+      "data": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINED",
+        "payload": {
+         "tag": "t",
+         "ground": [
+          1,
+          2,
+          3
+         ],
+         "box": {
+          "left": -1,
+          "right": -1,
+          "top": -1,
+          "bottom": -1
+         },
+         "rows": [
+          {
+           "first": -1,
+           "last": -1
+          },
+          {
+           "first": -1,
+           "last": -1
+          },
+          {
+           "first": -1,
+           "last": -1
+          }
+         ]
+        }
+       },
+       {
+        "event": "PO_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a device that fails is told to the caller",
+   "steps": [
+    {
+     "event": "PICTURE_OUTLINE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 4,
+      "height": 3,
+      "rgba": "ChQe/woUHv8KFB7/ChQe/woUHv8KFB7/ChQe/woUHv8EBQb/ChQe/woUHv8BAgP/",
+      "apart": 48.9
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PO_CHECKED",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "err": "",
+       "head": [
+        4,
+        3,
+        48,
+        0,
+        197121,
+        394500,
+        197121,
+        394500
+       ],
+       "ground": [
+        1,
+        2,
+        3
+       ]
+      }
+     }
+    },
+    {
+     "event": "PO_FAILED",
+     "from": "idle",
+     "payload": {
+      "error": "no device",
+      "kind": "unavailable"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PICTURE_OUTLINE_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "gpu: no device (unavailable)"
+        }
+       },
+       {
+        "event": "PO_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
