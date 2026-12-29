@@ -1,0 +1,188 @@
+{
+  "atom": "../ui/core/atoms/std-app-page-gate.lolo",
+  "trait": "AppPageGate",
+  "cases": [
+    {
+      "id": "inv-01 a page with allowed roles shows loading, not denied, while the viewer's role is still unread",
+      "note": "INV-01 (Friday QA 2026-12-18): a slow identity read flashed the access-denied page on Settings for the owner",
+      "config": {
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": ""
+      },
+      "steps": [
+        {
+          "trait": "AppPageGate",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "box",
+                  "children": [
+                    {
+                      "type": "loading-state"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "inv-01 control a known role outside the allowed roles is still denied",
+      "note": "control: once the role is known, a viewer outside allowedRoles sees the denial",
+      "config": {
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": "team_member"
+      },
+      "steps": [
+        {
+          "trait": "AppPageGate",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "box",
+                  "children": [
+                    {
+                      "type": "empty-state",
+                      "icon": "lock",
+                      "title": "You don't have access to this page",
+                      "description": "Ask an administrator if you need it."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-allowed-role-sees-the-content",
+      "note": "the gate draws the page content for a listed role",
+      "config": {
+        "contentTrait": "@trait.UnreadCounter",
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": "owner"
+      },
+      "steps": [
+        {
+          "trait": "AppPageGate",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0": "@trait.UnreadCounter"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-role-sees-the-lock",
+      "note": "a role outside the list gets the access-denied state in place of the content",
+      "config": {
+        "contentTrait": "@trait.UnreadCounter",
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": "team_member"
+      },
+      "steps": [
+        {
+          "trait": "AppPageGate",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "box",
+                  "children": [
+                    {
+                      "type": "empty-state",
+                      "icon": "lock",
+                      "title": "You don't have access to this page",
+                      "description": "Ask an administrator if you need it."
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-allowed-roles-shows-the-content",
+      "note": "control: an empty list admits everyone",
+      "config": {
+        "contentTrait": "@trait.UnreadCounter",
+        "allowedRoles": [],
+        "viewerRole": "team_member"
+      },
+      "steps": [
+        {
+          "trait": "AppPageGate",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0": "@trait.UnreadCounter"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    }
+  ]
+}

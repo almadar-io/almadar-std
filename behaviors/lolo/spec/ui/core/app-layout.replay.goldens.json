@@ -25,41 +25,19 @@
       ]
     },
     {
-      "id": "control-load-failure-emits-no-notify-click",
-      "note": "control: a layout load failure notifies the viewer and requests no notification panel",
+      "id": "control-a-refused-language-emits-no-notify-click",
+      "note": "control: a refused language notifies the viewer and requests no notification panel",
       "steps": [
         {
           "trait": "AppLayout",
           "from": "composing",
-          "event": "AppLayoutStateLoadFailed",
+          "event": "LOCALE_REFUSED",
           "entity": {
             "id": "e"
           },
           "payload": {
-            "error": "x"
-          },
-          "expect": {
-            "fired": true,
-            "neverEmits": [
-              "NOTIFY_CLICK"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-loaded-emits-no-notify-click",
-      "note": "control: the loaded signal opens nothing",
-      "steps": [
-        {
-          "trait": "AppLayout",
-          "from": "composing",
-          "event": "AppLayoutStateLoaded",
-          "entity": {
-            "id": "e"
-          },
-          "payload": {
-            "data": []
+            "error": "x",
+            "kind": "undeclared-locale"
           },
           "expect": {
             "fired": true,
@@ -412,15 +390,20 @@
             },
             "effects": [
               {
-                "type": "navigate",
-                "arg0": [
-                  "str/concat",
-                  "/",
-                  [
-                    "str/slice",
-                    "/notifications",
-                    1
-                  ]
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "navigate",
+                    "arg0": [
+                      "str/concat",
+                      "/",
+                      [
+                        "str/slice",
+                        "/notifications",
+                        1
+                      ]
+                    ]
+                  }
                 ]
               }
             ]
@@ -820,25 +803,13 @@
             "state": "composing",
             "effects": [
               {
+                "type": "emit"
+              },
+              {
                 "type": "locale/set",
                 "arg0": "@payload.id"
               }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a bound locale is announced for the program to keep",
-      "steps": [
-        {
-          "from": "composing",
-          "event": "LOCALE_BOUND",
-          "payload": {
-            "locale": "sl"
-          },
-          "expect": {
-            "state": "composing",
+            ],
             "emits": [
               {
                 "event": "LANGUAGE_CHOSEN",
@@ -867,32 +838,6 @@
               {
                 "type": "render-ui",
                 "arg0": "toast"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a kept language is bound again when a page opens",
-      "config": {
-        "viewerLanguage": "sl"
-      },
-      "steps": [
-        {
-          "from": "composing",
-          "event": "LAYOUT_MOUNTED",
-          "payload": {
-            "route": "/time"
-          },
-          "expect": {
-            "state": "composing",
-            "effects": [
-              {
-                "type": "set"
-              },
-              {
-                "type": "when"
               }
             ]
           }
@@ -985,120 +930,6 @@
           "options": {
             "render": true,
             "renderProps": true
-          }
-        }
-      ]
-    },
-    {
-      "id": "with keepLanguage a picked language binds the session and is kept on the viewer row in the same step",
-      "config": {
-        "languages": [
-          {
-            "code": "en",
-            "label": "English"
-          },
-          {
-            "code": "sl",
-            "label": "Slovenščina"
-          }
-        ],
-        "keepLanguage": true
-      },
-      "steps": [
-        {
-          "from": "composing",
-          "event": "LANGUAGE_PICKED",
-          "payload": {
-            "id": "sl"
-          },
-          "identity": {
-            "id": "u1",
-            "role": "member"
-          },
-          "expect": {
-            "state": "composing",
-            "effects": [
-              {
-                "type": "locale/set"
-              },
-              {
-                "type": "when",
-                "status": "failed",
-                "nested": [
-                  {
-                    "type": "persist",
-                    "arg0": "update",
-                    "arg1": "AppLayoutData",
-                    "status": "failed",
-                    "error": "AppLayoutData u1 not found"
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      ],
-      "note": "the replay store holds no row u1, so the update of the viewer row is attempted and answers not-found; the error proves it targets the signed-in viewer"
-    },
-    {
-      "id": "control: without keepLanguage a picked language changes the session only",
-      "config": {
-        "languages": [
-          {
-            "code": "en",
-            "label": "English"
-          },
-          {
-            "code": "sl",
-            "label": "Slovenščina"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "composing",
-          "event": "LANGUAGE_PICKED",
-          "payload": {
-            "id": "sl"
-          },
-          "identity": {
-            "id": "u1",
-            "role": "member"
-          },
-          "expect": {
-            "state": "composing",
-            "effects": [
-              {
-                "type": "locale/set"
-              },
-              {
-                "type": "when",
-                "status": "skipped",
-                "nested": []
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a language that could not be kept says why",
-      "steps": [
-        {
-          "from": "composing",
-          "event": "LANGUAGE_UNSAVED",
-          "payload": {
-            "error": "permission denied",
-            "code": "forbidden"
-          },
-          "expect": {
-            "state": "composing",
-            "effects": [
-              {
-                "type": "render-ui",
-                "arg0": "toast"
-              }
-            ]
           }
         }
       ]
@@ -1413,9 +1244,7 @@
     },
     {
       "id": "a mount of another page is not this layout's: nothing runs",
-      "config": {
-        "viewerLanguage": "sl"
-      },
+      "config": {},
       "steps": [
         {
           "from": "composing",
@@ -1436,9 +1265,7 @@
     },
     {
       "id": "control a mount of its own page runs",
-      "config": {
-        "viewerLanguage": "sl"
-      },
+      "config": {},
       "steps": [
         {
           "from": "composing",
@@ -1456,9 +1283,6 @@
             "effects": [
               {
                 "type": "set"
-              },
-              {
-                "type": "when"
               }
             ]
           }
@@ -1467,9 +1291,7 @@
     },
     {
       "id": "control a mount that names no listener still runs",
-      "config": {
-        "viewerLanguage": "sl"
-      },
+      "config": {},
       "steps": [
         {
           "from": "composing",
@@ -1485,9 +1307,6 @@
             "effects": [
               {
                 "type": "set"
-              },
-              {
-                "type": "when"
               }
             ]
           }
@@ -1659,108 +1478,7 @@
       ]
     },
     {
-      "id": "a nav count source reads its entity when the layout mounts",
-      "note": "navCountHref names the item and navCountEntity the rows it counts; the layout reads them itself, on every page it frames",
-      "config": {
-        "navItems": [
-          {
-            "label": "Home",
-            "href": "/"
-          },
-          {
-            "label": "Approvals",
-            "href": "/approvals"
-          }
-        ],
-        "navCountHref": "/approvals",
-        "navCountEntity": "AppLayoutUnread",
-        "navCountField": "status",
-        "navCountValue": "submitted",
-        "navCountOwnerField": "requestedBy"
-      },
-      "steps": [
-        {
-          "trait": "AppLayout",
-          "from": "composing",
-          "event": "INIT",
-          "entity": {
-            "id": "e"
-          },
-          "payload": {},
-          "identity": {
-            "id": "u1",
-            "role": "member"
-          },
-          "expect": {
-            "fired": true,
-            "state": "composing",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "AppLayoutData"
-              },
-              {
-                "type": "render-ui"
-              },
-              {
-                "type": "when",
-                "nested": [
-                  {
-                    "type": "fetch",
-                    "arg1": {
-                      "limit": 500,
-                      "filter": [
-                        "and",
-                        [
-                          "or",
-                          [
-                            "=",
-                            "status",
-                            null
-                          ],
-                          [
-                            "=",
-                            [
-                              "object/get",
-                              "@entity",
-                              "status"
-                            ],
-                            "submitted"
-                          ]
-                        ],
-                        [
-                          "or",
-                          [
-                            "=",
-                            "requestedBy",
-                            null
-                          ],
-                          [
-                            "!=",
-                            [
-                              "object/get",
-                              "@entity",
-                              "requestedBy"
-                            ],
-                            "@user.id"
-                          ]
-                        ]
-                      ],
-                      "emit": {
-                        "failure": "NavCountFailed",
-                        "success": "NavCountRowsLoaded"
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control a layout with no nav count source reads nothing extra",
+      "id": "a counted nav item shows the count as its badge",
       "config": {
         "navItems": [
           {
@@ -1777,74 +1495,13 @@
         {
           "trait": "AppLayout",
           "from": "composing",
-          "event": "INIT",
-          "entity": {
-            "id": "e"
-          },
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "state": "composing",
-            "effects": [
-              {
-                "type": "fetch",
-                "arg0": "AppLayoutData"
-              },
-              {
-                "type": "render-ui"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the rows the count source read are the counted item's badge",
-      "note": "the read already left out rows that are not submitted and the viewer's own (see the mount case), so its two rows are the count",
-      "config": {
-        "navItems": [
-          {
-            "label": "Home",
-            "href": "/"
-          },
-          {
-            "label": "Approvals",
-            "href": "/approvals"
-          }
-        ],
-        "navCountHref": "/approvals",
-        "navCountEntity": "AppLayoutUnread",
-        "navCountField": "status",
-        "navCountValue": "submitted",
-        "navCountOwnerField": "requestedBy"
-      },
-      "steps": [
-        {
-          "trait": "AppLayout",
-          "from": "composing",
-          "event": "NavCountRowsLoaded",
+          "event": "NAV_COUNTED",
           "entity": {
             "id": "e"
           },
           "payload": {
-            "data": [
-              {
-                "id": "a1",
-                "status": "submitted",
-                "requestedBy": "u2"
-              },
-              {
-                "id": "a4",
-                "status": "submitted",
-                "requestedBy": "u3"
-              }
-            ]
-          },
-          "identity": {
-            "id": "u1",
-            "name": "Ana",
-            "email": "a@x.si",
-            "role": "project_manager"
+            "href": "/approvals",
+            "count": 2
           },
           "expect": {
             "fired": true,
@@ -1876,7 +1533,7 @@
       ]
     },
     {
-      "id": "control no row read for the count source leaves the item without a badge",
+      "id": "control a zero count leaves the item without a badge",
       "config": {
         "navItems": [
           {
@@ -1887,29 +1544,19 @@
             "label": "Approvals",
             "href": "/approvals"
           }
-        ],
-        "navCountHref": "/approvals",
-        "navCountEntity": "AppLayoutUnread",
-        "navCountField": "status",
-        "navCountValue": "submitted",
-        "navCountOwnerField": "requestedBy"
+        ]
       },
       "steps": [
         {
           "trait": "AppLayout",
           "from": "composing",
-          "event": "NavCountRowsLoaded",
+          "event": "NAV_COUNTED",
           "entity": {
             "id": "e"
           },
           "payload": {
-            "data": []
-          },
-          "identity": {
-            "id": "u1",
-            "name": "Ana",
-            "email": "a@x.si",
-            "role": "project_manager"
+            "href": "/approvals",
+            "count": 0
           },
           "expect": {
             "fired": true,
@@ -1926,72 +1573,6 @@
                     {
                       "label": "Approvals",
                       "href": "/approvals"
-                    }
-                  ]
-                }
-              }
-            ]
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          }
-        }
-      ]
-    },
-    {
-      "id": "control a nav count source with no field or owner named counts every row it read",
-      "config": {
-        "navItems": [
-          {
-            "label": "Home",
-            "href": "/"
-          },
-          {
-            "label": "Approvals",
-            "href": "/approvals"
-          }
-        ],
-        "navCountHref": "/approvals",
-        "navCountEntity": "AppLayoutUnread"
-      },
-      "steps": [
-        {
-          "trait": "AppLayout",
-          "from": "composing",
-          "event": "NavCountRowsLoaded",
-          "entity": {
-            "id": "e"
-          },
-          "payload": {
-            "data": [
-              {
-                "id": "a1"
-              },
-              {
-                "id": "a2"
-              },
-              {
-                "id": "a3"
-              }
-            ]
-          },
-          "expect": {
-            "fired": true,
-            "state": "composing",
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.0.navItems": [
-                    {
-                      "label": "Home",
-                      "href": "/"
-                    },
-                    {
-                      "label": "Approvals",
-                      "href": "/approvals",
-                      "badge": 3
                     }
                   ]
                 }
@@ -2157,66 +1738,23 @@
       ]
     },
     {
-      "id": "inv-01 a page with allowed roles shows loading, not denied, while the viewer's role is still unread",
-      "note": "INV-01 (Friday QA 2026-12-18): a slow identity read flashed the access-denied page on Settings for the owner",
-      "config": {
-        "allowedRoles": [
-          "owner"
-        ],
-        "viewerRole": ""
-      },
+      "id": "the page says that a picked language could not be kept",
       "steps": [
         {
-          "trait": "AppLayout",
-          "event": "INIT",
-          "payload": {},
+          "trait": "AppLayoutLanguageNotice",
+          "from": "idle",
+          "event": "LANGUAGE_LOST",
+          "payload": {
+            "error": "no row"
+          },
           "expect": {
-            "fired": true,
-            "rendered": [
+            "state": "idle",
+            "effects": [
               {
-                "slot": "main",
-                "props": {
-                  "children.0.children.0.children.0.type": "loading-state"
-                }
+                "type": "render-ui",
+                "arg0": "toast"
               }
             ]
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          }
-        }
-      ]
-    },
-    {
-      "id": "inv-01 control a known role outside the allowed roles is still denied",
-      "note": "control: once the role is known, a viewer outside allowedRoles sees the denial",
-      "config": {
-        "allowedRoles": [
-          "owner"
-        ],
-        "viewerRole": "team_member"
-      },
-      "steps": [
-        {
-          "trait": "AppLayout",
-          "event": "INIT",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.0.children.0.children.0.type": "empty-state",
-                  "children.0.children.0.children.0.icon": "lock"
-                }
-              }
-            ]
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
           }
         }
       ]

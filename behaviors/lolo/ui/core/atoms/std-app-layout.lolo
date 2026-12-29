@@ -1,7 +1,7 @@
 app std-app-layout [
   version: "1.7.0",
   locales: [en, ar, sl],
-  description: "std-app-layout — dashboard-layout chrome (sidebar nav + top bar with search + topBarActions + notifications) wrapping a single contentTrait slot, with an optional headerTrait in the top bar. Use for list-style apps (CMS / helpdesk / CRM) and account/settings pages: the chrome stays stable while the consumer's content trait renders the data, and the consumer can add domain icons (cart / profile / help) via topBarActions. Bind once per orbital — the consumer rebinds linkedEntity via `XAppLayout = AppShell.traits.AppLayout -> XEntity` so multiple orbitals in one file each get their own chrome without colliding on a shared atom entity."
+  description: "std-app-layout — dashboard-layout chrome (sidebar nav + top bar with search + topBarActions + notifications) wrapping a single contentTrait slot, with an optional headerTrait in the top bar. Use for list-style apps (CMS / helpdesk / CRM) and account/settings pages: the chrome stays stable while the consumer's content trait renders the data, and the consumer can add domain icons (cart / profile / help) via topBarActions. Declare one per page in the orbital: `XAppLayout = AppShell.traits.AppLayout { config { … } }`; it keeps its own state and is bound to no app entity"
 ]
 ;; @capabilities "settings page shell, preferences page, account settings layout, profile settings, admin console shell"
 type NavItem = { label : string!, href : string!, icon : string, badge : string, children : [NavItem], roles : [string] }
@@ -12,14 +12,6 @@ type AppLanguage = { code : string!, label : string! }
 type NavCount = { href : string!, count : number! }
 type NotificationSpec ={ id : string, message : string, variant : string, createdAt : string, read : boolean, link : string }
 orbital AppLayoutOrbital {
-    type AppLayoutStateLoaded = Event { data : [AppLayoutData]! }
-
-    type AppLayoutStateLoadFailed = Event { error : string, code : string }
-
-    type NavCountRowsLoaded = Event { data : [AppLayoutData]! }
-
-    type NavCountFailed = Event { error : string, code : string }
-
   entity AppLayoutData [runtime] {
     id : string!
     unreadItems : [NotificationSpec] @intrinsic @description "The viewer's unread rows, shown in the bell and counted on the notifications menu item." = []
@@ -27,16 +19,12 @@ orbital AppLayoutOrbital {
     layoutRoute : string @intrinsic @description "The path the route mount opened." = ""
   }
 
-  trait AppLayout -> @rebindable AppLayoutData {
+  trait AppLayout -> AppLayoutData [client] {
     initial: composing
 
     state composing {
       ;; a nav item, top-bar action or user-menu item with no roles is visible to every viewer (declared); with roles it shows only when viewerRole is one of them
-      INIT -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
-        (fetch AppLayoutData {
-          limit: @config.maxRows
-          emit: { failure: AppLayoutStateLoadFailed, success: AppLayoutStateLoaded }
-        })
+      INIT -> composing
         (render-ui main {
           data-theme: @config.theme
           className: "min-h-screen w-full"
@@ -74,64 +62,10 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-        (when (!= @config.navCountHref "")
-          (fetch @config.navCountEntity {
-            limit: @config.navCountMaxRows
-            filter: (and (or (= @config.navCountField null) (= (object/get @entity @config.navCountField) @config.navCountValue)) (or (= @config.navCountOwnerField null) (!= (object/get @entity @config.navCountOwnerField) @user.id)))
-            emit: { failure: NavCountFailed, success: NavCountRowsLoaded }
-          }))
         (when (and @config.assistantContext (!= @config.currentPath ""))
           (emit ASSISTANT_PAGE_CONTEXT { context: (str/concat "The person is on the page " @config.currentPath ".") label: @config.currentPath }))
-      INIT -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
-        (fetch AppLayoutData {
-          limit: @config.maxRows
-          emit: { failure: AppLayoutStateLoadFailed, success: AppLayoutStateLoaded }
-        })
-        (render-ui main {
-          data-theme: @config.theme
-          className: "min-h-screen w-full"
-          fullHeight: true
-          type: box
-          children: [{
-            appName: @config.appName
-            homeHref: @config.homeHref
-            logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
-            children: [{
-              children: [(if (validate/required @config.viewerRole) {
-                description: @config.accessDeniedDescription
-                icon: lock
-                title: @config.accessDeniedTitle
-                type: empty-state
-              } { type: loading-state })]
-              className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
-              direction: vertical
-              gap: lg
-              type: stack
-            }]
-            currentPath: @config.currentPath
-            layoutMode: @config.layoutMode
-            fullBleed: (or @config.fullBleed @config.fitWindow)
-            stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) (if (and (!= @config.pageNotice.title "") (or (= @item.href @config.currentPath) (= @item.href @entity.layoutRoute))) (object/merge @item { badge: @config.pageNotice.title }) @item))))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
-            notificationClickEvent: @config.notificationClickEvent
-            notificationItemEvent: @config.notificationItemEvent
-            notificationPopover: @config.bellPopover
-            notificationDisplay: @config.bellLook
-            notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
-            searchEvent: (if @config.showSearch @config.searchEvent null)
-            showThemeToggle: @config.showThemeToggle
-            sidebarContent: @config.sidebarTrait
-            headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
-            onSignOut: "SIGN_OUT",
-            userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
-          }]
-        })
-      LAYOUT_MOUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+      LAYOUT_MOUNTED -> composing
         (set @entity.layoutRoute (default ?route ""))
-        (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
           data-theme: @config.theme
           className: "min-h-screen w-full"
@@ -169,53 +103,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-      LAYOUT_MOUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
-        (set @entity.layoutRoute (default ?route ""))
-        (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
-        (render-ui main {
-          data-theme: @config.theme
-          className: "min-h-screen w-full"
-          fullHeight: true
-          type: box
-          children: [{
-            appName: @config.appName
-            homeHref: @config.homeHref
-            logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
-            children: [{
-              children: [(if (validate/required @config.viewerRole) {
-                description: @config.accessDeniedDescription
-                icon: lock
-                title: @config.accessDeniedTitle
-                type: empty-state
-              } { type: loading-state })]
-              className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
-              direction: vertical
-              gap: lg
-              type: stack
-            }]
-            currentPath: @config.currentPath
-            layoutMode: @config.layoutMode
-            fullBleed: (or @config.fullBleed @config.fitWindow)
-            stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) (if (and (!= @config.pageNotice.title "") (or (= @item.href @config.currentPath) (= @item.href @entity.layoutRoute))) (object/merge @item { badge: @config.pageNotice.title }) @item))))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
-            notificationClickEvent: @config.notificationClickEvent
-            notificationItemEvent: @config.notificationItemEvent
-            notificationPopover: @config.bellPopover
-            notificationDisplay: @config.bellLook
-            notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
-            searchEvent: (if @config.showSearch @config.searchEvent null)
-            showThemeToggle: @config.showThemeToggle
-            sidebarContent: @config.sidebarTrait
-            headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
-            onSignOut: "SIGN_OUT",
-            userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
-          }]
-        })
-      AppLayoutStateLoaded -> composing
-      UNREAD_COUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+      UNREAD_COUNTED -> composing
         (set @entity.unreadItems ?items)
         (render-ui main {
           data-theme: @config.theme
@@ -254,8 +142,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-      UNREAD_COUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
-      NAV_COUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+      NAV_COUNTED -> composing
         (set @entity.navCounts (array/concat (array/filter @entity.navCounts (fn c (!= @c.href ?href))) [{ href: ?href, count: ?count }]))
         (render-ui main {
           data-theme: @config.theme
@@ -294,79 +181,26 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-      NAV_COUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
-      NavCountRowsLoaded -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
-        (set @entity.navCounts (array/concat (array/filter @entity.navCounts (fn c (!= @c.href @config.navCountHref))) [{ href: @config.navCountHref, count: (array/len ?data) }]))
-        (render-ui main {
-          data-theme: @config.theme
-          className: "min-h-screen w-full"
-          fullHeight: true
-          type: box
-          children: [{
-            appName: @config.appName
-            homeHref: @config.homeHref
-            logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
-            children: [{
-              children: [@config.contentTrait]
-              className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
-              direction: vertical
-              gap: lg
-              type: stack
-            }]
-            currentPath: @config.currentPath
-            layoutMode: @config.layoutMode
-            fullBleed: (or @config.fullBleed @config.fitWindow)
-            stickyHeader: @config.stickyHeader
-            navItems: (array/map (array/filter @config.navItems (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole)))) (fn item (let ((counted (if (and @config.countUnread (= @item.href @config.notificationsPath) (> (array/len @entity.unreadItems) 0)) (object/merge @item { badge: (array/len @entity.unreadItems) }) (if (> (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") 0) (object/merge @item { badge: (array/sum (array/filter @entity.navCounts (fn c (= @c.href @item.href))) "count") }) (if (and (!= @config.pageNotice.title "") (or (= @item.href @config.currentPath) (= @item.href @entity.layoutRoute))) (object/merge @item { badge: @config.pageNotice.title }) @item))))) (if (object/has @counted children) (object/merge @counted { children: (array/filter (object/get @counted children []) (fn child (or (= (array/len (object/get @child roles [])) 0) (array/includes (object/get @child roles []) @config.viewerRole)))) }) @counted))))
-            notificationClickEvent: @config.notificationClickEvent
-            notificationItemEvent: @config.notificationItemEvent
-            notificationPopover: @config.bellPopover
-            notificationDisplay: @config.bellLook
-            notifications: (if @config.showNotifications (array/concat @config.notifications @entity.unreadItems) null)
-            searchEvent: (if @config.showSearch @config.searchEvent null)
-            showThemeToggle: @config.showThemeToggle
-            sidebarContent: @config.sidebarTrait
-            headerActions: (if (and (= @config.headerTrait null) (= (array/len @config.headerTraits) 0)) null (array/concat (if (= @config.headerTrait null) [] [@config.headerTrait]) @config.headerTraits))
-            topBarActions: (array/concat (array/filter @config.topBarActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))) (if (> (array/len @config.languages) 1) [{ id: "language", label: (object/get (default (array/first (array/filter @config.languages (fn lang (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code "")))))) (default (array/first @config.languages) { code: "", label: "" })) label ""), icon: globe, variant: ghost, event: LANGUAGE_PICKED, options: (array/map @config.languages (fn lang { id: @lang.code, label: @lang.label, selected: (= @lang.code (if (validate/string @locale) @locale (object/get (default (array/first @config.languages) { code: "", label: "" }) code ""))) })) }] []))
-            onSignOut: "SIGN_OUT",
-            userMenuItems: (array/filter @config.userMenuItems (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            type: @config.layoutPattern
-            user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
-          }]
-        })
-      NavCountRowsLoaded -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
-      NavCountFailed -> composing
-        (emit NAV_COUNT_FAILED { message: (if (validate/required ?error) (str/concat "Couldn't count the menu item — " ?error) "Couldn't count the menu item") })
-      AppLayoutStateLoadFailed -> composing
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadLayout") " — " ?error) (i18n/t "couldntLoadLayout")))
       SEARCH_PICKED -> composing when (or (= @config.searchPath "") (= (str/trim (default ?value "")) ""))
         (emit LAYOUT_SEARCH { value: (default ?value "") })
       SEARCH_PICKED -> composing when (and (not (= @config.searchPath "")) (not (= (str/trim (default ?value "")) "")))
         (emit LAYOUT_SEARCH { value: (default ?value "") })
         (navigate (str/concat "/" (str/slice @config.searchPath 1) "/"(str/encode-uri-component (str/trim (default ?value "")))))
-      NOTIFY_PICKED -> composing when (= @config.notificationsPath "")
+      NOTIFY_PICKED -> composing
         (emit NOTIFY_CLICK { })
-      NOTIFY_PICKED -> composing when (!= @config.notificationsPath "")
-        (emit NOTIFY_CLICK { })
-        (navigate (str/concat "/" (str/slice @config.notificationsPath 1)))
+        (when (!= @config.notificationsPath "")
+          (navigate (str/concat "/" (str/slice @config.notificationsPath 1))))
       NOTIFY_ITEM_PICKED -> composing when (!= (default ?link "") "")
         (emit NOTIFY_CLICK { id: ?id })
         (navigate (str/concat "/" (str/slice ?link 1)))
-      NOTIFY_ITEM_PICKED -> composing when (and (= (default ?link "") "") (!= @config.notificationsPath ""))
+      NOTIFY_ITEM_PICKED -> composing when (= (default ?link "") "")
         (emit NOTIFY_CLICK { id: ?id })
-        (navigate (str/concat "/" (str/slice @config.notificationsPath 1)))
-      NOTIFY_ITEM_PICKED -> composing when (and (= (default ?link "") "") (= @config.notificationsPath ""))
-        (emit NOTIFY_CLICK { id: ?id })
+        (when (!= @config.notificationsPath "")
+          (navigate (str/concat "/" (str/slice @config.notificationsPath 1))))
       LANGUAGE_PICKED -> composing
+        (emit @config.languageChosenEvent { code: ?id })
         (locale/set ?id { emit: { success: LOCALE_BOUND, failure: LOCALE_REFUSED } })
-        (when (and @config.keepLanguage (validate/required @user.id))
-          (persist update @config.languageEntity (object/set { id: @user.id } @config.languageField ?id) { emit: { success: LANGUAGE_SAVED, failure: LANGUAGE_UNSAVED } }))
       LOCALE_BOUND -> composing
-        (emit LANGUAGE_CHOSEN { code: ?locale })
-      LANGUAGE_SAVED -> composing
-      LANGUAGE_UNSAVED -> composing
-        (notify error (default ?error ""))
-      LOCALE_RESTORED -> composing
       LOCALE_REFUSED -> composing
         (notify error (default ?error ""))
       SIGN_OUT -> composing
@@ -375,11 +209,6 @@ orbital AppLayoutOrbital {
     }
 
     emits {
-      NAV_COUNT_FAILED -> external {
-        message : string!
-      }
-        @description "Reading the records behind a counted nav item failed; the item keeps its last count."
-        @tier "internal"
       ASSISTANT_PAGE_CONTEXT -> external {
         context : string!
         label : string!
@@ -409,20 +238,6 @@ orbital AppLayoutOrbital {
         @description "A user interacted with a notification."
         @synonyms "click, tap, select"
         @tier "domain"
-      AppLayoutStateLoaded
-        @description "Signals the layout has finished loading and is ready."
-        @synonyms "ready, initialized, loaded"
-        @tier "internal"
-      AppLayoutStateLoadFailed
-        @description "Indicates failure to load the layout state."
-        @synonyms "error, failure, load failed"
-        @tier "internal"
-      NavCountRowsLoaded
-        @description "The rows behind the counted nav item were read."
-        @tier "internal"
-      NavCountFailed
-        @description "Reading the counted nav item's rows failed; the item keeps its last count."
-        @tier "internal"
     }
 
     listens {
@@ -431,15 +246,6 @@ orbital AppLayoutOrbital {
         @tier "internal"
       LOCALE_BOUND { locale : string! }
         @description "The picked locale is bound to the session."
-        @tier "internal"
-      LANGUAGE_SAVED { id : string }
-        @description "The picked language was kept on the viewer's own row."
-        @tier "internal"
-      LANGUAGE_UNSAVED { error : string, code : string }
-        @description "Keeping the picked language on the viewer's row failed."
-        @tier "internal"
-      LOCALE_RESTORED { locale : string! }
-        @description "The viewer's kept language is bound to the session again on a new visit."
         @tier "internal"
       LOCALE_REFUSED { error : string!, kind : string! }
         @description "The picked code is not one of the program's locales."
@@ -462,6 +268,7 @@ orbital AppLayoutOrbital {
         @description "A page reports how many are waiting behind one nav item (matched by its href); the item shows that number as its badge, none when it is zero."
         @synonyms "menu count, nav badge count, menu badge"
         @tier "presentation"
+      NavCounter.NAV_COUNTED -> NAV_COUNTED
       SEARCH_PICKED {
         value : string
       }
@@ -480,24 +287,6 @@ orbital AppLayoutOrbital {
       }
         @description "A row in the bell's list was picked; the layout opens its link, or notificationsPath when it has none."
         @synonyms "notification row picked, open notification"
-        @tier "internal"
-      AppLayoutStateLoadFailed {
-        error : string
-        code : string
-      }
-        @description "Indicates failure to load the layout state."
-        @synonyms "error, failure, load failed"
-        @tier "internal"
-      NavCountRowsLoaded {
-        data : [AppLayoutData]!
-      }
-        @description "The rows behind the counted nav item were read."
-        @tier "internal"
-      NavCountFailed {
-        error : string
-        code : string
-      }
-        @description "Reading the counted nav item's rows failed."
         @tier "internal"
     }
 
@@ -549,6 +338,10 @@ orbital AppLayoutOrbital {
         @description "Text shown under the viewer's name in the account menu in place of the email (for example the viewer's role and what it sees); empty shows the email."
         @synonyms "account menu subtitle, role label, persona caption"
         @tier "presentation"
+      languageChosenEvent : event = LANGUAGE_CHOSEN
+        @label "Language chosen event"
+        @description "The event the layout emits as the viewer picks a language; AppLayoutLanguageNotice, the layout's client sibling, hears it."
+        @tier "internal"
       signedOutEvent : event = SIGNED_OUT
         @label "Signed out event"
         @description "The event the layout emits as the viewer chooses Sign out; AppLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
@@ -596,26 +389,8 @@ orbital AppLayoutOrbital {
         @tier "presentation"
       languages : [AppLanguage] = []
         @label "Languages"
-        @description "The languages the app is in, the default first: with two or more, a globe dropdown in the top bar lists them all with the current one ticked; picking one switches this viewer's session to it (locale/set) and, when languageEntity is set, keeps it on the viewer's own row. The address does not change."
+        @description "The languages the app is in, the default first: with two or more, a globe dropdown in the top bar lists them all with the current one ticked; picking one switches this viewer's session to it (locale/set) and says so as LANGUAGE_CHOSEN; an app that mounts std-kept-language keeps it on the viewer's own row. The address does not change."
         @synonyms "language switch, locales, translations, change language, language dropdown"
-        @tier "presentation"
-      keepLanguage : boolean = false
-        @label "Keep a picked language on the viewer's row?"
-        @description "On: a pick from the top-bar dropdown updates only languageField on the viewer's own row of languageEntity (id = the signed-in viewer), the same field a profile form saves, so the next visit opens in it. Off: a pick changes this session only."
-        @synonyms "save language, remember language"
-        @tier "presentation"
-      languageEntity : entity = AppLayoutData
-        @label "Where is the viewer's language kept?"
-        @description "The entity whose row keeps the viewer's language, for example Person; used when keepLanguage is on."
-        @synonyms "language store, person language, save language"
-        @tier "presentation"
-      languageField : string = "language"
-        @label "Which field keeps the language?"
-        @description "The field on languageEntity's row that holds the viewer's locale code."
-        @tier "presentation"
-      viewerLanguage : string = ""
-        @label "The viewer's kept language"
-        @description "A locale code the viewer picked before (for example @user.language): each page binds it to the session when it opens, so the app comes back in that language. Empty: the address's locale applies until the viewer picks one."
         @tier "presentation"
       topBarActions : [ItemAction] = []
         @label "What shortcuts go in the top bar?"
@@ -709,54 +484,12 @@ orbital AppLayoutOrbital {
         @tier "internal"
       viewerRole : string = ""
         @label "Viewer's role"
-        @description "The signed-in viewer's role that allowedRoles and each nav item's / top-bar action's `roles` are checked against. While it is empty (identity not read yet) a page with allowedRoles shows a loading state, never the access-denied page. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only items with no `roles` show and a page with allowedRoles is denied."
+        @description "The signed-in viewer's role that each nav item's / top-bar action's `roles` is checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only items with no `roles` show. Who may open a page is stated on std-app-page-gate."
         @tier "policy"
-      allowedRoles : [string] = []
-        @label "Who may open this page?"
-        @description "Roles (matched against viewerRole) allowed to see this page's content. Empty = everyone; anyone else sees the access-denied state instead. Nav items and top-bar actions carry their own `roles` the same way."
-        @synonyms "access, permission, restrict, only for, roles allowed, who can see"
-        @tier "policy"
-      accessDeniedTitle : string = (i18n/t "accessDeniedTitle")
-        @label "Access-denied title"
-        @tier "presentation"
-      accessDeniedDescription : string = (i18n/t "accessDeniedDescription")
-        @label "Access-denied message"
-        @tier "presentation"
       theme : string = @currentTheme
         @label "Theme"
         @description "Data-theme attribute applied to the layout root (e.g. almadar-website-dark)."
         @tier "presentation"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
-      navCountHref : string = ""
-        @label "Which nav item shows a count?"
-        @description "The href of the nav item that carries a count read by the layout itself, on every page it frames; blank reads nothing. The count is the number of navCountEntity rows that match navCountField / navCountValue and are not the viewer's own (navCountOwnerField)."
-        @synonyms "menu count, nav badge source, counted menu item"
-        @tier "presentation"
-      navCountEntity : entity = AppLayoutData
-        @label "Which records are counted?"
-        @description "The entity whose rows the counted nav item adds up."
-        @tier "presentation"
-      navCountField : (field (@entity @config.navCountEntity))?
-        @label "Which records count: field"
-        @description "The field a row's value is checked on; a row counts only when it equals navCountValue. Blank checks nothing."
-        @synonyms "count filter field, badge condition"
-        @tier "presentation"
-      navCountValue : string = ""
-        @label "Which records count: value"
-        @description "The value navCountField must equal for a row to count (for example the status that means waiting)."
-        @tier "presentation"
-      navCountOwnerField : (field (@entity @config.navCountEntity))?
-        @label "Leave out the viewer's own records"
-        @description "The field that names who a row belongs to; a row whose field is the signed-in viewer's id does not count. Blank leaves nobody out."
-        @synonyms "exclude own, not mine"
-        @tier "presentation"
-      navCountMaxRows : number = 500
-        @label "Most rows counted"
-        @description "Most rows one count reads."
-        @tier "policy"
     }
   }
 
@@ -856,6 +589,83 @@ orbital AppLayoutOrbital {
     }
   }
 
+  entity AppLayoutNavData [runtime] {
+    id : string!
+  }
+
+  ;; A trait in the browser reads no rows, so the menu counter is this server sibling, listed on the pages that show it.
+  trait NavCounter -> AppLayoutNavData {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (= @config.navCountHref "")
+      INIT -> idle when (!= @config.navCountHref "")
+        (fetch @config.navCountEntity {
+          limit: @config.navCountMaxRows
+          filter: (and (or (= @config.navCountField null) (= (object/get @entity @config.navCountField) @config.navCountValue)) (or (= @config.navCountOwnerField null) (!= (object/get @entity @config.navCountOwnerField) @user.id)))
+          emit: { failure: NavCountFailed, success: NavCountRowsLoaded }
+        })
+      NavCountRowsLoaded -> idle
+        (emit NAV_COUNTED { href: @config.navCountHref, count: (array/len ?data) })
+      NavCountFailed -> idle
+        (emit NAV_COUNT_FAILED { message: (if (validate/required ?error) (str/concat "Couldn't count the menu item — " ?error) "Couldn't count the menu item") })
+    }
+
+    emits {
+      NAV_COUNTED -> external {
+        href : string!
+        count : number!
+      }
+        @description "How many rows wait behind the counted nav item, for the layout's badge."
+        @synonyms "menu count, nav badge count"
+        @tier "presentation"
+      NAV_COUNT_FAILED -> external {
+        message : string!
+      }
+        @description "Reading the records behind a counted nav item failed; the item keeps its last count."
+        @tier "internal"
+      NavCountRowsLoaded -> internal {
+        data : [AppLayoutNavData]!
+      }
+        @tier "internal"
+      NavCountFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      navCountHref : string = ""
+        @label "Which nav item shows a count?"
+        @description "The href of the nav item that carries a count; blank reads nothing. The count is the number of navCountEntity rows that match navCountField / navCountValue and are not the viewer's own (navCountOwnerField)."
+        @synonyms "menu count, nav badge source, counted menu item"
+        @tier "presentation"
+      navCountEntity : entity = AppLayoutNavData
+        @label "Which records are counted?"
+        @description "The entity whose rows the counted nav item adds up."
+        @tier "presentation"
+      navCountField : (field (@entity @config.navCountEntity))?
+        @label "Which records count: field"
+        @description "The field a row's value is checked on; a row counts only when it equals navCountValue. Blank checks nothing."
+        @synonyms "count filter field, badge condition"
+        @tier "presentation"
+      navCountValue : string = ""
+        @label "Which records count: value"
+        @description "The value navCountField must equal for a row to count (for example the status that means waiting)."
+        @tier "presentation"
+      navCountOwnerField : (field (@entity @config.navCountEntity))?
+        @label "Leave out the viewer's own records"
+        @description "The field that names who a row belongs to; a row whose field is the signed-in viewer's id does not count. Blank leaves nobody out."
+        @synonyms "exclude own, not mine"
+        @tier "presentation"
+      navCountMaxRows : number = 500
+        @label "Most rows counted"
+        @description "Most rows one count reads."
+        @tier "policy"
+    }
+  }
+
   entity AppLayoutSignOutData [runtime] {
     id : string!
   }
@@ -877,5 +687,31 @@ orbital AppLayoutOrbital {
     }
   }
 
-  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, AppLayoutSignOut [access: public]
+  entity AppLayoutLanguageNoticeData [runtime] {
+    id : string!
+  }
+
+  ;; Travels with the layout like AppLayoutSignOut: after a pick it says so when the app could not keep it.
+  trait AppLayoutLanguageNotice -> AppLayoutLanguageNoticeData [client] {
+    initial: idle
+
+    state idle {
+      LANGUAGE_PICK -> idle
+      LANGUAGE_LOST -> idle
+        (notify error ?error)
+    }
+
+    listens {
+      LANGUAGE_PICK { code : string! }
+        @description "The layout bound a picked language."
+        @tier "internal"
+      LANGUAGE_LOST { error : string! }
+        @description "The app's language keeper could not save it."
+        @tier "internal"
+      AppLayout.LANGUAGE_CHOSEN -> LANGUAGE_PICK
+      *.LANGUAGE_NOT_KEPT -> LANGUAGE_LOST
+    }
+  }
+
+  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, NavCounter, AppLayoutLanguageNotice, AppLayoutSignOut [access: public]
 }

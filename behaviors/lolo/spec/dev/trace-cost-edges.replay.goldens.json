@@ -81,6 +81,44 @@
         }
       ],
       "now": 1760531445678
+    },
+    {
+      "id": "a-batch-over-kept-rows-merges-each-row-once-and-counts-every-refused-hit",
+      "config": { "maxEdgesPerBehavior": 3 },
+      "steps": [
+        {
+          "trait": "OpEdges",
+          "event": "HOPS_FOLD",
+          "payload": {
+            "behavior": "game",
+            "at": "2025-10-15T12:30:45.678Z",
+            "side": "server",
+            "hops": [
+              { "seq": 1, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "Log", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 2, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "A", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 3, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "B", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 3000000, "outcome": "failed", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 4, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "C", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 5, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "A", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 6000000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } },
+              { "seq": 6, "op": { "kernel": 1, "n": 9 }, "boot": "b", "kind": "effect", "process": { "kind": "program", "ordinal": 0 }, "trait": "C", "event": "SAVED", "name": "persist", "tInNs": 1000000, "tOutNs": 1300000, "outcome": "ok", "replay": 0, "declaredBy": { "kind": "none" } }
+            ]
+          },
+          "entity": { "id": "e", "rows": { "game|Log|store|persist": { "key": "game|Log|store|persist", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 1000, "worstNs": 1000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0, "since": "2025-01-01T00:00:00.000Z" }, "chat|Log|store|persist": { "key": "chat|Log|store|persist", "side": "server", "behavior": "chat", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 1000, "worstNs": 1000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0, "since": "2025-01-01T00:00:00.000Z" } }, "pend": {}, "order": [], "dropped": 1 },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dropped": 3,
+              "rows": {
+                "game|Log|store|persist": { "key": "game|Log|store|persist", "side": "server", "behavior": "game", "from": "Log", "to": "store", "kind": "persist", "count": 2, "totalNs": 301000, "worstNs": 300000, "buckets": [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0, "since": "2025-01-01T00:00:00.000Z" },
+                "chat|Log|store|persist": { "key": "chat|Log|store|persist", "side": "server", "behavior": "chat", "from": "Log", "to": "store", "kind": "persist", "count": 1, "totalNs": 1000, "worstNs": 1000, "buckets": [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0, "since": "2025-01-01T00:00:00.000Z" },
+                "game|A|store|persist": { "key": "game|A|store|persist", "side": "server", "behavior": "game", "from": "A", "to": "store", "kind": "persist", "count": 2, "totalNs": 5300000, "worstNs": 5000000, "buckets": [1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 0, "since": "2025-10-15T12:30:45.678Z" },
+                "game|B|store|persist": { "key": "game|B|store|persist", "side": "server", "behavior": "game", "from": "B", "to": "store", "kind": "persist", "count": 1, "totalNs": 2000000, "worstNs": 2000000, "buckets": [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 1, "since": "2025-10-15T12:30:45.678Z" },
+                "game|step|effects|kernel-stage": { "key": "game|step|effects|kernel-stage", "side": "server", "behavior": "game", "from": "step", "to": "effects", "kind": "kernel-stage", "count": 6, "totalNs": 8200000, "worstNs": 5000000, "buckets": [4, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "failed": 1, "since": "2025-10-15T12:30:45.678Z" }
+              }
+            }
+          }
+        }
+      ],
+      "now": 1760531445678
     }
   ]
 }

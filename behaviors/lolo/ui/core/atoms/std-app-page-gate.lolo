@@ -1,0 +1,62 @@
+;; std-app-page-gate
+;; @synonyms "access denied, no access, role gate, page lock, only for, restricted page"
+;; @capabilities "show a page's content only to the roles that may open it"
+app std-app-page-gate [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-app-page-gate — shows a page's content to the roles that may open it and a lock to anyone else. It runs on the server and sits in a layout's content area (std-app-layout contentTrait), so the menu around it is drawn at once while the server decides. It decides what is drawn; who may read the rows is each entity's @read."
+]
+
+orbital AppPageGateOrbital {
+  entity AppPageGateData [runtime] {
+    id : string!
+  }
+
+  trait AppPageGate -> @rebindable AppPageGateData {
+    initial: composing
+
+    state composing {
+      INIT -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
+        (render-ui main {
+          type: box
+          className: "contents"
+          children: [@config.contentTrait]
+        })
+      INIT -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+        (render-ui main {
+          type: box
+          className: "contents"
+          children: [(if (validate/required @config.viewerRole) {
+            description: @config.accessDeniedDescription
+            icon: lock
+            title: @config.accessDeniedTitle
+            type: empty-state
+          } { type: loading-state })]
+        })
+    }
+
+    config {
+      contentTrait : trait?
+        @label "Content trait"
+        @description "Trait rendered inside the app layout content area"
+        @tier "presentation"
+      viewerRole : string = @user.role
+        @label "Viewer's role"
+        @description "The signed-in viewer's role that allowedRoles is checked against. While it is empty (identity not read yet) a page with allowedRoles shows a loading state, never the access-denied page."
+        @tier "policy"
+      allowedRoles : [string] = []
+        @label "Who may open this page?"
+        @description "Roles (matched against viewerRole) allowed to see this page's content. Empty = everyone; anyone else sees the access-denied state instead. Nav items and top-bar actions carry their own `roles` the same way."
+        @synonyms "access, permission, restrict, only for, roles allowed, who can see"
+        @tier "policy"
+      accessDeniedTitle : string = (i18n/t "accessDeniedTitle")
+        @label "Access-denied title"
+        @tier "presentation"
+      accessDeniedDescription : string = (i18n/t "accessDeniedDescription")
+        @label "Access-denied message"
+        @tier "presentation"
+    }
+  }
+
+  page "/app-page-gate" as AppPageGatePage -> AppPageGate [access: public]
+}

@@ -1,0 +1,225 @@
+{
+  "atom": "../ui/core/atoms/std-app-layout.lolo",
+  "trait": "NavCounter",
+  "cases": [
+    {
+      "id": "a nav count source reads its entity when the counter mounts",
+      "note": "the counter reads the rows navCountHref names; a layout in the browser reads none",
+      "config": {
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread",
+        "navCountField": "status",
+        "navCountValue": "submitted",
+        "navCountOwnerField": "requestedBy"
+      },
+      "steps": [
+        {
+          "trait": "NavCounter",
+          "from": "idle",
+          "event": "INIT",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg1": {
+                  "limit": 500,
+                  "filter": [
+                    "and",
+                    [
+                      "or",
+                      [
+                        "=",
+                        "status",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "status"
+                        ],
+                        "submitted"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "requestedBy",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "requestedBy"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "emit": {
+                    "failure": "NavCountFailed",
+                    "success": "NavCountRowsLoaded"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a counter with no nav count source reads nothing",
+      "steps": [
+        {
+          "trait": "NavCounter",
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "the counter tells the layout how many rows it read",
+      "note": "the read already left out rows that are not submitted and the viewer's own (see the mount case), so its two rows are the count",
+      "config": {
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread",
+        "navCountField": "status",
+        "navCountValue": "submitted",
+        "navCountOwnerField": "requestedBy"
+      },
+      "steps": [
+        {
+          "trait": "NavCounter",
+          "from": "idle",
+          "event": "NavCountRowsLoaded",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "a1",
+                "status": "submitted",
+                "requestedBy": "u2"
+              },
+              {
+                "id": "a4",
+                "status": "submitted",
+                "requestedBy": "u3"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "project_manager"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NAV_COUNTED",
+                "payload": {
+                  "href": "/approvals",
+                  "count": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a failed count is announced and tells the layout nothing",
+      "steps": [
+        {
+          "trait": "NavCounter",
+          "from": "idle",
+          "event": "NavCountFailed",
+          "payload": {
+            "error": "x"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NAV_COUNT_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "NAV_COUNTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a nav count source with no field or owner named counts every row it read",
+      "config": {
+        "navCountHref": "/approvals",
+        "navCountEntity": "AppLayoutUnread"
+      },
+      "steps": [
+        {
+          "trait": "NavCounter",
+          "from": "idle",
+          "event": "NavCountRowsLoaded",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "a1"
+              },
+              {
+                "id": "a2"
+              },
+              {
+                "id": "a3"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "NAV_COUNTED",
+                "payload": {
+                  "href": "/approvals",
+                  "count": 3
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

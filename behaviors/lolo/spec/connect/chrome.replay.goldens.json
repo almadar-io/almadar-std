@@ -11320,6 +11320,511 @@
           "from": "busy"
         }
       ]
+    },
+  {
+   "id": "stop-with-a-discard-directory-removes-it-until-it-is-absent-then-answers-stopped",
+   "note": "the daemon answers stopped when TERM is sent, not when Chrome has ended: a removal that worked is asked for again, and only an absent folder ends the stop",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    },
+    "discardProfileDir": {
+     "anchor": "cwd",
+     "path": "profile"
     }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_DAEMON_STOPPED",
+     "payload": {
+      "pid": 4242
+     },
+     "from": "stopping",
+     "entity": {
+      "id": "t",
+      "sessionId": "S",
+      "targetId": "T",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "stage": "daemon-stop"
+     },
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 1
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_KEPT",
+     "payload": {
+      "error": "Directory not empty",
+      "kind": "other"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 2
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_REMOVED",
+     "payload": {},
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 3
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_KEPT",
+     "payload": {
+      "error": "No such file or directory",
+      "kind": "not-found"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       {
+        "event": "CHROME_STOPPED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stop-gives-up-on-a-discard-directory-that-stays-and-says-so",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    },
+    "discardProfileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "discardTriesMax": 2
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_DAEMON_STOPPED",
+     "payload": {
+      "pid": 4242
+     },
+     "from": "stopping",
+     "entity": {
+      "id": "t",
+      "sessionId": "S",
+      "targetId": "T",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "stage": "daemon-stop"
+     },
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 1
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_KEPT",
+     "payload": {
+      "error": "denied",
+      "kind": "permission"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 2
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_KEPT",
+     "payload": {
+      "error": "denied",
+      "kind": "permission"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       {
+        "event": "CHROME_FAILED",
+        "payload": {
+         "code": "profile-kept",
+         "message": "denied"
+        }
+       },
+       {
+        "event": "CHROME_STOPPED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-stop-keeps-the-profile-of-a-reused-browser-it-does-not-close",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    },
+    "discardProfileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_DAEMON_FAILED",
+     "payload": {
+      "code": "daemon_idle",
+      "message": "not started by this program"
+     },
+     "from": "stopping",
+     "entity": {
+      "id": "t",
+      "sessionId": "S",
+      "targetId": "T",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "stage": "daemon-stop",
+      "reused": true
+     },
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       {
+        "event": "CHROME_STOPPED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stop-with-close-reused-discards-the-profile-of-the-browser-it-closed",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    },
+    "discardProfileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "closeReused": true
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_DAEMON_FAILED",
+     "payload": {
+      "code": "daemon_idle",
+      "message": "not started by this program"
+     },
+     "from": "stopping",
+     "entity": {
+      "id": "t",
+      "sessionId": "S",
+      "targetId": "T",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "stage": "daemon-stop",
+      "reused": true
+     },
+     "expect": {
+      "state": "stopping",
+      "emits": [
+       {
+        "event": "CHROME_TIMER_ARM",
+        "payload": {
+         "key": "discard",
+         "delayMs": 300
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_TIMER_DUE",
+     "payload": {
+      "key": "discard"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopping",
+      "effects": [
+       {
+        "type": "os/rmdir"
+       }
+      ],
+      "entity": {
+       "discardTries": 1
+      }
+     }
+    },
+    {
+     "event": "CHROME_PROFILE_KEPT",
+     "payload": {
+      "error": "No such file or directory",
+      "kind": "not-found"
+     },
+     "from": "stopping",
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       {
+        "event": "CHROME_STOPPED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-stop-without-a-discard-directory-removes-nothing",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_DAEMON_STOPPED",
+     "payload": {
+      "pid": 4242
+     },
+     "from": "stopping",
+     "entity": {
+      "id": "t",
+      "sessionId": "S",
+      "targetId": "T",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "stage": "daemon-stop"
+     },
+     "expect": {
+      "state": "stopped",
+      "emits": [
+       {
+        "event": "CHROME_STOPPED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
   ]
 }

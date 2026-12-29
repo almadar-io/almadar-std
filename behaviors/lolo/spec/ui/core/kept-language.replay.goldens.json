@@ -1,0 +1,133 @@
+{
+  "atom": "../ui/core/atoms/std-kept-language.lolo",
+  "trait": "KeptLanguage",
+  "cases": [
+    {
+      "id": "the language keeper writes a chosen language on the viewer row",
+      "note": "the replay store holds no row u1, so the update answers not-found; the error proves it targets the signed-in viewer",
+      "steps": [
+        {
+          "trait": "KeptLanguage",
+          "from": "ready",
+          "event": "KEEP_LANGUAGE",
+          "payload": {
+            "code": "sl"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "when",
+                "status": "failed",
+                "nested": [
+                  {
+                    "type": "persist",
+                    "arg0": "update",
+                    "arg1": "KeptLanguageData",
+                    "status": "failed",
+                    "error": "KeptLanguageData u1 not found"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the language keeper writes nothing for a signed-out visitor",
+      "steps": [
+        {
+          "trait": "KeptLanguage",
+          "from": "ready",
+          "event": "KEEP_LANGUAGE",
+          "payload": {
+            "code": "sl"
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "when",
+                "status": "skipped",
+                "nested": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a language that could not be kept is told to the page",
+      "steps": [
+        {
+          "trait": "KeptLanguage",
+          "from": "ready",
+          "event": "LANGUAGE_UNSAVED",
+          "payload": {
+            "error": "no row",
+            "code": "not-found"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LANGUAGE_NOT_KEPT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a kept language is bound again when a page opens",
+      "config": {
+        "viewerLanguage": "sl"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PAGE_OPENED",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "locale/set"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no kept language a page opens as its address says",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PAGE_OPENED",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "when",
+                "status": "skipped",
+                "nested": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

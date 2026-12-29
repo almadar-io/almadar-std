@@ -1,0 +1,85 @@
+;; std-kept-language
+;; @description keeps the language a signed-in person picks in any page layout on that person's own row, so the next visit opens in it
+app std-kept-language [
+  version: "1.0.0"
+  description: "std-kept-language — keeps the language a signed-in person picks in any page layout (std-app-layout LANGUAGE_CHOSEN) on that person's own row. An app mounts it once on its start page (page boot) and names the entity and the field; it runs as each viewer. A save that fails is announced as LANGUAGE_NOT_KEPT and the layout on screen says so."
+]
+
+orbital KeptLanguageOrbital {
+  entity KeptLanguageData [runtime] {
+    id : string!
+  }
+
+  ;; Mounted once by an app (page boot): keeps the language a person picks in any layout on that person's own row.
+  trait KeptLanguage -> KeptLanguageData {
+    initial: ready
+
+    state ready {
+      PAGE_OPENED -> ready
+        (when (validate/required @config.viewerLanguage)
+          (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
+      LOCALE_RESTORED -> ready
+      LOCALE_REFUSED -> ready
+        (emit LANGUAGE_NOT_KEPT { error: (default ?error "") })
+      KEEP_LANGUAGE -> ready
+        (when (!= @user.role "anonymous")
+          (persist update @config.languageEntity (object/set { id: @user.id } @config.languageField ?code) { emit: { success: LANGUAGE_SAVED, failure: LANGUAGE_UNSAVED } }))
+      LANGUAGE_SAVED -> ready
+      LANGUAGE_UNSAVED -> ready
+        (emit LANGUAGE_NOT_KEPT { error: (default ?error "") })
+    }
+
+    emits {
+      LANGUAGE_NOT_KEPT -> external {
+        error : string!
+      }
+        @description "The picked language could not be kept on the viewer's row; the layout on screen says so."
+        @tier "internal"
+    }
+
+    listens {
+      KEEP_LANGUAGE { code : string! }
+        @description "The layout bound a picked language; it is kept on the viewer's own row."
+        @tier "internal"
+      LANGUAGE_SAVED { id : string }
+        @description "The picked language was kept on the viewer's own row."
+        @tier "internal"
+      LANGUAGE_UNSAVED { error : string, code : string }
+        @description "Keeping the picked language on the viewer's row failed."
+        @tier "internal"
+      PAGE_OPENED { }
+        @description "A page opened: the kept language is bound to the session unless one is bound already."
+        @tier "internal"
+      LOCALE_RESTORED { locale : string! }
+        @description "The kept language is bound to the session again."
+        @tier "internal"
+      LOCALE_REFUSED { error : string!, kind : string! }
+        @description "The kept code is not one of the program's locales."
+        @tier "internal"
+      $MOUNT -> PAGE_OPENED
+      *.LANGUAGE_CHOSEN -> KEEP_LANGUAGE
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = viewer
+        @label "Who does it run as?"
+        @description "viewer: each signed-in person's own instance writes that person's own row."
+        @tier "policy"
+      viewerLanguage : string = ""
+        @label "The viewer's kept language"
+        @description "The locale code on the viewer's own row (for example @user.language): each page that opens binds it to the session, so the app comes back in that language. Empty: the address's locale applies until the viewer picks one."
+        @tier "presentation"
+      languageEntity : entity = KeptLanguageData
+        @label "Where is the viewer's language kept?"
+        @description "The entity whose row keeps the viewer's language, for example Person."
+        @synonyms "language store, person language, save language, remember language"
+        @tier "presentation"
+      languageField : string = "language"
+        @label "Which field keeps the language?"
+        @description "The field on languageEntity's row that holds the viewer's locale code."
+        @tier "presentation"
+    }
+  }
+
+  page boot as KeptLanguageStart -> KeptLanguage
+}

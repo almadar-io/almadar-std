@@ -99,6 +99,7 @@ orbital ChromeOrbital {
     shotBox : PageRect @description "The element rectangle relative to the clip origin." = { x: 0, y: 0, width: 0, height: 0 }
     reused : boolean @description "The browser was already listening on the port when started." = false
     held : ChromeHeld? @description "The page request that started the browser (startOnNavigate), run once it is ready."
+    discardTries : number @description "How many removals of discardProfileDir the stop in flight has asked for." = 0
   }
 
   entity ChromeCall [runtime] {
@@ -1015,13 +1016,37 @@ orbital ChromeOrbital {
       CHROME_DISCONNECTED -> stopping
         (set @entity.stage "daemon-stop")
         (emit DAEMON_STOP { })
-      CHROME_DAEMON_STOPPED -> stopped
+      CHROME_DAEMON_STOPPED -> stopped when (= @config.discardProfileDir.path "")
         (set @entity.sessionId "")
         (set @entity.reused false)
         (emit CHROME_STOPPED { })
-      CHROME_DAEMON_FAILED -> stopped
+      CHROME_DAEMON_STOPPED -> stopping when (!= @config.discardProfileDir.path "")
+        (set @entity.stage "discard")
+        (set @entity.discardTries 0)
+        (emit CHROME_TIMER_ARM { key: "discard" delayMs: @config.discardWaitMs })
+      CHROME_DAEMON_FAILED -> stopped when (or (= @config.discardProfileDir.path "") (not (and @config.closeReused @entity.reused)))
         (set @entity.sessionId "")
         (set @entity.reused false)
+        (emit CHROME_STOPPED { })
+      CHROME_DAEMON_FAILED -> stopping when (and (!= @config.discardProfileDir.path "") @config.closeReused @entity.reused)
+        (set @entity.stage "discard")
+        (set @entity.discardTries 0)
+        (emit CHROME_TIMER_ARM { key: "discard" delayMs: @config.discardWaitMs })
+      CHROME_TIMER_DUE -> stopping when (and (!= @config.discardProfileDir.path "") (= @payload.key "discard") (= @entity.stage "discard"))
+        (set @entity.discardTries (+ @entity.discardTries 1))
+        (os/rmdir @config.discardProfileDir true { emit: { success: CHROME_PROFILE_REMOVED, failure: CHROME_PROFILE_KEPT } })
+      CHROME_PROFILE_REMOVED -> stopping
+        (emit CHROME_TIMER_ARM { key: "discard" delayMs: @config.discardWaitMs })
+      CHROME_PROFILE_KEPT -> stopped when (= @payload.kind "not-found")
+        (set @entity.sessionId "")
+        (set @entity.reused false)
+        (emit CHROME_STOPPED { })
+      CHROME_PROFILE_KEPT -> stopping when (and (!= @payload.kind "not-found") (< @entity.discardTries @config.discardTriesMax))
+        (emit CHROME_TIMER_ARM { key: "discard" delayMs: @config.discardWaitMs })
+      CHROME_PROFILE_KEPT -> stopped when (and (!= @payload.kind "not-found") (>= @entity.discardTries @config.discardTriesMax))
+        (set @entity.sessionId "")
+        (set @entity.reused false)
+        (emit CHROME_FAILED { code: "profile-kept" message: (default @payload.error "") })
         (emit CHROME_STOPPED { })
     }
 
@@ -1213,6 +1238,15 @@ orbital ChromeOrbital {
       CHROME_UNLOCKED -> internal { }
         @description "Internal: the profile's stale SingletonLock was removed, or there was none (a lock left by a Chrome that died, say in a replaced container, makes the next launch refuse the profile)."
         @tier "internal"
+      CHROME_PROFILE_REMOVED -> internal { }
+        @description "Internal: os/rmdir removed the profile folder; it is asked for again until it is found absent, since a browser still closing can write it back."
+        @tier "internal"
+      CHROME_PROFILE_KEPT -> internal {
+        error : string
+        kind : string
+      }
+        @description "Internal: os/rmdir removed nothing: the folder is absent (kind not-found), or the browser still closing writes in it."
+        @tier "internal"
       CHROME_FILE_READ -> internal {
         value : { data : bytes! }!
       }
@@ -1296,6 +1330,18 @@ orbital ChromeOrbital {
         @label "Profile lock file"
         @description "The anchored path of the profile's SingletonLock (profileDir/SingletonLock), removed before launch: a lock left by a Chrome that died (a replaced container, a crash) makes the next launch refuse the profile. An empty path removes nothing."
         @tier "domain"
+      discardProfileDir : ChromePath = { anchor: "cwd", path: "" }
+        @label "Profile directory to discard"
+        @description "The anchored directory CHROME_STOP removes, with everything in it, once the browser has ended; CHROME_STOPPED is answered when it is gone. Name profileDir here for a run that needs no profile afterwards, such as an end-to-end run. An empty path removes nothing, which a program that keeps a person signed in between runs needs. It is its own knob because an os/ target must be static for the grant check; the composer grants fs remove on it. A browser this atom neither started nor closed keeps its profile, and so does one whose connection was lost."
+        @tier "policy"
+      discardWaitMs : number = 300
+        @label "Discard interval (ms)"
+        @description "How long CHROME_STOP waits before each removal of discardProfileDir, so a browser still closing can finish writing."
+        @tier "infra"
+      discardTriesMax : number = 20
+        @label "Discard attempts"
+        @description "How many removals CHROME_STOP asks for before it gives up and answers CHROME_FAILED profile-kept, then CHROME_STOPPED."
+        @tier "infra"
       keyNavigationWaitMs : number = 1500
         @label "Key navigation wait (ms)"
         @description "After a key whose row in the keys table has nav true (Enter, Space), how long PAGE_KEY waits for a main-frame navigation to begin before answering PAGE_KEY_SENT; when one began it waits for its load event, up to navigationTimeoutMs."

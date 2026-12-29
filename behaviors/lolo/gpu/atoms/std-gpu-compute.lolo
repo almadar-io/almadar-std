@@ -1,7 +1,7 @@
 app std-gpu-compute [
   version: "1.0.0",
   gpu: { "device:16777216": [open, compute, readback] },
-  description: "One compute job on a GPU device, owning the whole device lifecycle. GPU_OPEN opens the device; GPU_RUN creates two input buffers and writes a and b into them, creates the output buffer sized to input a, builds the shader, pipeline and bind group from config, then submits one job that runs the compute dispatch and reads the output buffer back, and emits GPU_RESULT with the bytes. After that job GPU_STEP runs again on the buffers in place: one job that, for each params blob in order, writes it at the start of input b and runs the dispatch, then reads the output buffer back and emits GPU_RESULT (with readback off it reads nothing and emits GPU_STEPPED with the output buffer, which a canvas draws where it lies; a GPU_PLAY may still ask for one piece of it, which comes along), so a simulation keeps its state on the device between steps and a multi-pass step selects its pass from b; GPU_CLOSE releases every handle and closes the device. Every failure lands in failed carrying the kernel's error and kind and emits GPU_ERROR; GPU_CLOSE from failed releases what exists. The WGSL, entry point, workgroup counts and buffer usages are config; the default program adds two f32 vectors. Every gpu call is keyed, so a host that answers it later (a browser client) can bring its outcome back. The grant caps the device at 16 MiB; a call site that needs more grants its own cap."
+  description: "One compute job on a GPU device, owning the whole device lifecycle. GPU_OPEN opens the device; GPU_RUN creates two input buffers and writes a and b into them, creates the output buffer sized to input a, builds the shader, pipeline and bind group from config, then submits one job that runs the compute dispatch and reads the output buffer back, and emits GPU_RESULT with the bytes. After that job GPU_STEP runs again on the buffers in place: one job that, for each params blob in order, writes it at the start of input b and runs the dispatch, then reads the output buffer back and emits GPU_RESULT (with readback off it reads nothing and emits GPU_STEPPED with the output buffer, which a canvas draws where it lies; a GPU_STEP or GPU_PLAY may still ask for one piece of it, which comes along), so a simulation keeps its state on the device between steps and a multi-pass step selects its pass from b; GPU_CLOSE releases every handle and closes the device. Every failure lands in failed carrying the kernel's error and kind and emits GPU_ERROR; GPU_CLOSE from failed releases what exists. The WGSL, entry point, workgroup counts and buffer usages are config; the default program adds two f32 vectors. Every gpu call is keyed, so a host that answers it later (a browser client) can bring its outcome back. The grant caps the device at 16 MiB; a call site that needs more grants its own cap."
 ]
 
 type GpuPiece = { offset : int!, length : int! }
@@ -245,7 +245,7 @@ orbital GpuComputeOrbital {
       GPU_RUN -> done
         (emit GPU_ERROR { error: "close the job before running another", kind: "invalid" })
       GPU_STEP -> stepping when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bindGroup null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
-        (gpu/submit @entity.device (array/concat (array/flatten (array/map @payload.params (fn p [{ write: { buffer: @entity.bufB, data: @p } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@entity.bindGroup], dispatch: @config.workgroups } }]))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] [])) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+        (gpu/submit @entity.device (array/concat (array/flatten (array/map @payload.params (fn p [{ write: { buffer: @entity.bufB, data: @p } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@entity.bindGroup], dispatch: @config.workgroups } }]))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] (if (= @payload.read null) [] [{ read: { buffer: @entity.bufOut, offset: (default @payload.read.offset 0), length: (default @payload.read.length 0) } }]))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
       GPU_STEP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bindGroup null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
         (set @entity.errorText "the job holds no device, pipeline, bind group or buffers")
         (set @entity.errorKind "closed")
@@ -348,7 +348,7 @@ orbital GpuComputeOrbital {
       GPU_RESULT -> external { data : bytes! }
         @description "The output buffer's bytes after the dispatch (GPU_RUN) or after a step's dispatches (GPU_STEP), read back in the same job."
       GPU_STEPPED -> external { buffer : GpuBuffer!, data : bytes? }
-        @description "With readback off: the job or a step finished on the queue; buffer is the output buffer where it lies, for a drawable to draw without a readback (EXEC-GPU-7). data is the piece the GPU_PLAY asked for; absent when it asked for none."
+        @description "With readback off: the job or a step finished on the queue; buffer is the output buffer where it lies, for a drawable to draw without a readback (EXEC-GPU-7). data is the piece the GPU_STEP or GPU_PLAY asked for; absent when it asked for none."
       GPU_CLOSED -> external {}
         @description "Every handle was released and the device closed."
       GPU_ERROR -> external { error : string! kind : string! }
@@ -390,8 +390,8 @@ orbital GpuComputeOrbital {
         @description "Open the device."
       GPU_RUN { a : bytes! b : bytes! size : int? sizeB : int? }
         @description "Run the job on a and b; the default program adds them and wants both the same length. size makes input a that many bytes long whatever a holds: a new buffer is all zeros, so a program whose input a starts empty states its size and sends no bytes. sizeB does the same for input b: a program that works in b past what it sends states how much room it needs, or its writes there are lost without an error."
-      GPU_STEP { params : [bytes]! }
-        @description "After GPU_RUN: one job that, for each params blob in order, writes it at offset 0 of input b and runs the dispatch, then reads the output back; the buffers keep their contents between steps."
+      GPU_STEP { params : [bytes]! read : GpuPiece? }
+        @description "After GPU_RUN: one job that, for each params blob in order, writes it at offset 0 of input b and runs the dispatch, then reads the output back; the buffers keep their contents between steps. With readback off, read asks for a piece of the output as GPU_PLAY does."
       GPU_PLAY { data : bytes! order : [int]! read : GpuPiece? }
         @description "After GPU_RUN with commands: one job that writes data at offset 0 of input b (nothing when it is empty) and runs the dispatch once for every number in order, each time with that entry of commands at binding 3; then as GPU_STEP. The commands lie on the device, so a long order costs no copies. With readback off, read asks for length bytes of the output from offset on, both multiples of 4; they come with GPU_STEPPED."
       GPU_CLOSE {}
