@@ -25,6 +25,7 @@ orbital MeshLayersOrbital {
     hide : number = 0
     fade : number = 0
     deepest : number = 0
+    still : boolean = false
     total : number @description "Welded points of all layers." = 0
     phase : number @description "0 loaded, 1 prepared, 2 measured, 3 untangling, 4 reading the answer." = 0
     stage : number @description "The layer being fitted under those over it; from the outermost inwards." = 0
@@ -48,6 +49,7 @@ orbital MeshLayersOrbital {
         (set @entity.hide ?hide)
         (set @entity.fade (default ?fade 0.06))
         (set @entity.deepest (default ?deepest 0.03))
+        (set @entity.still (default ?still false))
         (set @entity.phase 0)
         (set @entity.rounds 0)
         (set @entity.before 0)
@@ -108,7 +110,7 @@ orbital MeshLayersOrbital {
               (let ((words : [number] (array/concat @head (array/concat @pts (array/concat @tris (array/concat @table (array/concat @open (array/concat @bp (array/concat @bn (array/concat @b.triangles @edges))))))))))
                 (emit LY_RUN {
                   a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
-                  b: (bytes/concat (array/map [1, 0, 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  b: (bytes/concat (array/map [1, 0, 0, (if @entity.still 1 0)] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
                   size: (math/round (math/max (* 4 (array/len @words)) (* 4 (+ 4 (* 3 @entity.total) (/ (array/len @tris) 3))))),
                   sizeB: (math/round (* 4 (+ 16 (* 27 @entity.total)))) })))))
       LY_RESULT -> idle when (= @entity.phase 0)
@@ -214,7 +216,8 @@ orbital MeshLayersOrbital {
         reach : number! @description "How far to either side a point looks for the layer over it.",
         hide : number! @description "How far from an outer layer's open edge a triangle must lie to be hidden.",
         fade : number? @description "Over what way along a garment a shift of its pulled places fades out; 0.06 m when not given.",
-        deepest : number? @description "The deepest crossing this removes; a deeper one is refused. 0.03 m when not given."
+        deepest : number? @description "The deepest crossing this removes; a deeper one is refused. 0.03 m when not given.",
+        still : boolean? @description "The outermost layer stays exactly as made and nothing is pushed out: whatever an outer layer covers more than hide from its openings is hidden wherever it stands, only the strip within hide of an opening is brought inward under it, and only there is a crossing counted or refused."
       }
         @description "Untangle these garments worn together."
         @synonyms "layer clothes, stop trousers poking through a tunic, combine garments"
@@ -239,6 +242,7 @@ orbital MeshLayersOrbital {
 // mesh layers: B word 0 names the pass, word 1 the first item of a chunk, word 2 the layer being fitted, word 4 counts points and edge middles outside their cover in a round, word 5 the points outside
 // A: 20 head words, then garment points, garment triangles, 4 words a layer, open points with their layer, body points, body normals, body triangles, garment edges with their layer; coordinates are whole millionths above 1000000000
 // B from word 16: 27 words a point (24 the shift along the direction, 25 the most push and 26 the most pull ever asked, both from where the point was made): 0 place, 3 direction, 6 body normal, 9 height over the skin, 10 push asked, 11 pull asked, 12 push, 13 pull, 14 sums (4), 18 deep, 19 not all round deep, 20 own normal, 23 a layer has covered it; 12 and 13 are packed: the shift here in whole micrometres above, 65535 less the way from its source in parts of fade below. In the scrap passes 14 label, 15 area in square millimetres, 16 next to a hidden triangle, 17 the scrap touches one
+// B word 3: 1 when the outermost stays still
 // B word 6: the deepest crossing left, in hundredths of a millimetre above, inner and outer layer below; word 7 the scraps
 // O: the count, the scraps, the deepest crossing, a spare word, then three words a point, then one a garment triangle: 1 hidden, 2 cut, 3 scrap
 @group(0) @binding(0) var<storage, read> A : array<u32>;
@@ -343,7 +347,7 @@ fn spread(e : u32) {
 fn heightNow(i : u32) -> f32 { return G(i, 9u) + G(i, 24u) * dot(V(i, 3u), V(i, 6u)); }
 fn castOne(i : u32) {
   let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let k = layerOf(i); let s = G(i, 24u);
-  if (k < atomicLoad(&B[2])) { return; }
+  if (k < atomicLoad(&B[2]) || (still() && k + 1u >= nlay())) { return; }
   // the shift along d at which the point would stand half a gap over the skin
   var least = (gap() * 0.5 - h) / max(dot(d, V(i, 6u)), 0.3);
   // a point a layer under it has pushed out has no room below
@@ -353,14 +357,14 @@ fn castOne(i : u32) {
   let c = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
   if (!c.hit) { return; }
   atomicStore(&B[at(i, 23u)], 1u);
-  if (c.t < -deepest()) { return; }
+  if (c.t < -deepest() || (still() && !seen(p, c.tri))) { return; }
   if (c.t < -0.000001) { atomicAdd(&B[4u], 1u); }
   let want = c.t - gap();
   if (want >= -0.000001) { return; }
   let go = max(want, least);
   if (go < 0.0) { atomicMax(&B[at(i, 11u)], um(-(s + go))); }
   let missing = go - want;
-  if (missing > 0.000001) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
+  if (missing > 0.000001 && !still()) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
 }
 // the middle of an edge asks of both its ends
 fn middle(e : u32) {
@@ -368,7 +372,7 @@ fn middle(e : u32) {
   if (k < atomicLoad(&B[2]) || k + 1u >= nlay()) { return; }
   let p = (V(a, 0u) + V(b, 0u)) * 0.5; let d = unit(V(a, 3u) + V(b, 3u)); let h = (heightNow(a) + heightNow(b)) * 0.5;
   let c = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
-  if (!c.hit || c.t < -deepest()) { return; }
+  if (!c.hit || c.t < -deepest() || (still() && !seen(p, c.tri))) { return; }
   if (c.t < -0.000001) { atomicAdd(&B[4u], 1u); }
   let want = c.t - gap();
   if (want >= -0.000001) { return; }
@@ -377,12 +381,18 @@ fn middle(e : u32) {
   let go = max(want, least);
   if (go < 0.0) { atomicMax(&B[at(a, 11u)], um(-(G(a, 24u) + go))); atomicMax(&B[at(b, 11u)], um(-(G(b, 24u) + go))); }
   let missing = go - want;
-  if (missing > 0.000001) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
+  if (missing > 0.000001 && !still()) { for (var n = 0u; n < 3u; n = n + 1u) { let j = tv(c.tri, n); atomicMax(&B[at(j, 10u)], um(G(j, 24u) + missing)); } }
 }
 // whether the place lies within hide of an open edge of the layer
 fn atOpen(p : vec3<f32>, j : u32) -> bool {
   for (var o = 0u; o < A[12]; o = o + 1u) { if (A[A[11] + 2u * o + 1u] == j && distance(p, V(A[A[11] + 2u * o], 0u)) < hideAt()) { return true; } }
   return false;
+}
+fn still() -> bool { return atomicLoad(&B[3]) == 1u; }
+// whether the place lies within hide of an opening of the layer the triangle belongs to
+fn seen(p : vec3<f32>, t : u32) -> bool {
+  var k = 0u; for (var l = 1u; l < nlay(); l = l + 1u) { if (t >= A[A[10] + 4u * l + 2u]) { k = l; } }
+  return atOpen(p, k);
 }
 // whether the place shows through a layer that covers it
 fn through(p : vec3<f32>, d : vec3<f32>, h : f32, k : u32) -> bool {
@@ -434,13 +444,14 @@ fn deepAt(i : u32) {
   let p = V(i, 0u); let d = V(i, 3u); let h = heightNow(i); let k = layerOf(i); var deep = 0u;
   if (k + 1u < nlay()) {
     let all = cover(p, d, A[A[10] + 4u * (k + 1u) + 2u], ntri(), -h - 0.01);
-    if (all.hit && all.t < -0.000001) { atomicAdd(&B[5u], 1u); }
+    if (all.hit && all.t < -0.000001 && (!still() || seen(p, all.tri))) { atomicAdd(&B[5u], 1u); }
+    if (still() && all.hit && !seen(p, all.tri)) { deep = 1u; }
     for (var j = k + 1u; j < nlay(); j = j + 1u) {
       let at0 = A[A[10] + 4u * j + 2u];
       let under = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -h - 0.01);
-      if (under.hit && under.t < -0.000001 && !atOpen(p, j)) { atomicMax(&B[6u], (u32(min(round(-under.t * 1.0e5), 65535.0)) << 16u) | (k << 8u) | j); }
+      if (under.hit && under.t < -0.000001 && atOpen(p, j) == still()) { atomicMax(&B[6u], (u32(min(round(-under.t * 1.0e5), 65535.0)) << 16u) | (k << 8u) | j); }
       let c = cover(p, d, at0, at0 + A[A[10] + 4u * j + 3u], -0.000001);
-      if (!c.hit) { continue; }
+      if (!c.hit || still()) { continue; }
       if (!atOpen(p, j) && !(all.t < -0.000001)) { deep = 1u; }
     }
   }
@@ -510,7 +521,7 @@ fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups)
     for (var t = gid.x; t < ntri(); t = t + st) {
       var hid = 1u;
       for (var c = 0u; c < 3u; c = c + 1u) { let v = tv(t, c); if (atomicLoad(&B[at(v, 18u)]) == 0u || atomicLoad(&B[at(v, 19u)]) == 1u) { hid = 0u; } }
-      if (O[4u + 3u * npts() + t] != 2u) { O[4u + 3u * npts() + t] = hid; }
+      if (O[4u + 3u * npts() + t] != 2u || (still() && hid == 1u)) { O[4u + 3u * npts() + t] = hid; }
     }
   }
 }

@@ -1,0 +1,332 @@
+app std-mesh-calm [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-mesh-calm — settles clothing that was carried to another body (std-mesh-ride), in .lolo. MESH_CALM { tag, points, loose, triangles, skin, skinTriangles, rounds, spread, passes, over } takes the carried points and the same points merely scaled to the wearer (both flat x y z), the cloth's triangles and the wearer's skin with its triangles (wound outward). passes times: the CHANGE points minus loose is averaged rounds times over the cloth's own edges, every point following its neighbours (points of loose at one place are one), so the cloth keeps its own folds and loses the turns that neighbouring points took from different skin triangles; then what lies under the skin (behind the nearest skin triangle, within 0.05 m) is pushed to over metres in front of it, and that push is averaged spread times too, never becoming less than asked. It answers MESH_CALMED { tag, points } or MESH_CALM_FAILED { tag, message }. METHOD as wrap deformers with a smooth delta (delta mush, Mancewicz et al., DigiPro 2014, https://dl.acm.org/doi/10.1145/2633374.2633376; Blender corrective smooth). Its GPU passes are not replayed by the goldens. A second trait, MeshStraight, takes a woman's chest out of what clothes ride on, so that no garment shows it: MESH_STRAIGHT { tag, skin, trunk, bottom, top } moves only forward the front of the trunk vertices (numbers in trunk) between the heights bottom and top: per 1 cm slice the outline across is its convex hull, from the furthest point of each 1 cm column down it never comes back towards the body (cloth falls straight), and above it runs straight up to the top. It answers MESH_STRAIGHTENED { tag, skin }."
+]
+;; @capabilities "smooth carried clothing, delta mush, settle clothes on another body, keep cloth out of the skin, straight front for clothing"
+
+type CalmBin = { a : number!, b : number!, out : [number]! }
+type CalmSlope = { j : number!, slope : number! }
+type CalmPoint = { k : number!, x : number!, z : number!, bin : number! }
+
+orbital MeshCalmOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MeshCalmRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [number] = []
+    loose : [number] = []
+    triangles : [number] = []
+    skin : [number] = []
+    skinTriangles : [number] = []
+    rounds : int = 0
+    spread : int = 0
+    passes : int = 0
+    over : number = 0
+    cloth : string @description "What the kept links belong to." = ""
+    own : [number] @description "The first point of each place of the cloth." = []
+    seat : [number] @description "The place of each point." = []
+    starts : [number] @description "Where each place's neighbours begin." = []
+    near : [number] @description "The neighbours, place by place." = []
+    body : string @description "What the kept skin weld belongs to." = ""
+    welded : [number] @description "The place of each skin corner." = []
+    phase : int = 0
+    err : string = ""
+  }
+
+  trait MeshCalm -> @rebindable MeshCalmRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_CALM -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.loose ?loose)
+        (set @entity.triangles ?triangles)
+        (set @entity.skin ?skin)
+        (set @entity.skinTriangles ?skinTriangles)
+        (set @entity.rounds (math/floor ?rounds))
+        (set @entity.spread (math/floor ?spread))
+        (set @entity.passes (math/floor ?passes))
+        (set @entity.over ?over)
+        (set @entity.err
+          (if (or (= (array/len ?points) 0) (!= (array/len ?points) (array/len ?loose)) (!= (math/mod (array/len ?points) 3) 0)) "calm: points and loose are as many, three numbers each"
+            (if (or (!= (math/mod (array/len ?triangles) 3) 0) (= (array/len ?triangles) 0) (array/some ?triangles (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?points)))))) "calm: the cloth's triangles name its points in threes"
+              (if (or (!= (math/mod (array/len ?skin) 3) 0) (!= (math/mod (array/len ?skinTriangles) 3) 0) (= (array/len ?skinTriangles) 0) (array/some ?skinTriangles (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?skin)))))) "calm: the skin and its triangles come in threes"
+                (if (or (< ?rounds 0) (!= (math/mod ?rounds 2) 0) (< ?spread 0) (!= (math/mod ?spread 2) 0) (< ?passes 1) (< ?over 0)) "calm: rounds and spread are even and not below 0, passes at least 1, over not below 0"
+                  (if (array/some (array/concat ?points (array/concat ?loose ?skin)) (fn v (>= (math/abs @v) 1000))) "calm: coordinates are under 1000" ""))))))
+        (emit CALM_CHECKED { })
+      CALM_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_CALM_FAILED { tag: @entity.tag, message: @entity.err })
+      CALM_CHECKED -> idle when (= @entity.cloth (str/concat (array/len @entity.points) ":" (array/len @entity.triangles) ":" @entity.tag))
+        (emit CALM_LINKED { })
+      CALM_CHECKED -> idle
+        (let ((n (math/floor (default (/ (array/len @entity.loose) 3) 0))))
+          (let ((keys : [string] (array/map (array/range 0 @n) (fn i (str/concat (math/round (* 100000 (default (array/nth @entity.loose (* 3 @i)) 0))) "," (math/round (* 100000 (default (array/nth @entity.loose (+ 1 (* 3 @i))) 0))) "," (math/round (* 100000 (default (array/nth @entity.loose (+ 2 (* 3 @i))) 0))))))))
+            (let ((places (array/groupBy (array/range 0 @n) (fn i (default (array/nth @keys @i) "")))))
+              (let ((own : [number] (array/filter (array/range 0 @n) (fn i (= (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) -1) @i)))))
+                (let ((seats (array/groupBy (array/range 0 (array/len @own)) (fn j (default (array/nth @keys (default (array/nth @own @j) 0)) "")))))
+                  (let ((seat : [number] (array/map (array/range 0 @n) (fn i (default (array/first (default (object/get @seats (default (array/nth @keys @i) "")) [])) 0)))))
+                    (let ((pulls (array/groupBy (array/flatten (array/map (array/range 0 (array/len @entity.triangles)) (fn i
+                              (let ((a (default (array/nth @seat (default (array/nth @entity.triangles @i) 0)) 0)) (b (default (array/nth @seat (default (array/nth @entity.triangles (if (= (math/mod @i 3) 2) (- @i 2) (+ @i 1))) 0)) 0)))
+                                (if (= @a @b) [] [{ k: (str/concat "" @a), t: @b }, { k: (str/concat "" @b), t: @a }]))))) "k")))
+                      (let ((links : [[number]] (array/map (array/range 0 (array/len @own)) (fn v (array/unique (array/map (default (object/get @pulls (str/concat "" @v)) []) (fn h @h.t)))))))
+                        (do
+                          (set @entity.own @own)
+                          (set @entity.seat @seat)
+                          (set @entity.starts (array/reduce @links [0] (fn (sofar l) (array/append @sofar (+ (default (array/last @sofar) 0) (array/len @l))))))
+                          (set @entity.near (array/flatten @links))
+                          (set @entity.cloth (str/concat (array/len @entity.points) ":" (array/len @entity.triangles) ":" @entity.tag)))))))))))
+        (emit CALM_LINKED { })
+      CALM_LINKED -> idle when (= @entity.body (str/concat (array/len @entity.skin) ":" (array/len @entity.skinTriangles)))
+        (emit CALM_WELDED { })
+      CALM_LINKED -> idle
+        (let ((s (math/floor (default (/ (array/len @entity.skin) 3) 0))))
+          (let ((keys : [string] (array/map (array/range 0 @s) (fn i (str/concat (math/round (* 100000 (default (array/nth @entity.skin (* 3 @i)) 0))) "," (math/round (* 100000 (default (array/nth @entity.skin (+ 1 (* 3 @i))) 0))) "," (math/round (* 100000 (default (array/nth @entity.skin (+ 2 (* 3 @i))) 0))))))))
+            (let ((places (array/groupBy (array/range 0 @s) (fn i (default (array/nth @keys @i) "")))))
+              (do
+                (set @entity.welded (array/map (array/range 0 @s) (fn i (default (array/first (default (object/get @places (default (array/nth @keys @i) "")) [])) 0))))
+                (set @entity.body (str/concat (array/len @entity.skin) ":" (array/len @entity.skinTriangles)))))))
+        (emit CALM_WELDED { })
+      CALM_WELDED -> idle
+        (set @entity.phase 0)
+        (emit CALM_OPEN { })
+      CALM_OPENED -> idle
+        (let ((m (array/len @entity.own)) (s (math/floor (default (/ (array/len @entity.skin) 3) 0))) (t (math/floor (default (/ (array/len @entity.skinTriangles) 3) 0))))
+          (let ((pts : [number] (array/flatten (array/map @entity.own (fn i (array/map [0, 1, 2] (fn e (+ 1000000000 (math/round (* 1000000 (default (array/nth @entity.points (+ @e (* 3 @i))) 0))))))))))
+                (ls : [number] (array/flatten (array/map @entity.own (fn i (array/map [0, 1, 2] (fn e (+ 1000000000 (math/round (* 1000000 (default (array/nth @entity.loose (+ @e (* 3 @i))) 0))))))))))
+                (sk : [number] (array/map @entity.skin (fn v (+ 1000000000 (math/round (* 1000000 @v)))))))
+            (let ((head : [number] [@m, @s, @t, 16, (+ 16 (array/len @pts)), (+ 16 (array/len @pts) (array/len @ls)), (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts)),
+                    (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near)),
+                    (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near) (array/len @sk)),
+                    (+ 16 (array/len @pts) (array/len @ls) (array/len @entity.starts) (array/len @entity.near) (array/len @sk) (array/len @entity.skinTriangles)),
+                    (math/round (* 1000000 @entity.over)), 0, 0, 0, 0, 0]))
+              (let ((words : [number] (array/flatten [@head, @pts, @ls, @entity.starts, @entity.near, @sk, @entity.skinTriangles, @entity.welded])))
+                (emit CALM_RUN {
+                  a: (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  b: (bytes/concat (array/map [1, 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))),
+                  size: (math/floor (math/max (* 4 (array/len @words)) (* 12 @m))),
+                  sizeB: (math/floor (* 4 (+ 16 (* 15 @m) (* 3 @s)))) })))))
+      CALM_RESULT -> idle when (= @entity.phase 0)
+        (set @entity.phase 1)
+        (let ((m (array/len @entity.own)))
+          (let ((chunks : [number] (array/range 0 (math/ceil (/ @m 512))))
+                (calm : [[number]] (array/map (array/range 0 @entity.rounds) (fn r [5, (math/mod @r 2)])))
+                (spread : [[number]] (array/map (array/range 0 @entity.spread) (fn r [8, (math/mod @r 2)]))))
+            (let ((pass : [[number]] (array/flatten [[[4, 0]], @calm, [[6, 0]], (array/map @chunks (fn c [7, (* 512 @c)])), @spread, [[9, 0]]])))
+              (let ((all : [[number]] (array/flatten [[[2, 0], [3, 0]], (array/flatten (array/map (array/range 0 @entity.passes) (fn p @pass))), [[10, 0]]])))
+                (emit CALM_STEP { params: (array/map @all (fn p (bytes/concat (array/map @p (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) })))))
+      CALM_RESULT -> idle when (= @entity.phase 1)
+        (let ((back : [number] (array/map (array/range 0 (array/len @entity.seat)) (fn i 0)))
+              (read : [number] (array/map (array/range 0 (* 3 (array/len @entity.own))) (fn k (/ (- (default (bytes/read-uint ?data (* 4 @k) 4 "le") 1000000000) 1000000000) 1000000)))))
+          (set @entity.points (array/flatten (array/map @entity.seat (fn v (array/map [0, 1, 2] (fn e (default (array/nth @read (+ @e (* 3 @v))) 0))))))))
+        (emit CALM_CLOSE { })
+        (emit MESH_CALMED { tag: @entity.tag, points: @entity.points })
+      CALM_FAILED -> idle
+        (emit CALM_CLOSE { })
+        (emit MESH_CALM_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+    }
+
+    emits {
+      CALM_CHECKED -> internal { }
+      CALM_LINKED -> internal { }
+      CALM_WELDED -> internal { }
+      CALM_OPEN -> internal { }
+      CALM_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      CALM_STEP -> internal { params : [bytes]! }
+      CALM_CLOSE -> internal { }
+      MESH_CALMED -> external { tag : string!, points : [number]! }
+      MESH_CALM_FAILED -> external { tag : string!, message : string! }
+    }
+
+    listens {
+      MESH_CALM { tag : string!, points : [number]!, loose : [number]!, triangles : [number]!, skin : [number]!, skinTriangles : [number]!, rounds : number!, spread : number!, passes : number!, over : number! }
+        @description "Settle carried clothing on this skin."
+      Card.GPU_OPENED -> CALM_OPENED
+      CALM_OPENED { }
+      Card.GPU_RESULT -> CALM_RESULT
+      CALM_RESULT { data : bytes! }
+      Card.GPU_ERROR -> CALM_FAILED
+      CALM_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Card = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [8, 1, 1]
+      wgsl: "
+// mesh calm. A: head words, then carried places, scaled places, neighbour starts, neighbours, skin corners, skin triangles, weld of each skin corner; coordinates are whole millionths above 1000000000
+// B from word 16: 15 floats a place (0 current change, 3 the other, 6 point, 9 push asked, 12 push in hand), then 3 whole numbers a skin corner: the summed normal
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+fn npl() -> u32 { return A[0]; }
+fn num(k : u32) -> f32 { return f32(bitcast<i32>(A[k] - 1000000000u)) * 1.0e-6; }
+fn vecA(k : u32) -> vec3<f32> { return vec3<f32>(num(k), num(k + 1u), num(k + 2u)); }
+fn at(i : u32, f : u32) -> u32 { return 16u + 15u * i + f; }
+fn V(i : u32, f : u32) -> vec3<f32> { return vec3<f32>(bitcast<f32>(atomicLoad(&B[at(i, f)])), bitcast<f32>(atomicLoad(&B[at(i, f + 1u)])), bitcast<f32>(atomicLoad(&B[at(i, f + 2u)]))); }
+fn SV(i : u32, f : u32, v : vec3<f32>) { atomicStore(&B[at(i, f)], bitcast<u32>(v.x)); atomicStore(&B[at(i, f + 1u)], bitcast<u32>(v.y)); atomicStore(&B[at(i, f + 2u)], bitcast<u32>(v.z)); }
+fn carried(i : u32) -> vec3<f32> { return vecA(A[3] + 3u * i); }
+fn scaled(i : u32) -> vec3<f32> { return vecA(A[4] + 3u * i); }
+fn skinP(i : u32) -> vec3<f32> { return vecA(A[7] + 3u * i); }
+fn weld(i : u32) -> u32 { return A[A[9] + i]; }
+fn normalAt(i : u32) -> u32 { return 16u + 15u * npl() + 3u * i; }
+fn normal(i : u32) -> vec3<f32> { let k = normalAt(weld(i)); return vec3<f32>(f32(bitcast<i32>(atomicLoad(&B[k]))), f32(bitcast<i32>(atomicLoad(&B[k + 1u]))), f32(bitcast<i32>(atomicLoad(&B[k + 2u])))); }
+fn unit(v : vec3<f32>) -> vec3<f32> { let l = length(v); if (l < 1.0e-12) { return vec3<f32>(0.0, 0.0, 0.0); } return v / l; }
+fn mean(i : u32, f : u32) -> vec3<f32> {
+  var s = vec3<f32>(0.0); let lo = A[A[5] + i]; let hi = A[A[5] + i + 1u];
+  for (var k = lo; k < hi; k = k + 1u) { s = s + V(A[A[6] + k], f); }
+  return s / f32(max(hi - lo, 1u));
+}
+// the nearest place on a triangle (Ericson, Real-Time Collision Detection 5.1.5), as its two weights
+fn nearest(p : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>) -> vec2<f32> {
+  let ab = b - a; let ac = c - a; let ap = p - a;
+  let d1 = dot(ab, ap); let d2 = dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) { return vec2<f32>(0.0, 0.0); }
+  let bp = p - b; let d3 = dot(ab, bp); let d4 = dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) { return vec2<f32>(1.0, 0.0); }
+  let vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) { return vec2<f32>(d1 / (d1 - d3), 0.0); }
+  let cp = p - c; let d5 = dot(ab, cp); let d6 = dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) { return vec2<f32>(0.0, 1.0); }
+  let vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) { return vec2<f32>(0.0, d2 / (d2 - d6)); }
+  let va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) { let w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); return vec2<f32>(1.0 - w, w); }
+  let q = 1.0 / (va + vb + vc);
+  return vec2<f32>(vb * q, vc * q);
+}
+fn under(i : u32) {
+  let p = V(i, 6u); var best = 0.0025; var found = vec2<f32>(0.0); var tri = 0u; var any = false;
+  for (var t = 0u; t < A[2]; t = t + 1u) {
+    let k = A[8] + 3u * t; let a = skinP(A[k]); let b = skinP(A[k + 1u]); let c = skinP(A[k + 2u]);
+    if (any && (abs(a.y - p.y) > 0.06 && abs(b.y - p.y) > 0.06 && abs(c.y - p.y) > 0.06)) { continue; }
+    let w = nearest(p, a, b, c); let e = p - (a + (b - a) * w.x + (c - a) * w.y); let d = dot(e, e);
+    if (d < best) { best = d; found = w; tri = t; any = true; }
+  }
+  var push = vec3<f32>(0.0);
+  if (any) {
+    let k = A[8] + 3u * tri; let a = A[k]; let b = A[k + 1u]; let c = A[k + 2u];
+    let n = unit(unit(normal(a)) * (1.0 - found.x - found.y) + unit(normal(b)) * found.x + unit(normal(c)) * found.y);
+    let q = skinP(a) * (1.0 - found.x - found.y) + skinP(b) * found.x + skinP(c) * found.y;
+    let h = dot(p - q, n);
+    let over = f32(A[10]) * 1.0e-6;
+    if (h < 0.0) { push = n * (over - h); }
+  }
+  SV(i, 9u, push); SV(i, 12u, push);
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = atomicLoad(&B[0]); let arg = atomicLoad(&B[1]); let m = npl();
+  if (pass_ == 1u) { for (var i = gid.x; i < m; i = i + st) { SV(i, 6u, carried(i)); } return; }
+  if (pass_ == 2u) { for (var i = gid.x; i < 3u * A[1]; i = i + st) { atomicStore(&B[16u + 15u * m + i], 0u); } return; }
+  if (pass_ == 3u) {
+    for (var t = gid.x; t < A[2]; t = t + st) {
+      let k = A[8] + 3u * t; let a = skinP(A[k]); let n = cross(skinP(A[k + 1u]) - a, skinP(A[k + 2u]) - a) * 1.0e8;
+      for (var c = 0u; c < 3u; c = c + 1u) { let slot = normalAt(weld(A[k + c])); atomicAdd(&B[slot], bitcast<u32>(i32(n.x))); atomicAdd(&B[slot + 1u], bitcast<u32>(i32(n.y))); atomicAdd(&B[slot + 2u], bitcast<u32>(i32(n.z))); }
+    }
+    return;
+  }
+  if (pass_ == 4u) { for (var i = gid.x; i < m; i = i + st) { SV(i, 0u, V(i, 6u) - scaled(i)); } return; }
+  if (pass_ == 5u) {
+    let src = select(0u, 3u, arg == 1u); let dst = select(3u, 0u, arg == 1u);
+    for (var i = gid.x; i < m; i = i + st) { if (A[A[5] + i + 1u] > A[A[5] + i]) { SV(i, dst, mean(i, src)); } else { SV(i, dst, V(i, src)); } }
+    return;
+  }
+  if (pass_ == 6u) { for (var i = gid.x; i < m; i = i + st) { SV(i, 6u, scaled(i) + V(i, 0u)); } return; }
+  if (pass_ == 7u) { let i = arg + gid.x; if (i < m) { under(i); } return; }
+  if (pass_ == 8u) {
+    let src = select(12u, 3u, arg == 1u); let dst = select(3u, 12u, arg == 1u);
+    for (var i = gid.x; i < m; i = i + st) {
+      let own = V(i, 9u); var mix = mean(i, src);
+      if (dot(mix, mix) < dot(own, own)) { mix = own; }
+      SV(i, dst, mix);
+    }
+    return;
+  }
+  if (pass_ == 9u) { for (var i = gid.x; i < m; i = i + st) { SV(i, 6u, V(i, 6u) + V(i, 12u)); } return; }
+  if (pass_ == 10u) {
+    for (var i = gid.x; i < m; i = i + st) {
+      let p = V(i, 6u);
+      O[3u * i] = u32(i32(round(p.x * 1.0e6)) + 1000000000); O[3u * i + 1u] = u32(i32(round(p.y * 1.0e6)) + 1000000000); O[3u * i + 2u] = u32(i32(round(p.z * 1.0e6)) + 1000000000);
+    }
+  }
+}
+"
+    }
+    listens {
+      MeshCalm.CALM_OPEN -> GPU_OPEN
+      MeshCalm.CALM_RUN -> GPU_RUN
+      MeshCalm.CALM_STEP -> GPU_STEP
+      MeshCalm.CALM_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  trait MeshStraight -> @rebindable MeshCalmRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_STRAIGHT -> idle when (or (= (array/len ?trunk) 0) (!= (math/mod (array/len ?skin) 3) 0) (<= ?top ?bottom) (array/some ?trunk (fn i (or (< @i 0) (>= (* 3 @i) (array/len ?skin))))))
+        (emit MESH_STRAIGHT_FAILED { tag: ?tag, message: "straight: trunk names corners of the skin, and top is above bottom" })
+      MESH_STRAIGHT -> idle
+        ;; a slice is 1 cm high, a column 1 cm wide, columns -0.3 to 0.3
+        (let ((bottom : number ?bottom) (n (math/ceil (default (/ (- ?top ?bottom) 0.01) 0))))
+          (let ((pts : [CalmPoint] (array/filter (array/map ?trunk (fn i (let ((x (default (array/nth ?skin (* 3 @i)) 0)) (y (default (array/nth ?skin (+ 1 (* 3 @i))) 0)) (z (default (array/nth ?skin (+ 2 (* 3 @i))) 0)))
+                  { k: (math/floor (default (/ (- @y @bottom) 0.01) 0)), x: @x, z: @z, bin: (math/floor (default (/ (+ @x 0.3) 0.01) 0)) })))
+                  (fn p (and (>= @p.k 0) (< @p.k @n) (>= @p.bin 0) (< @p.bin 60))))))
+            (let ((slices (array/groupBy @pts (fn p (str/concat "" @p.k)))))
+              (let ((mids : [number] (array/map (array/range 0 @n) (fn k (let ((zs : [number] (array/map (default (object/get @slices (str/concat "" @k)) []) (fn p @p.z))))
+                      (default (/ (+ (default (array/min @zs) 0) (default (array/max @zs) 0)) 2) 0))))))
+                (let ((front : [[number]] (array/map (array/range 0 @n) (fn k (let ((ps (array/filter (default (object/get @slices (str/concat "" @k)) []) (fn p (>= @p.z (default (array/nth @mids @k) 0))))))
+                        (array/map (array/range 0 60) (fn c (default (array/max (array/map (array/filter @ps (fn p (= @p.bin @c))) (fn p @p.z))) -1000))))))))
+                  ;; across: the convex hull of the front of a slice, between its first and last filled column
+                  (let ((across : [[number]] (array/map @front (fn g
+                          (let ((filled : [number] (array/filter (array/range 0 60) (fn c (> (default (array/nth @g @c) -1000) -1000)))))
+                            (let ((lo (default (array/first @filled) 60)) (hi (default (array/last @filled) -1)))
+                              (object/get (array/reduce (array/range 0 60) (as { a: 0, b: (math/floor @lo), out: [] } CalmBin) (fn (s i)
+                                (if (or (< @i @lo) (> @i @hi)) (object/set @s "out" (array/append @s.out -1000))
+                                  (let ((b (if (and (= @i @s.b) (< @i @hi))
+                                             (object/get (array/reduce (array/filter @filled (fn j (> @j @i))) (as { j: (+ @i 1), slope: -1000000 } CalmSlope) (fn (best j)
+                                               (let ((slope (default (/ (- (default (array/nth @g @j) 0) (default (array/nth @g @i) 0)) (- @j @i)) 0)))
+                                                 (if (>= @slope (default (object/get @best "slope") -1000000)) { j: @j, slope: @slope } @best)))) "j")
+                                             @s.b))
+                                        (a (if (= @i @s.b) @i @s.a)))
+                                    { a: (math/floor @a), b: (math/floor @b), out: (array/append @s.out (+ (default (array/nth @g (math/floor @a)) 0) (* (- (default (array/nth @g (math/floor @b)) 0) (default (array/nth @g (math/floor @a)) 0)) (default (/ (- @i @a) (- @b @a)) 0)))) })))) "out")))))))
+                    ;; down and up: below the furthest slice of a column it stays there, above it runs straight to the top
+                    (let ((columns : [[number]] (array/map (array/range 0 60) (fn c
+                            (let ((v : [number] (array/map (array/range 0 @n) (fn k (default (array/nth (default (array/nth @across @k) []) @c) -1000)))))
+                              (let ((most (default (array/max @v) -1000)))
+                                (let ((peak (array/indexOf @v @most)) (up (default (array/last (array/filter (array/range 0 @n) (fn k (> (default (array/nth @v @k) -1000) -1000)))) 0)))
+                                  (array/map (array/range 0 @n) (fn k
+                                    (if (<= (default (array/nth @v @k) -1000) -1000) -1000
+                                      (if (<= @k @peak) @most
+                                        (math/max (default (array/nth @v @k) 0) (+ @most (* (- (default (array/nth @v @up) 0) @most) (default (/ (- @k @peak) (- @up @peak)) 0)))))))))))))))
+                      (let ((named (array/groupBy ?trunk (fn i (str/concat "" @i)))))
+                        (set @entity.skin (array/map (array/range 0 (array/len ?skin)) (fn j
+                          (let ((own (default (array/nth ?skin @j) 0)) (i (math/floor (default (/ @j 3) 0))))
+                            (let ((x (default (array/nth ?skin (* 3 @i)) 0)) (k (math/floor (default (/ (- (default (array/nth ?skin (+ 1 (* 3 @i))) 0) @bottom) 0.01) 0))))
+                              (if (or (!= (math/mod @j 3) 2) (not (object/has @named (str/concat "" @i))) (< @k 0) (>= @k @n) (< @own (default (array/nth @mids @k) 0))) @own
+                                (let ((u (- (default (/ (+ @x 0.3) 0.01) 0) 0.5)))
+                                  (let ((c (math/clamp (math/floor @u) 0 58)))
+                                    (let ((l (default (array/nth (default (array/nth @columns @c) []) @k) -1000)) (r (default (array/nth (default (array/nth @columns (+ @c 1)) []) @k) -1000)) (w (math/clamp (- @u @c) 0 1)))
+                                      (math/max @own (if (<= @l -1000) @r (if (<= @r -1000) @l (+ (* (- 1 @w) @l) (* @w @r))))))))))))))))))))))
+        (emit MESH_STRAIGHTENED { tag: ?tag, skin: @entity.skin })
+    }
+
+    emits {
+      MESH_STRAIGHTENED -> external { tag : string!, skin : [number]! }
+      MESH_STRAIGHT_FAILED -> external { tag : string!, message : string! }
+    }
+
+    listens {
+      MESH_STRAIGHT { tag : string!, skin : [number]!, trunk : [number]!, bottom : number!, top : number! }
+        @description "Give these trunk corners a straight-falling front."
+    }
+  }
+
+  page boot as MeshCalmPage -> MeshCalm, Card, MeshStraight
+}

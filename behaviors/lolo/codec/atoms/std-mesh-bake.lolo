@@ -1,7 +1,7 @@
 app std-mesh-bake [
   version: "1.0.0",
   gpu: { "device:536870912": [open, compute, readback] },
-  description: "std-mesh-bake — the high-to-low bake of game art, in .lolo with every loop on the GPU through the composed std-gpu-compute. MESH_BAKE { tag, fine, light, side, reach, rays, colour, colourWidth, colourHeight } takes two .glb files standing in the same place, each one mesh of one indexed triangle primitive without node transforms: fine (POSITION, optional NORMAL and TEXCOORD_0) and light (POSITION, NORMAL, TEXCOORD_0 unwrapped inside 0..1 without overlaps). side is the picture's width and height, 256 to 2048; reach the cage in model units, above 0 up to 4000; rays the occlusion rays per texel, 1 to 1024; colour, optional, the fine model's colour picture as raw RGBA of colourWidth by colourHeight (sampled bilinearly, repeating). Method: for every texel whose centre lies in a light triangle a ray starts reach outside the light surface along the normal averaged by place (an averaged cage, so split normals leave no gaps) and runs to reach inside; of the fine triangles facing outward (counter-clockwise winding; back faces are passed over) the hit nearest the light surface counts. Its interpolated normal (from the file, else angle-weighted by place) is written in the light mesh's tangent space as a glTF normal picture, green up: tangents as MikkTSpace makes them (angle-weighted over the corners that share place, normal, texture coordinate and orientation; bitangent = sign x cross(N, T) per pixel; the frame is interpolated without renormalising and inverted). Unlike the MikkTSpace reference code, corners are grouped by equal values and not by walking shared edges. The occlusion picture is also the place map: red is the occlusion, green the texel's place along the light shape's up axis (y) and blue its place along z, each 0 at the light shape's lowest point on that axis and 255 at its highest (the interpolated point of the light surface, as the two files stand), so a later step can say where on the piece a material sits; alpha is 255 where a light triangle covers the texel, 254 on the grown border (red, green, blue the mean of the covered neighbours it grew from) and 0 elsewhere, where red is 255. Above 0 means covered; 255 means inside a chart, so a filter can stop at the edge of a chart even where two grown borders meet. A place map (position along an axis) is what material masks are driven by in the trade: https://helpx.adobe.com/substance-3d-painter/features/baking.html . Occlusion: rays cosine-weighted directions from the hit, mirrored above the hit face, against the whole fine model; the byte is the share that gets away. Texels without a hit get the flat normal (128,128,255), occlusion 255 (their place and alpha stay when a chart covers them) and colour zero, and are counted. All three pictures are grown 16 pixels over the chart edges. The fine triangles lie in a uniform grid of round(sqrt(triangles)/2) cells a side, 8 to 128, walked cell by cell; the texels are baked in calls of about 4000000 rays each. Answers MESH_BAKED { tag, side, normal, occlusion, colour, missed, baked }: raw RGBA buffers, colour empty when none was given, baked the texels that hit; or MESH_BAKE_FAILED { tag, message }. One bake at a time. Sources: https://marmoset.co/posts/toolbag-baking-tutorial/ and http://www.mikktspace.com/ ."
+  description: "std-mesh-bake — the high-to-low bake of game art, in .lolo with every loop on the GPU through the composed std-gpu-compute. MESH_BAKE { tag, fine, light, side, reach, rays, colour, colourWidth, colourHeight } takes two .glb files standing in the same place, each one mesh of one indexed triangle primitive without node transforms: fine (POSITION, optional NORMAL and TEXCOORD_0) and light (POSITION, NORMAL, TEXCOORD_0 unwrapped inside 0..1 without overlaps). side is the picture's width and height, 256 to 2048; reach the cage in model units, above 0 up to 4000; rays the occlusion rays per texel, 1 to 1024; colour, optional, the fine model's colour picture as raw RGBA of colourWidth by colourHeight (sampled bilinearly, repeating); fineNormal, optional, the fine model's own glTF normal picture (green up) as raw RGBA of fineNormalWidth by fineNormalHeight. With fineNormal the normal picture carries its detail too: at the hit it is sampled at the fine texture coordinate, taken through the fine tangent frame (TANGENT as VEC4 floats, bitangent = w x cross(N, T); a fine model without TANGENT gets one frame per triangle from its unwrap, mirrored unwraps included) and then written in the light mesh's tangent space; occlusion and every other picture stay as without it, and without it the answers are bit for bit what they were. Method: for every texel whose centre lies in a light triangle a ray starts reach outside the light surface along the normal averaged by place (an averaged cage, so split normals leave no gaps) and runs to reach inside; of the fine triangles facing outward (counter-clockwise winding; back faces are passed over) the hit nearest the light surface counts. Its interpolated normal (from the file, else angle-weighted by place) is written in the light mesh's tangent space as a glTF normal picture, green up: tangents as MikkTSpace makes them (angle-weighted over the corners that share place, normal, texture coordinate and orientation; bitangent = sign x cross(N, T) per pixel; the frame is interpolated without renormalising and inverted). Unlike the MikkTSpace reference code, corners are grouped by equal values and not by walking shared edges. The occlusion picture is also the place map: red is the occlusion, green the texel's place along the light shape's up axis (y) and blue its place along z, each 0 at the light shape's lowest point on that axis and 255 at its highest (the interpolated point of the light surface, as the two files stand), so a later step can say where on the piece a material sits; alpha is 255 where a light triangle covers the texel, 254 on the grown border (red, green, blue the mean of the covered neighbours it grew from) and 0 elsewhere, where red is 255. Above 0 means covered; 255 means inside a chart, so a filter can stop at the edge of a chart even where two grown borders meet. A place map (position along an axis) is what material masks are driven by in the trade: https://helpx.adobe.com/substance-3d-painter/features/baking.html . Occlusion: rays cosine-weighted directions from the hit, mirrored above the hit face, against the whole fine model; the byte is the share that gets away. Texels without a hit get the flat normal (128,128,255), occlusion 255 (their place and alpha stay when a chart covers them) and colour zero, and are counted. All three pictures are grown 16 pixels over the chart edges. The fine triangles lie in a uniform grid of round(sqrt(triangles)/2) cells a side, 8 to 128, walked cell by cell; the texels are baked in calls of about 4000000 rays each. Answers MESH_BAKED { tag, side, normal, occlusion, colour, missed, baked }: raw RGBA buffers, colour empty when none was given, baked the texels that hit; or MESH_BAKE_FAILED { tag, message }. One bake at a time. Sources: https://marmoset.co/posts/toolbag-baking-tutorial/ and http://www.mikktspace.com/ ."
 ]
 ;; @capabilities "bake a normal map from a high poly model to a low poly one, ambient occlusion bake, high to low texture transfer, cage bake, MikkTSpace tangent space"
 
@@ -12,7 +12,7 @@ type MbPrimitive = { attributes : Map string number, indices : number? }
 type MbMesh = { primitives : [MbPrimitive]! }
 type MbNode = { translation : [number]?, rotation : [number]?, scale : [number]?, matrix : [number]? }
 type MbDoc = { asset : MbAsset!, accessors : [MbAccessor]?, bufferViews : [MbBufferView]?, meshes : [MbMesh]?, nodes : [MbNode]? }
-type MbPart = { bin : bytes!, points : number!, pointStep : number!, verts : number!, normals : number!, normalStep : number!, uv : number!, uvStep : number!, corners : number!, wide : number!, triangles : number!, err : string! }
+type MbPart = { bin : bytes!, points : number!, pointStep : number!, verts : number!, normals : number!, normalStep : number!, uv : number!, uvStep : number!, tan : number!, tanStep : number!, tanBad : boolean!, corners : number!, wide : number!, triangles : number!, err : string! }
 
 orbital MbOrbital {
   uses Gpu from "std/behaviors/std-gpu-compute"
@@ -43,7 +43,7 @@ orbital MbOrbital {
         (set @entity.side ?side)
         (set @entity.phase 0)
         (set @entity.next 0)
-        (let ((colour : bytes (default ?colour (bytes/from-string ""))) (cw (default ?colourWidth 0)) (ch (default ?colourHeight 0))
+        (let ((fnp : bytes (default ?fineNormal (bytes/from-string ""))) (fw (default ?fineNormalWidth 0)) (fh (default ?fineNormalHeight 0)) (colour : bytes (default ?colour (bytes/from-string ""))) (cw (default ?colourWidth 0)) (ch (default ?colourHeight 0))
               (parts : [MbPart] (array/map [?fine, ?light] (fn f
                 (let ((long (default (bytes/read-uint @f 12 4 "le") 0)))
                   (let ((d : MbDoc (default (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @long))) "") MbDoc) { asset: { version: "" } })))
@@ -59,7 +59,12 @@ orbital MbOrbital {
                                   (nrm : MbAccessor (default (array/nth @acc 1) { componentType: 0, count: 0, type: "" }))
                                   (tex : MbAccessor (default (array/nth @acc 2) { componentType: 0, count: 0, type: "" }))
                                   (idx : MbAccessor (default (array/nth @acc 3) { componentType: 0, count: 0, type: "" })))
-                              { bin: @bin,
+                              (let ((tid : number (default (object/get (default @p.attributes {}) "TANGENT") -1)))
+                              (let ((ta : MbAccessor (default (array/nth @as (if (< @tid 0) (array/len @as) @tid)) { componentType: 0, count: 0, type: "" })))
+                              (let ((tv : MbBufferView (default (array/nth @vs (default @ta.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 })))
+                              (let ((tanAt : number (+ (default @ta.byteOffset 0) (default @tv.byteOffset 0))) (tanStep : number (default @tv.byteStride 16)))
+                              { bin: @bin, tan: (if (< @tid 0) -1 @tanAt), tanStep: @tanStep,
+                                tanBad: (and (>= @tid 0) (or (!= @ta.componentType 5126) (!= @ta.type "VEC4") (!= @ta.count @pos.count) (> (+ @tanAt (* @tanStep @ta.count)) (bytes/length @bin)))),
                                 points: (default (array/nth @offs 0) 0), pointStep: (default (array/nth @steps 0) 0), verts: @pos.count,
                                 normals: (if (< (default (array/nth @ids 1) -1) 0) -1 (default (array/nth @offs 1) 0)), normalStep: (default (array/nth @steps 1) 0),
                                 uv: (if (< (default (array/nth @ids 2) -1) 0) -1 (default (array/nth @offs 2) 0)), uvStep: (default (array/nth @steps 2) 0),
@@ -71,8 +76,8 @@ orbital MbOrbital {
                                   (if (and (>= (default (array/nth @ids 2) -1) 0) (or (!= @tex.componentType 5126) (!= @tex.type "VEC2") (!= @tex.count @pos.count))) "needs TEXCOORD_0 as VEC2 floats, one for each point"
                                   (if (or (< (default (array/nth @ids 3) -1) 0) (not (array/includes [5123, 5125] @idx.componentType)) (< @idx.count 3) (!= (math/mod @idx.count 3) 0)) "needs indices of whole triangles, 16 or 32 bits wide"
                                   (if (array/some (array/range 0 4) (fn k (let ((a : MbAccessor (default (array/nth @acc @k) { componentType: 0, count: 0, type: "" })))
-                                        (and (>= (default (array/nth @ids @k) -1) 0) (> (+ (default (array/nth @offs @k) 0) (* (default (array/nth @steps @k) 0) @a.count)) (bytes/length @bin)))))) "has an accessor that runs past its binary part" "")))))))  })))))))))))
-          (let ((empty : MbPart { bin: (bytes/from-string ""), points: 0, pointStep: 0, verts: 0, normals: -1, normalStep: 0, uv: -1, uvStep: 0, corners: 0, wide: 0, triangles: 0, err: "" }))
+                                        (and (>= (default (array/nth @ids @k) -1) 0) (> (+ (default (array/nth @offs @k) 0) (* (default (array/nth @steps @k) 0) @a.count)) (bytes/length @bin)))))) "has an accessor that runs past its binary part" "")))))))  })))))))))))))))
+          (let ((empty : MbPart { bin: (bytes/from-string ""), points: 0, pointStep: 0, verts: 0, normals: -1, normalStep: 0, uv: -1, uvStep: 0, tan: -1, tanStep: 0, tanBad: false, corners: 0, wide: 0, triangles: 0, err: "" }))
             (let ((h : MbPart (default (array/nth @parts 0) @empty)) (l : MbPart (default (array/nth @parts 1) @empty)))
               (let ((hb : bytes (bytes/concat [@h.bin, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @h.bin) 4)) 4)))]))
                     (lb : bytes (bytes/concat [@l.bin, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @l.bin) 4)) 4)))]))
@@ -89,16 +94,22 @@ orbital MbOrbital {
                       (if (!= @l.err "") (str/concat "bake: light " @l.err)
                       (if (or (< @l.normals 0) (< @l.uv 0)) "bake: light needs NORMAL and TEXCOORD_0"
                       (if (and (> (bytes/length @colour) 0) (or (< @cw 1) (< @ch 1) (!= (bytes/length @colour) (* 4 @cw @ch)))) "bake: colour is colourWidth times colourHeight pixels of 4 bytes"
-                      (if (and (> (bytes/length @colour) 0) (< @h.uv 0)) "bake: fine needs TEXCOORD_0 to take its colour" "")))))))))
+                      (if (and (> (bytes/length @colour) 0) (< @h.uv 0)) "bake: fine needs TEXCOORD_0 to take its colour"
+                      (if (and (> (bytes/length @fnp) 0) (or (< @fw 1) (< @fh 1) (!= (bytes/length @fnp) (* 4 @fw @fh)))) "bake: fineNormal is fineNormalWidth times fineNormalHeight pixels of 4 bytes"
+                      (if (and (> (bytes/length @fnp) 0) (< @h.uv 0)) "bake: fine needs TEXCOORD_0 to read its normal picture"
+                      (if (and (> (bytes/length @fnp) 0) @h.tanBad) "bake: fine TANGENT must be VEC4 floats, one for each point" ""))))))))))))
                     (set @entity.coloured (> (bytes/length @colour) 0))
                     (set @entity.chunk (math/min 262144 (math/max 256 (math/floor (default (/ 4000000 (+ 1 ?rays)) 256)))))
-                    (set @entity.data (if (= @entity.err "") (bytes/concat [@hb, @lb, @colour, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @colour) 4)) 4)))]) (bytes/from-string "")))
-                    (set @entity.sizeA (math/max (+ (bytes/length @hb) (bytes/length @lb) (bytes/length @colour) 4) (+ 16 (* 12 @texels))))
+                    (set @entity.data (if (= @entity.err "") (bytes/concat [@hb, @lb, @colour, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @colour) 4)) 4))), @fnp]) (bytes/from-string "")))
+                    (set @entity.sizeA (math/max (+ (bytes/length @hb) (bytes/length @lb) (bytes/length @colour) (bytes/length @fnp) 4) (+ 16 (* 12 @texels))))
                     (set @entity.sizeB (* 4 (+ 64 (* 4 (+ 1 (* 2 @h.verts))) (* 4 (+ 1 (* 2 @l.verts))) (* 4 (+ 1 (* 6 @l.triangles))) (* 2 @n @n @n) @room (* 2 @texels))))
-                    (set @entity.head [?side, @h.triangles, @l.triangles, @n, @room, ?rays, (math/round (* 1000000 ?reach)),
+                    (set @entity.head (array/concat [?side, @h.triangles, @l.triangles, @n, @room, ?rays, (math/round (* 1000000 ?reach)),
                       @h.points, @h.pointStep, (if (< @h.normals 0) 4294967295 @h.normals), @h.normalStep, (if (< @h.uv 0) 4294967295 @h.uv), @h.uvStep, @h.corners, @h.wide,
                       (+ @first @l.points), @l.pointStep, (+ @first @l.normals), @l.normalStep, (+ @first @l.uv), @l.uvStep, (+ @first @l.corners), @l.wide,
-                      (default (/ (+ @first (bytes/length @lb)) 4) 0), (if (> (bytes/length @colour) 0) @cw 0), (if (> (bytes/length @colour) 0) @ch 0), @h.verts, @l.verts])))))))
+                      (default (/ (+ @first (bytes/length @lb)) 4) 0), (if (> (bytes/length @colour) 0) @cw 0), (if (> (bytes/length @colour) 0) @ch 0), @h.verts, @l.verts]
+                      (if (> (bytes/length @fnp) 0)
+                        [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (default (/ (+ @first (bytes/length @lb) (bytes/length @colour) (math/mod (- 4 (math/mod (bytes/length @colour) 4)) 4)) 4) 0), @fw, @fh, (if (< @h.tan 0) 4294967295 @h.tan), @h.tanStep]
+                        [])))))))))
         (emit MB_CHECKED { })
     }
 
@@ -184,7 +195,10 @@ orbital MbOrbital {
         rays : number! @description "Occlusion rays per texel, 1 to 1024.",
         colour : bytes @description "The fine model's colour picture, raw RGBA.",
         colourWidth : number @description "Its width.",
-        colourHeight : number @description "Its height."
+        colourHeight : number @description "Its height.",
+        fineNormal : bytes @description "The fine model's own normal picture, raw RGBA.",
+        fineNormalWidth : number @description "Its width.",
+        fineNormalHeight : number @description "Its height."
       }
         @description "Bake the fine model's detail onto the light one."
         @synonyms "high to low bake, normal map bake, ambient occlusion bake"
@@ -422,6 +436,37 @@ fn colourAt(uv : vec2<f32>) -> vec4<f32> {
   return mix(mix(c[0], c[1], w.x), mix(c[2], c[3], w.x), w.y);
 }
 
+fn detailAt(uv : vec2<f32>) -> vec3<f32> {
+  let s = vec2<i32>(i32(P(47u)), i32(P(48u)));
+  let q = fract(uv) * vec2<f32>(s) - vec2<f32>(0.5);
+  let k = vec2<i32>(floor(q)); let w = q - floor(q);
+  var c : array<vec4<f32>, 4>;
+  for (var i = 0; i < 4; i = i + 1) {
+    let p = (k + vec2<i32>(i & 1, i >> 1) + s) % s;
+    c[i] = unpack(A[P(46u) + u32(p.y * s.x + p.x)]);
+  }
+  return unit(mix(mix(c[0], c[1], w.x), mix(c[2], c[3], w.x), w.y).xyz / 127.5 - vec3<f32>(1.0));
+}
+// the fine picture normal taken out of the fine surface's tangent frame at the hit; h the fine surface's own normal
+fn detailed(fi : vec3<u32>, w3 : vec3<f32>, h : vec3<f32>) -> vec3<f32> {
+  let ua = fineUv(fi.x); let ub = fineUv(fi.y); let uc = fineUv(fi.z);
+  let m = detailAt(ua * w3.x + ub * w3.y + uc * w3.z);
+  var t = vec3<f32>(0.0); var turn = 1.0;
+  if (P(49u) != NONE) {
+    for (var k = 0u; k < 3u; k = k + 1u) { t = t + unit(vec3At(P(49u) + fi[k] * P(50u))) * w3[k]; }
+    turn = f(P(49u) + fi.x * P(50u) + 12u);
+  } else {
+    let e1 = finePos(fi.y) - finePos(fi.x); let e2 = finePos(fi.z) - finePos(fi.x);
+    let d1 = (ub - ua) * vec2<f32>(1.0, -1.0); let d2 = (uc - ua) * vec2<f32>(1.0, -1.0);
+    turn = select(-1.0, 1.0, cross2(d1, d2) > 0.0);
+    t = (e1 * d2.y - e2 * d1.y) * turn;
+  }
+  t = t - h * dot(h, t);
+  if (length(t) == 0.0) { return h; }
+  t = unit(t);
+  return unit(t * m.x + turn * cross(h, t) * m.y + h * m.z);
+}
+
 // 7: the texels
 fn passBake(i : u32) {
   O[i] = normalWord(vec3<f32>(0.0, 0.0, 1.0)); O[texels() + i] = 0x000000ffu; O[2u * texels() + i] = 0u;
@@ -468,7 +513,9 @@ fn passBake(i : u32) {
   // the frame a viewer builds from the unwrap, inverted
   let bt = turn * cross(n, tg);
   let det = dot(tg, cross(bt, n));
-  if (det != 0.0) { O[i] = normalWord(unit(vec3<f32>(dot(h, cross(bt, n)), dot(h, cross(n, tg)), dot(h, cross(tg, bt))) / det)); }
+  var g = h;
+  if (P(47u) > 0u) { g = detailed(fi, w3, h); }
+  if (det != 0.0) { O[i] = normalWord(unit(vec3<f32>(dot(g, cross(bt, n)), dot(g, cross(n, tg)), dot(g, cross(tg, bt))) / det)); }
   if (P(27u) > 0u) { O[2u * texels() + i] = pack(colourAt(uv)); }
   let helper = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(h.x) > 0.9);
   let x = unit(cross(helper, h)); let y = cross(h, x);
