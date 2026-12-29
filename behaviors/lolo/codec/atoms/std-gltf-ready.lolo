@@ -1,0 +1,347 @@
+app std-gltf-ready [
+  version: "1.0.0",
+  description: "std-gltf-ready — the gate at the end of the asset workflow (modeling, UV unwrapping, texturing, shading and lighting, rendering): judges a finished binary glTF 2.0 (.glb, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) against limits the caller declares. GLTF_READY { tag, glb, limits } answers GLTF_READY_YES { tag, report }, GLTF_READY_NO { tag, report, faults } (one plain sentence each, naming the material or mesh and what to do) or GLTF_READY_FAILED { tag, message } for a file or limits it cannot read. limits: maxTriangles; maxSide, pixels of the largest picture side; maxBytes of the file; density { min, max } in pixels a metre; metre, model units in one metre; overlap, the largest share 0..1 of used UV area that may lie on other UV area; tiles, false refuses UVs outside 0..1; plain, [{ material, reason }] materials allowed to have no pictures. Faults: a primitive without TEXCOORD_0, NORMAL or material; UVs outside 0..1 when tiles is false; triangles of zero area (cross product squared at most 1e-12 of the longest edge to the fourth); points no triangle uses; a material without base colour, normal, metallic-roughness or occlusion picture that is not in plain; a plain entry with a blank reason or naming no material; too many triangles, pixels or bytes; UV overlap; pixel density out of range. Texel density (https://help.maxon.net/c4d/en-us/Content/html/Texel_Density.html) of a triangle is metre * sqrt(UV area * picture width * height / model area) with the base colour picture; the report gives the area-weighted median over all such triangles and each material is judged by its own median. Overlap is measured for each material that has a picture and whose UVs all lie in 0..1 (a tiling material repeats its picture by design): its UV triangles are snapped to 1/16 of a cell and rasterised in .lolo into a 512 x 512 grid, a cell counted when its centre lies strictly inside a triangle; share = cells counted twice or more / cells counted. Picture sizes come from the PNG IHDR or the JPEG start-of-frame header. The report: triangles, points, materials, pictures with sizes, density, overlap (largest share), bytes. FAILED also for: pictures not embedded or not PNG or JPEG, a texture on another TEXCOORD than 0, a mesh node without skin that is scaled or has a matrix (apply it to the points first), modes other than triangles, POSITION or TEXCOORD_0 that are not float32, sparse or compressed accessors, UV triangle boxes spanning more than 4000000 grid cells in all (stacked or stretched UVs)."
+]
+;; @capabilities "check a finished 3d model, asset quality gate, glb ready for a game, texel density, uv overlap, missing texture maps, triangle budget, texture size budget"
+
+type GrDensity = { min : number!, max : number! }
+type GrPlain = { material : string!, reason : string! }
+type GrLimits = { maxTriangles : number!, maxSide : number!, maxBytes : number!, density : GrDensity!, metre : number!, overlap : number!, tiles : boolean!, plain : [GrPlain]! }
+type GrSize = { name : string!, width : number!, height : number! }
+type GrReport = { triangles : number!, points : number!, materials : number!, pictures : [GrSize]!, density : number?, overlap : number!, bytes : number! }
+
+type GrAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string!, sparse : GrSparse? }
+type GrSparse = { count : number! }
+type GrView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type GrPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number? }
+type GrMesh = { name : string?, primitives : [GrPrimitive]! }
+type GrNode = { mesh : number?, skin : number?, children : [number]?, scale : [number]?, matrix : [number]? }
+type GrRef = { index : number!, texCoord : number? }
+type GrPbr = { baseColorTexture : GrRef?, metallicRoughnessTexture : GrRef? }
+type GrMaterial = { name : string?, pbrMetallicRoughness : GrPbr?, normalTexture : GrRef?, occlusionTexture : GrRef? }
+type GrTexture = { source : number? }
+type GrImage = { name : string?, mimeType : string?, bufferView : number?, uri : string? }
+type GrAsset = { version : string! }
+type GrDoc = { asset : GrAsset!, accessors : [GrAccessor]?, bufferViews : [GrView]?, meshes : [GrMesh]?, nodes : [GrNode]?, materials : [GrMaterial]?, textures : [GrTexture]?, images : [GrImage]? }
+
+type GrJpeg = { at : number!, width : number!, height : number!, done : boolean! }
+type GrPlan = { base : number!, stride : number!, count : number!, problem : string! }
+type GrPrim = { mesh : string!, material : number!, position : number!, count : number!, points : [number?]!, uv : [number?]!, corners : [number]!, hasUv : boolean!, hasNormal : boolean!, problem : string! }
+type GrSlot = { name : string!, base : number!, normal : number!, rough : number!, occlusion : number! }
+type GrTri = { prim : number!, material : number!, area : number!, flat : boolean!, uv : [number]!, uvArea : number!, inside : boolean! }
+type GrWeigh = { material : number!, density : number!, area : number! }
+type GrBox = { slot : number!, ax : number!, ay : number!, bx : number!, by : number!, cx : number!, cy : number!, left : number!, right : number!, top : number!, bottom : number! }
+type GrRun2 = { last : number!, run : number!, covered : number!, multi : number! }
+type GrMedian = { sum : number!, value : number!, done : boolean! }
+
+orbital GrOrbital {
+  entity GrRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    data : bytes @description "The whole .glb file." = ""
+    limits : GrLimits? @description "The caller's limits."
+    doc : GrDoc? @description "The parsed JSON chunk."
+    binStart : number = 0
+    pictures : [GrSize] = []
+    slots : [GrSlot] = []
+    prims : [GrPrim] = []
+    tris : [GrTri] = []
+    measured : [number] @description "Material numbers whose overlap is rasterised." = []
+    faults : [string] = []
+    density : number?
+    overlap : number = 0
+    triangles : number = 0
+    points : number = 0
+    boxes : [GrBox] @description "UV triangles of the materials whose overlap is measured, in 1/16 of a cell, with the cells their box spans." = []
+    err : string = ""
+  }
+
+  trait GltfReady -> @rebindable GrRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_READY -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?glb)
+        (set @entity.limits ?limits)
+        (let ((long (default (bytes/read-uint ?glb 12 4 "le") 0)))
+          (do
+            (set @entity.binStart (+ 28 @long))
+            (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @long))) "") GrDoc))))
+        (emit GR_READ { })
+      GR_READ -> idle
+        (let ((n (bytes/length @entity.data)) (long (default (bytes/read-uint @entity.data 12 4 "le") 0)))
+          (let ((l : GrLimits (default @entity.limits { maxTriangles: 0, maxSide: 0, maxBytes: 0, density: { min: 0, max: 0 }, metre: 0, overlap: 0, tiles: false, plain: [] })))
+            (set @entity.err (if (< @n 28) "glb: file shorter than a header and two chunk headers; export it again"
+              (if (!= (default (bytes/read-uint @entity.data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF; give a .glb file"
+              (if (!= (default (bytes/read-uint @entity.data 4 4 "le") 0) 2) "glb: version is not 2; export glTF 2.0"
+              (if (!= (default (bytes/read-uint @entity.data 8 4 "le") 0) @n) "glb: the header's length is not the file's length, the file is cut off or padded; export it again"
+              (if (> (+ 28 @long) @n) "glb: JSON chunk runs past the file; export it again"
+              (if (!= (default (bytes/read-uint @entity.data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON"
+              (if (!= (default (bytes/read-uint @entity.data (+ 24 @long) 4 "le") 0) 5130562) "glb: second chunk is not BIN"
+              (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape"
+              (if (or (< @l.maxTriangles 0) (< @l.maxSide 0) (< @l.maxBytes 0) (< @l.density.min 0) (< @l.density.max @l.density.min) (<= @l.metre 0) (< @l.overlap 0) (> @l.overlap 1)) "limits: maxTriangles, maxSide and maxBytes are 0 or more, density min is 0 or more and not above max, metre is above 0, overlap is 0 to 1" "")))))))))))) 
+        (emit GR_HEADER { })
+
+      GR_HEADER -> idle when (!= @entity.err "")
+        (emit GR_REFUSE { })
+      GR_HEADER -> idle
+        (let ((d : GrDoc (default @entity.doc { asset: { version: "" } })))
+          (let ((views (default @d.bufferViews [])) (images (default @d.images [])) (textures (default @d.textures [])) (nodes (default @d.nodes [])) (materials (default @d.materials [])))
+            (let ((shapes : [GrSize] (array/map (array/range 0 (array/len @images)) (fn i
+                    (let ((im : GrImage (default (array/nth @images @i) { })))
+                      (let ((v : GrView (default (array/nth @views (math/max 0 (default @im.bufferView 0))) { buffer: 0, byteLength: 0 })))
+                        (let ((from (+ @entity.binStart (default @v.byteOffset 0))))
+                          (let ((pic (if (= (default @im.bufferView -1) -1) (bytes/from-string "") (bytes/slice @entity.data @from (+ @from @v.byteLength)))))
+                            (let ((long (bytes/length @pic)))
+                              (let ((png (and (>= @long 24) (= (default (bytes/read-uint @pic 0 4 "be") 0) 2303741511) (= (default (bytes/read-uint @pic 12 4 "be") 0) 1229472850)))
+                                    (jpg (and (>= @long 4) (= (default (bytes/read-uint @pic 0 2 "be") 0) 65496))))
+                                (let ((j : GrJpeg
+                                        (array/reduce (array/range 0 (math/floor (default (/ @long 4) 0))) { at: 2, width: 0, height: 0, done: (not @jpg) } (fn (st k)
+                                          (if @st.done @st
+                                            (let ((lead (default (bytes/read-uint @pic @st.at 1 "be") 0)) (mark (default (bytes/read-uint @pic (+ @st.at 1) 1 "be") 0)))
+                                              (if (or (!= @lead 255) (= @mark 217) (= @mark 218) (> (+ @st.at 4) @long)) { at: @st.at, width: 0, height: 0, done: true }
+                                                (if (= @mark 255) { at: (+ @st.at 1), width: 0, height: 0, done: false }
+                                                  (if (or (= @mark 1) (and (>= @mark 208) (<= @mark 216))) { at: (+ @st.at 2), width: 0, height: 0, done: false }
+                                                    (if (and (>= @mark 192) (<= @mark 207) (!= @mark 196) (!= @mark 200) (!= @mark 204))
+                                                      { at: @st.at, width: (default (bytes/read-uint @pic (+ @st.at 7) 2 "be") 0), height: (default (bytes/read-uint @pic (+ @st.at 5) 2 "be") 0), done: true }
+                                                      { at: (+ @st.at 2 (default (bytes/read-uint @pic (+ @st.at 2) 2 "be") 0)), width: 0, height: 0, done: false }))))))))
+                                        ))
+                                  { name: (default @im.name (str/concat "picture " @i)), width: (if @png (default (bytes/read-uint @pic 16 4 "be") 0) @j.width), height: (if @png (default (bytes/read-uint @pic 20 4 "be") 0) @j.height) }))))))))))
+              (parts : [GrPrim] (array/flatten (array/map (array/range 0 (array/len (default @d.meshes []))) (fn mi
+                    (let ((mesh : GrMesh (default (array/nth (default @d.meshes []) @mi) { primitives: [] })))
+                      (array/map @mesh.primitives (fn p
+                        (let ((ids : [number] [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)]))
+                          (let ((plans : [GrPlan] (array/map (array/range 0 3) (fn s
+                                  (let ((n (default (array/nth @ids @s) -1)))
+                                    (if (< @n 0) { base: 0, stride: 0, count: 0, problem: "" }
+                                      (let ((a : GrAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                                        (let ((v : GrView (default (array/nth @views (math/max 0 (default @a.bufferView 0))) { buffer: 0, byteLength: 0 }))
+                                              (size (if (= @s 0) 12 (if (= @s 1) 8 (if (= @a.componentType 5121) 1 (if (= @a.componentType 5123) 2 4))))))
+                                          (let ((stride (default @v.byteStride @size)) (base (+ @entity.binStart (default @v.byteOffset 0) (default @a.byteOffset 0))))
+                                            { base: @base, stride: @stride, count: @a.count, problem: (if (or (= (default @a.bufferView -1) -1) (!= @a.sparse null)) "has a sparse or compressed accessor; export it plain"
+                                              (if (and (= @s 0) (or (!= @a.componentType 5126) (!= @a.type "VEC3"))) "has POSITION that is not float32 VEC3"
+                                              (if (and (= @s 1) (or (!= @a.componentType 5126) (!= @a.type "VEC2"))) "has TEXCOORD_0 that is not float32 VEC2; export float UVs"
+                                              (if (and (= @s 2) (not (or (= @a.componentType 5121) (= @a.componentType 5123) (= @a.componentType 5125)))) "has indices that are not unsigned 8, 16 or 32 bit"
+                                              (if (or (< @a.count 1) (> (+ @base (* (- @a.count 1) @stride) @size) (bytes/length @entity.data))) "has an accessor that is empty or runs past the file" ""))))) })))))))))
+                            (let ((at : GrPlan (default (array/nth @plans 0) { base: 0, stride: 0, count: 0, problem: "" })) (tx : GrPlan (default (array/nth @plans 1) { base: 0, stride: 0, count: 0, problem: "" })) (ix : GrPlan (default (array/nth @plans 2) { base: 0, stride: 0, count: 0, problem: "" })))
+                              (let ((bad (if (< (default (array/nth @ids 0) -1) 0) "has no POSITION" (if (!= (default @p.mode 4) 4) "is not drawn as triangles" (default (object/get (default (array/find @plans (fn q (!= @q.problem ""))) { problem: "" }) "problem") "")))))
+                                (let ((corners : [number] (if (!= @bad "") [] (if (< (default (array/nth @ids 2) -1) 0) (array/range 0 @at.count)
+                                        (array/map (array/range 0 @ix.count) (fn k (default (bytes/read-uint @entity.data (+ @ix.base (* @k @ix.stride)) (if (= @ix.stride 1) 1 (if (= (default (object/get (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }) "componentType") 0) 5121) 1 (if (= (default (object/get (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }) "componentType") 0) 5123) 2 4))) "le") 0)))))))
+                                  { mesh: (default @mesh.name (str/concat "mesh " @mi)), material: (default @p.material -1), position: (default (array/nth @ids 0) -1), count: @at.count, corners: @corners,
+                                    hasUv: (>= (default (array/nth @ids 1) -1) 0), hasNormal: (>= (default (object/get (default @p.attributes {}) "NORMAL") -1) 0), problem: @bad,
+                                    points: (if (!= @bad "") [] (array/map (array/range 0 (* 3 @at.count)) (fn j
+                                      (let ((u (default (bytes/read-uint @entity.data (+ @at.base (* (math/floor (default (/ @j 3) 0)) @at.stride) (* 4 (default (math/mod @j 3) 0))) 4 "le") 0)))
+                                        (let ((s (math/floor (default (/ @u 2147483648) 0))) (e (default (math/mod (math/floor (default (/ @u 8388608) 0)) 256) 0)) (m (default (math/mod @u 8388608) 0)))
+                                          (if (= @e 255) null (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (default (/ @m 8388608) 0))))))))))),
+                                    uv: (if (or (!= @bad "") (< (default (array/nth @ids 1) -1) 0)) [] (array/map (array/range 0 (* 2 @tx.count)) (fn j
+                                      (let ((u (default (bytes/read-uint @entity.data (+ @tx.base (* (math/floor (default (/ @j 2) 0)) @tx.stride) (* 4 (default (math/mod @j 2) 0))) 4 "le") 0)))
+                                        (let ((s (math/floor (default (/ @u 2147483648) 0))) (e (default (math/mod (math/floor (default (/ @u 8388608) 0)) 256) 0)) (m (default (math/mod @u 8388608) 0)))
+                                          (if (= @e 255) null (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (default (/ @m 8388608) 0))))))))))) }))))))))))))
+              (slots : [GrSlot] (array/map (array/range 0 (array/len @materials)) (fn i
+                    (let ((m : GrMaterial (default (array/nth @materials @i) { })))
+                      (let ((pbr : GrPbr (default @m.pbrMetallicRoughness { })))
+                        (let ((refs : [number] (array/map [@pbr.baseColorTexture, @m.normalTexture, @pbr.metallicRoughnessTexture, @m.occlusionTexture] (fn r
+                                (if (= @r null) -1
+                                  (if (!= (default (object/get (default @r { index: -1 }) "texCoord") 0) 0) -3
+                                    (let ((t (default (object/get (default (array/nth @textures (math/max 0 (default (object/get (default @r { index: 0 }) "index") 0))) { }) "source") -1)))
+                                      (if (or (< @t 0) (>= @t (array/len @images))) -2 @t))))))))
+                          { name: (default @m.name (str/concat "material " @i)), base: (default (array/nth @refs 0) -1), normal: (default (array/nth @refs 1) -1), rough: (default (array/nth @refs 2) -1), occlusion: (default (array/nth @refs 3) -1) })))))))
+              (let ((scaled : [number] (array/reduce (array/range 0 (array/len @nodes))
+                      (array/filter (array/range 0 (array/len @nodes)) (fn i (let ((o : GrNode (default (array/nth @nodes @i) { })))
+                        (or (!= @o.matrix null) (array/some (default @o.scale []) (fn v (> (math/abs (- @v 1)) 0.000001)))))))
+                      (fn (set k) (array/unique (array/concat @set (array/flatten (array/map @set (fn i (default (object/get (default (array/nth @nodes @i) { }) "children") []))))))))))
+                (do
+                  (set @entity.pictures @shapes)
+                  (set @entity.prims @parts)
+                  (set @entity.slots @slots)
+                  (set @entity.err (if (array/some @images (fn im (= (default @im.bufferView -1) -1))) "pictures: a picture is not embedded in the file; export a .glb with the pictures inside"
+                    (if (array/some @shapes (fn s (or (< @s.width 1) (< @s.height 1)))) "pictures: a picture is not a readable PNG or JPEG; save the pictures as PNG or JPEG"
+                    (if (array/some @slots (fn s (or (= @s.base -2) (= @s.normal -2) (= @s.rough -2) (= @s.occlusion -2)))) "materials: a texture names no picture the file holds; export plain PNG or JPEG textures"
+                    (if (array/some @slots (fn s (or (= @s.base -3) (= @s.normal -3) (= @s.rough -3) (= @s.occlusion -3)))) "materials: a texture reads another UV set than TEXCOORD_0; bake it to TEXCOORD_0"
+                    (if (array/some @scaled (fn i (let ((o : GrNode (default (array/nth @nodes @i) { }))) (and (!= @o.mesh null) (= @o.skin null))))) "nodes: a mesh node is scaled or has a matrix; apply the scale to the points and write translation, rotation and scale 1"
+                    (if (array/some @parts (fn p (!= @p.problem "")))
+                      (let ((p : GrPrim (default (array/find @parts (fn q (!= @q.problem ""))) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" })))
+                        (str/concat "mesh: " @p.mesh " " @p.problem))
+                    (if (array/some @parts (fn p (or (array/some @p.points (fn v (= @v null))) (array/some @p.uv (fn v (= @v null)))))) "mesh: a point or UV is infinite or not a number; repair the mesh"
+                    (if (array/some @parts (fn p (or (>= @p.material (array/len @materials)) (array/some @p.corners (fn c (>= @c @p.count)))))) "mesh: an index or material number points past its list; export it again" ""))))))))))))))
+        (emit GR_DECODED { })
+
+      GR_DECODED -> idle when (!= @entity.err "")
+        (emit GR_REFUSE { })
+      GR_DECODED -> idle
+        (set @entity.tris (array/flatten (array/map (array/range 0 (array/len @entity.prims)) (fn pi
+          (let ((p : GrPrim (default (array/nth @entity.prims @pi) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" })))
+            (array/map (array/range 0 (math/floor (default (/ (array/len @p.corners) 3) 0))) (fn t
+              (let ((c : [number] (array/slice @p.corners (* 3 @t) (+ 3 (* 3 @t)))))
+                (let ((v : [number] (array/flatten (array/map @c (fn i (array/map (array/range 0 3) (fn k (default (default (array/nth @p.points (+ (* 3 @i) @k)) 0) 0)))))))
+                      (w : [number] (if @p.hasUv (array/flatten (array/map @c (fn i (array/map (array/range 0 2) (fn k (default (default (array/nth @p.uv (+ (* 2 @i) @k)) 0) 0)))))) [0, 0, 0, 0, 0, 0])))
+                  (let ((x : [number] (array/map (array/range 0 9) (fn k (default (array/nth @v @k) 0))))
+                        (q : [number] (array/map (array/range 0 6) (fn k (default (array/nth @w @k) 0)))))
+                    (let ((ax (- (default (array/nth @x 3) 0) (default (array/nth @x 0) 0))) (ay (- (default (array/nth @x 4) 0) (default (array/nth @x 1) 0))) (az (- (default (array/nth @x 5) 0) (default (array/nth @x 2) 0)))
+                          (bx (- (default (array/nth @x 6) 0) (default (array/nth @x 0) 0))) (by (- (default (array/nth @x 7) 0) (default (array/nth @x 1) 0))) (bz (- (default (array/nth @x 8) 0) (default (array/nth @x 2) 0))))
+                      (let ((nx (- (* @ay @bz) (* @az @by))) (ny (- (* @az @bx) (* @ax @bz))) (nz (- (* @ax @by) (* @ay @bx)))
+                            (long (math/max (+ (* @ax @ax) (* @ay @ay) (* @az @az)) (+ (* @bx @bx) (* @by @by) (* @bz @bz)) (+ (* (- @bx @ax) (- @bx @ax)) (* (- @by @ay) (- @by @ay)) (* (- @bz @az) (- @bz @az))))))
+                        (let ((sq (+ (* @nx @nx) (* @ny @ny) (* @nz @nz))))
+                          { prim: @pi, material: @p.material, area: (* 0.5 (default (math/sqrt @sq) 0)), flat: (<= @sq (* 0.000000000001 @long @long)), uv: @q,
+                            uvArea: (* 0.5 (math/abs (- (* (- (default (array/nth @q 2) 0) (default (array/nth @q 0) 0)) (- (default (array/nth @q 5) 0) (default (array/nth @q 1) 0))) (* (- (default (array/nth @q 3) 0) (default (array/nth @q 1) 0)) (- (default (array/nth @q 4) 0) (default (array/nth @q 0) 0)))))),
+                            inside: (not (array/some @q (fn u (or (< @u 0) (> @u 1))))) })))))))))))))
+        (emit GR_MEASURE { })
+
+      GR_MEASURE -> idle
+        (let ((l : GrLimits (default @entity.limits { maxTriangles: 0, maxSide: 0, maxBytes: 0, density: { min: 0, max: 0 }, metre: 0, overlap: 0, tiles: false, plain: [] }))
+              (names : [string] (array/map @entity.slots (fn s @s.name)))
+              (total (array/len @entity.tris))
+              (size (bytes/length @entity.data))
+              (positions : [number] (array/unique (array/map @entity.prims (fn p @p.position)))))
+          (let ((meshFaults : [string] (array/flatten (array/map (array/range 0 (array/len @entity.prims)) (fn pi
+                  (let ((p : GrPrim (default (array/nth @entity.prims @pi) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" }))
+                        (mine : [GrTri] (array/filter @entity.tris (fn t (= @t.prim @pi)))))
+                    (let ((flat (array/len (array/filter @mine (fn t @t.flat)))) (out (array/len (array/filter @mine (fn t (not @t.inside))))))
+                      (array/concat
+                        (if @p.hasUv [] [(str/concat "Mesh " @p.mesh " has no TEXCOORD_0; unwrap it.")])
+                        (array/concat
+                          (if @p.hasNormal [] [(str/concat "Mesh " @p.mesh " has no NORMAL; export it with normals.")])
+                          (array/concat
+                            (if (< @p.material 0) [(str/concat "Mesh " @p.mesh " has no material; give it one.")] [])
+                            (array/concat
+                              (if (and (not @l.tiles) (> @out 0)) [(str/concat "Mesh " @p.mesh " has " @out " triangles with UVs outside 0 to 1; pack its UVs inside the picture.")] [])
+                              (if (> @flat 0) [(str/concat "Mesh " @p.mesh " has " @flat " triangles with zero area; remove them.")] [])))))))))))
+                (looseFaults : [string] (array/flatten (array/map @positions (fn a
+                  (let ((users : [GrPrim] (array/filter @entity.prims (fn p (= @p.position @a)))))
+                    (let ((first : GrPrim (default (array/first @users) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" })))
+                      (let ((loose (- @first.count (array/len (array/unique (array/flatten (array/map @users (fn p @p.corners))))))))
+                        (if (> @loose 0) [(str/concat "Mesh " @first.mesh " has " @loose " points that no triangle uses; remove them.")] []))))))))
+                (pictureFaults : [string] (array/flatten (array/map @entity.slots (fn s
+                  (let ((missing : [string] (array/concat (if (< @s.base 0) ["base colour"] []) (array/concat (if (< @s.normal 0) ["normal"] []) (array/concat (if (< @s.rough 0) ["metallic-roughness"] []) (if (< @s.occlusion 0) ["occlusion"] []))))))
+                    (if (or (= (array/len @missing) 0) (array/some @l.plain (fn e (= @e.material @s.name)))) []
+                      [(str/concat "Material " @s.name " has no " (str/join @missing ", ") " picture; paint it or list the material in plain with a reason.")]))))))
+                (plainFaults : [string] (array/flatten (array/map @l.plain (fn e
+                  (array/concat
+                    (if (= (str/trim @e.reason) "") [(str/concat "Material " @e.material " is listed in plain with an empty reason; say why it needs no pictures.")] [])
+                    (if (array/includes @names @e.material) [] [(str/concat "Material " @e.material " is listed in plain but the file has no such material; fix the name or remove the entry.")]))))))
+                (heavy : GrTri (default (array/first @entity.tris) { prim: 0, material: -1, area: 0, flat: false, uv: [], uvArea: 0, inside: true })))
+            (let ((countFault : [string] (if (<= @total @l.maxTriangles) []
+                    (let ((worst (array/reduce (array/range 0 (array/len @entity.prims)) { at: 0, n: 0 } (fn (b i)
+                            (let ((n (array/len (array/filter @entity.tris (fn t (= @t.prim @i))))))
+                              (if (> @n @b.n) { at: @i, n: @n } @b))))))
+                      [(str/concat "The model has " @total " triangles, more than " @l.maxTriangles "; reduce mesh " (default (object/get (default (array/nth @entity.prims @worst.at) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" }) "mesh") "") ", which has " @worst.n ".")])))
+                  (sideFaults : [string] (array/flatten (array/map (array/range 0 (array/len @entity.pictures)) (fn i
+                    (let ((s : GrSize (default (array/nth @entity.pictures @i) { name: "", width: 0, height: 0 })))
+                      (if (<= (math/max @s.width @s.height) @l.maxSide) []
+                        [(str/concat "Picture " @s.name " of material " (default (object/get (default (array/find @entity.slots (fn m (or (= @m.base @i) (= @m.normal @i) (= @m.rough @i) (= @m.occlusion @i)))) { name: "none", base: -1, normal: -1, rough: -1, occlusion: -1 }) "name") "none") " is " @s.width " by " @s.height " pixels, more than " @l.maxSide "; scale it down.")]))))))
+                  (byteFault : [string] (if (<= @size @l.maxBytes) [] [(str/concat "The file is " @size " bytes, more than " @l.maxBytes "; compress or shrink its pictures.")]))
+                  (weigh : [GrWeigh] (array/flatten (array/map @entity.tris (fn t
+                    (let ((s : GrSlot (default (array/nth @entity.slots (math/max 0 @t.material)) { name: "", base: -1, normal: -1, rough: -1, occlusion: -1 }))
+                          (p : GrPrim (default (array/nth @entity.prims @t.prim) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" })))
+                      (if (or @t.flat (< @t.material 0) (< @s.base 0) (not @p.hasUv)) []
+                        (let ((pic : GrSize (default (array/nth @entity.pictures (math/max 0 @s.base)) { name: "", width: 0, height: 0 })))
+                          [{ material: @t.material, density: (* @l.metre (default (math/sqrt (default (/ (* @t.uvArea @pic.width @pic.height) @t.area) 0)) 0)), area: @t.area }])))))))
+                  (measured : [number] (array/filter (array/range 0 (array/len @entity.slots)) (fn m
+                    (let ((s : GrSlot (default (array/nth @entity.slots @m) { name: "", base: -1, normal: -1, rough: -1, occlusion: -1 }))
+                          (mine : [GrTri] (array/filter @entity.tris (fn t (= @t.material @m)))))
+                      (and (or (>= @s.base 0) (>= @s.normal 0) (>= @s.rough 0) (>= @s.occlusion 0)) (> (array/len @mine) 0) (not (array/some @mine (fn t (not @t.inside))))))))))
+              (let ((groups : [number] (array/unique (array/map @weigh (fn w @w.material)))))
+                (let ((medians : [GrMedian] (array/map (array/concat [-1] @groups) (fn g
+                        (let ((rows : [GrWeigh] (array/sort (array/filter @weigh (fn w (or (= @g -1) (= @w.material @g)))) "density" "asc")))
+                          (let ((half (* 0.5 (array/reduce @rows 0 (fn (a w) (+ @a @w.area))))))
+                            (array/reduce @rows { sum: 0, value: 0, done: false } (fn (st w)
+                              (if @st.done @st { sum: (+ @st.sum @w.area), value: @w.density, done: (>= (+ @st.sum @w.area) @half) })))))))))
+                  (do
+                    (set @entity.density (if (= (array/len @weigh) 0) null (default (object/get (default (array/first @medians) { sum: 0, value: 0, done: false }) "value") 0)))
+                    (set @entity.triangles @total)
+                    (set @entity.points (array/reduce @positions 0 (fn (a i) (+ @a (default (object/get (default (array/find @entity.prims (fn p (= @p.position @i))) { mesh: "", material: -1, position: -1, count: 0, points: [], uv: [], corners: [], hasUv: false, hasNormal: false, problem: "" }) "count") 0)))))
+                    (set @entity.faults (array/flatten [@meshFaults, @looseFaults, @pictureFaults, @plainFaults, @countFault, @sideFaults, @byteFault,
+                      (array/flatten (array/map (array/range 0 (array/len @groups)) (fn i
+                        (let ((v (default (object/get (default (array/nth @medians (+ @i 1)) { sum: 0, value: 0, done: false }) "value") 0))
+                              (g (default (array/nth @groups @i) 0)))
+                          (if (and (>= @v @l.density.min) (<= @v @l.density.max)) []
+                            [(str/concat "Material " (default (array/nth @names @g) "") " has " (math/round @v) " picture pixels a metre, outside " @l.density.min " to " @l.density.max "; resize its picture or rescale its UVs.")])))))]))
+                    (set @entity.measured @measured)
+                    (set @entity.boxes (array/flatten (array/map @entity.tris (fn t
+                      (let ((slot (array/indexOf @measured @t.material)))
+                        (if (< @slot 0) []
+                          (let ((q : [number] (array/map @t.uv (fn u (math/round (* 8192 @u))))))
+                            (let ((ax (default (array/nth @q 0) 0)) (ay (default (array/nth @q 1) 0)) (bx (default (array/nth @q 2) 0)) (by (default (array/nth @q 3) 0)) (cx (default (array/nth @q 4) 0)) (cy (default (array/nth @q 5) 0)))
+                              [{ slot: @slot, ax: @ax, ay: @ay, bx: @bx, by: @by, cx: @cx, cy: @cy,
+                                 left: (math/max 0 (math/floor (default (/ (math/min @ax @bx @cx) 16) 0))), right: (math/min 511 (math/floor (default (/ (math/max @ax @bx @cx) 16) 0))),
+                                 top: (math/max 0 (math/floor (default (/ (math/min @ay @by @cy) 16) 0))), bottom: (math/min 511 (math/floor (default (/ (math/max @ay @by @cy) 16) 0))) }]))))))))))))))
+        (emit GR_MEASURED { })
+
+      GR_MEASURED -> idle
+        (set @entity.err (let ((cells (array/reduce @entity.boxes 0 (fn (a b) (+ @a (* (math/max 0 (+ (- @b.right @b.left) 1)) (math/max 0 (+ (- @b.bottom @b.top) 1))))))))
+          (if (> @cells 4000000) (str/concat "UVs: the boxes of the UV triangles span " @cells " cells of the 512 grid, more than 4000000 can be measured; unwrap so triangles do not stack or stretch across the picture") "")))
+        (emit GR_SIZED { })
+      GR_SIZED -> idle when (!= @entity.err "")
+        (emit GR_REFUSE { })
+      GR_SIZED -> idle
+        (let ((l : GrLimits (default @entity.limits { maxTriangles: 0, maxSide: 0, maxBytes: 0, density: { min: 0, max: 0 }, metre: 0, overlap: 0, tiles: false, plain: [] })))
+          (let ((shares : [number] (array/map (array/range 0 (array/len @entity.measured)) (fn i
+                  (let ((ids : [number] (array/flatten (array/map (array/filter @entity.boxes (fn b (= @b.slot @i))) (fn b
+                          (let ((wide (math/max 0 (+ (- @b.right @b.left) 1))) (high (math/max 0 (+ (- @b.bottom @b.top) 1))))
+                            (array/map (array/filter (array/range 0 (* @wide @high)) (fn k
+                              (let ((px (+ (* 16 (+ @b.left (default (math/mod @k @wide) 0))) 8)) (py (+ (* 16 (+ @b.top (math/floor (default (/ @k @wide) 0)))) 8)))
+                                (let ((u (- (* (- @b.bx @b.ax) (- @py @b.ay)) (* (- @b.by @b.ay) (- @px @b.ax))))
+                                      (v (- (* (- @b.cx @b.bx) (- @py @b.by)) (* (- @b.cy @b.by) (- @px @b.bx))))
+                                      (w (- (* (- @b.ax @b.cx) (- @py @b.cy)) (* (- @b.ay @b.cy) (- @px @b.cx)))))
+                                  (or (and (> @u 0) (> @v 0) (> @w 0)) (and (< @u 0) (< @v 0) (< @w 0)))))))
+                              (fn k (+ (* 512 (+ @b.top (math/floor (default (/ @k @wide) 0)))) @b.left (default (math/mod @k @wide) 0))))))))))
+                    (let ((n : GrRun2 (array/reduce (array/sort @ids) { last: -1, run: 0, covered: 0, multi: 0 } (fn (st id)
+                            (if (= @id @st.last)
+                              { last: @id, run: (+ @st.run 1), covered: @st.covered, multi: (+ @st.multi (if (= @st.run 1) 1 0)) }
+                              { last: @id, run: 1, covered: (+ @st.covered 1), multi: @st.multi })))))
+                      (if (= @n.covered 0) 0 (default (/ @n.multi @n.covered) 0))))))))
+            (do
+              (set @entity.overlap (array/reduce @shares 0 (fn (a s) (math/max @a @s))))
+              (set @entity.faults (array/concat @entity.faults (array/flatten (array/map (array/range 0 (array/len @entity.measured)) (fn i
+                (let ((s (default (array/nth @shares @i) 0)))
+                  (if (<= @s @l.overlap) []
+                    [(str/concat "Material " (default (object/get (default (array/nth @entity.slots (default (array/nth @entity.measured @i) 0)) { name: "", base: -1, normal: -1, rough: -1, occlusion: -1 }) "name") "") " has " (default (/ (math/round (* 1000 @s)) 10) 0) " percent of its UV area lying on other UV area, more than " (default (/ (math/round (* 1000 @l.overlap)) 10) 0) " percent; unwrap it so no two parts share a place.")]))))))))))
+        (set @entity.boxes [])
+        (emit GR_ANSWER { })
+
+      GR_ANSWER -> idle when (= (array/len @entity.faults) 0)
+        (emit GLTF_READY_YES { tag: @entity.tag, report: { triangles: @entity.triangles, points: @entity.points, materials: (array/len @entity.slots), pictures: @entity.pictures, density: @entity.density, overlap: @entity.overlap, bytes: (bytes/length @entity.data) } })
+        (set @entity.data (bytes/from-string ""))
+      GR_ANSWER -> idle
+        (emit GLTF_READY_NO { tag: @entity.tag, report: { triangles: @entity.triangles, points: @entity.points, materials: (array/len @entity.slots), pictures: @entity.pictures, density: @entity.density, overlap: @entity.overlap, bytes: (bytes/length @entity.data) }, faults: @entity.faults })
+        (set @entity.data (bytes/from-string ""))
+      GR_REFUSE -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit GLTF_READY_FAILED { tag: @entity.tag, message: @entity.err })
+    }
+
+    emits {
+      GLTF_READY_YES -> external { tag : string!, report : GrReport! }
+        @description "The model passes every limit."
+        @tier "primary"
+      GLTF_READY_NO -> external { tag : string!, report : GrReport!, faults : [string]! }
+        @description "The model is refused; one sentence a fault."
+        @tier "primary"
+      GLTF_READY_FAILED -> external { tag : string!, message : string! }
+        @description "The file or the limits could not be read."
+        @tier "primary"
+      GR_READ -> internal { }
+      GR_HEADER -> internal { }
+      GR_DECODED -> internal { }
+      GR_MEASURE -> internal { }
+      GR_MEASURED -> internal { }
+      GR_ANSWER -> internal { }
+      GR_REFUSE -> internal { }
+      GR_SIZED -> internal { }
+    }
+
+    listens {
+      GLTF_READY {
+        tag : string! @description "The caller's name for the request.",
+        glb : bytes! @description "The finished .glb file.",
+        limits : GrLimits! @description "What the model must meet."
+      }
+        @description "Judge whether this finished 3D model is ready."
+        @synonyms "asset review, model check, quality gate, is the glb ready"
+    }
+  }
+
+  page boot as GltfReadyPage -> GltfReady
+}

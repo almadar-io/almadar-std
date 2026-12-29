@@ -1,0 +1,277 @@
+app std-cloth-pattern [
+  version: "1.0.0",
+  description: "std-cloth-pattern — turns a sewing pattern into what a cloth solver needs, in .lolo on the CPU. CLOTH_CUT { tag, panels, seams }. A panel is { name, side (3..128), top, bottom, left, right, place }. An edge is two or more points [{ x, y }] on the flat cloth in metres joined by straight lines (a curve is many short lines); top and bottom run left to right, left and right top to bottom, y grows down towards the hem, x to the wearer's left. Ends must meet at the four corners within 1 mm. Every edge is sampled by its own arc length into side places, and the side x side corners (row by row, row 0 the top, column 0 the left edge) lie on the flat cloth by the Coons patch of the four edges (https://en.wikipedia.org/wiki/Coons_patch): for u along a row and v down, (1-v) top(u) + v bottom(u) + (1-u) left(v) + u right(v) - [(1-u)(1-v) P00 + u(1-v) P10 + (1-u) v P01 + u v P11], with P00 and P10 the ends of top, P01 and P11 the ends of bottom. PLACE { kind, x, y, z, turn, tilt, radius, path, out } says where the flat panel stands before sewing. World: metres, y up, z forward towards the viewer of a person seen from the front, x to the wearer's left. kind flat: flat point (px, py) goes to (px, -py, 0); radius is not used. kind along (sleeves and trouser legs, whose limb bends in the rest pose): path is two or more world points [{ x, y, z }] from the shoulder or hip down the limb, radius that of the tube, out { x, y, z } the direction the flat line px = 0 faces; x, y, z, turn and tilt are not used. s = py is the way along the path from its first point (below 0 straight on before the start, past the end straight on along the last piece) and the centre c(s) lies on the path. The tangent t is the direction of the piece, but within radius of an inner path point (the nearest one) it is the normalized linear blend, by arc length, of the two directions, so the tube does not kink. o = out with its part along t taken off, normalized; side = cross(o, t), so that the front of the cloth (row down x column right) faces outward as for flat and round; a = px / radius; the point is c + radius (cos a o + sin a side). For a limb hanging down (t = (0, -1, 0)) with out = (1, 0, 0), side = (0, 0, -1): px above 0 goes from +x towards -z, the back, px below 0 to the front. Refused: fewer than two points, two equal points in a row, a path folding back, radius not above 0, out parallel to a piece or to a blended tangent. kind round: bent round an upright axis, a = px / radius (radians), goes to (radius sin a, -py, radius cos a - radius). Then tilt t degrees about z, counter-clockwise seen from the front: x1 = x cos t - y sin t, y1 = x sin t + y cos t, z1 = z. Then turn q degrees about y (0 in front of the body facing forward, 180 behind it): x2 = x1 cos q + z1 sin q, y2 = y1, z2 = -x1 sin q + z1 cos q. Then x, y, z are added. SEAM { a, b }, an end is { panel, edge (top, bottom, left, right), start, end }: start and end from 0 to 1 along the arc length of the edge, end below start runs backwards, and point t of a is sewn to point t of b. A corner of one end (at i / (side - 1) on its edge) takes part when it lies within half a corner spacing of the stretch; its t is clamped to 0..1 and it is given the two neighbouring corners of the other edge and the share between them (0 at the first, 1 at the second). Both ends are treated alike. A corner takes part in at most two seams, kept in the order top, bottom, left, right edge and then the order of the seams list (a before b). A seam whose stretches differ by more than 25 percent (longer over 1.25 x shorter; the ease of a sleeve cap is about 10 percent) is refused. It answers CLOTH_PATTERN { tag, sheets [{ name, side, first }], flat (x y per corner, all panels in order), start (x y z per corner), sew (8 per corner: j0, j1, share, on, k0, k1, share, on, corner numbers over all panels, zeros where not sewn), report { corners, seams [{ a, b lengths in metres }], widest, narrowest distance between neighbouring corners of the flat cloth } } with numbers rounded to 1e-6, or CLOTH_PATTERN_FAILED { tag, message }. At most 16384 corners together."
+]
+;; @capabilities "sewing pattern, cloth panels, seams, sew, garment, clothing, Coons patch, tailor"
+
+type ClothPatPoint = { x : number!, y : number! }
+type ClothPatXyz = { x : number!, y : number!, z : number! }
+type ClothPatPlace = { kind : string!, x : number, y : number, z : number, turn : number, tilt : number, radius : number, path : [ClothPatXyz], out : ClothPatXyz }
+type ClothPatPiece = { s : number!, x : number!, y : number!, z : number!, dx : number!, dy : number!, dz : number! }
+type ClothPatPanel = { name : string!, side : int!, top : [ClothPatPoint]!, bottom : [ClothPatPoint]!, left : [ClothPatPoint]!, right : [ClothPatPoint]!, place : ClothPatPlace! }
+type ClothPatEnd = { panel : string!, edge : string!, start : number!, end : number! }
+type ClothPatSeam = { a : ClothPatEnd!, b : ClothPatEnd! }
+type ClothPatSheet = { name : string!, side : int!, first : number! }
+type ClothPatLength = { a : number!, b : number! }
+type ClothPatReport = { corners : number!, seams : [ClothPatLength]!, widest : number!, narrowest : number! }
+type ClothPatLink = { edge : string!, start : number!, end : number!, toStart : number!, toEnd : number!, toEdge : string!, toSide : int!, toFirst : number! }
+
+orbital ClothPatternOrbital {
+  entity ClothPatternRun [runtime] {
+    id : string!
+    tag : string = ""
+    panels : [ClothPatPanel] = []
+    seams : [ClothPatSeam] = []
+    sheets : [ClothPatSheet] = []
+    lengths : [ClothPatLength] = []
+    sew : [number] = []
+    err : string = ""
+  }
+
+  trait ClothPattern -> @rebindable ClothPatternRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLOTH_CUT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.panels ?panels)
+        (set @entity.seams ?seams)
+        (set @entity.sheets (array/map ?panels (fn p i { name: @p.name, side: @p.side, first: (array/sum (array/map (array/slice ?panels 0 @i) (fn q (* @q.side @q.side)))) })))
+        (set @entity.lengths (array/map ?seams (fn s
+          (let ((two : [number] (array/map [@s.a, @s.b] (fn e
+                  (let ((found (array/find ?panels (fn p (= @p.name @e.panel)))))
+                    (let ((pts : [ClothPatPoint] (if (= @found null) [] (if (= @e.edge "top") (default (object/get @found "top") []) (if (= @e.edge "bottom") (default (object/get @found "bottom") []) (if (= @e.edge "left") (default (object/get @found "left") []) (default (object/get @found "right") [])))))))
+                      (* (math/abs (- @e.end @e.start))
+                         (array/sum (array/map (array/slice @pts 1 (array/len @pts)) (fn q i
+                           (let ((o (default (array/nth @pts @i) { x: 0, y: 0 })))
+                             (default (math/sqrt (+ (* (- @q.x @o.x) (- @q.x @o.x)) (* (- @q.y @o.y) (- @q.y @o.y)))) 0))))))))))))
+            { a: (default (array/nth @two 0) 0), b: (default (array/nth @two 1) 0) }))))
+        (emit CLOTH_PATTERN_MEASURED { })
+      CLOTH_PATTERN_MEASURED -> idle
+        (let ((bad : [string] (array/flatten [
+                (if (= (array/len @entity.panels) 0) ["cloth: give at least one panel"] []),
+                (array/flatten (array/map @entity.panels (fn p i
+                  (if (!= (array/findIndex @entity.panels (fn q (= @q.name @p.name))) @i) [(str/concat "cloth: two panels are named " @p.name ", give each its own name")]
+                  (if (or (< @p.side 3) (> @p.side 128)) [(str/concat "cloth: panel " @p.name ": side is 3 to 128")]
+                  (if (or (< (array/len @p.top) 2) (< (array/len @p.bottom) 2) (< (array/len @p.left) 2) (< (array/len @p.right) 2)) [(str/concat "cloth: panel " @p.name ": every edge has two or more points")]
+                  (if (and (!= @p.place.kind "flat") (!= @p.place.kind "round") (!= @p.place.kind "along")) [(str/concat "cloth: panel " @p.name ": place kind is flat, round or along")]
+                  (if (and (!= @p.place.kind "flat") (<= (default (object/get @p.place "radius") 0) 0)) [(str/concat "cloth: panel " @p.name ": a round or along place needs a radius above 0")]
+                  (let ((o { x: 0, y: 0 }))
+                    (let ((t0 (default (array/nth @p.top 0) @o)) (t1 (default (array/nth @p.top (- (array/len @p.top) 1)) @o))
+                          (b0 (default (array/nth @p.bottom 0) @o)) (b1 (default (array/nth @p.bottom (- (array/len @p.bottom) 1)) @o))
+                          (l0 (default (array/nth @p.left 0) @o)) (l1 (default (array/nth @p.left (- (array/len @p.left) 1)) @o))
+                          (r0 (default (array/nth @p.right 0) @o)) (r1 (default (array/nth @p.right (- (array/len @p.right) 1)) @o)))
+                      (array/map (array/filter [
+                          { at: "top left", gap: (+ (* (- @t0.x @l0.x) (- @t0.x @l0.x)) (* (- @t0.y @l0.y) (- @t0.y @l0.y))) },
+                          { at: "top right", gap: (+ (* (- @t1.x @r0.x) (- @t1.x @r0.x)) (* (- @t1.y @r0.y) (- @t1.y @r0.y))) },
+                          { at: "bottom left", gap: (+ (* (- @b0.x @l1.x) (- @b0.x @l1.x)) (* (- @b0.y @l1.y) (- @b0.y @l1.y))) },
+                          { at: "bottom right", gap: (+ (* (- @b1.x @r1.x) (- @b1.x @r1.x)) (* (- @b1.y @r1.y) (- @b1.y @r1.y))) }
+                        ] (fn c (> @c.gap 0.000001)))
+                        (fn c (str/concat "cloth: panel " @p.name ": the edges do not meet at the " @c.at " corner, make their end points equal within 1 mm"))))))))))))),
+                (if (> (array/sum (array/map @entity.panels (fn p (* @p.side @p.side)))) 16384) ["cloth: more than 16384 corners together, lower side or cut fewer panels"] []),
+                (array/flatten (array/map @entity.panels (fn p
+                  (if (!= @p.place.kind "along") []
+                    (let ((path : [ClothPatXyz] (default (object/get @p.place "path") []))
+                          (out : ClothPatXyz (default (object/get @p.place "out") { x: 0, y: 0, z: 0 })))
+                      (if (< (array/len @path) 2) [(str/concat "cloth: panel " @p.name ": an along place needs a path of two or more points")]
+                        (let ((ways : [ClothPatXyz] (array/map (array/slice @path 1 (array/len @path)) (fn q j
+                                (let ((o : ClothPatXyz (default (array/nth @path @j) @q)))
+                                  (let ((len (default (math/sqrt (+ (* (- @q.x @o.x) (- @q.x @o.x)) (* (- @q.y @o.y) (- @q.y @o.y)) (* (- @q.z @o.z) (- @q.z @o.z)))) 0)))
+                                    { x: (default (/ (- @q.x @o.x) @len) 0), y: (default (/ (- @q.y @o.y) @len) 0), z: (default (/ (- @q.z @o.z) @len) 0) })))))
+                              (ol (default (math/sqrt (+ (* @out.x @out.x) (* @out.y @out.y) (* @out.z @out.z))) 0)))
+                          (if (array/some @ways (fn d (< (+ (* @d.x @d.x) (* @d.y @d.y) (* @d.z @d.z)) 0.5))) [(str/concat "cloth: panel " @p.name ": two path points in a row are at the same place")]
+                          (if (<= @ol 0) [(str/concat "cloth: panel " @p.name ": an along place needs an out direction")]
+                          (if (array/some @ways (fn d
+                                (let ((cx (- (* @d.y @out.z) (* @d.z @out.y))) (cy (- (* @d.z @out.x) (* @d.x @out.z))) (cz (- (* @d.x @out.y) (* @d.y @out.x))))
+                                  (<= (+ (* @cx @cx) (* @cy @cy) (* @cz @cz)) (* 0.000000000001 @ol @ol)))))
+                            [(str/concat "cloth: panel " @p.name ": out is parallel to the path, point it away from the limb")]
+                          (if (array/some (array/range 1 (array/len @ways)) (fn j
+                                (let ((a : ClothPatXyz (default (array/nth @ways (- @j 1)) @out)) (b : ClothPatXyz (default (array/nth @ways @j) @out)))
+                                  (< (+ (* @a.x @b.x) (* @a.y @b.y) (* @a.z @b.z)) -0.999999))))
+                            [(str/concat "cloth: panel " @p.name ": the path folds back on itself")]
+                          (if (array/some (array/range 1 (array/len @ways)) (fn j
+                                (let ((a : ClothPatXyz (default (array/nth @ways (- @j 1)) @out)) (b : ClothPatXyz (default (array/nth @ways @j) @out)))
+                                  (let ((nx (- (* @a.y @b.z) (* @a.z @b.y))) (ny (- (* @a.z @b.x) (* @a.x @b.z))) (nz (- (* @a.x @b.y) (* @a.y @b.x))))
+                                    (let ((nn (+ (* @nx @nx) (* @ny @ny) (* @nz @nz))) (off (+ (* @out.x @nx) (* @out.y @ny) (* @out.z @nz))))
+                                      (and (> @nn 0.000000000001) (<= (* @off @off) (* 0.000000000001 @nn @ol @ol))
+                                        (>= (* (+ (* (- (* @out.y @b.z) (* @out.z @b.y)) @nx) (* (- (* @out.z @b.x) (* @out.x @b.z)) @ny) (* (- (* @out.x @b.y) (* @out.y @b.x)) @nz))
+                                               (+ (* (- (* @a.y @out.z) (* @a.z @out.y)) @nx) (* (- (* @a.z @out.x) (* @a.x @out.z)) @ny) (* (- (* @a.x @out.y) (* @a.y @out.x)) @nz))) 0)))))))
+                            [(str/concat "cloth: panel " @p.name ": out is parallel to the path where it bends, point it away from the limb")]
+                            [])))))))))))),
+                (array/flatten (array/map @entity.seams (fn s i
+                  (let ((ends (array/flatten (array/map [@s.a, @s.b] (fn e
+                          (if (not (array/some @entity.panels (fn p (= @p.name @e.panel)))) [(str/concat "cloth: a seam names the unknown panel " @e.panel)]
+                          (if (and (!= @e.edge "top") (!= @e.edge "bottom") (!= @e.edge "left") (!= @e.edge "right")) [(str/concat "cloth: panel " @e.panel ": unknown edge " @e.edge ", use top, bottom, left or right")]
+                          (if (or (< @e.start 0) (> @e.start 1) (< @e.end 0) (> @e.end 1) (= @e.start @e.end)) [(str/concat "cloth: panel " @e.panel ": a seam start and end are two different numbers from 0 to 1")]
+                          []))))))))
+                    (if (> (array/len @ends) 0) @ends
+                      (let ((l (default (array/nth @entity.lengths @i) { a: 0, b: 0 })))
+                        (if (or (<= (math/min @l.a @l.b) 0) (> (math/max @l.a @l.b) (+ (* 1.25 (math/min @l.a @l.b)) 0.000000001)))
+                          [(str/concat "cloth: the seam of " @s.a.panel " and " @s.b.panel " joins lengths that differ by more than 25 percent, make the two stretches alike")]
+                          []))))))) ])))
+          (set @entity.err (default (array/nth @bad 0) "")))
+        (emit CLOTH_PATTERN_CHECKED { })
+      CLOTH_PATTERN_CHECKED -> idle when (!= @entity.err "")
+        (emit CLOTH_PATTERN_FAILED { tag: @entity.tag, message: @entity.err })
+      CLOTH_PATTERN_CHECKED -> idle
+        (let ((hits : [[[number]]] (array/map @entity.sheets (fn p
+                (let ((links : [ClothPatLink] (array/flatten (array/map @entity.seams (fn s
+                        (array/flatten (array/map [0, 1] (fn w
+                          (let ((me : ClothPatEnd (if (= @w 0) @s.a @s.b)) (to : ClothPatEnd (if (= @w 0) @s.b @s.a)))
+                            (let ((other : ClothPatSheet (default (array/find @entity.sheets (fn q (= @q.name @to.panel))) @p)))
+                              (let ((out : [ClothPatLink] (if (!= @me.panel @p.name) [] [{ edge: @me.edge, start: @me.start, end: @me.end, toStart: @to.start, toEnd: @to.end, toEdge: @to.edge, toSide: @other.side, toFirst: @other.first }])))
+                                @out)))))))))))
+                  (let ((last (- @p.side 1)))
+                    (let ((edges : [[[number]]] (array/map ["top", "bottom", "left", "right"] (fn name
+                            (let ((mine : [ClothPatLink] (array/filter @links (fn k (= @k.edge @name)))))
+                              (array/map (array/range 0 @p.side) (fn i
+                                (let ((s (default (/ @i @last) 0)) (h (default (/ 0.500000001 @last) 0)))
+                                  (array/flatten (array/map @mine (fn k
+                                    (if (or (< @s (- (math/min @k.start @k.end) @h)) (> @s (+ (math/max @k.start @k.end) @h))) []
+                                      (let ((t (math/clamp (default (/ (- @s @k.start) (- @k.end @k.start)) 0) 0 1)) (m (- @k.toSide 1)))
+                                        (let ((at (default (/ (math/round (* 1000000000 (+ @k.toStart (* @t (- @k.toEnd @k.toStart))) @m)) 1000000000) 0)))
+                                          (let ((j (math/min (- @m 1) (math/floor @at))))
+                                            (let ((c0 (if (= @k.toEdge "top") @j (if (= @k.toEdge "bottom") (+ (* @m @k.toSide) @j) (if (= @k.toEdge "left") (* @j @k.toSide) (+ (* @j @k.toSide) @m)))))
+                                                  (step (if (or (= @k.toEdge "top") (= @k.toEdge "bottom")) 1 @k.toSide)))
+                                              [(+ @k.toFirst @c0), (+ @k.toFirst @c0 @step), (default (/ (math/round (* 1000000 (- @at @j))) 1000000) 0), 1]))))))))))))))))
+                      (array/map (array/range 0 (* @p.side @p.side)) (fn n
+                        (let ((r (math/floor (default (/ @n @p.side) 0))) (c (default (math/mod @n @p.side) 0)))
+                          (let ((all : [number] (array/flatten [
+                            (if (= @r 0) (default (array/nth (default (array/nth @edges 0) []) @c) []) []),
+                            (if (= @r @last) (default (array/nth (default (array/nth @edges 1) []) @c) []) []),
+                            (if (= @c 0) (default (array/nth (default (array/nth @edges 2) []) @r) []) []),
+                            (if (= @c @last) (default (array/nth (default (array/nth @edges 3) []) @r) []) []) ]))) @all)))))))))))
+          (do (set @entity.err (default (array/nth (array/flatten (array/map @entity.sheets (fn (p i)
+            (if (array/some (default (array/nth @hits @i) []) (fn h (> (array/len @h) 8)))
+              [(str/concat "cloth: a corner of panel " @p.name " is in more than two seams, sew it in two at most")]
+              [])))) 0) ""))
+          (set @entity.sew (array/flatten (array/map @hits (fn of (array/flatten (array/map @of (fn h
+            (if (= (array/len @h) 8) @h (array/slice (array/flatten [@h, [0, 0, 0, 0, 0, 0, 0, 0]]) 0 8)))))))))))
+        (emit CLOTH_PATTERN_SEWN { })
+      CLOTH_PATTERN_SEWN -> idle when (!= @entity.err "")
+        (emit CLOTH_PATTERN_FAILED { tag: @entity.tag, message: @entity.err })
+      CLOTH_PATTERN_SEWN -> idle
+        (let ((cut : [[[number]]] (array/map @entity.panels (fn p
+                (let ((sides : [[[number]]] (array/map [@p.top, @p.bottom, @p.left, @p.right] (fn pts
+                        (let ((cum : [number] (array/reduce (array/slice @pts 1 (array/len @pts)) [0] (fn (acc q)
+                                (let ((o (default (array/nth @pts (- (array/len @acc) 1)) @q)))
+                                  (array/flatten [@acc, [(+ (default (array/nth @acc (- (array/len @acc) 1)) 0) (default (math/sqrt (+ (* (- @q.x @o.x) (- @q.x @o.x)) (* (- @q.y @o.y) (- @q.y @o.y)))) 0))]]))))))
+                          (let ((segs (- (array/len @pts) 1)))
+                            (let ((total (default (array/nth @cum @segs) 0)) (inner (array/slice @cum 1 @segs)))
+                              (array/map (array/range 0 @p.side) (fn k
+                                (let ((want (default (/ (* @k @total) (- @p.side 1)) 0)))
+                                  (let ((i (array/len (array/filter @inner (fn c (< @c @want))))))
+                                    (let ((from (default (array/nth @cum @i) 0)) (o (default (array/nth @pts @i) { x: 0, y: 0 })) (q (default (array/nth @pts (+ @i 1)) { x: 0, y: 0 })))
+                                      (let ((f (default (/ (- @want @from) (- (default (array/nth @cum (+ @i 1)) 0) @from)) 0)))
+                                        [(+ @o.x (* @f (- @q.x @o.x))), (+ @o.y (* @f (- @q.y @o.y)))])))))))))))))
+                  (let ((top : [[number]] (default (array/nth @sides 0) [])) (bottom : [[number]] (default (array/nth @sides 1) [])) (left : [[number]] (default (array/nth @sides 2) [])) (right : [[number]] (default (array/nth @sides 3) [])) (last (- @p.side 1)))
+                    (let ((p00 : [number] (default (array/nth @top 0) [0, 0])) (p10 : [number] (default (array/nth @top @last) [0, 0])) (p01 : [number] (default (array/nth @bottom 0) [0, 0])) (p11 : [number] (default (array/nth @bottom @last) [0, 0])))
+                      (array/map (array/range 0 (* @p.side @p.side)) (fn n
+                        (let ((r (math/floor (default (/ @n @p.side) 0))) (c (default (math/mod @n @p.side) 0)))
+                          (let ((u (default (/ @c @last) 0)) (v (default (/ @r @last) 0)))
+                            (array/map [0, 1] (fn e
+                              (- (+ (* (- 1 @v) (default (array/nth (default (array/nth @top @c) []) @e) 0))
+                                    (* @v (default (array/nth (default (array/nth @bottom @c) []) @e) 0))
+                                    (* (- 1 @u) (default (array/nth (default (array/nth @left @r) []) @e) 0))
+                                    (* @u (default (array/nth (default (array/nth @right @r) []) @e) 0)))
+                                 (+ (* (- 1 @u) (- 1 @v) (default (array/nth @p00 @e) 0))
+                                    (* @u (- 1 @v) (default (array/nth @p10 @e) 0))
+                                    (* (- 1 @u) @v (default (array/nth @p01 @e) 0))
+                                    (* @u @v (default (array/nth @p11 @e) 0)))))))))))))))))
+          (let ((gaps : [number] (array/flatten (array/map @cut (fn (flat i)
+                  (let ((side (default (object/get (default (array/nth @entity.sheets @i) { name: "", side: 3, first: 0 }) "side") 3)))
+                    (array/flatten (array/map @flat (fn (a n)
+                      (array/map (array/flatten [(if (< (default (math/mod @n @side) 0) (- @side 1)) [(+ @n 1)] []), (if (< (+ @n @side) (array/len @flat)) [(+ @n @side)] [])])
+                        (fn m (let ((b : [number] (default (array/nth @flat @m) [0, 0])))
+                          (let ((dx (- (default (array/nth @b 0) 0) (default (array/nth @a 0) 0))) (dy (- (default (array/nth @b 1) 0) (default (array/nth @a 1) 0))))
+                            (default (math/sqrt (+ (* @dx @dx) (* @dy @dy))) 0))))))))))))))
+            (emit CLOTH_PATTERN {
+              tag: @entity.tag,
+              sheets: @entity.sheets,
+              flat: (array/flatten (array/map @cut (fn flat (array/flatten (array/map @flat (fn a (array/map @a (fn v (+ 0 (default (/ (math/round (* 1000000 @v)) 1000000) 0)))))))))),
+              start: (array/flatten (array/map @entity.panels (fn (p i)
+                (let ((flat : [[number]] (default (array/nth @cut @i) [])) (place : ClothPatPlace @p.place))
+                  (if (= @place.kind "along")
+                    (let ((path : [ClothPatXyz] (default (object/get @place "path") []))
+                          (radius (default (object/get @place "radius") 0))
+                          (out : ClothPatXyz (default (object/get @place "out") { x: 0, y: 0, z: 0 })))
+                      (let ((steps : [number] (array/map (array/slice @path 1 (array/len @path)) (fn q j
+                              (let ((o : ClothPatXyz (default (array/nth @path @j) @q)))
+                                (default (math/sqrt (+ (* (- @q.x @o.x) (- @q.x @o.x)) (* (- @q.y @o.y) (- @q.y @o.y)) (* (- @q.z @o.z) (- @q.z @o.z)))) 0))))))
+                        (let ((pieces : [ClothPatPiece] (array/map @steps (fn len j
+                                (let ((from : ClothPatXyz (default (array/nth @path @j) { x: 0, y: 0, z: 0 })) (to : ClothPatXyz (default (array/nth @path (+ @j 1)) { x: 0, y: 0, z: 0 })))
+                                  { s: (array/sum (array/slice @steps 0 @j)), x: @from.x, y: @from.y, z: @from.z, dx: (default (/ (- @to.x @from.x) @len) 0), dy: (default (/ (- @to.y @from.y) @len) 0), dz: (default (/ (- @to.z @from.z) @len) 0) })))))
+                          (array/flatten (array/map @flat (fn a
+                            (let ((px (default (array/nth @a 0) 0)) (s (default (array/nth @a 1) 0))
+                                  (none : ClothPatPiece { s: 0, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 }))
+                              (let ((k (array/len (array/filter (array/slice @pieces 1 (array/len @pieces)) (fn q (< @q.s @s)))))
+                                    (near (array/reduce (array/range 1 (array/len @pieces)) 0 (fn (best j)
+                                      (let ((here : ClothPatPiece (default (array/nth @pieces @j) @none)) (held : ClothPatPiece (default (array/nth @pieces @best) @none)))
+                                        (if (and (< (math/abs (- @s @here.s)) @radius) (or (= @best 0) (< (math/abs (- @s @here.s)) (math/abs (- @s @held.s))))) @j @best))))))
+                                (let ((on : ClothPatPiece (default (array/nth @pieces @k) @none))
+                                      (before : ClothPatPiece (default (array/nth @pieces (math/max 0 (- @near 1))) @none))
+                                      (after : ClothPatPiece (default (array/nth @pieces @near) @none)))
+                                  (let ((w (default (/ (+ (- @s @after.s) @radius) (* 2 @radius)) 0)))
+                                    (let ((mx (if (= @near 0) @on.dx (+ (* (- 1 @w) @before.dx) (* @w @after.dx))))
+                                          (my (if (= @near 0) @on.dy (+ (* (- 1 @w) @before.dy) (* @w @after.dy))))
+                                          (mz (if (= @near 0) @on.dz (+ (* (- 1 @w) @before.dz) (* @w @after.dz)))))
+                                      (let ((ml (default (math/sqrt (+ (* @mx @mx) (* @my @my) (* @mz @mz))) 0)))
+                                        (let ((tx (default (/ @mx @ml) 0)) (ty (default (/ @my @ml) 0)) (tz (default (/ @mz @ml) 0)))
+                                          (let ((dot (+ (* @out.x @tx) (* @out.y @ty) (* @out.z @tz))))
+                                            (let ((ux (- @out.x (* @dot @tx))) (uy (- @out.y (* @dot @ty))) (uz (- @out.z (* @dot @tz))))
+                                              (let ((ul (default (math/sqrt (+ (* @ux @ux) (* @uy @uy) (* @uz @uz))) 0)))
+                                                (let ((ox (default (/ @ux @ul) 0)) (oy (default (/ @uy @ul) 0)) (oz (default (/ @uz @ul) 0))
+                                                      (angle (default (/ @px @radius) 0)))
+                                                  (let ((ca (math/cos @angle)) (sa (math/sin @angle)) (run (- @s @on.s)))
+                                                    (array/map [(+ @on.x (* @run @on.dx) (* @radius (+ (* @ca @ox) (* @sa (- (* @tz @oy) (* @ty @oz)))))),
+                                                                (+ @on.y (* @run @on.dy) (* @radius (+ (* @ca @oy) (* @sa (- (* @tx @oz) (* @tz @ox)))))),
+                                                                (+ @on.z (* @run @on.dz) (* @radius (+ (* @ca @oz) (* @sa (- (* @ty @ox) (* @tx @oy))))))]
+                                                      (fn v (+ 0 (default (/ (math/round (* 1000000 @v)) 1000000) 0))))))))))))))))))))))
+                    (let ((tilt (default (/ (* (default (object/get @place "tilt") 0) 3.141592653589793) 180) 0))
+                          (turn (default (/ (* (default (object/get @place "turn") 0) 3.141592653589793) 180) 0))
+                          (radius (default (object/get @place "radius") 0))
+                          (ax (default (object/get @place "x") 0)) (ay (default (object/get @place "y") 0)) (az (default (object/get @place "z") 0))
+                          (bent (= @place.kind "round")))
+                      (array/flatten (array/map @flat (fn a
+                        (let ((px (default (array/nth @a 0) 0)) (py (default (array/nth @a 1) 0)))
+                          (let ((angle (if @bent (default (/ @px @radius) 0) 0)))
+                            (let ((x0 (if @bent (* @radius (math/sin @angle)) @px)) (y0 (- 0 @py)) (z0 (if @bent (- (* @radius (math/cos @angle)) @radius) 0)))
+                              (let ((x1 (- (* @x0 (math/cos @tilt)) (* @y0 (math/sin @tilt)))) (y1 (+ (* @x0 (math/sin @tilt)) (* @y0 (math/cos @tilt)))))
+                                (array/map [(+ @ax (* @x1 (math/cos @turn)) (* @z0 (math/sin @turn))),
+                                            (+ @ay @y1),
+                                            (+ @az (* @z0 (math/cos @turn)) (- 0 (* @x1 (math/sin @turn))))]
+                                  (fn v (+ 0 (default (/ (math/round (* 1000000 @v)) 1000000) 0))))))))))))))))),
+              sew: @entity.sew,
+              report: {
+                corners: (array/sum (array/map @entity.sheets (fn p (* @p.side @p.side)))),
+                seams: (array/map @entity.lengths (fn l { a: (default (/ (math/round (* 1000000 @l.a)) 1000000) 0), b: (default (/ (math/round (* 1000000 @l.b)) 1000000) 0) })),
+                widest: (default (/ (math/round (* 1000000 (array/reduce @gaps 0 (fn (w g) (math/max @w @g))))) 1000000) 0),
+                narrowest: (default (/ (math/round (* 1000000 (array/reduce @gaps (default (array/nth @gaps 0) 0) (fn (w g) (math/min @w @g))))) 1000000) 0)
+              } })))
+    }
+
+    emits {
+      CLOTH_PATTERN -> external { tag : string!, sheets : [ClothPatSheet]!, flat : [number]!, start : [number]!, sew : [number]!, report : ClothPatReport! }
+        @description "The corners of every panel on the flat cloth and in the world, and what each is sewn to."
+        @tier "primary"
+      CLOTH_PATTERN_FAILED -> external { tag : string!, message : string! }
+        @description "The pattern was refused; the message says what to change."
+        @tier "primary"
+      CLOTH_PATTERN_MEASURED -> internal { }
+      CLOTH_PATTERN_CHECKED -> internal { }
+      CLOTH_PATTERN_SEWN -> internal { }
+    }
+
+    listens {
+      CLOTH_CUT { tag : string!, panels : [ClothPatPanel]!, seams : [ClothPatSeam]! }
+        @description "Cut these panels and sew these seams."
+        @synonyms "sewing pattern, panels, seams, garment"
+      CLOTH_PATTERN_MEASURED { }
+      CLOTH_PATTERN_CHECKED { }
+      CLOTH_PATTERN_SEWN { }
+    }
+  }
+
+  page boot as ClothPatternPage -> ClothPattern
+}

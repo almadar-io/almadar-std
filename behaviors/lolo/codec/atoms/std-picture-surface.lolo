@@ -1,11 +1,11 @@
 app std-picture-surface [
   version: "1.0.0",
   gpu: { "device:536870912": [open, compute, readback] },
-  description: "std-picture-surface — reads surface detail out of a colour picture, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. PICTURE_SURFACE { tag, width, height, rgba, tones, grain } takes raw 8-bit RGBA rows top to bottom and 1 to 16 tones, each { name, colour, relief, roughness }: every pixel weighs the tones by how near its colour lies to theirs, so cloth, hair and skin of one picture each get their own relief (0 none, 1 strong) and roughness (0 mirror, 1 matte). Detail is what is lighter or darker than its surroundings, grain pixels wide: lighter stands out, darker lies deeper and is a little rougher; a neighbour of quite another brightness belongs to another piece of the picture and does not count, so the seams of a texture leave no mark. Answers PICTURE_SURFACE_DONE { tag, width, height, normal, surface }, both raw RGBA of the same size: normal is a glTF normal picture (red leans along u, green against v), surface a glTF metallic-roughness picture (green the roughness, blue 0, no metal). A picture larger than 2048 by 2048 pixels, a size that does not match the bytes, or a tone outside its ranges answers PICTURE_SURFACE_FAILED { tag, message }, as does a device that fails."
+  description: "std-picture-surface — reads surface detail out of a colour picture, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. PICTURE_SURFACE { tag, width, height, rgba, tones, grain } takes raw 8-bit RGBA rows top to bottom and 1 to 16 tones, each { name, colour, relief, roughness, metal? }: every pixel weighs the tones by how near its colour lies to theirs, so cloth, hair and skin of one picture each get their own relief (0 none, 1 strong) and roughness (0 mirror, 1 matte). Detail is what is lighter or darker than its surroundings, grain pixels wide: lighter stands out, darker lies deeper and is a little rougher; a neighbour of quite another brightness belongs to another piece of the picture and does not count, so the seams of a texture leave no mark. Answers PICTURE_SURFACE_DONE { tag, width, height, normal, surface }, both raw RGBA of the same size: normal is a glTF normal picture (red leans along u, green against v), surface a glTF metallic-roughness picture (green the roughness, blue the metal; red 0 without an occlusion). Also optional, and without them the answers are what they were: a tone's metal is 0 or 1 (absent is 0; https://www.adobe.com/learn/substance-3d-designer/web/the-pbr-guide-part-2: a surface is metal or not, and the colour of a material holds no light); it is never blended, every pixel takes the metal of its heaviest tone (the first of equals), so blue is 0 or 255. occlusion is a raw RGBA picture of the same size baked from the model: its red goes into red of the surface picture (glTF 2.0 packing, red occlusion, green roughness, blue metal, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), and its alpha marks the charts: 0 is outside every chart. With it the answer also carries colour, the colour picture with the painted light taken out by the strength lift, 0 to 1 (absent is 0, which leaves the picture byte for byte): brightness (0.3 red, 0.59 green, 0.11 blue) divided by its large-scale brightness, times the mean brightness of the tone, mixed with the brightness as it was by lift; the three channels are scaled alike, so hue and saturation stay, and never past 255. The large-scale brightness is a Gaussian of 8 grains (reach 3 sigma), across and then down, that counts only pixels of the same heaviest tone and stops at the first pixel outside a chart, so charts need a gap of alpha 0 between them; pixels outside every chart keep their colour and count for no mean. Without occlusion colour is empty. normal is a raw RGBA normal picture of the same size baked from the fine shape: the detail of the tones is laid over it by reoriented normal mapping (https://blog.selfshadow.com/publications/blending-in-detail/: t = base + (0,0,1), u = (-detail x, -detail y, detail z), r = normalize(t dot(t,u) - u t.z)), not added; where its alpha is 0 the detail stands alone. A picture larger than 2048 by 2048 pixels, a size that does not match the bytes of the picture, the occlusion or the normal, a lift outside 0 to 1, or a tone outside its ranges answers PICTURE_SURFACE_FAILED { tag, message }, as does a device that fails."
 ]
 ;; @capabilities "derive a normal map and a roughness map from a colour texture by declared tones, on the GPU"
 
-type SurfaceTone = { name : string!, colour : [number]!, relief : number!, roughness : number! }
+type SurfaceTone = { name : string!, colour : [number]!, relief : number!, roughness : number!, metal : number? }
 
 orbital PsOrbital {
   uses Gpu from "std/behaviors/std-gpu-compute"
@@ -18,6 +18,9 @@ orbital PsOrbital {
     rgba : bytes = ""
     tones : [SurfaceTone] = []
     grain : number = 8
+    occlusion : bytes = ""
+    normal : bytes = ""
+    lift : number = 0
     stepped : boolean @description "Whether the blur and the slopes are asked for after the first pass." = false
     err : string = ""
   }
@@ -34,27 +37,34 @@ orbital PsOrbital {
         (set @entity.rgba ?rgba)
         (set @entity.tones ?tones)
         (set @entity.grain ?grain)
+        (set @entity.occlusion (default ?occlusion (bytes/from-string "")))
+        (set @entity.normal (default ?normal (bytes/from-string "")))
+        (set @entity.lift (default ?lift 0))
         (set @entity.stepped false)
-        (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< (array/len ?tones) 1) (> (array/len ?tones) 16)) "tones: 1 to 16 tones" (if (array/some ?tones (fn t (or (!= (array/len @t.colour) 3) (< @t.relief 0) (> @t.relief 1) (< @t.roughness 0) (> @t.roughness 1)))) "tones: a colour is 3 numbers, relief and roughness are 0 to 1" (if (or (< ?grain 1) (> ?grain 32)) "grain: 1 to 32 pixels" ""))))))
+        (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< (array/len ?tones) 1) (> (array/len ?tones) 16)) "tones: 1 to 16 tones" (if (array/some ?tones (fn t (or (!= (array/len @t.colour) 3) (< @t.relief 0) (> @t.relief 1) (< @t.roughness 0) (> @t.roughness 1)))) "tones: a colour is 3 numbers, relief and roughness are 0 to 1" (if (or (< ?grain 1) (> ?grain 32)) "grain: 1 to 32 pixels" (if (array/some ?tones (fn t (and (!= (default @t.metal 0) 0) (!= (default @t.metal 0) 1)))) "tones: metal is 0 or 1, say which" (if (and (> (bytes/length (default ?occlusion (bytes/from-string ""))) 0) (!= (bytes/length (default ?occlusion (bytes/from-string ""))) (* 4 ?width ?height))) "occlusion: the bytes are not 4 * width * height" (if (and (> (bytes/length (default ?normal (bytes/from-string ""))) 0) (!= (bytes/length (default ?normal (bytes/from-string ""))) (* 4 ?width ?height))) "normal: the bytes are not 4 * width * height" (if (or (< (default ?lift 0) 0) (> (default ?lift 0) 1)) "lift: 0 to 1" ""))))))))))
         (emit PS_CHECKED { })
       PS_CHECKED -> idle when (!= @entity.err "")
         (emit PICTURE_SURFACE_FAILED { tag: @entity.tag, message: @entity.err })
       PS_CHECKED -> idle
         (emit PS_OPEN { })
       PS_OPENED -> idle
-        (let ((need (* 4 (+ 144 (* 5 @entity.width @entity.height)))) (toneWords (array/flatten (array/map @entity.tones (fn t (list (math/round (default (array/nth @t.colour 0) 0)) (math/round (default (array/nth @t.colour 1) 0)) (math/round (default (array/nth @t.colour 2) 0)) (math/round (* 1000 @t.relief)) (math/round (* 1000 @t.roughness)) 0 0 0))))))
+        (let ((need (* 4 (+ 144 (* 5 @entity.width @entity.height) (if (> (bytes/length @entity.occlusion) 0) (+ 32 (* 32 @entity.height)) 0)))) (toneWords (array/flatten (array/map @entity.tones (fn t (list (math/round (default (array/nth @t.colour 0) 0)) (math/round (default (array/nth @t.colour 1) 0)) (math/round (default (array/nth @t.colour 2) 0)) (math/round (* 1000 @t.relief)) (math/round (* 1000 @t.roughness)) (math/round (default @t.metal 0)) 0 0))))))
           (let ((zeros (array/reduce (array/range 0 28) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc i (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
-            (emit PS_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@entity.rgba, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat (list 1 0 0 0 @entity.width @entity.height (array/len @entity.tones) (math/round (* 1000 @entity.grain)) 0 0 0 0 0 0 0 0) @toneWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
+            (emit PS_RUN { sizeB: (math/round @need), a: (bytes/slice (bytes/concat [@entity.rgba, (if (and (= (bytes/length @entity.occlusion) 0) (> (bytes/length @entity.normal) 0)) (bytes/slice @zeros 0 (math/round (* 4 @entity.width @entity.height))) @entity.occlusion), @entity.normal, @zeros]) 0 @need), b: (bytes/concat (array/map (array/concat (list 1 0 0 0 @entity.width @entity.height (array/len @entity.tones) (math/round (* 1000 @entity.grain)) (if (> (bytes/length @entity.occlusion) 0) 1 0) (if (> (bytes/length @entity.normal) 0) 1 0) (math/round (* 1000 @entity.lift)) 0 0 0 0 0) @toneWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))
       PS_RESULT -> idle when (not @entity.stepped)
         (set @entity.stepped true)
-        (emit PS_STEP { params: (array/map (list 2 3 4) (fn p (default (bytes/write-uint @p 4 "le") (bytes/from-string "")))) })
+        (emit PS_STEP { params: (array/map (if (> (bytes/length @entity.occlusion) 0) (list 2 3 4 5 6 7 8) (list 2 3 4)) (fn p (default (bytes/write-uint @p 4 "le") (bytes/from-string "")))) })
       PS_RESULT -> idle
         (let ((size (* 4 @entity.width @entity.height)))
-          (emit PICTURE_SURFACE_DONE { tag: @entity.tag, width: @entity.width, height: @entity.height, normal: (bytes/slice ?data 0 @size), surface: (bytes/slice ?data @size (* 2 @size)) }))
+          (emit PICTURE_SURFACE_DONE { tag: @entity.tag, width: @entity.width, height: @entity.height, normal: (bytes/slice ?data 0 @size), surface: (bytes/slice ?data @size (* 2 @size)), colour: (if (> (bytes/length @entity.occlusion) 0) (bytes/slice ?data (* 2 @size) (* 3 @size)) (bytes/from-string "")) }))
         (set @entity.rgba (bytes/from-string ""))
+        (set @entity.occlusion (bytes/from-string ""))
+        (set @entity.normal (bytes/from-string ""))
         (emit PS_CLOSE { })
       PS_FAILED -> idle
         (set @entity.rgba (bytes/from-string ""))
+        (set @entity.occlusion (bytes/from-string ""))
+        (set @entity.normal (bytes/from-string ""))
         (emit PICTURE_SURFACE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
         (emit PS_CLOSE { })
     }
@@ -66,8 +76,9 @@ orbital PsOrbital {
         height : number!
         normal : bytes!
         surface : bytes!
+        colour : bytes!
       }
-        @description "The normal picture and the roughness picture, raw RGBA of the size of the colour picture."
+        @description "The normal picture, the surface picture (occlusion, roughness, metal) and, when an occlusion was given, the colour picture without its painted light (else empty), raw RGBA of the size of the colour picture."
         @tier "primary"
       PICTURE_SURFACE_FAILED -> external {
         tag : string!
@@ -90,6 +101,9 @@ orbital PsOrbital {
         rgba : bytes!
         tones : [SurfaceTone]!
         grain : number!
+        occlusion : bytes?
+        normal : bytes?
+        lift : number?
       }
         @description "Read the surface detail out of this colour picture."
         @synonyms "normal map, roughness map, bump map from a texture, surface detail, fabric relief, pbr maps"
@@ -108,7 +122,8 @@ orbital PsOrbital {
       workgroups: [4096, 1, 1]
       wgsl: "
 // picture surface: every pass in one program; word 0 of buffer b names the pass
-// A: the colour picture;  B: 16 parameters, 16 tones of 8 words, then five planes;  O: normal picture, surface picture
+// A: the colour picture, then occlusion and baked normal when given;  B: 16 parameters, 16 tones of 8 words, five planes, then row sums and totals
+// O: normal picture, surface picture, colour picture
 @group(0) @binding(0) var<storage, read> A : array<u32>;
 @group(0) @binding(1) var<storage, read_write> B : array<u32>;
 @group(0) @binding(2) var<storage, read_write> O : array<u32>;
@@ -125,17 +140,18 @@ fn at(x : i32, y : i32) -> u32 {
 // 1: light, relief and roughness of each pixel, the tones weighed by nearness
 fn passTones(i : u32) {
   let c = unpack4x8unorm(A[i]).rgb * 255.0;
-  var sum = 0.0; var relief = 0.0; var rough = 0.0;
+  var sum = 0.0; var relief = 0.0; var rough = 0.0; var best = 0u; var most = 0.0;
   for (var t = 0u; t < B[6]; t = t + 1u) {
     let o = 16u + t * 8u;
     let d = c - vec3<f32>(f32(B[o]), f32(B[o + 1u]), f32(B[o + 2u]));
     let q = dot(d, d) + 60.0;
     let w = 1.0e4 / (q * q);
+    if (w > most) { most = w; best = t; }
     sum = sum + w;
     relief = relief + w * f32(B[o + 3u]);
     rough = rough + w * f32(B[o + 4u]);
   }
-  B[plane(0u, i)] = pack4x8unorm(vec4<f32>(dot(c, vec3<f32>(0.3, 0.59, 0.11)) / 255.0, relief / sum / 1000.0, rough / sum / 1000.0, 0.0));
+  B[plane(0u, i)] = pack4x8unorm(vec4<f32>(dot(c, vec3<f32>(0.3, 0.59, 0.11)) / 255.0, relief / sum / 1000.0, rough / sum / 1000.0, f32(best) / 255.0));
 }
 
 fn bell(d : i32, sigma : f32) -> f32 { let x = f32(d) / sigma; return exp(-0.5 * x * x); }
@@ -176,18 +192,105 @@ fn passSlopes(i : u32) {
   let kept = unpack2x16unorm(B[plane(4u, i)]);
   let k = 3.0 * kept.x;
   let n = normalize(vec3<f32>((standing(at(x - 1, y)) - standing(at(x + 1, y))) * k, (standing(at(x, y + 1)) - standing(at(x, y - 1))) * k, 1.0));
-  O[i] = pack4x8unorm(vec4<f32>(n * 0.5 + 0.5, 1.0));
-  O[nPix() + i] = pack4x8unorm(vec4<f32>(0.0, clamp(kept.y - standing(i) * 0.12, 0.3, 1.0), 0.0, 1.0));
+  var laid = n;
+  if (B[9] == 1u) {
+    let base = unpack4x8unorm(A[2u * nPix() + i]);
+    if (base.a > 0.0) {
+      let t = base.xyz * 2.0 - vec3<f32>(1.0) + vec3<f32>(0.0, 0.0, 1.0);
+      let u = n * vec3<f32>(-1.0, -1.0, 1.0);
+      laid = normalize(t * dot(t, u) - u * t.z);
+    }
+  }
+  O[i] = pack4x8unorm(vec4<f32>(laid * 0.5 + 0.5, 1.0));
+  var occ = 0.0;
+  if (B[8] == 1u) { occ = unpack4x8unorm(A[nPix() + i]).x; }
+  let metal = f32(B[16u + toneOf(i) * 8u + 5u]);
+  O[nPix() + i] = pack4x8unorm(vec4<f32>(occ, clamp(kept.y - standing(i) * 0.12, 0.3, 1.0), metal, 1.0));
+}
+
+fn toneOf(i : u32) -> u32 { return B[plane(0u, i)] >> 24u; }
+fn charted(i : u32) -> bool { return (A[nPix() + i] >> 24u) > 0u; }
+fn bright(i : u32) -> f32 { return dot(unpack4x8unorm(A[i]).rgb * 255.0, vec3<f32>(0.3, 0.59, 0.11)); }
+fn rowSum(y : u32, k : u32) -> u32 { return plane(5u, y * 32u + k); }
+
+// 5 and 6: brightness and count of the charted pixels of each tone, per row, then in all
+fn passRows(y : u32) {
+  var s : array<u32, 32>;
+  for (var x = 0u; x < nW(); x = x + 1u) {
+    let i = y * nW() + x;
+    if (charted(i)) {
+      let t = toneOf(i);
+      s[t] = s[t] + u32(round(bright(i)));
+      s[16u + t] = s[16u + t] + 1u;
+    }
+  }
+  for (var k = 0u; k < 32u; k = k + 1u) { B[rowSum(y, k)] = s[k]; }
+}
+fn passTotals(k : u32) {
+  var s = 0u;
+  for (var y = 0u; y < nH(); y = y + 1u) { s = s + B[rowSum(y, k)]; }
+  B[rowSum(nH(), k)] = s;
+}
+
+// 7 and 8: the large-scale brightness of the same tone and chart, across, then down
+fn passWide(i : u32, down : bool) {
+  let x = i32(i % nW()); let y = i32(i / nW());
+  let own = toneOf(i);
+  let sigma = grain() * 8.0;
+  let reach = i32(ceil(sigma * 3.0));
+  var num = 0.0; var den = 0.0;
+  if (down) { num = bitcast<f32>(B[plane(1u, i)]); den = bitcast<f32>(B[plane(2u, i)]); }
+  else { num = bright(i); den = 1.0; }
+  for (var side = -1; side <= 1; side = side + 2) {
+    for (var d = 1; d <= reach; d = d + 1) {
+      let px = x + select(side * d, 0, down);
+      let py = y + select(0, side * d, down);
+      if (px < 0 || py < 0 || px >= i32(nW()) || py >= i32(nH())) { break; }
+      let j = u32(py) * nW() + u32(px);
+      if (!charted(j)) { break; }
+      if (toneOf(j) != own) { continue; }
+      let g = bell(d, sigma);
+      if (down) { num = num + g * bitcast<f32>(B[plane(1u, j)]); den = den + g * bitcast<f32>(B[plane(2u, j)]); }
+      else { num = num + g * bright(j); den = den + g; }
+    }
+  }
+  if (!down) {
+    B[plane(1u, i)] = bitcast<u32>(num);
+    B[plane(2u, i)] = bitcast<u32>(den);
+    return;
+  }
+  var out = A[i];
+  let lift = f32(B[10]) / 1000.0;
+  let light = bright(i);
+  if (lift > 0.0 && light > 0.0 && charted(i)) {
+    let c = unpack4x8unorm(A[i]);
+    let mean = f32(B[rowSum(nH(), own)]) / f32(B[rowSum(nH(), 16u + own)]);
+    let even = light * mean / max(num / den, 1.0);
+    let top = max(c.r, max(c.g, c.b));
+    let k = min(mix(light, even, lift) / light, 1.0 / top);
+    out = pack4x8unorm(vec4<f32>(c.rgb * k, c.a));
+  }
+  O[2u * nPix() + i] = out;
 }
 
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
   let st = nw.x * 64u;
+  if (B[0] == 5u) {
+    for (var y = gid.x; y < nH(); y = y + st) { passRows(y); }
+    return;
+  }
+  if (B[0] == 6u) {
+    for (var k = gid.x; k < 32u; k = k + st) { passTotals(k); }
+    return;
+  }
   for (var i = gid.x; i < nPix(); i = i + st) {
     if (B[0] == 1u) { passTones(i); }
     else if (B[0] == 2u) { passBlur(i, false); }
     else if (B[0] == 3u) { passBlur(i, true); }
-    else { passSlopes(i); }
+    else if (B[0] == 4u) { passSlopes(i); }
+    else if (B[0] == 7u) { passWide(i, false); }
+    else { passWide(i, true); }
   }
 }
 "

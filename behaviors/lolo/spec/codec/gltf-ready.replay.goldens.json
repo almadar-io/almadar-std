@@ -1,0 +1,418 @@
+{
+ "atom": "codec/atoms/std-gltf-ready.lolo",
+ "trait": "GltfReady",
+ "note": "A 1 by 1 quad with UVs over the whole picture, 64 by 64 pictures (header only), so density is 64; data is standard base64 of the bytes.",
+ "cases": [
+  {
+   "id": "a complete textured quad passes",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACkBAAA2AMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfSwib2NjbHVzaW9uVGV4dHVyZSI6eyJpbmRleCI6MH19XSwibWVzaGVzIjpbeyJuYW1lIjoicXVhZCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MSwiVEVYQ09PUkRfMCI6Mn0sImluZGljZXMiOjMsIm1hdGVyaWFsIjowfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XX2wAAAAQklOAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAABAAIAAAACAAMAiVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAAAAAAAAAAAA",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_YES",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1188
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "without an occlusion picture it is refused",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACIBAAAvAMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfX1dLCJtZXNoZXMiOlt7Im5hbWUiOiJxdWFkIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJQT1NJVElPTiI6MCwiTk9STUFMIjoxLCJURVhDT09SRF8wIjoyfSwiaW5kaWNlcyI6MywibWF0ZXJpYWwiOjB9XX1dLCJub2RlcyI6W3sibWVzaCI6MH1dfSAgILAAAABCSU4AAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAEAAgAAAAIAAwCJUE5HDQoaCgAAAA1JSERSAAAAQAAAAEAIBgAAAAAAAAAAAAA=",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_NO",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1160
+         },
+         "faults": [
+          "Material wood has no occlusion picture; paint it or list the material in plain with a reason."
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the same material listed in plain with a reason passes, JPEG size read",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAAB8BAAAvAMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjoyM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNjR9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL2pwZWciLCJidWZmZXJWaWV3Ijo0fV0sInRleHR1cmVzIjpbeyJzb3VyY2UiOjB9XSwibWF0ZXJpYWxzIjpbeyJuYW1lIjoid29vZCIsInBick1ldGFsbGljUm91Z2huZXNzIjp7ImJhc2VDb2xvclRleHR1cmUiOnsiaW5kZXgiOjB9LCJtZXRhbGxpY1JvdWdobmVzc1RleHR1cmUiOnsiaW5kZXgiOjB9fSwibm9ybWFsVGV4dHVyZSI6eyJpbmRleCI6MH19XSwibWVzaGVzIjpbeyJuYW1lIjoicXVhZCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MSwiVEVYQ09PUkRfMCI6Mn0sImluZGljZXMiOjMsIm1hdGVyaWFsIjowfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XX0gIKQAAABCSU4AAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAEAAgAAAAIAAwD/2P/gAAQAAP/AAAsIAEAAQAEBEQD/2QA=",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": [
+        {
+         "material": "wood",
+         "reason": "flat board, no crevices"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_YES",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1148
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an empty reason is refused",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACIBAAAvAMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfX1dLCJtZXNoZXMiOlt7Im5hbWUiOiJxdWFkIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJQT1NJVElPTiI6MCwiTk9STUFMIjoxLCJURVhDT09SRF8wIjoyfSwiaW5kaWNlcyI6MywibWF0ZXJpYWwiOjB9XX1dLCJub2RlcyI6W3sibWVzaCI6MH1dfSAgILAAAABCSU4AAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAgD8AAIA/AAAAAAAAgD8AAAEAAgAAAAIAAwCJUE5HDQoaCgAAAA1JSERSAAAAQAAAAEAIBgAAAAAAAAAAAAA=",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": [
+        {
+         "material": "wood",
+         "reason": " "
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_NO",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1160
+         },
+         "faults": [
+          "Material wood is listed in plain with an empty reason; say why it needs no pictures."
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two triangles on one UV place exceed overlap",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACEBAAA2AMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6MywidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50IjozLCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjMsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6MzZ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjozNiwiYnl0ZUxlbmd0aCI6MzZ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo3MiwiYnl0ZUxlbmd0aCI6MjR9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MTJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMDgsImJ5dGVMZW5ndGgiOjMzfV0sImJ1ZmZlcnMiOlt7ImJ5dGVMZW5ndGgiOjE0NH1dLCJpbWFnZXMiOlt7Im5hbWUiOiJncmFpbiIsIm1pbWVUeXBlIjoiaW1hZ2UvcG5nIiwiYnVmZmVyVmlldyI6NH1dLCJ0ZXh0dXJlcyI6W3sic291cmNlIjowfV0sIm1hdGVyaWFscyI6W3sibmFtZSI6Indvb2QiLCJwYnJNZXRhbGxpY1JvdWdobmVzcyI6eyJiYXNlQ29sb3JUZXh0dXJlIjp7ImluZGV4IjowfSwibWV0YWxsaWNSb3VnaG5lc3NUZXh0dXJlIjp7ImluZGV4IjowfX0sIm5vcm1hbFRleHR1cmUiOnsiaW5kZXgiOjB9LCJvY2NsdXNpb25UZXh0dXJlIjp7ImluZGV4IjowfX1dLCJtZXNoZXMiOlt7Im5hbWUiOiJxdWFkIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJQT1NJVElPTiI6MCwiTk9STUFMIjoxLCJURVhDT09SRF8wIjoyfSwiaW5kaWNlcyI6MywibWF0ZXJpYWwiOjB9XX1dLCJub2RlcyI6W3sibWVzaCI6MH1dfSCQAAAAQklOAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAQACAAAAAQACAIlQTkcNChoKAAAADUlIRFIAAABAAAAAQAgGAAAAAAAAAAAAAA==",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_NO",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 3,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 1,
+          "bytes": 1156
+         },
+         "faults": [
+          "Material wood has 100 percent of its UV area lying on other UV area, more than 5 percent; unwrap it so no two parts share a place."
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "too many triangles",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACkBAAA2AMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfSwib2NjbHVzaW9uVGV4dHVyZSI6eyJpbmRleCI6MH19XSwibWVzaGVzIjpbeyJuYW1lIjoicXVhZCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MSwiVEVYQ09PUkRfMCI6Mn0sImluZGljZXMiOjMsIm1hdGVyaWFsIjowfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XX2wAAAAQklOAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAABAAIAAAACAAMAiVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAAAAAAAAAAAA",
+      "limits": {
+       "maxTriangles": 1,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_NO",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1188
+         },
+         "faults": [
+          "The model has 2 triangles, more than 1; reduce mesh quad, which has 2."
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "density outside the range",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACkBAAA2AMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfSwib2NjbHVzaW9uVGV4dHVyZSI6eyJpbmRleCI6MH19XSwibWVzaGVzIjpbeyJuYW1lIjoicXVhZCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MSwiVEVYQ09PUkRfMCI6Mn0sImluZGljZXMiOjMsIm1hdGVyaWFsIjowfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XX2wAAAAQklOAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAABAAIAAAACAAMAiVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAAAAAAAAAAAA",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 100,
+        "max": 200
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_NO",
+        "payload": {
+         "tag": "t",
+         "report": {
+          "triangles": 2,
+          "points": 4,
+          "materials": 1,
+          "pictures": [
+           {
+            "name": "grain",
+            "width": 64,
+            "height": 64
+           }
+          ],
+          "density": 64,
+          "overlap": 0,
+          "bytes": 1188
+         },
+         "faults": [
+          "Material wood has 64 picture pixels a metre, outside 100 to 200; resize its picture or rescale its UVs."
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a cut off file fails",
+   "steps": [
+    {
+     "event": "GLTF_READY",
+     "payload": {
+      "tag": "t",
+      "glb": "Z2xURgIAAACkBAAA2AMAAEpTT057ImFzc2V0Ijp7InZlcnNpb24iOiIyLjAifSwiYWNjZXNzb3JzIjpbeyJidWZmZXJWaWV3IjowLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6NCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZlclZpZXciOjEsImNvbXBvbmVudFR5cGUiOjUxMjYsImNvdW50Ijo0LCJ0eXBlIjoiVkVDMyJ9LHsiYnVmZmVyVmlldyI6MiwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjQsInR5cGUiOiJWRUMyIn0seyJidWZmZXJWaWV3IjozLCJjb21wb25lbnRUeXBlIjo1MTIzLCJjb3VudCI6NiwidHlwZSI6IlNDQUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo0OCwiYnl0ZUxlbmd0aCI6NDh9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0ZUxlbmd0aCI6MzJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxMjgsImJ5dGVMZW5ndGgiOjEyfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MTQwLCJieXRlTGVuZ3RoIjozM31dLCJidWZmZXJzIjpbeyJieXRlTGVuZ3RoIjoxNzZ9XSwiaW1hZ2VzIjpbeyJuYW1lIjoiZ3JhaW4iLCJtaW1lVHlwZSI6ImltYWdlL3BuZyIsImJ1ZmZlclZpZXciOjR9XSwidGV4dHVyZXMiOlt7InNvdXJjZSI6MH1dLCJtYXRlcmlhbHMiOlt7Im5hbWUiOiJ3b29kIiwicGJyTWV0YWxsaWNSb3VnaG5lc3MiOnsiYmFzZUNvbG9yVGV4dHVyZSI6eyJpbmRleCI6MH0sIm1ldGFsbGljUm91Z2huZXNzVGV4dHVyZSI6eyJpbmRleCI6MH19LCJub3JtYWxUZXh0dXJlIjp7ImluZGV4IjowfSwib2NjbHVzaW9uVGV4dHVyZSI6eyJpbmRleCI6MH19XSwibWVzaGVzIjpbeyJuYW1lIjoicXVhZCIsInByaW1pdGl2ZXMiOlt7ImF0dHJpYnV0ZXMiOnsiUE9TSVRJT04iOjAsIk5PUk1BTCI6MSwiVEVYQ09PUkRfMCI6Mn0sImluZGljZXMiOjMsIm1hdGVyaWFsIjowfV19XSwibm9kZXMiOlt7Im1lc2giOjB9XX2wAAAAQklOAAAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAIA/AACAPwAAAAAAAIA/AAABAAIAAAACAAMAiVBORw0KGgoAAAANSUhEUgAAAEAAAABACAY=",
+      "limits": {
+       "maxTriangles": 10,
+       "maxSide": 128,
+       "maxBytes": 100000,
+       "density": {
+        "min": 32,
+        "max": 128
+       },
+       "metre": 1,
+       "overlap": 0.05,
+       "tiles": false,
+       "plain": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GLTF_READY_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "glb: the header's length is not the file's length, the file is cut off or padded; export it again"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

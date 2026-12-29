@@ -4,7 +4,7 @@ app std-gltf-cloth [
 ]
 ;; @capabilities "make a 3d model with uv layout from simulated cloth, scarf, cloak, flag, hair cards, uv unwrapping of cloth"
 
-type ClothSheet = { side : int!, u0 : number!, u1 : number!, v0 : number!, v1 : number! }
+type ClothSheet = { side : int!, u0 : number!, u1 : number!, v0 : number!, v1 : number!, uv : [number]? }
 type ClothMaterial = { name : string!, color : [number]!, roughness : number!, colour : bytes!, normal : bytes!, surface : bytes!, cutoff : number? }
 
 orbital GltfClothOrbital {
@@ -31,16 +31,16 @@ orbital GltfClothOrbital {
           (if (= (array/len ?sheets) 0) "cloth: no sheets"
             (if (array/some ?sheets (fn s (< @s.side 2))) "cloth: a sheet needs two corners along its edge"
               (if (!= (array/len ?points) (* 3 (array/sum (array/map ?sheets (fn s (* @s.side @s.side)))))) "cloth: the points do not fill the sheets"
-                (if (!= (array/len ?material.color) 4) "cloth: the colour is red, green, blue and alpha" "")))))
+                (if (!= (array/len ?material.color) 4) "cloth: the colour is red, green, blue and alpha" (if (array/some ?sheets (fn s (and (!= @s.uv null) (!= (array/len (default @s.uv [])) (* 2 (* @s.side @s.side)))))) "cloth: uv holds two numbers for every corner of its sheet" ""))))))
         (emit CLOTH_CHECKED { })
       CLOTH_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_CLOTH_FAILED { tag: @entity.tag, message: @entity.err })
       CLOTH_CHECKED -> idle
         (emit GLTF_CLOTH_ENCODE { tag: @entity.tag, values: (array/concat @entity.points
           (array/flatten (array/map @entity.sheets (fn s
-            (array/flatten (array/map (array/range 0 @s.side) (fn j
+            (if (!= @s.uv null) (default @s.uv []) (array/flatten (array/map (array/range 0 @s.side) (fn j
               (array/flatten (array/map (array/range 0 @s.side) (fn i
-                [(+ @s.u0 (default (/ (* @i (- @s.u1 @s.u0)) (- @s.side 1)) 0)), (+ @s.v0 (default (/ (* @j (- @s.v1 @s.v0)) (- @s.side 1)) 0))])))))))))) })
+                [(+ @s.u0 (default (/ (* @i (- @s.u1 @s.u0)) (- @s.side 1)) 0)), (+ @s.v0 (default (/ (* @j (- @s.v1 @s.v0)) (- @s.side 1)) 0))]))))))))))) })
       GLTF_CLOTH_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]) (count : number (/ (array/len @entity.points) 3))
               (look : ClothMaterial (default @entity.material { name: "", color: [1, 1, 1, 1], roughness: 1, colour: (bytes/from-string ""), normal: (bytes/from-string ""), surface: (bytes/from-string "") })))
@@ -100,7 +100,7 @@ orbital GltfClothOrbital {
 
     listens {
       GLTF_CLOTH { tag : string!, sheets : [ClothSheet]!, points : [number]!, material : ClothMaterial! }
-        @description "Make this cloth a model. color is red, green, blue and alpha, 0 to 1, linear. cutoff above 0 cuts the model out where the colour picture's alpha is lower (glTF alphaMode MASK), as strands of hair and holes in lace need it."
+        @description "Make this cloth a model. uv gives a sheet its own layout, u and v per corner row by row, for a panel with curved edges (std-cloth-pattern: its place on the flat cloth divided by the size of one repeat), in place of u0 to v1. color is red, green, blue and alpha, 0 to 1, linear. cutoff above 0 cuts the model out where the colour picture's alpha is lower (glTF alphaMode MASK), as strands of hair and holes in lace need it."
         @synonyms "cloth to mesh, uv unwrap cloth, hair cards to mesh"
       GLTF_CLOTH_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
         @description "The encoder's F32_ENCODED."

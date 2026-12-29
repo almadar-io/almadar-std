@@ -1,0 +1,531 @@
+app std-mesh-bake [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-bake — the high-to-low bake of game art, in .lolo with every loop on the GPU through the composed std-gpu-compute. MESH_BAKE { tag, fine, light, side, reach, rays, colour, colourWidth, colourHeight } takes two .glb files standing in the same place, each one mesh of one indexed triangle primitive without node transforms: fine (POSITION, optional NORMAL and TEXCOORD_0) and light (POSITION, NORMAL, TEXCOORD_0 unwrapped inside 0..1 without overlaps). side is the picture's width and height, 256 to 2048; reach the cage in model units, above 0 up to 4000; rays the occlusion rays per texel, 1 to 1024; colour, optional, the fine model's colour picture as raw RGBA of colourWidth by colourHeight (sampled bilinearly, repeating). Method: for every texel whose centre lies in a light triangle a ray starts reach outside the light surface along the normal averaged by place (an averaged cage, so split normals leave no gaps) and runs to reach inside; of the fine triangles facing outward (counter-clockwise winding; back faces are passed over) the hit nearest the light surface counts. Its interpolated normal (from the file, else angle-weighted by place) is written in the light mesh's tangent space as a glTF normal picture, green up: tangents as MikkTSpace makes them (angle-weighted over the corners that share place, normal, texture coordinate and orientation; bitangent = sign x cross(N, T) per pixel; the frame is interpolated without renormalising and inverted). Unlike the MikkTSpace reference code, corners are grouped by equal values and not by walking shared edges. Occlusion: rays cosine-weighted directions from the hit, mirrored above the hit face, against the whole fine model; the byte is the share that gets away. Texels without a hit get the flat normal (128,128,255), occlusion 255 and colour zero, and are counted. All three pictures are grown 16 pixels over the chart edges. The fine triangles lie in a uniform grid of round(sqrt(triangles)/2) cells a side, 8 to 128, walked cell by cell; the texels are baked in calls of about 4000000 rays each. Answers MESH_BAKED { tag, side, normal, occlusion, colour, missed, baked }: raw RGBA buffers, colour empty when none was given, baked the texels that hit; or MESH_BAKE_FAILED { tag, message }. One bake at a time. Sources: https://marmoset.co/posts/toolbag-baking-tutorial/ and http://www.mikktspace.com/ ."
+]
+;; @capabilities "bake a normal map from a high poly model to a low poly one, ambient occlusion bake, high to low texture transfer, cage bake, MikkTSpace tangent space"
+
+type MbAsset = { version : string! }
+type MbAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MbBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MbPrimitive = { attributes : Map string number, indices : number? }
+type MbMesh = { primitives : [MbPrimitive]! }
+type MbNode = { translation : [number]?, rotation : [number]?, scale : [number]?, matrix : [number]? }
+type MbDoc = { asset : MbAsset!, accessors : [MbAccessor]?, bufferViews : [MbBufferView]?, meshes : [MbMesh]?, nodes : [MbNode]? }
+type MbPart = { bin : bytes!, points : number!, pointStep : number!, verts : number!, normals : number!, normalStep : number!, uv : number!, uvStep : number!, corners : number!, wide : number!, triangles : number!, err : string! }
+
+orbital MbOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MbRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the bake in flight." = ""
+    data : bytes @description "The two binary parts and the colour picture." = ""
+    head : [number] @description "The words the program reads after the first three." = []
+    sizeA : number @description "Bytes of the input and output buffer." = 0
+    sizeB : number @description "Bytes of the working buffer." = 0
+    side : number = 0
+    chunk : number @description "Texels baked by one call." = 0
+    next : number @description "The first texel not yet asked for." = 0
+    phase : number @description "0 the device has the data, 1 the grid is built, 2 texels are baked, 3 the pictures are asked for." = 0
+    coloured : boolean = false
+    err : string = ""
+    out : bytes @description "The three pictures and the two counts, held until the device is closed." = ""
+  }
+
+  trait MeshBake -> @rebindable MbRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_BAKE -> busy
+        (set @entity.tag ?tag)
+        (set @entity.side ?side)
+        (set @entity.phase 0)
+        (set @entity.next 0)
+        (let ((colour : bytes (default ?colour (bytes/from-string ""))) (cw (default ?colourWidth 0)) (ch (default ?colourHeight 0))
+              (parts : [MbPart] (array/map [?fine, ?light] (fn f
+                (let ((long (default (bytes/read-uint @f 12 4 "le") 0)))
+                  (let ((d : MbDoc (default (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @long))) "") MbDoc) { asset: { version: "" } })))
+                    (let ((ms : [MbMesh] (default @d.meshes [])) (as : [MbAccessor] (default @d.accessors [])) (vs : [MbBufferView] (default @d.bufferViews []))
+                          (prims : [MbPrimitive] (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") []))
+                          (bin : bytes (bytes/slice @f (+ 28 @long) (+ 28 @long (default (bytes/read-uint @f (+ 20 @long) 4 "le") 0)))))
+                      (let ((p : MbPrimitive (default (array/first @prims) { attributes: {} })))
+                        (let ((ids : [number] [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "NORMAL") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)]))
+                          (let ((acc : [MbAccessor] (array/map @ids (fn n (default (array/nth @as (if (< @n 0) (array/len @as) @n)) { componentType: 0, count: 0, type: "" })))))
+                            (let ((offs : [number] (array/map @acc (fn a (+ (default @a.byteOffset 0) (default (object/get (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 }) "byteOffset") 0)))))
+                                  (steps : [number] (array/map @acc (fn a (default (object/get (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 }) "byteStride") (if (= @a.type "VEC2") 8 (if (= @a.type "VEC3") 12 (if (= @a.componentType 5123) 2 4)))))))
+                                  (pos : MbAccessor (default (array/nth @acc 0) { componentType: 0, count: 0, type: "" }))
+                                  (nrm : MbAccessor (default (array/nth @acc 1) { componentType: 0, count: 0, type: "" }))
+                                  (tex : MbAccessor (default (array/nth @acc 2) { componentType: 0, count: 0, type: "" }))
+                                  (idx : MbAccessor (default (array/nth @acc 3) { componentType: 0, count: 0, type: "" })))
+                              { bin: @bin,
+                                points: (default (array/nth @offs 0) 0), pointStep: (default (array/nth @steps 0) 0), verts: @pos.count,
+                                normals: (if (< (default (array/nth @ids 1) -1) 0) -1 (default (array/nth @offs 1) 0)), normalStep: (default (array/nth @steps 1) 0),
+                                uv: (if (< (default (array/nth @ids 2) -1) 0) -1 (default (array/nth @offs 2) 0)), uvStep: (default (array/nth @steps 2) 0),
+                                corners: (default (array/nth @offs 3) 0), wide: (if (= @idx.componentType 5123) 2 4), triangles: (math/floor (default (/ @idx.count 3) 0)),
+                                err: (if (or (!= (array/len @ms) 1) (!= (array/len @prims) 1)) "is not a .glb with one mesh of one primitive"
+                                  (if (array/some (default @d.nodes []) (fn q (or (!= (default @q.matrix []) []) (array/some (default @q.translation []) (fn v (!= @v 0))) (array/some (default @q.scale []) (fn v (!= @v 1))) (array/some (array/slice (default @q.rotation []) 0 3) (fn v (!= @v 0)))))) "has a node transform: apply it to the points and export again"
+                                  (if (or (!= @pos.componentType 5126) (!= @pos.type "VEC3") (< @pos.count 3)) "needs POSITION as VEC3 floats"
+                                  (if (and (>= (default (array/nth @ids 1) -1) 0) (or (!= @nrm.componentType 5126) (!= @nrm.type "VEC3") (!= @nrm.count @pos.count))) "needs NORMAL as VEC3 floats, one for each point"
+                                  (if (and (>= (default (array/nth @ids 2) -1) 0) (or (!= @tex.componentType 5126) (!= @tex.type "VEC2") (!= @tex.count @pos.count))) "needs TEXCOORD_0 as VEC2 floats, one for each point"
+                                  (if (or (< (default (array/nth @ids 3) -1) 0) (not (array/includes [5123, 5125] @idx.componentType)) (< @idx.count 3) (!= (math/mod @idx.count 3) 0)) "needs indices of whole triangles, 16 or 32 bits wide"
+                                  (if (array/some (array/range 0 4) (fn k (let ((a : MbAccessor (default (array/nth @acc @k) { componentType: 0, count: 0, type: "" })))
+                                        (and (>= (default (array/nth @ids @k) -1) 0) (> (+ (default (array/nth @offs @k) 0) (* (default (array/nth @steps @k) 0) @a.count)) (bytes/length @bin)))))) "has an accessor that runs past its binary part" "")))))))  })))))))))))
+          (let ((empty : MbPart { bin: (bytes/from-string ""), points: 0, pointStep: 0, verts: 0, normals: -1, normalStep: 0, uv: -1, uvStep: 0, corners: 0, wide: 0, triangles: 0, err: "" }))
+            (let ((h : MbPart (default (array/nth @parts 0) @empty)) (l : MbPart (default (array/nth @parts 1) @empty)))
+              (let ((hb : bytes (bytes/concat [@h.bin, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @h.bin) 4)) 4)))]))
+                    (lb : bytes (bytes/concat [@l.bin, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @l.bin) 4)) 4)))]))
+                    (n (math/max 8 (math/min 128 (math/round (default (/ (default (math/sqrt @h.triangles) 0) 2) 0)))))
+                    (room (+ 262144 (* 16 @h.triangles)))
+                    (texels (* ?side ?side)))
+                (let ((first (bytes/length @hb)))
+                  (do
+                    (set @entity.err
+                      (if (or (< ?side 256) (> ?side 2048) (!= (math/floor ?side) ?side)) "bake: side is a whole number from 256 to 2048"
+                      (if (or (< ?reach 0.000001) (> ?reach 4000)) "bake: reach is above 0 and at most 4000 model units"
+                      (if (or (< ?rays 1) (> ?rays 1024) (!= (math/floor ?rays) ?rays)) "bake: rays is a whole number from 1 to 1024"
+                      (if (!= @h.err "") (str/concat "bake: fine " @h.err)
+                      (if (!= @l.err "") (str/concat "bake: light " @l.err)
+                      (if (or (< @l.normals 0) (< @l.uv 0)) "bake: light needs NORMAL and TEXCOORD_0"
+                      (if (and (> (bytes/length @colour) 0) (or (< @cw 1) (< @ch 1) (!= (bytes/length @colour) (* 4 @cw @ch)))) "bake: colour is colourWidth times colourHeight pixels of 4 bytes"
+                      (if (and (> (bytes/length @colour) 0) (< @h.uv 0)) "bake: fine needs TEXCOORD_0 to take its colour" "")))))))))
+                    (set @entity.coloured (> (bytes/length @colour) 0))
+                    (set @entity.chunk (math/min 262144 (math/max 256 (math/floor (default (/ 4000000 (+ 1 ?rays)) 256)))))
+                    (set @entity.data (if (= @entity.err "") (bytes/concat [@hb, @lb, @colour, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @colour) 4)) 4)))]) (bytes/from-string "")))
+                    (set @entity.sizeA (math/max (+ (bytes/length @hb) (bytes/length @lb) (bytes/length @colour) 4) (+ 16 (* 12 @texels))))
+                    (set @entity.sizeB (* 4 (+ 64 (* 4 (+ 1 (* 2 @h.verts))) (* 4 (+ 1 (* 2 @l.verts))) (* 4 (+ 1 (* 6 @l.triangles))) (* 2 @n @n @n) @room (* 2 @texels))))
+                    (set @entity.head [?side, @h.triangles, @l.triangles, @n, @room, ?rays, (math/round (* 1000000 ?reach)),
+                      @h.points, @h.pointStep, (if (< @h.normals 0) 4294967295 @h.normals), @h.normalStep, (if (< @h.uv 0) 4294967295 @h.uv), @h.uvStep, @h.corners, @h.wide,
+                      (+ @first @l.points), @l.pointStep, (+ @first @l.normals), @l.normalStep, (+ @first @l.uv), @l.uvStep, (+ @first @l.corners), @l.wide,
+                      (default (/ (+ @first (bytes/length @lb)) 4) 0), (if (> (bytes/length @colour) 0) @cw 0), (if (> (bytes/length @colour) 0) @ch 0), @h.verts, @l.verts])))))))
+        (emit MB_CHECKED { })
+    }
+
+    state busy {
+      INIT -> busy
+      MESH_BAKE -> busy
+        (emit MESH_BAKE_FAILED { tag: ?tag, message: "bake: another bake is under way" })
+      MB_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_BAKE_FAILED { tag: @entity.tag, message: @entity.err })
+      MB_CHECKED -> busy
+        (emit MB_OPEN { })
+      MB_OPENED -> busy
+        (emit MB_RUN { a: @entity.data, size: (math/round @entity.sizeA), sizeB: (math/round @entity.sizeB), b: (bytes/concat (array/map (array/concat [1, 0, 0] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      ;; the grid, the normals by place, the tangents and the texels' triangles
+      MB_STEPPED -> busy when (= @entity.phase 0)
+        (set @entity.phase 1)
+        (emit MB_STEP { params: (array/map [2, 3, 4, 5, 6, 9] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))), read: { offset: (math/round (* 12 @entity.side @entity.side)), length: 16 } })
+      MB_STEPPED -> closing when (and (= @entity.phase 1) (> (default (bytes/read-uint (default ?data (bytes/from-string "")) 8 4 "le") 0) 0))
+        (set @entity.err "bake: the fine triangles are too uneven in size for the grid: split the large ones")
+        (emit MB_CLOSE { })
+      MB_STEPPED -> closing when (and (= @entity.phase 1) (> (default (bytes/read-uint (default ?data (bytes/from-string "")) 12 4 "le") 0) 0))
+        (set @entity.err "bake: light has texture coordinates outside 0 to 1: unwrap it inside the square")
+        (emit MB_CLOSE { })
+      MB_STEPPED -> busy when (and (or (= @entity.phase 1) (= @entity.phase 2)) (< @entity.next (* @entity.side @entity.side)))
+        (set @entity.phase 2)
+        (emit MB_STEP { params: [(bytes/concat (array/map [7, @entity.next, (math/min @entity.chunk (- (* @entity.side @entity.side) @entity.next))] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))], read: { offset: (math/round (* 12 @entity.side @entity.side)), length: 16 } })
+        (set @entity.next (+ @entity.next @entity.chunk))
+      MB_STEPPED -> busy when (= @entity.phase 2)
+        (set @entity.phase 3)
+        (emit MB_STEP { params: (array/map (array/range 0 17) (fn k (bytes/concat (array/map [(if (< @k 16) 8 9), (+ 2 @k), 0] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))), read: { offset: 0, length: (math/round (+ 16 (* 12 @entity.side @entity.side))) } })
+      MB_STEPPED -> closing when (= @entity.phase 3)
+        (set @entity.out (default ?data (bytes/from-string "")))
+        (emit MB_CLOSE { })
+      MB_FAILED -> closing
+        (set @entity.data (bytes/from-string ""))
+        (set @entity.err (str/concat "gpu: " ?error " (" ?kind ")"))
+        (emit MB_CLOSE { })
+    }
+
+    ;; the answer leaves once the device is closed, so the caller may ask for the next bake at once
+    state closing {
+      INIT -> closing
+      MESH_BAKE -> closing
+        (emit MESH_BAKE_FAILED { tag: ?tag, message: "bake: another bake is under way" })
+      MB_CLOSED -> idle when (!= @entity.err "")
+        (set @entity.out (bytes/from-string ""))
+        (emit MESH_BAKE_FAILED { tag: @entity.tag, message: @entity.err })
+      MB_CLOSED -> idle
+        (let ((long (* 4 @entity.side @entity.side)))
+          (emit MESH_BAKED { tag: @entity.tag, side: @entity.side,
+            normal: (bytes/slice @entity.out 0 @long), occlusion: (bytes/slice @entity.out @long (* 2 @long)),
+            colour: (if @entity.coloured (bytes/slice @entity.out (* 2 @long) (* 3 @long)) (bytes/from-string "")),
+            missed: (default (bytes/read-uint @entity.out (* 3 @long) 4 "le") 0), baked: (default (bytes/read-uint @entity.out (+ (* 3 @long) 4) 4 "le") 0) }))
+        (set @entity.out (bytes/from-string ""))
+      MB_FAILED -> idle
+        (set @entity.out (bytes/from-string ""))
+        (emit MESH_BAKE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+    }
+
+    emits {
+      MESH_BAKED -> external { tag : string!, side : number!, normal : bytes!, occlusion : bytes!, colour : bytes!, missed : number!, baked : number! }
+        @description "The normal, occlusion and colour pictures as raw RGBA (colour empty without one), texels without a hit and texels baked."
+        @tier "primary"
+      MESH_BAKE_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MB_CHECKED -> internal { }
+      MB_OPEN -> internal { }
+      MB_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      MB_STEP -> internal { params : [bytes]!, read : { offset : int!, length : int! }! }
+      MB_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_BAKE {
+        tag : string! @description "The caller's name for the request.",
+        fine : bytes! @description "The detailed model, .glb.",
+        light : bytes! @description "The model of few triangles with its unwrap, .glb.",
+        side : number! @description "Width and height of the pictures, 256 to 2048.",
+        reach : number! @description "How far outside and inside the light surface the fine one is looked for, model units.",
+        rays : number! @description "Occlusion rays per texel, 1 to 1024.",
+        colour : bytes @description "The fine model's colour picture, raw RGBA.",
+        colourWidth : number @description "Its width.",
+        colourHeight : number @description "Its height."
+      }
+        @description "Bake the fine model's detail onto the light one."
+        @synonyms "high to low bake, normal map bake, ambient occlusion bake"
+      Gpu.GPU_OPENED -> MB_OPENED
+      MB_OPENED { }
+      Gpu.GPU_STEPPED -> MB_STEPPED
+      MB_STEPPED { data : bytes? }
+      Gpu.GPU_CLOSED -> MB_CLOSED
+      MB_CLOSED { }
+      Gpu.GPU_ERROR -> MB_FAILED
+      MB_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      readback: false
+      wgsl: "
+// mesh bake: word 0 of buffer b names the pass, 1 and 2 the first texel and how many
+// A: fine binary, light binary, the colour picture;  O: normal, occlusion, colour pictures, then missed, baked, overflow, coordinates outside
+// B: 64 words, normals by place of fine and of light, tangents, cells, their lists, the triangle of each texel, when each texel was filled
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const NONE = 4294967295u;
+const MISS = 0x80000000u;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn side() -> u32 { return P(3u); }
+fn texels() -> u32 { return side() * side(); }
+fn fineTris() -> u32 { return P(4u); }
+fn lightTris() -> u32 { return P(5u); }
+fn N() -> i32 { return i32(P(6u)); }
+fn room() -> u32 { return P(7u); }
+fn reach() -> f32 { return f32(P(9u)) / 1000000.0; }
+fn slotsFine() -> u32 { return 2u * P(29u) + 1u; }
+fn slotsLight() -> u32 { return 2u * P(30u) + 1u; }
+fn slotsTan() -> u32 { return 6u * lightTris() + 1u; }
+fn oFine() -> u32 { return 64u; }
+fn oLight() -> u32 { return oFine() + 4u * slotsFine(); }
+fn oTan() -> u32 { return oLight() + 4u * slotsLight(); }
+fn oCell() -> u32 { return oTan() + 4u * slotsTan(); }
+fn oList() -> u32 { return oCell() + 2u * u32(N() * N() * N()); }
+fn oOwner() -> u32 { return oList() + room(); }
+fn oFilled() -> u32 { return oOwner() + texels(); }
+
+fn f(at : u32) -> f32 { return bitcast<f32>(A[at >> 2u]); }
+fn index(base : u32, wide : u32, k : u32) -> u32 {
+  let at = base + k * wide;
+  if (wide == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn vec3At(o : u32) -> vec3<f32> { return vec3<f32>(f(o), f(o + 4u), f(o + 8u)); }
+fn fineId(t : u32, c : u32) -> u32 { return index(P(16u), P(17u), 3u * t + c); }
+fn finePos(v : u32) -> vec3<f32> { return vec3At(P(10u) + v * P(11u)); }
+fn fineUv(v : u32) -> vec2<f32> { let o = P(14u) + v * P(15u); return vec2<f32>(f(o), f(o + 4u)); }
+fn lightId(t : u32, c : u32) -> u32 { return index(P(24u), P(25u), 3u * t + c); }
+fn lightPos(v : u32) -> vec3<f32> { return vec3At(P(18u) + v * P(19u)); }
+fn lightNrm(v : u32) -> vec3<f32> { return unit(vec3At(P(20u) + v * P(21u))); }
+fn lightUv(v : u32) -> vec2<f32> { let o = P(22u) + v * P(23u); return vec2<f32>(f(o), f(o + 4u)); }
+fn unit(v : vec3<f32>) -> vec3<f32> { let l = length(v); if (l == 0.0) { return v; } return v / l; }
+fn cross2(a : vec2<f32>, b : vec2<f32>) -> f32 { return a.x * b.y - a.y * b.x; }
+
+// floats in the order of whole numbers, so bounds need no range
+fn order(x : f32) -> u32 { let b = bitcast<u32>(x + 0.0); if ((b & 0x80000000u) != 0u) { return ~b; } return b | 0x80000000u; }
+fn unorder(u : u32) -> f32 { if ((u & 0x80000000u) != 0u) { return bitcast<f32>(u & 0x7fffffffu); } return bitcast<f32>(~u); }
+fn low0() -> vec3<f32> { return vec3<f32>(unorder(~P(32u)), unorder(~P(33u)), unorder(~P(34u))); }
+fn high0() -> vec3<f32> { return vec3<f32>(unorder(P(35u)), unorder(P(36u)), unorder(P(37u))); }
+fn extent() -> f32 { let d = high0() - low0(); return max(max(d.x, max(d.y, d.z)), 1.0e-6); }
+fn cellSize() -> f32 { return extent() * 1.01 / f32(N() - 1); }
+fn low() -> vec3<f32> { return low0() - vec3<f32>(0.5 * cellSize()); }
+fn cellOf(p : vec3<f32>) -> vec3<i32> { return clamp(vec3<i32>(floor((p - low()) / cellSize())), vec3<i32>(0), vec3<i32>(N() - 1)); }
+fn cellAt(c : vec3<i32>) -> u32 { return oCell() + 2u * u32(c.x + N() * (c.y + N() * c.z)); }
+
+fn hash(w : u32, h : u32) -> u32 { var x = (h ^ w) * 2246822519u; x = x ^ (x >> 15u); x = x * 3266489917u; return x ^ (x >> 13u); }
+fn hash3(p : vec3<f32>, h : u32) -> u32 { let w = bitcast<vec3<u32>>(p + vec3<f32>(0.0)); return hash(w.z, hash(w.y, hash(w.x, h))); }
+fn slotOf(base : u32, slots : u32, key : u32, make : bool) -> u32 {
+  let h = max(key, 1u);
+  var s = h % slots;
+  for (var i = 0u; i < slots; i = i + 1u) {
+    let at = base + 4u * s;
+    var k = P(at);
+    if (k == 0u && make) { let r = atomicCompareExchangeWeak(&B[at], 0u, h); if (r.exchanged) { return at; } k = r.old_value; if (k == 0u) { continue; } }
+    if (k == h || k == 0u) { return at; }
+    s = (s + 1u) % slots;
+  }
+  return base;
+}
+fn give(at : u32, v : vec3<f32>) {
+  let q = vec3<i32>(round(v * 1000000.0));
+  atomicAdd(&B[at + 1u], bitcast<u32>(q.x)); atomicAdd(&B[at + 2u], bitcast<u32>(q.y)); atomicAdd(&B[at + 3u], bitcast<u32>(q.z));
+}
+fn taken(at : u32) -> vec3<f32> { return vec3<f32>(f32(bitcast<i32>(P(at + 1u))), f32(bitcast<i32>(P(at + 2u))), f32(bitcast<i32>(P(at + 3u)))) / 1000000.0; }
+fn angle(a : vec3<f32>, b : vec3<f32>) -> f32 { return acos(clamp(dot(unit(a), unit(b)), -1.0, 1.0)); }
+
+// 1: the bounds of the fine model and, when it brings none, its normals by place
+fn passRead(t : u32) {
+  let p = array<vec3<f32>, 3>(finePos(fineId(t, 0u)), finePos(fineId(t, 1u)), finePos(fineId(t, 2u)));
+  for (var c = 0u; c < 3u; c = c + 1u) {
+    for (var a = 0u; a < 3u; a = a + 1u) { let u = order(p[c][a]); atomicMax(&B[32u + a], ~u); atomicMax(&B[35u + a], u); }
+  }
+  if (P(12u) != NONE) { return; }
+  let n = unit(cross(p[1] - p[0], p[2] - p[0]));
+  for (var c = 0u; c < 3u; c = c + 1u) {
+    let w = angle(p[(c + 1u) % 3u] - p[c], p[(c + 2u) % 3u] - p[c]);
+    give(slotOf(oFine(), slotsFine(), hash3(p[c], 7u), true), n * w);
+  }
+}
+// 2: how many triangles reach into every cell; 4: which
+fn passCells(t : u32, fill : bool) {
+  let a = finePos(fineId(t, 0u)); let b = finePos(fineId(t, 1u)); let c = finePos(fineId(t, 2u));
+  let lo = cellOf(min(a, min(b, c))); let hi = cellOf(max(a, max(b, c)));
+  for (var z = lo.z; z <= hi.z; z = z + 1) { for (var y = lo.y; y <= hi.y; y = y + 1) { for (var x = lo.x; x <= hi.x; x = x + 1) {
+    let at = cellAt(vec3<i32>(x, y, z));
+    let k = atomicAdd(&B[at + 1u], 1u);
+    if (fill) { let o = P(at) + k; if (o < room()) { atomicStore(&B[oList() + o], t); } }
+  } } }
+}
+// 3: where every cell's list begins
+fn passBegin() {
+  var sum = 0u;
+  for (var i = 0u; i < u32(N() * N() * N()); i = i + 1u) {
+    let at = oCell() + 2u * i; let n = P(at + 1u);
+    atomicStore(&B[at], sum); atomicStore(&B[at + 1u], 0u); sum = sum + n;
+    if (sum > room()) { atomicStore(&B[40u], 1u); sum = room(); }
+  }
+}
+
+fn tanKey(v : u32, turn : f32) -> u32 {
+  let uv = bitcast<vec2<u32>>(lightUv(v) + vec2<f32>(0.0));
+  return hash(u32(turn > 0.0), hash(uv.y, hash(uv.x, hash3(lightNrm(v), hash3(lightPos(v), 11u)))));
+}
+// the tangent with v turned upward, and the orientation of the triangle's unwrap
+fn tanOf(t : u32) -> vec4<f32> {
+  let i = vec3<u32>(lightId(t, 0u), lightId(t, 1u), lightId(t, 2u));
+  let e1 = lightPos(i.y) - lightPos(i.x); let e2 = lightPos(i.z) - lightPos(i.x);
+  let d1 = (lightUv(i.y) - lightUv(i.x)) * vec2<f32>(1.0, -1.0); let d2 = (lightUv(i.z) - lightUv(i.x)) * vec2<f32>(1.0, -1.0);
+  let r = cross2(d1, d2);
+  let turn = select(-1.0, 1.0, r > 0.0);
+  return vec4<f32>(unit((e1 * d2.y - e2 * d1.y) * turn), turn);
+}
+// 6: the light model's normals by place (the cage) and its tangents
+fn passTangents(t : u32) {
+  let own = tanOf(t);
+  for (var c = 0u; c < 3u; c = c + 1u) {
+    let v = lightId(t, c); let p = lightPos(v); let n = lightNrm(v);
+    let a = lightPos(lightId(t, (c + 1u) % 3u)) - p; let b = lightPos(lightId(t, (c + 2u) % 3u)) - p;
+    let w = angle(a - n * dot(n, a), b - n * dot(n, b));
+    give(slotOf(oLight(), slotsLight(), hash3(p, 7u), true), n * angle(a, b));
+    give(slotOf(oTan(), slotsTan(), tanKey(v, own.w), true), unit(own.xyz - n * dot(n, own.xyz)) * w);
+  }
+}
+// 5: which light triangle a texel's centre lies in
+fn passClaim(t : u32) {
+  let s = f32(side());
+  let ua = lightUv(lightId(t, 0u)); let ub = lightUv(lightId(t, 1u)); let uc = lightUv(lightId(t, 2u));
+  let lu = min(ua, min(ub, uc)); let hu = max(ua, max(ub, uc));
+  if (min(lu.x, lu.y) < -0.0001 || max(hu.x, hu.y) > 1.0001) { atomicStore(&B[41u], 1u); return; }
+  let a = ua * s; let b = ub * s; let c = uc * s;
+  let area = cross2(b - a, c - a);
+  if (area == 0.0) { return; }
+  let lo = vec2<i32>(max(floor(lu * s) - 1.0, vec2<f32>(0.0)));
+  let hi = vec2<i32>(min(floor(hu * s) + 1.0, vec2<f32>(s - 1.0)));
+  for (var y = lo.y; y <= hi.y; y = y + 1) {
+    for (var x = lo.x; x <= hi.x; x = x + 1) {
+      let q = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5) - a;
+      let v = cross2(q, c - a) / area; let w = cross2(b - a, q) / area;
+      if (min(1.0 - v - w, min(v, w)) < -0.00001) { continue; }
+      atomicMax(&B[oOwner() + u32(y) * side() + u32(x)], t + 1u);
+    }
+  }
+}
+
+struct Hit { t : u32, at : f32, u : f32, v : f32 }
+// the grid walked cell by cell. near >= 0: the outward-facing hit whose distance is nearest to it; near < 0: any hit
+fn walk(o : vec3<f32>, d : vec3<f32>, far : f32, near : f32, out : vec3<f32>, me : u32) -> Hit {
+  var best = Hit(NONE, 0.0, 0.0, 0.0); var off = 1.0e30;
+  let size = cellSize(); let lo = low(); let hi = lo + vec3<f32>(size * f32(N()));
+  var safe = d;
+  for (var a = 0u; a < 3u; a = a + 1u) { if (abs(safe[a]) < 1.0e-9) { safe[a] = 1.0e-9; } }
+  let t0 = (lo - o) / safe; let t1 = (hi - o) / safe;
+  let enter = max(max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z)), 0.0);
+  let leave = min(min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z)), far);
+  if (enter > leave) { return best; }
+  var c = cellOf(o + d * enter);
+  let step = vec3<i32>(sign(safe));
+  let delta = vec3<f32>(size) / abs(safe);
+  var next = (lo + (vec3<f32>(c) + max(vec3<f32>(step), vec3<f32>(0.0))) * size - o) / safe;
+  var here = enter;
+  loop {
+    if (here > leave || (near >= 0.0 && here - near > off)) { break; }
+    let at = cellAt(c); let start = P(at); let n = P(at + 1u);
+    for (var i = 0u; i < n; i = i + 1u) {
+      let t = P(oList() + start + i);
+      if (t == me) { continue; }
+      let a = finePos(fineId(t, 0u)); let e1 = finePos(fineId(t, 1u)) - a; let e2 = finePos(fineId(t, 2u)) - a;
+      let q = cross(d, e2); let det = dot(e1, q);
+      if (abs(det) <= 1.0e-18) { continue; }
+      let w = o - a; let u = dot(w, q) / det;
+      if (u < -0.00001 || u > 1.00001) { continue; }
+      let r = cross(w, e1); let v = dot(d, r) / det;
+      if (v < -0.00001 || u + v > 1.00001) { continue; }
+      let dist = dot(e2, r) / det;
+      if (dist < 0.0 || dist > far) { continue; }
+      if (near < 0.0) { return Hit(t, dist, u, v); }
+      if (dot(cross(e1, e2), out) <= 0.0) { continue; }
+      if (abs(dist - near) < off) { off = abs(dist - near); best = Hit(t, dist, u, v); }
+    }
+    var ax = 0u;
+    if (next.y < next[ax]) { ax = 1u; }
+    if (next.z < next[ax]) { ax = 2u; }
+    here = next[ax]; next[ax] = next[ax] + delta[ax]; c[ax] = c[ax] + step[ax];
+    if (c[ax] < 0 || c[ax] >= N()) { break; }
+  }
+  return best;
+}
+
+fn byte(x : f32) -> u32 { return u32(clamp(floor(x + 0.501), 0.0, 255.0)); }
+fn pack(c : vec4<f32>) -> u32 { return byte(c.x) | (byte(c.y) << 8u) | (byte(c.z) << 16u) | (byte(c.w) << 24u); }
+fn unpack(w : u32) -> vec4<f32> { return vec4<f32>(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u), f32(w >> 24u)); }
+fn normalWord(n : vec3<f32>) -> u32 { return pack(vec4<f32>((n * 0.5 + vec3<f32>(0.5)) * 255.0, 255.0)); }
+fn colourAt(uv : vec2<f32>) -> vec4<f32> {
+  let s = vec2<i32>(i32(P(27u)), i32(P(28u)));
+  let q = fract(uv) * vec2<f32>(s) - vec2<f32>(0.5);
+  let k = vec2<i32>(floor(q)); let w = q - floor(q);
+  var c : array<vec4<f32>, 4>;
+  for (var i = 0; i < 4; i = i + 1) {
+    let p = (k + vec2<i32>(i & 1, i >> 1) + s) % s;
+    c[i] = unpack(A[P(26u) + u32(p.y * s.x + p.x)]);
+  }
+  return mix(mix(c[0], c[1], w.x), mix(c[2], c[3], w.x), w.y);
+}
+
+// 7: the texels
+fn passBake(i : u32) {
+  O[i] = normalWord(vec3<f32>(0.0, 0.0, 1.0)); O[texels() + i] = 0xffffffffu; O[2u * texels() + i] = 0u;
+  let held = P(oOwner() + i);
+  if (held == 0u) { atomicStore(&B[oFilled() + i], 0u); return; }
+  atomicStore(&B[oFilled() + i], 1u | MISS);
+  let t = held - 1u;
+  let ids = vec3<u32>(lightId(t, 0u), lightId(t, 1u), lightId(t, 2u));
+  let s = f32(side());
+  let a = lightUv(ids.x) * s; let b = lightUv(ids.y) * s; let c = lightUv(ids.z) * s;
+  let area = cross2(b - a, c - a);
+  let q = vec2<f32>(f32(i % side()) + 0.5, f32(i / side()) + 0.5) - a;
+  let v = cross2(q, c - a) / area; let w = cross2(b - a, q) / area;
+  let bary = vec3<f32>(1.0 - v - w, v, w);
+  let turn = tanOf(t).w;
+  var p = vec3<f32>(0.0); var n = vec3<f32>(0.0); var cage = vec3<f32>(0.0); var tg = vec3<f32>(0.0);
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    let id = ids[k]; let at = lightPos(id);
+    p = p + at * bary[k]; n = n + lightNrm(id) * bary[k];
+    cage = cage + unit(taken(slotOf(oLight(), slotsLight(), hash3(at, 7u), false))) * bary[k];
+    tg = tg + unit(taken(slotOf(oTan(), slotsTan(), tanKey(id, turn), false))) * bary[k];
+  }
+  let out = unit(cage);
+  let hit = walk(p + out * reach(), -out, 2.0 * reach(), reach(), out, NONE);
+  if (hit.t == NONE) { atomicAdd(&B[38u], 1u); return; }
+  atomicAdd(&B[39u], 1u);
+  atomicStore(&B[oFilled() + i], 1u);
+  let fi = vec3<u32>(fineId(hit.t, 0u), fineId(hit.t, 1u), fineId(hit.t, 2u));
+  let w3 = vec3<f32>(1.0 - hit.u - hit.v, hit.u, hit.v);
+  let pa = finePos(fi.x); let pb = finePos(fi.y); let pc = finePos(fi.z);
+  let face = unit(cross(pb - pa, pc - pa));
+  var smoothed = vec3<f32>(0.0); var uv = vec2<f32>(0.0);
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    if (P(12u) == NONE) { smoothed = smoothed + unit(taken(slotOf(oFine(), slotsFine(), hash3(finePos(fi[k]), 7u), false))) * w3[k]; }
+    else { smoothed = smoothed + unit(vec3At(P(12u) + fi[k] * P(13u))) * w3[k]; }
+    if (P(27u) > 0u) { uv = uv + fineUv(fi[k]) * w3[k]; }
+  }
+  var h = unit(smoothed);
+  if (length(h) == 0.0) { h = face; }
+  // the frame a viewer builds from the unwrap, inverted
+  let bt = turn * cross(n, tg);
+  let det = dot(tg, cross(bt, n));
+  if (det != 0.0) { O[i] = normalWord(unit(vec3<f32>(dot(h, cross(bt, n)), dot(h, cross(n, tg)), dot(h, cross(tg, bt))) / det)); }
+  if (P(27u) > 0u) { O[2u * texels() + i] = pack(colourAt(uv)); }
+  let helper = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(h.x) > 0.9);
+  let x = unit(cross(helper, h)); let y = cross(h, x);
+  let from0 = pa * w3.x + pb * w3.y + pc * w3.z + face * (extent() * 0.0001);
+  let rays = P(8u); let spin = f32(hash(i, 5u) >> 8u) / 16777216.0 * 6.2831853;
+  var free = 0u;
+  for (var r = 0u; r < rays; r = r + 1u) {
+    let u1 = (f32(r) + 0.5) / f32(rays); let rad = sqrt(u1); let phi = f32(r) * 2.399963 + spin;
+    var d = x * (rad * cos(phi)) + y * (rad * sin(phi)) + h * sqrt(1.0 - u1);
+    let under = dot(d, face);
+    if (under < 0.0) { d = d - 2.0 * under * face; }
+    if (walk(from0, unit(d), 4.0 * extent(), -1.0, out, hit.t).t == NONE) { free = free + 1u; }
+  }
+  let seen = 255.0 * f32(free) / f32(rays);
+  O[texels() + i] = pack(vec4<f32>(seen, seen, seen, 255.0));
+}
+
+// 8: the pictures grown one texel over the chart edges; word 1 is the round
+fn passGrow(i : u32) {
+  if (P(oFilled() + i) != 0u) { return; }
+  let round_ = P(1u); let s = i32(side());
+  let at = vec2<i32>(i32(i % side()), i32(i / side()));
+  var n = vec3<f32>(0.0); var occ = vec4<f32>(0.0); var col = vec4<f32>(0.0); var count = 0.0; var painted = 0.0;
+  for (var dy = -1; dy <= 1; dy = dy + 1) { for (var dx = -1; dx <= 1; dx = dx + 1) {
+    let q = at + vec2<i32>(dx, dy);
+    if (any(q < vec2<i32>(0)) || any(q >= vec2<i32>(s))) { continue; }
+    let j = u32(q.y * s + q.x);
+    let filled = P(oFilled() + j); let when_ = filled & 0x7fffffffu;
+    if (when_ == 0u || when_ >= round_) { continue; }
+    n = n + unpack(O[j]).xyz / 127.5 - vec3<f32>(1.0);
+    occ = occ + unpack(O[texels() + j]); count = count + 1.0;
+    if ((filled & MISS) == 0u) { col = col + unpack(O[2u * texels() + j]); painted = painted + 1.0; }
+  } }
+  if (count == 0.0) { return; }
+  O[i] = normalWord(unit(n));
+  O[texels() + i] = pack(occ / count);
+  if (painted > 0.0 && P(27u) > 0u) { O[2u * texels() + i] = pack(col / painted); }
+  atomicStore(&B[oFilled() + i], round_ | select(0u, MISS, painted == 0.0));
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 3u) { if (gid.x == 0u) { passBegin(); } return; }
+  if (pass_ == 9u) { if (gid.x < 4u) { O[3u * texels() + gid.x] = P(38u + gid.x); } return; }
+  if (pass_ == 7u) { for (var i = gid.x; i < P(2u); i = i + st) { passBake(P(1u) + i); } return; }
+  if (pass_ == 8u) { for (var i = gid.x; i < texels(); i = i + st) { passGrow(i); } return; }
+  if (pass_ == 5u || pass_ == 6u) { for (var t = gid.x; t < lightTris(); t = t + st) { if (pass_ == 5u) { passClaim(t); } else { passTangents(t); } } return; }
+  for (var t = gid.x; t < fineTris(); t = t + st) {
+    if (pass_ == 1u) { passRead(t); }
+    if (pass_ == 2u) { passCells(t, false); }
+    if (pass_ == 4u) { passCells(t, true); }
+  }
+}
+"
+    }
+    listens {
+      MeshBake.MB_OPEN -> GPU_OPEN
+      MeshBake.MB_RUN -> GPU_RUN
+      MeshBake.MB_STEP -> GPU_STEP
+      MeshBake.MB_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshBakePage -> MeshBake, Gpu
+}

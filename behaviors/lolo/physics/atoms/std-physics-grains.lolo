@@ -3,7 +3,7 @@ app std-physics-grains [
   gpu: { "device:67108864": [open, compute, readback] },
   description: "std-physics-grains - the loose-matter node of the physics engine: water, sand, rubble, sparks, smoke, blades of grass and sheets of cloth as up to 16,384 grains and corners of one world, solved on the GPU with position based dynamics in small steps (Macklin et al. 2013 and 2014). sources says where matter lies or pours out, sheets where cloth hangs, solids are boxes, balls and posts it meets, which may move, appear and vanish. The world runs by the film's clock: GRAINS_CLOCK starts it, a tick keeps it in step, and GRAINS_SHOWN names once the memory a drawing takes its copies from."
 ]
-;; @capabilities "fluid simulation, water, sand, rubble, sparks, smoke, grass in the wind, cloth, flag, banner, awning, particles, granular matter on the GPU"
+;; @capabilities "fluid simulation, water, sand, rubble, sparks, smoke, grass in the wind, cloth, clothes sewn from a pattern on a body, garment simulation, flag, banner, awning, particles, granular matter on the GPU"
 
 type GrainSource = { kind : "water" | "sand" | "rubble" | "spark" | "smoke" | "blade"!, count : int!, from : number!, over : number!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, vx : number!, vy : number!, vz : number!, spread : number!, size : number!, life : number!, grow : number!, weight : number!, hold : number!, color : [number]!, late : [number]! }
 type GrainSolid = { shape : "box" | "ball" | "post"!, x : number!, y : number!, z : number!, w : number!, h : number!, d : number!, yaw : number!, vx : number!, vy : number!, vz : number!, from : number!, until : number! }
@@ -11,6 +11,8 @@ type GrainHand = { sheet : int!, u : number!, v : number!, reach : number!, from
 type GrainSkin = { part : string!, kind : "water" | "sand" | "rubble"!, x : number!, z : number!, w : number!, d : number!, side : int!, color : [number]!, late : [number]! }
 type GrainPull = { from : number!, vx : number!, vz : number! }
 type GrainSheet = { part : string!, side : int!, held : "top" | "left" | "corners" | "frame" | "none"!, from : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number!, hx : number!, hy : number!, hz : number!, slack : number!, weight : number!, stripes : int!, color : [number]!, late : [number]!, pull : GrainPull?, bend : number? }
+type GrainBody = { points : bytes!, facing : bytes!, corners : bytes! }
+type GrainCut = { flat : [number]!, start : [number]!, sew : [number]!, closing : number!, riseFrom : number!, riseOver : number!, body : GrainBody? }
 type StageDriven = { part : string!, buffer : GpuBuffer!, offset : number!, count : number? }
 type GpuPiece = { offset : int!, length : int! }
 type GrainPush = { x : number!, y : number!, z : number! }
@@ -29,6 +31,7 @@ orbital PhysicsGrainsOrbital {
     sheets : [GrainSheet] = []
     solids : [GrainSolid] = []
     hands : [GrainHand] = []
+    cut : GrainCut? @description "The sewing pattern the sheets are cut to, and the body they lie on." = null
     lift : GrainPush @description "How far the sheets start from where the config puts them." = { x: 0, y: 0, z: 0 }
     plan : bytes = ""
     err : string = ""
@@ -56,12 +59,13 @@ orbital PhysicsGrainsOrbital {
         (set @entity.hands ?hands)
         (set @entity.lift ?lift)
         (when (!= ?sheets null) (set @entity.sheets (default ?sheets [])))
+        (set @entity.cut ?cut)
         (emit GRAINS_READY { })
       GRAINS_READY -> encoding
         ;; a hair under a whole number is that number, or 0.2 s would wait for a step that never comes
         (set @entity.due (math/ceil (- (/ (* @config.settleAt @config.smallSteps 1000) @config.stepMs) 0.000001)))
         (set @entity.count (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))))
-        (set @entity.err (if (< (+ (array/len @config.sources) (array/len @entity.sheets)) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" (if (array/some @entity.sheets (fn s (or (< @s.side 3) (> @s.side 128) (<= @s.weight 0) (<= @s.slack 0)))) "sheets: 3 to 128 corners along a side, weight and slack more than 0" (if (array/some @entity.sheets (fn s (or (!= (array/len @s.color) 3) (!= (array/len @s.late) 3)))) "sheets: a colour is red, green and blue" (if (> (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))) 16384) "sources and sheets: at most 16384 grains and corners together" (if (array/some @entity.hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @entity.sheets)) (<= @g.reach 0) (<= @g.speed 0)))) "hands: sheet names one of the sheets, reach and speed more than 0" ""))))))))))))
+        (set @entity.err (if (< (+ (array/len @config.sources) (array/len @entity.sheets)) 1) "sources: none given" (if (> (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) 16384) "sources: at most 16384 grains together" (if (array/some @config.sources (fn s (or (< @s.count 1) (<= @s.size 0) (<= @s.weight 0)))) "sources: count, size and weight are more than 0" (if (<= @config.radius 0) "radius: must be more than 0" (if (array/some @config.sources (fn s (or (!= (array/len @s.color) 4) (!= (array/len @s.late) 4)))) "sources: a colour is red, green, blue and cover" (if (and (!= @config.skin null) (or (< @config.skin.side 2) (> @config.skin.side 128) (<= @config.skin.w 0) (<= @config.skin.d 0))) "skin: 2 to 128 corners along a side, width and depth more than 0" (if (and (!= @config.skin null) (or (!= (array/len @config.skin.color) 4) (!= (array/len @config.skin.late) 4))) "skin: a colour is red, green, blue and cover" (if (array/some @entity.sheets (fn s (or (< @s.side 3) (> @s.side 128) (<= @s.weight 0) (<= @s.slack 0)))) "sheets: 3 to 128 corners along a side, weight and slack more than 0" (if (array/some @entity.sheets (fn s (or (!= (array/len @s.color) 3) (!= (array/len @s.late) 3)))) "sheets: a colour is red, green and blue" (if (> (+ (array/reduce @config.sources 0 (fn (sum s) (+ @sum @s.count))) (array/reduce @entity.sheets 0 (fn (sum s) (+ @sum (* @s.side @s.side))))) 16384) "sources and sheets: at most 16384 grains and corners together" (if (array/some @entity.hands (fn g (or (< @g.sheet 0) (>= @g.sheet (array/len @entity.sheets)) (<= @g.reach 0) (<= @g.speed 0)))) "hands: sheet names one of the sheets, reach and speed more than 0" (if (and (!= @entity.cut null) (or (> (array/len @config.sources) 0) (!= @config.skin null))) "cut: sewn sheets stand alone, without sources and skin" (if (and (!= @entity.cut null) (or (!= (array/len @entity.cut.flat) (* 2 @entity.count)) (!= (array/len @entity.cut.start) (* 3 @entity.count)) (!= (array/len @entity.cut.sew) (* 8 @entity.count)))) "cut: flat, start and sew hold 2, 3 and 8 numbers for every corner of the sheets" (if (and (!= @entity.cut null) (or (<= @entity.cut.closing 0) (< @entity.cut.riseOver 0))) "cut: closing is more than 0, riseOver not below 0" (if (and (!= @entity.cut null) (!= @entity.cut.body null) (or (!= (bytes/length @entity.cut.body.points) (bytes/length @entity.cut.body.facing)) (!= (math/mod (bytes/length @entity.cut.body.points) 12) 0) (!= (math/mod (bytes/length @entity.cut.body.corners) 12) 0) (= (bytes/length @entity.cut.body.corners) 0))) "cut: a body has 12 bytes of place and 12 of facing per point and 12 per triangle" ""))))))))))))))))
         (emit GRAINS_CHECKED { })
       GRAINS_CLOCK -> encoding
         (set @entity.startMs @payload.startMs)
@@ -73,10 +77,13 @@ orbital PhysicsGrainsOrbital {
             @config.gravity.x @config.gravity.y @config.gravity.z (/ (/ @config.stepMs 1000) @config.smallSteps)
             @config.radius @config.friction @config.bounce 0
             @config.wind.x @config.wind.y @config.wind.z @config.drag
-            (+ (array/len @entity.solids) (array/len @entity.hands)) @config.ground (if (= @config.skin null) -1 (array/indexOf ["water", "sand", "rubble"] @config.skin.kind)) (if (= @config.skin null) 0 @config.skin.side)
-            (if (= @config.skin null) 0 @config.skin.x) (if (= @config.skin null) 0 @config.skin.z) (if (= @config.skin null) 1 @config.skin.w) (if (= @config.skin null) 1 @config.skin.d))
+            (+ (array/len @entity.solids) (array/len @entity.hands)) @config.ground (if (!= @entity.cut null) -2 (if (= @config.skin null) -1 (array/indexOf ["water", "sand", "rubble"] @config.skin.kind))) (if (= @config.skin null) 0 @config.skin.side)
+            (if (= @entity.cut null) (if (= @config.skin null) 0 @config.skin.x) (+ 8 (+ (* 7 (array/len @entity.sheets)) (* 4 (+ (array/len @entity.solids) (array/len @entity.hands))))))
+            (if (= @entity.cut null) (if (= @config.skin null) 0 @config.skin.z) (if (= @entity.cut.body null) 0 (/ (bytes/length @entity.cut.body.points) 12)))
+            (if (= @entity.cut null) (if (= @config.skin null) 1 @config.skin.w) (if (= @entity.cut.body null) 0 (/ (bytes/length @entity.cut.body.corners) 12)))
+            (if (= @entity.cut null) (if (= @config.skin null) 1 @config.skin.d) @entity.cut.closing))
           (array/concat
-            (array/concat (if (= @config.skin null) (list 1 1 1 1 1 1 1) (array/concat @config.skin.color (array/take @config.skin.late 3))) (list (if @config.layers -1 (if (= @config.skin null) 1 (default (array/nth @config.skin.late 3) 1)))))
+            (array/concat (if (= @config.skin null) (if (= @entity.cut null) (list 1 1 1 1 1 1 1) (list @entity.cut.riseFrom @entity.cut.riseOver 1 1 1 1 1)) (array/concat @config.skin.color (array/take @config.skin.late 3))) (list (if @config.layers -1 (if (= @config.skin null) 1 (default (array/nth @config.skin.late 3) 1)))))
           (array/concat
             (array/flatten (array/map @config.sources (fn (s i) (array/concat
               (list (array/reduce (array/take @config.sources @i) 0 (fn (sum o) (+ @sum @o.count))) @s.count (array/indexOf ["water", "sand", "rubble", "spark", "smoke", "blade"] @s.kind) @s.hold
@@ -97,12 +104,17 @@ orbital PhysicsGrainsOrbital {
               @q.x @q.y @q.z 0
               (/ @q.w 2) (/ @q.h 2) (/ @q.d 2) @q.yaw
               @q.vx @q.vy @q.vz 0))))
-              (array/flatten (array/map @entity.hands (fn g (list 3 @g.from @g.until (+ @entity.grains (array/reduce (array/take @entity.sheets @g.sheet) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))
+              (array/concat (array/flatten (array/map @entity.hands (fn g (list 3 @g.from @g.until (+ @entity.grains (array/reduce (array/take @entity.sheets @g.sheet) 0 (fn (sum o) (+ @sum (* @o.side @o.side)))))
                 @g.x @g.y @g.z @g.speed
                 @g.u @g.v @g.reach 0
-                0 0 0 0))))))))) })
+                0 0 0 0))))
+              (if (= @entity.cut null) []
+                (array/flatten (array/map (array/range 0 @entity.count) (fn c (array/concat
+                  (list (default (array/nth @entity.cut.flat (* 2 @c)) 0) (default (array/nth @entity.cut.flat (+ 1 (* 2 @c))) 0) 0 0
+                    (+ @entity.lift.x (default (array/nth @entity.cut.start (* 3 @c)) 0)) (+ @entity.lift.y (default (array/nth @entity.cut.start (+ 1 (* 3 @c))) 0)) (+ @entity.lift.z (default (array/nth @entity.cut.start (+ 2 (* 3 @c))) 0)) 0)
+                  (array/slice @entity.cut.sew (* 8 @c) (+ 8 (* 8 @c)))))))))))))) })
       GRAINS_ENCODED -> opening
-        (set @entity.plan (bytes/concat (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+        (set @entity.plan (bytes/concat (array/concat (array/map @payload.bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) (if (or (= @entity.cut null) (= @entity.cut.body null)) [] [@entity.cut.body.points, @entity.cut.body.facing, @entity.cut.body.corners]))))
         (emit GRAINS_OPEN { })
       GRAINS_REFUSED -> failed
         (emit GRAINS_FAILED { message: (str/concat "a value is too large for the graphics card, at " @payload.index) })
@@ -138,7 +150,7 @@ orbital PhysicsGrainsOrbital {
           (let ((small (* @steps @config.smallSteps)))
             (do
               (emit GRAINS_RUN { params: (array/concat
-                (array/flatten (array/map (array/range 0 @small) (fn k (array/map (if (> (array/len @entity.sheets) 0) [12, 1, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 2, 3, 4, 5] [1, 2, 3, 4, 5]) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
+                (array/flatten (array/map (array/range 0 @small) (fn k (array/map (array/concat (if (and (!= @entity.cut null) (= (math/mod @k @config.smallSteps) 0)) [16] []) (if (> (array/len @entity.sheets) 0) [12, 1, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 13, 14, 2, 3, 4, 5] [1, 2, 3, 4, 5])) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @k) 4 "le") (bytes/from-string ""))]))))))
                 (array/map (array/concat (if (= @config.skin null) [6] [6, 7, 8, 9, 10, 9, 10, 11]) (if (> (array/len @entity.sheets) 0) [12, 15] [])) (fn p (bytes/concat [(default (bytes/write-uint @p 4 "le") (bytes/from-string "")), (bytes/slice @entity.plan 4 44), (default (bytes/write-uint (+ @entity.done @small) 4 "le") (bytes/from-string ""))])))),
                 read: (if (and (< @entity.done @entity.due) (>= (+ @entity.done @small) @entity.due) (> (array/len @entity.sheets) 0)) { offset: (* 64 @entity.grains), length: (* 64 (- @entity.count @entity.grains)) } null) })
               (set @entity.done (+ @entity.done @small)))))
@@ -199,8 +211,8 @@ orbital PhysicsGrainsOrbital {
     listens {
       GRAINS_CLOCK { reel : number, startMs : number! }
         @description "The film's clock: the epoch ms the world's first moment counts from."
-      GRAINS_SET { solids : [GrainSolid]!, hands : [GrainHand]!, lift : GrainPush!, sheets : [GrainSheet]? }
-        @description "With waits on: the solids and hands of this run, in place of the config's, the sheets too when they are given, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls)."
+      GRAINS_SET { solids : [GrainSolid]!, hands : [GrainHand]!, lift : GrainPush!, sheets : [GrainSheet]?, cut : GrainCut? }
+        @description "With waits on: the solids and hands of this run, in place of the config's, the sheets too when they are given, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls). cut makes the sheets the panels of a garment (std-cloth-pattern gives flat, start and sew): flat says where every corner lies on the flat cloth in metres, so a panel may have curved edges, start where it stands before it is sewn, sew which two places of another edge it is drawn to and how far between them; seams close at `closing` metres a second, weight comes in from riseFrom over riseOver seconds (until then the cloth is braked, so that the closing seams do not throw it about), and body is the skin the cloth rests on, as triangles of a glb: 12 bytes a point for place and facing, 12 a triangle."
       F32.F32_ENCODED -> GRAINS_ENCODED
       GRAINS_ENCODED { bits : [number]! }
       F32.F32_REFUSED -> GRAINS_REFUSED
@@ -308,6 +320,7 @@ orbital PhysicsGrainsOrbital {
 // plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow, w below 0 when the sheets feel each other
 // source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
 // a sheet is a source of kind 6: first, count, kind, corners along a side | upper left corner, from second | along the width, second its top edge is pulled from | along the height, slack | thickness, pull along x, where held, weight | colour, stripes | other colour, pull along z. Its corners are drawn from 8 words each (place, facing), from the first grain's 16 words on
+// a cut garment: row 4 has -2 as the kind under the skin | row 5: first row of its corners, body points, body triangles, closing speed | row 6: weight comes in from second, over seconds | per corner 4 rows: place on the flat cloth | where it stands first | two seams: corner, corner, share, on | then the body as packed words: places, facings, triangles
 // solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second (3 is a hand: first corner of its sheet | target, speed | place on the sheet, reach) | centre | half size, turn about y | speed
 const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u; const BLADE = 5u; const CLOTH = 6u;
 const PI = 3.14159265; const COMPANY = 0.5;
@@ -341,7 +354,7 @@ fn swirl(p : vec3<f32>, t : f32) -> vec3<f32> {
 }
 fn meets(kind : u32) -> bool { return kind <= RUBBLE || (kind == CLOTH && f4(7u).w < 0.0); }
 // how far apart two bodies stay: two radii, but two corners of one sheet never further than they lie when it is flat, or cloth and contact pull against each other and it crumples (Mueller, Ten Minute Physics 15)
-fn apart(i : u32, k : u32, s : Source, r : f32) -> f32 { if (s.kind != CLOTH || k < s.first || k >= s.first + s.count) { return 2.0 * r; } let d = (spot(i - s.first, s) - spot(k - s.first, s)) * vec2(length(s.half), length(s.speed)); return min(2.0 * r, length(d)); }
+fn apart(i : u32, k : u32, s : Source, r : f32) -> f32 { if (s.kind == CLOTH && cut()) { for (var e = 2u; e < 4u; e = e + 1u) { let w = piece(i, e); if (w.w > 0.0 && (u32(w.x) == k || u32(w.y) == k)) { return 0.0; } } } if (s.kind != CLOTH || k < s.first || k >= s.first + s.count) { return 2.0 * r; } return min(2.0 * r, between(i - s.first, k - s.first, s)); }
 // how far out of a solid a point must go; the way out in xyz, how deep in w
 fn outOf(k : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
   let a = 8u + 7u * many(0u).w + 4u * k; let head = f4(a); let t = clock(); if (t < head.y || t >= head.z || head.x == 3.0) { return vec4(0.0); }
@@ -388,7 +401,7 @@ fn drawBlade(i : u32, s : Source, me : vec4<f32>, lean : vec2<f32>) {
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   let n = many(0u).y; let cells = many(0u).z; let i = id.x; let phase = plan[0].x; if (i >= n && phase < 7u) { return; }
-  let r = f4(2u).x; let h = 4.0 * r; let dt = f4(1u).w; if (phase >= 12u) { if (i < n) { cloth(i, phase); } return; } if (phase >= 7u) { skin(i, phase); return; } let now = clock(); let floor0 = f4(4u).y; let heads = 16u * n; let nexts = heads + cells;
+  let r = f4(2u).x; let h = 4.0 * r; let dt = f4(1u).w; if (phase == 16u) { if (i < n) { feel(i); } return; } if (phase >= 12u) { if (i < n) { cloth(i, phase); } return; } if (phase >= 7u) { skin(i, phase); return; } let now = clock(); let floor0 = f4(4u).y; let heads = 16u * n; let nexts = heads + cells;
   let s = source(sourceOf(i)); let me = state[i]; let v = state[n + i];
   let birth = s.at + max(s.over, 0.0) * f32(i - s.first) / f32(max(s.count, 1u));
   if (phase == 0u) { state[i] = vec4(0.0, -1000.0, 0.0, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, -1.0); return; }
@@ -439,6 +452,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
   if (phase == 5u) {
     var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, select(r, max(r, 0.0078125), s.kind == CLOTH), meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
     for (var k = 0u; k < many(4u).x; k = k + 1u) { let e = outOf(k, p, size); if (e.w > 0.0) { p = p + e.xyz * e.w; normal = e.xyz; solid = solidSpeed(k); let rel = (p - was) - solid * dt; let along = rel - e.xyz * dot(rel, e.xyz); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * e.w; p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip) * select(1.0, 0.0, s.kind == SMOKE || s.kind == SPARK); } }
+    if (s.kind == CLOTH && cut()) { let e = outOfBody(i, p, r); if (e.w > 0.0) { p = p + e.xyz * e.w; normal = e.xyz; solid = vec3(0.0); let rel = p - was; let along = rel - e.xyz * dot(rel, e.xyz); let a = length(along); let grip = f4(2u).y * e.w; p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); } }
     if (p.y < floor0 + size) { let deep = floor0 + size - p.y; p.y = floor0 + size; normal = vec3(0.0, 1.0, 0.0); solid = vec3(0.0); let along = vec3(p.x - was.x, 0.0, p.z - was.z); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * deep; if (s.kind <= RUBBLE || s.kind == CLOTH) { p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); } }
     // a grain that hardly moves stays where it lies, as sand does
     if (s.kind == SAND && length(p - was) < STILL * r && touching) { p = was; }
@@ -476,15 +490,20 @@ fn pinned(k : u32, s : Source) -> bool { let m = u32(s.hold); let c = vec2(k % m
 fn laid(q : vec2<f32>, s : Source) -> vec3<f32> { let how = u32(s.grow); let a = select(0.5 + (q.x - 0.5) * s.spread, q.x, how == 1u); let b = select(q.y, 0.5 + (q.y - 0.5) * s.spread, how == 1u || how == 3u); return s.centre + s.half * a + s.speed * b; }
 // the hand that holds corner k now: where it goes, how fast; speed 0 is none
 fn held(k : u32, s : Source) -> vec4<f32> { let t = clock(); let q = spot(k, s); for (var h = 0u; h < many(4u).x; h = h + 1u) { let a = 8u + 7u * many(0u).w + 4u * h; let head = f4(a); if (head.x != 3.0 || t < head.y || t >= head.z || u32(head.w) != s.first) { continue; } let at = f4(a + 2u); if (length((q - at.xy) * vec2(length(s.half), length(s.speed))) <= at.z) { return f4(a + 1u); } } return vec4(0.0); }
+const CALM = 40.0;
 fn hang(i : u32, s : Source, me : vec4<f32>, v : vec4<f32>, dt : f32, now : f32) {
   let n = n0(); let k = i - s.first; let q = spot(k, s); if (v.w < 0.0 && now < s.at) { return; }
   let rest = laid(q, s); let out0 = normalize(cross(s.half, s.speed)); let long = length(s.speed);
+  if (v.w < 0.0 && cut()) { let p = piece(i, 1u).xyz; state[2u * n + i] = vec4(p, 0.0); state[i] = vec4(p, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, dt); return; }
   if (v.w < 0.0) { let p = rest + out0 * long * 0.03 * select(sin(q.x * 31.0 + q.y * 5.0) * min(q.y * 6.0, 1.0), 0.0, pinned(k, s)); state[2u * n + i] = vec4(p, 0.0); state[i] = vec4(p, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, dt); return; }
   if (u32(s.grow) == 4u && pinned(k, s)) { state[2u * n + i] = vec4(me.xyz, 0.0); state[i] = vec4(me.xyz + drawn(s) * dt, 0.0); state[n + i] = vec4(drawn(s), v.w + dt); return; }
   if (pinned(k, s)) { state[2u * n + i] = vec4(rest, 0.0); state[i] = vec4(rest, 0.0); state[n + i] = vec4(0.0, 0.0, 0.0, v.w + dt); return; }
   let hand = held(k, s); if (hand.w > 0.0) { let d = hand.xyz - me.xyz; let go = d * min(1.0, hand.w * dt / max(length(d), 1e-9)); state[2u * n + i] = vec4(me.xyz, 0.0); state[i] = vec4(me.xyz + go, 1.0); state[n + i] = vec4(go / dt, v.w + dt); return; }
   let wind = f4(3u).xyz; let face = state[3u * n + i].xyz; let gust = 0.65 + 0.35 * sin(dot(me.xyz, normalize(wind + vec3(1e-4))) * -1.7 + now * 2.6) + 0.25 * sin(me.x * 3.1 + me.y * 2.3 + me.z * 1.9 + now * 6.1);
-  var u = v.xyz + f4(1u).xyz * dt; let rel = wind * gust + swirl(me.xyz * 0.6, now) * 0.18 * length(wind) - u; u = u + face * dot(rel, face) * (1.0 - exp(-3.0 / s.weight * dt)); u = u + rel * (1.0 - exp(-0.15 / s.weight * dt));
+  var rise = 1.0; if (cut()) { rise = clamp((now - f4(6u).x) / max(f4(6u).y, 1e-6), 0.0, 1.0); }
+  // sewing is calm: until the full weight is in, the cloth keeps no swing from the closing seams
+  var u = v.xyz * exp(-CALM * (1.0 - rise) * dt) + f4(1u).xyz * dt * rise; let rel = wind * gust + swirl(me.xyz * 0.6, now) * 0.18 * length(wind) - u; u = u + face * dot(rel, face) * (1.0 - exp(-3.0 / s.weight * dt)); u = u + rel * (1.0 - exp(-0.15 / s.weight * dt));
+  if (cut()) { u = u * exp(-f4(3u).w * dt); let l = length(u); let most = f4(2u).x / dt; if (l > most) { u = u * (most / l); } }
   state[2u * n + i] = me; state[i] = vec4(me.xyz + u * dt, 0.0); state[n + i] = vec4(u, v.w + dt);
 }
 fn cloth(i : u32, phase : u32) {
@@ -496,16 +515,17 @@ fn cloth(i : u32, phase : u32) {
   }
   if (phase == 13u) {
     var shift = vec3(0.0); var all = 0.0;
-    if (!pinned(k, s) && me.w < 0.5) { let wide = length(s.half) / f32(m - 1); let tall = length(s.speed) / f32(m - 1);
+    if (!pinned(k, s) && me.w < 0.5) { let wide = between(k, u32(c.y * m + select(c.x + 1, c.x - 1, c.x == m - 1)), s); let tall = between(k, u32(select(c.y + 1, c.y - 1, c.y == m - 1) * m + c.x), s);
       for (var y = -2; y <= 2; y = y + 1) { for (var x = -2; x <= 2; x = x + 1) {
         let far = abs(x) + abs(y); if (far == 0 || far > 2) { continue; } let at = c + vec2(x, y); if (any(at < vec2(0)) || any(at >= vec2(m))) { continue; }
-        let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = length(vec2(f32(x) * wide, f32(y) * tall)); let hold = select(select(0.12, 0.35, x != 0 && y != 0), 1.0, far == 1);
+        let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = between(k, j, s); let hold = select(select(0.12, 0.35, x != 0 && y != 0), 1.0, far == 1);
         shift = shift - d * ((l - rest) / max(l, 1e-6) * hold * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + hold; } }
       // the bending length: corners that far apart along the threads push each other away when the cloth folds sharper (Müller et al. 2007, distance over the fold)
       if (s.size > 0.0) { let reach = vec2(i32(round(s.size / wide)), i32(round(s.size / tall)));
         for (var e = 0; e < 4; e = e + 1) { let step = select(vec2(0, reach.y), vec2(reach.x, 0), e < 2) * select(-1, 1, (e & 1) == 0); let at = c + step; if (max(abs(step.x), abs(step.y)) < 3 || any(at < vec2(0)) || any(at >= vec2(m))) { continue; }
-          let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = length(vec2(f32(step.x) * wide, f32(step.y) * tall)); if (l >= rest) { continue; }
+          let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = between(k, j, s); if (l >= rest) { continue; }
           shift = shift + d * ((rest - l) / max(l, 1e-6) * 0.25 * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + 0.25; } }
+      if (cut()) { for (var e = 2u; e < 4u; e = e + 1u) { let w = piece(i, e); if (w.w > 0.0) { let d = mix(state[u32(w.x)].xyz, state[u32(w.y)].xyz, w.z) - me.xyz; let pull = select(2.0, 8.0, length(d) < 0.01); shift = shift + d * (pull * 0.5 * min(1.0, f4(5u).w * f4(1u).w / max(length(d), 1e-9))); all = all + pull; } } }
       shift = shift * (1.8 / all); }
     state[3u * n + i] = vec4(shift, 0.0); return;
   }
@@ -520,6 +540,38 @@ fn cloth(i : u32, phase : u32) {
   let face = state[3u * n + i].xyz; let q = spot(k, s); let hem = s.colour.w == 1.0 && (min(q.x, 1.0 - q.x) < 0.07 || q.y > 0.96); let other = hem || (s.colour.w > 1.0 && u32(min(q.x, 0.9999) * s.colour.w) % 2u == 1u);
   let tint = vec3<u32>(clamp(select(s.colour.xyz, s.late.xyz, other), vec3(0.0), vec3(1.0)) * 255.0); let words = array(me.x, me.y, me.z, 0.0, face.x, face.y, face.z, f32(1u + tint.x + 256u * tint.y + 65536u * tint.z));
   for (var w = 0u; w < 8u; w = w + 1u) { atomicStore(&out[16u * s.first + 8u * k + w], bitcast<u32>(words[w])); }
+}
+fn cut() -> bool { return f4(4u).z == -2.0; }
+fn piece(g : u32, row : u32) -> vec4<f32> { return f4(u32(f4(5u).x) + 4u * g + row); }
+fn word(w : u32) -> u32 { return plan[w / 4u][w % 4u]; }
+fn three(w : u32) -> vec3<f32> { return bitcast<vec3<f32>>(vec3(word(w), word(w + 1u), word(w + 2u))); }
+fn between(k : u32, j : u32, s : Source) -> f32 { if (cut()) { return length(piece(s.first + k, 0u).xy - piece(s.first + j, 0u).xy); } return length((spot(k, s) - spot(j, s)) * vec2(length(s.half), length(s.speed))); }
+// the place of a triangle nearest to p, as shares of its second and third corner (Ericson, Real-Time Collision Detection 5.1.5)
+fn nearest(p : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>) -> vec2<f32> {
+  let ab = b - a; let ac = c - a; let ap = p - a; let d1 = dot(ab, ap); let d2 = dot(ac, ap); if (d1 <= 0.0 && d2 <= 0.0) { return vec2(0.0); }
+  let bp = p - b; let d3 = dot(ab, bp); let d4 = dot(ac, bp); if (d3 >= 0.0 && d4 <= d3) { return vec2(1.0, 0.0); }
+  let vc = d1 * d4 - d3 * d2; if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) { return vec2(d1 / max(d1 - d3, 1e-12), 0.0); }
+  let cp = p - c; let d5 = dot(ab, cp); let d6 = dot(ac, cp); if (d6 >= 0.0 && d5 <= d6) { return vec2(0.0, 1.0); }
+  let vb = d5 * d2 - d1 * d6; if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) { return vec2(0.0, d2 / max(d2 - d6, 1e-12)); }
+  let va = d3 * d6 - d5 * d4; if (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) { let w = (d4 - d3) / max(d4 - d3 + d5 - d6, 1e-12); return vec2(1.0 - w, w); }
+  let all = max(va + vb + vc, 1e-20); return vec2(vb, vc) / all;
+}
+fn bodyAt() -> u32 { return 4u * (u32(f4(5u).x) + 4u * many(0u).y); }
+// pass 16, once a whole step: the body triangle nearest to every corner; the small steps between rest on that one
+fn feel(i : u32) {
+  let n = n0(); var best = -1.0; let at = bodyAt(); let points = u32(f4(5u).y); let tris = u32(f4(5u).z);
+  if (state[n + i].w >= 0.0) { let p = state[i].xyz; var far = 1e9; let list = at + 6u * points;
+    for (var t = 0u; t < tris; t = t + 1u) { let a = three(at + 3u * word(list + 3u * t)); let ab = p - a; if (dot(ab, ab) > far * 1.0 + 0.02 + 0.6 * sqrt(far)) { continue; }
+      let b = three(at + 3u * word(list + 3u * t + 1u)); let c = three(at + 3u * word(list + 3u * t + 2u)); let q = nearest(p, a, b, c); let d = p - (a + (b - a) * q.x + (c - a) * q.y); let l = dot(d, d); if (l < far) { far = l; best = f32(t); } } }
+  state[4u * n + i / 4u][i % 4u] = best;
+}
+// how far out of the body a corner must go, like outOf
+fn outOfBody(i : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
+  let t = state[4u * n0() + i / 4u][i % 4u]; if (t < 0.0) { return vec4(0.0); } let at = bodyAt(); let points = u32(f4(5u).y); let list = at + 6u * points + 3u * u32(t);
+  let k = vec3(word(list), word(list + 1u), word(list + 2u)); let a = three(at + 3u * k.x); let b = three(at + 3u * k.y); let c = three(at + 3u * k.z); let q = nearest(p, a, b, c);
+  let f = at + 3u * points; let away = normalize(three(f + 3u * k.x) * (1.0 - q.x - q.y) + three(f + 3u * k.y) * q.x + three(f + 3u * k.z) * q.y); let d = p - (a + (b - a) * q.x + (c - a) * q.y); let deep = dot(d, away);
+  // inside, the way to the nearest skin runs along its facing; across it, the corner is only beside an edge
+  let l = length(d); if (l >= r && deep > -0.5 * l) { return vec4(0.0); } return vec4(away, max(r - deep, 0.0));
 }
 fn all3(a : vec3<i32>, b : vec3<i32>) -> bool { return a.x == b.x && a.y == b.y && a.z == b.z; }
 // passes 7 to 11: an empty cloth, laid over the grains, smoothed to and fro, then its corners
