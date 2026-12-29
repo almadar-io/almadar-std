@@ -1,10 +1,10 @@
 app std-picture-strands [
   version: "1.0.0",
-  description: "std-picture-strands — draws the pictures of hair cards, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A game draws hair, a beard, fur or a fringe as narrow strips of mesh that all share one picture of strands. PICTURE_STRANDS { tag, width, height, seed, kinds } makes that picture: one column per kind side by side, from dense for the layer that hides the scalp to a few single strands for the outline; the strands run from the root at the top to the tip at the bottom, the same way in every column, as the hair light of the renderer needs them. A kind says how many strands it has, how wide one is as a share of its column, how far the strands gather into locks towards the tip, how much they wave how unevenly they end, and with early also how unevenly they begin, as the edge of a beard or a hairline needs it. With long every strand is that share of the column long, a little less at random, and begins anyspot in it, as stubble, fur seen from above or a brow needs it; ragged and early then have no effect. With curl and swing the strands are curly: curl is the number of waves from root to tip, 0 to 12, and swing how far a wave goes to each side as a share of the column, 0 to 0.4; the strands of one lock wave together, as curly hair cards are painted, so the card itself stays nearly flat. It answers PICTURE_STRANDED { tag, width, height, colour, normal, surface } as raw 8-bit RGBA: colour is neutral grey, so that a tint gives any hair colour, darker at the root and on strands that lie deeper, with the cover in alpha, and between the strands it keeps the colour of the nearest one, so that no edge turns dark; normal is each strand as a round rod that also leans a little along itself, each by another amount, so that the shine breaks from strand to strand instead of lying over a whole lock as one patch (the shift picture of Scheuermann 2004, Practical real-time hair rendering and shading); surface holds open (red), rough (green) and metal (blue), as glTF packs them. Draw it cut out (glTF alphaMode MASK), never blended. The same request gives the same picture on every device. METHOD: strands differ in colour, depth and length, root darker than tip, dense to wispy kinds in one sheet. Sources: 80.lv tips-tricks-on-hair-for-games, 80.lv making-hair-and-beards-for-aaa-games, gamesartist.co.uk realistic-hairstyle. Pure maths with no file access; the caller stores the pictures."
+  description: "std-picture-strands — draws the pictures of hair cards, in .lolo with every pixel loop on the GPU through the composed std-gpu-compute. A game draws hair, a beard, fur or a fringe as narrow strips of mesh that all share one picture of strands. PICTURE_STRANDS { tag, width, height, seed, kinds } makes that picture: one column per kind side by side, from dense for the layer that hides the scalp to a few single strands for the outline; the strands run from the root at the top to the tip at the bottom, the same way in every column, as the hair light of the renderer needs them. A kind says how many strands it has, how wide one is as a share of its column, how far the strands gather into locks towards the tip, how much they wave how unevenly they end, and with early also how unevenly they begin, as the edge of a beard or a hairline needs it. With long every strand is that share of the column long, a little less at random, and begins anyspot in it, as stubble, fur seen from above or a brow needs it; ragged and early then have no effect. With curl and swing the strands are curly: curl is the number of waves from root to tip, 0 to 12, and swing how far a wave goes to each side as a share of the column, 0 to 0.4; the strands of one lock wave together, as curly hair cards are painted, so the card itself stays nearly flat. With fade, a share of the length from the root, curl and swing grow from nothing to full over that share, as real hair leaves the scalp straight; 0 or left out they are full at once. With ground, a share of the length from the root, the column is closed behind the strands in a darker tone down to about that share, with an uneven lower edge, for the layer on the skin under the cards, so that no skin shines through; 0 or left out the column is open between the strands. It answers PICTURE_STRANDED { tag, width, height, colour, normal, surface } as raw 8-bit RGBA: colour is neutral grey, so that a tint gives any hair colour, darker at the root and on strands that lie deeper, with the cover in alpha, and between the strands it keeps the colour of the nearest one, so that no edge turns dark; normal is each strand as a round rod that also leans a little along itself, each by another amount, so that the shine breaks from strand to strand instead of lying over a whole lock as one patch (the shift picture of Scheuermann 2004, Practical real-time hair rendering and shading); surface holds open (red), rough (green) and metal (blue), as glTF packs them. Draw it cut out (glTF alphaMode MASK), never blended. The same request gives the same picture on every device. METHOD: strands differ in colour, depth and length, root darker than tip, dense to wispy kinds in one sheet. Sources: 80.lv tips-tricks-on-hair-for-games, 80.lv making-hair-and-beards-for-aaa-games, gamesartist.co.uk realistic-hairstyle. Pure maths with no file access; the caller stores the pictures."
 ]
 ;; @capabilities "make a hair card texture, hair strands alpha texture, beard texture, fur strands picture, eyelash or fringe texture, hair normal map"
 
-type PtStrands = { strands : int!, wide : number!, gather : number!, wave : number!, ragged : number!, early : number?, long : number?, curl : number?, swing : number? }
+type PtStrands = { strands : int!, wide : number!, gather : number!, wave : number!, ragged : number!, early : number?, long : number?, curl : number?, swing : number?, fade : number?, ground : number? }
 
 orbital PictureStrandsOrbital {
   uses Gpu from "std/behaviors/std-gpu-compute"
@@ -31,8 +31,8 @@ orbital PictureStrandsOrbital {
         (set @entity.height ?height)
         (set @entity.kinds (array/len ?kinds))
         (set @entity.stepped false)
-        (set @entity.err (if (or (< ?width 8) (< ?height 8) (> (* ?width ?height) 4194304)) "size: a picture is 8 by 8 to 2048 by 2048 pixels" (if (or (< (array/len ?kinds) 1) (> (array/len ?kinds) 12)) "kinds: 1 to 12" (if (array/some ?kinds (fn k (or (< @k.strands 1) (> @k.strands 400) (<= @k.wide 0) (> @k.wide 1)))) "kinds: strands is 1 to 400 and wide a share of the column" (if (array/some ?kinds (fn k (or (< @k.gather 0) (> @k.gather 1) (< @k.wave 0) (> @k.wave 1) (< @k.ragged 0) (> @k.ragged 1) (< (default @k.early 0) 0) (> (default @k.early 0) 1) (< (default @k.long 0) 0) (> (default @k.long 0) 1)))) "kinds: gather, wave, ragged, early and long are 0 to 1" (if (array/some ?kinds (fn k (or (< (default @k.curl 0) 0) (> (default @k.curl 0) 12) (< (default @k.swing 0) 0) (> (default @k.swing 0) 0.4)))) "kinds: curl is 0 to 12 and swing 0 to 0.4" ""))))))
-        (set @entity.words (array/concat [?width, ?height, (array/len ?kinds), (math/abs (math/round ?seed))] (array/flatten (array/map ?kinds (fn k [@k.strands, (math/round (* 1000 @k.wide)), (math/round (* 1000 @k.gather)), (math/round (* 1000 @k.wave)), (math/round (* 1000 @k.ragged)), (math/round (* 1000 (default @k.early 0))), (math/round (* 1000 (default @k.long 0))), (math/round (* 1000 (default @k.curl 0))), (math/round (* 1000 (default @k.swing 0)))])))))
+        (set @entity.err (if (or (< ?width 8) (< ?height 8) (> (* ?width ?height) 4194304)) "size: a picture is 8 by 8 to 2048 by 2048 pixels" (if (or (< (array/len ?kinds) 1) (> (array/len ?kinds) 12)) "kinds: 1 to 12" (if (array/some ?kinds (fn k (or (< @k.strands 1) (> @k.strands 400) (<= @k.wide 0) (> @k.wide 1)))) "kinds: strands is 1 to 400 and wide a share of the column" (if (array/some ?kinds (fn k (or (< @k.gather 0) (> @k.gather 1) (< @k.wave 0) (> @k.wave 1) (< @k.ragged 0) (> @k.ragged 1) (< (default @k.early 0) 0) (> (default @k.early 0) 1) (< (default @k.long 0) 0) (> (default @k.long 0) 1)))) "kinds: gather, wave, ragged, early and long are 0 to 1" (if (array/some ?kinds (fn k (or (< (default @k.curl 0) 0) (> (default @k.curl 0) 12) (< (default @k.swing 0) 0) (> (default @k.swing 0) 0.4)))) "kinds: curl is 0 to 12 and swing 0 to 0.4" (if (array/some ?kinds (fn k (or (< (default @k.fade 0) 0) (> (default @k.fade 0) 1) (< (default @k.ground 0) 0) (> (default @k.ground 0) 1)))) "kinds: fade and ground are 0 to 1" "")))))))
+        (set @entity.words (array/concat [?width, ?height, (array/len ?kinds), (math/abs (math/round ?seed))] (array/flatten (array/map ?kinds (fn k [@k.strands, (math/round (* 1000 @k.wide)), (math/round (* 1000 @k.gather)), (math/round (* 1000 @k.wave)), (math/round (* 1000 @k.ragged)), (math/round (* 1000 (default @k.early 0))), (math/round (* 1000 (default @k.long 0))), (math/round (* 1000 (default @k.curl 0))), (math/round (* 1000 (default @k.swing 0)))]))) (if (array/some ?kinds (fn k (or (> (default @k.fade 0) 0) (> (default @k.ground 0) 0)))) (array/flatten (array/map ?kinds (fn k [(math/round (* 1000 (default @k.fade 0))), (math/round (* 1000 (default @k.ground 0)))]))) [])))
         (emit PT_CHECKED { })
       PT_CHECKED -> idle when (!= @entity.err "")
         (emit PICTURE_STRANDS_FAILED { tag: @entity.tag, message: @entity.err })
@@ -101,6 +101,7 @@ orbital PictureStrandsOrbital {
       workgroups: [4096, 1, 1]
       wgsl: "
 // picture strands. B: the column to draw, width, height, kinds, seed, then per kind strands, wide, gather, wave, ragged, early, long, curl, swing in thousandths
+// then, only when a kind has one of them, per kind fade and ground in thousandths
 // O: colour, normal, surface
 @group(0) @binding(0) var<storage, read> A : array<u32>;
 @group(0) @binding(1) var<storage, read_write> B : array<u32>;
@@ -121,6 +122,11 @@ fn drawn(i : u32) {
   let count = B[k];
   let wide = f32(B[k + 1u]) / 1000.0; let gather = f32(B[k + 2u]) / 1000.0; let wave = f32(B[k + 3u]) / 1000.0; let ragged = f32(B[k + 4u]) / 1000.0; let early = f32(B[k + 5u]) / 1000.0; let long = f32(B[k + 6u]) / 1000.0; let curl = f32(B[k + 7u]) / 1000.0; let swing = f32(B[k + 8u]) / 1000.0;
   let inset = select(0.1, swing + 0.05, swing > 0.0);
+  var fade = 0.0; var ground = 0.0;
+  let more = 5u + 9u * kinds + 2u * kind;
+  if (arrayLength(&B) >= 5u + 11u * kinds) { fade = f32(B[more]) / 1000.0; ground = f32(B[more + 1u]) / 1000.0; }
+  var full = 1.0; var run = v;
+  if (fade > 0.0) { let x = min(v / fade, 1.0); full = x * x * (3.0 - 2.0 * x); run = select(v - 0.5 * fade, fade * (x * x * x - 0.5 * x * x * x * x), v < fade); }
   var cover = 0.0; var top = -1.0; var lean = 0.0; var tilt = 0.0; var shade = 1.0; var gap = 1e9; var nearest = 1.0; var rough = 0.5; var slope = 0.0;
   for (var s = 0u; s < count; s = s + 1u) {
     let a = dice(s, kind, 0u); let b = dice(s, kind, 1u); let c = dice(s, kind, 2u); let d = dice(s, kind, 3u); let deep = dice(s, kind, 4u);
@@ -132,9 +138,14 @@ fn drawn(i : u32) {
     let root = inset + (1.0 - 2.0 * inset) * (f32(s) + a) / f32(count);
     let own = (floor(root * 5.0 + 0.6 * (b - 0.5)) + 0.5) / 5.0;
     let lock = select(own, clamp(own, inset, 1.0 - inset), swing > 0.0);
-    let turn = 6.2832 * (curl * v + 0.37 * floor(root * 5.0));
-    let grown = swing * smoothstep(0.0, 0.12, v);
-    let steep = grown * 6.2832 * curl * cos(turn) * column / f32(h);
+    var turn = 6.2832 * (curl * v + 0.37 * floor(root * 5.0));
+    var grown = swing * smoothstep(0.0, 0.12, v);
+    var steep = grown * 6.2832 * curl * cos(turn) * column / f32(h);
+    if (fade > 0.0) {
+      turn = 6.2832 * (curl * run + 0.37 * floor(root * 5.0));
+      grown = grown * full;
+      steep = grown * 6.2832 * curl * full * cos(turn) * column / f32(h);
+    }
     let slant = sqrt(1.0 + steep * steep);
     let bend = wave * 0.07 * v * sin(6.2832 * (v * (0.8 + 0.9 * floor(root * 5.0) / 5.0) + lock * 3.0)) + 0.012 * v * sin(17.0 * v + 6.2832 * c);
     let x = clamp(mix(root, lock + 0.05 * (b - 0.5), gather * smoothstep(0.1, 1.0, v)) + bend + grown * sin(turn), 0.03, 0.97);
@@ -147,7 +158,12 @@ fn drawn(i : u32) {
     if (here > 0.4 && deep > top) { top = deep; slope = steep; lean = clamp(off / half, -1.0, 1.0); tilt = 0.7 * (dice(s, kind, 5u) - 0.5) + 0.1 * sin(6.2832 * (v * (3.0 + 4.0 * a) + c)); shade = tone; rough = 0.42 + 0.2 * a; }
     cover = max(cover, here);
   }
-  let tone = select(nearest, shade, top >= 0.0) * mix(0.5, 1.0, select(smoothstep(0.0, 0.3, v), 1.0, long > 0.0));
+  var tone = select(nearest, shade, top >= 0.0) * mix(0.5, 1.0, select(smoothstep(0.0, 0.3, v), 1.0, long > 0.0));
+  if (ground > 0.0) {
+    let e = ground * (0.86 + 0.14 * dice(u32(across * 40.0), kind, 7u));
+    cover = max(cover, 1.0 - smoothstep(e - 0.12, e, v));
+    if (top < 0.0) { tone = tone * 0.6; }
+  }
   let grey = pow(clamp(tone * 0.85, 0.0, 1.0), 1.0 / 2.2);
   let n = normalize(vec3<f32>(lean * 0.75 / sqrt(1.0 + slope * slope), tilt + lean * 0.75 * slope / sqrt(1.0 + slope * slope), 1.0));
   let size = w * h;
