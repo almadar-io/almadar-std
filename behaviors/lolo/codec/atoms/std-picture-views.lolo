@@ -1,0 +1,220 @@
+app std-picture-views [
+  version: "1.0.0",
+  gpu: { "device:67108864": [open, compute, readback] },
+  description: "std-picture-views - finds the objects drawn side by side on one sheet (the views of one thing), in .lolo with the pixel loops on the GPU through the composed std-gpu-compute. PICTURE_VIEWS { tag, width, height, rgba, count } takes a picture of 1 by 1 to 4194304 pixels as raw 8-bit RGBA rows top to bottom (alpha is not read) and how many objects it must hold. Ground: each row's ground runs straight from the colour inset pixels in from the left edge to the colour inset pixels in from the right edge, so a soft floor shade stays ground; a pixel is drawn when one of its red, green, blue differs from that line by more than apart, or its largest and smallest channel differ by more than saturation. Objects: a column is drawn when more than columnShare of its pixels are; neighbouring drawn columns are one stretch; stretches parted by fewer than gapShare of the width (a gap inside one object, or near parts of one object) are joined, and a joined stretch no wider than that share is dropped. A row is drawn when more than rowPixels of its pixels are. Answers PICTURE_VIEWED { tag, views, top, bottom, side, background }: views are the objects left to right, left the first column and right one past the last; top and bottom the first and last drawn row, one height line for all; side the even square side, margin times the larger of the height (bottom - top) and the widest object, so all views share one scale; background the red, green, blue of the left ground sample at the middle row. Or PICTURE_VIEWS_FAILED { tag, message }, never a guess: a bad size or byte count, a row whose two ground samples differ by more than edgeApart (something reaches the left or right edge), an object touching an edge, or not exactly count objects, naming what was found. It answers after the device is closed, so the next request can follow at once; one request at a time."
+]
+;; @capabilities "cut a turnaround sheet, find the views in a reference sheet, separate drawn objects on a plain background, front side back views, common scale crop"
+
+type PvView = { left : number!, right : number! }
+
+orbital PictureViewsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity PictureViewsRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    count : number = 0
+    stepped : boolean @description "Whether the row pass was asked for." = false
+    data : bytes @description "The picture, until the device has it." = ""
+    samples : bytes @description "The left ground sample of every row, 3 bytes each." = ""
+    err : string = ""
+    views : [PvView] = []
+    top : number = 0
+    bottom : number = 0
+    side : number = 0
+    background : [number] = []
+  }
+
+  trait PictureViews -> @rebindable PictureViewsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICTURE_VIEWS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.count ?count)
+        (set @entity.views [])
+        (set @entity.stepped false)
+        (set @entity.err (if (or (< ?width 1) (< ?height 1) (!= ?width (math/floor ?width)) (!= ?height (math/floor ?height)) (> (* ?width ?height) 4194304)) "size: a picture is 1 to 4194304 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height" (if (or (< ?count 1) (!= ?count (math/floor ?count))) "count: a whole number of 1 or more" ""))))
+        (set @entity.data (bytes/from-string ""))
+        (set @entity.samples (bytes/from-string ""))
+        (emit PV_SIZED { rgba: ?rgba })
+      PV_SIZED -> idle when (!= @entity.err "")
+        (emit PICTURE_VIEWS_FAILED { tag: @entity.tag, message: @entity.err })
+      PV_SIZED -> idle
+        (let ((w @entity.width) (h @entity.height) (in (math/min @config.inset (math/max 0 (- @entity.width 1)))) (rows : [number] (array/range 0 @entity.height)))
+          (let ((across (- @w (+ 1 @in)))
+                (off : [number] (array/filter @rows (fn y
+                  (> (array/reduce (array/range 0 3) 0 (fn (m k) (math/max @m (math/abs (- (default (bytes/at ?rgba (+ (* 4 (+ (* @y @w) @in)) @k)) 0) (default (bytes/at ?rgba (+ (* 4 (+ (* @y @w) (math/max 0 (- @w (+ 1 @in))))) @k)) 0)))))) @config.edgeApart)))))
+            (do
+              (set @entity.data ?rgba)
+              (set @entity.samples (bytes/concat (array/map @rows (fn y (bytes/slice ?rgba (* 4 (+ (* @y @w) @in)) (+ 3 (* 4 (+ (* @y @w) @in))))))))
+              (set @entity.err (if (= (array/len @off) 0) ""
+                (let ((y (default (array/first @off) 0)))
+                  (let ((left (array/reduce (array/range 0 3) 0 (fn (m k) (+ @m (math/abs (- (default (bytes/at ?rgba (+ (* 4 (+ (* @y @w) @in)) @k)) 0) (default (bytes/at ?rgba (+ (* 4 @in) @k)) 0)))))))
+                        (right (array/reduce (array/range 0 3) 0 (fn (m k) (+ @m (math/abs (- (default (bytes/at ?rgba (+ (* 4 (+ (* @y @w) @across)) @k)) 0) (default (bytes/at ?rgba (+ (* 4 @across) @k)) 0))))))))
+                    (str/concat "something reaches the " (if (>= @left @right) "left" "right") " edge of the picture at row " @y ": draw it again with plain background around every object"))))))))
+        (emit PV_CHECKED { })
+      PV_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit PICTURE_VIEWS_FAILED { tag: @entity.tag, message: @entity.err })
+      PV_CHECKED -> idle
+        (emit PV_OPEN { })
+      PV_OPENED -> idle
+        (emit PV_RUN {
+          size: (math/round (math/max (* 4 @entity.width @entity.height) (* 4 (+ (* 3 @entity.width) @entity.height)))),
+          a: @entity.data,
+          b: (bytes/concat (array/map [0, @entity.width, @entity.height, (math/min @config.inset (math/max 0 (- @entity.width 1))), @config.apart, @config.saturation] (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      PV_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit PV_STEP { params: [(default (bytes/write-uint 1 4 "le") (bytes/from-string ""))] })
+      PV_RESULT -> idle
+        (let ((w @entity.width) (h @entity.height) (gap (* @config.gapShare @entity.width)))
+          (let ((drawn : [number] (array/filter (array/range 0 @w) (fn x (> (default (bytes/read-uint ?data (* 4 @x) 4 "le") 0) (* @h @config.columnShare)))))
+                (lines : [number] (array/filter (array/range 0 @h) (fn y (> (default (bytes/read-uint ?data (* 4 (+ (* 3 @w) @y)) 4 "le") 0) @config.rowPixels)))))
+            (let ((stretches : [PvView] (array/reduce @drawn [] (fn (acc x)
+                    (let ((last : PvView (default (array/first (array/slice @acc (math/max 0 (- (array/len @acc) 1)) (array/len @acc))) { left: 0, right: -1000000000 })))
+                      (if (or (= @x @last.right) (< (- @x @last.right) @gap))
+                        (array/append (array/slice @acc 0 (- (array/len @acc) 1)) { left: @last.left, right: (+ @x 1) })
+                        (array/append @acc { left: @x, right: (+ @x 1) })))))))
+              (let ((found : [PvView] (array/filter @stretches (fn v (> (- @v.right @v.left) @gap))))
+                    (top (default (array/first @lines) 0))
+                    (bottom (default (array/nth @lines (- (array/len @lines) 1)) 0)))
+                (let ((said (str/concat (array/len @found) " found (columns " (str/join (array/map @found (fn v (str/concat @v.left "-" (- @v.right 1)))) ", ") ")"))
+                      (sides : [PvView] (array/filter @found (fn v (or (= @v.left 0) (= @v.right @w)))))
+                      (widest (array/reduce @found 0 (fn (m v) (math/max @m (- @v.right @v.left)))))
+                      (middle (math/round (default (/ (+ @top @bottom) 2) 0))))
+                  (let ((upper : [PvView] (array/filter @found (fn v (> (array/len (array/filter (array/range @v.left @v.right) (fn x (= (default (bytes/read-uint ?data (* 4 (+ @w @x)) 4 "le") 1) 0)))) 0))))
+                        (lower : [PvView] (array/filter @found (fn v (> (array/len (array/filter (array/range @v.left @v.right) (fn x (= (default (bytes/read-uint ?data (* 4 (+ (* 2 @w) @x)) 4 "le") 0) @h)))) 0)))))
+                    (let ((bad : [PvView] (if (> (array/len @sides) 0) @sides (if (and (> (array/len @lines) 0) (= @top 0)) @upper (if (and (> (array/len @lines) 0) (= @bottom (- @h 1))) @lower []))))
+                          (edge (if (> (array/len @sides) 0) (if (= (default (object/get (default (array/first @sides) { left: 0, right: 0 }) "left") 0) 0) "left" "right") (if (and (> (array/len @lines) 0) (= @top 0)) "top" (if (and (> (array/len @lines) 0) (= @bottom (- @h 1))) "bottom" "")))))
+                    (do
+                      (set @entity.views @found)
+                      (set @entity.top @top)
+                      (set @entity.bottom @bottom)
+                      (set @entity.side (* 2 (math/ceil (default (/ (* (math/max (- @bottom @top) @widest) @config.margin) 2) 0))))
+                      (set @entity.background (array/map (array/range 0 3) (fn k (default (bytes/at @entity.samples (+ (* 3 @middle) @k)) 0))))
+                      (set @entity.err
+                        (if (> (array/len @bad) 0)
+                          (let ((o : PvView (default (array/first @bad) { left: 0, right: 0 })))
+                            (str/concat "object " (+ 1 (array/len (array/filter @found (fn p (< @p.left @o.left))))) " (columns " @o.left "-" (- @o.right 1) ") touches the " @edge " edge of the picture"))
+                          (if (!= @edge "") (str/concat "something touches the " @edge " edge of the picture")
+                            (if (!= (array/len @found) @entity.count) (str/concat "expected " @entity.count " objects, " @said) ""))))))))))))
+        (emit PV_CLOSE { })
+      PV_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (set @entity.err (str/concat "gpu: " ?error " (" ?kind ")"))
+        (emit PV_CLOSE { })
+      PV_CLOSED -> idle when (!= @entity.err "")
+        (emit PICTURE_VIEWS_FAILED { tag: @entity.tag, message: @entity.err })
+      PV_CLOSED -> idle
+        (emit PICTURE_VIEWED { tag: @entity.tag, views: @entity.views, top: @entity.top, bottom: @entity.bottom, side: @entity.side, background: @entity.background })
+    }
+
+    emits {
+      PICTURE_VIEWED -> external { tag : string!, views : [PvView]!, top : number!, bottom : number!, side : number!, background : [number]! }
+        @description "Every object's columns, the common height line, the common square side and the ground colour."
+        @tier "primary"
+      PICTURE_VIEWS_FAILED -> external { tag : string!, message : string! }
+        @description "The sheet cannot be cut as asked, or the device failed."
+        @tier "primary"
+      PV_SIZED -> internal { rgba : bytes! }
+      PV_CHECKED -> internal { }
+      PV_OPEN -> internal { }
+      PV_RUN -> internal { size : int!, a : bytes!, b : bytes! }
+      PV_STEP -> internal { params : [bytes]! }
+      PV_CLOSE -> internal { }
+    }
+
+    listens {
+      PICTURE_VIEWS { tag : string!, width : number!, height : number!, rgba : bytes!, count : number! }
+        @description "Find the objects drawn side by side in this picture."
+        @synonyms "cut the sheet into views, find the three views, separate the drawings"
+      Gpu.GPU_OPENED -> PV_OPENED
+      PV_OPENED { }
+      Gpu.GPU_RESULT -> PV_RESULT
+      PV_RESULT { data : bytes! }
+      Gpu.GPU_CLOSED -> PV_CLOSED
+      PV_CLOSED { }
+      Gpu.GPU_ERROR -> PV_FAILED
+      PV_FAILED { error : string!, kind : string! }
+    }
+
+    config {
+      inset : number = 3
+        @description "How far in from the left and right edges each row's ground colour is read, pixels."
+      apart : number = 34
+        @description "A pixel is drawn when a channel differs from its row's ground line by more than this, 0 to 255."
+      saturation : number = 26
+        @description "A pixel is also drawn when its largest and smallest channel differ by more than this."
+      columnShare : number = 0.004
+        @description "A column is drawn when more than this share of its pixels are."
+      gapShare : number = 0.012
+        @description "Stretches parted by fewer columns than this share of the width are one object; a stretch no wider is dropped."
+      rowPixels : number = 2
+        @description "A row is drawn when more than this many of its pixels are."
+      margin : number = 1.14
+        @description "The square side is the largest drawn length times this."
+      edgeApart : number = 34
+        @description "A row whose left and right ground samples differ by more than this has something at an edge."
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [64, 1, 1]
+      wgsl: "
+// picture views. A: the picture;  B: pass, width, height, inset, apart, saturation
+// O: per column its drawn count, first drawn row (height if none), last drawn row + 1 (0 if none); then per row its drawn count
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read> B : array<u32>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn rgb(i : u32) -> vec3<i32> { return vec3<i32>(unpack4xU8(A[i]).rgb); }
+fn drawn(x : u32, y : u32) -> bool {
+  let w = B[1]; let inset = B[3];
+  let a = rgb(y * w + inset); let b = rgb(y * w + (w - 1u - inset)); let c = rgb(y * w + x);
+  let d = abs(c * i32(w) - (a * i32(w - x) + b * i32(x)));
+  let m = max(d.x, max(d.y, d.z));
+  let s = max(c.x, max(c.y, c.z)) - min(c.x, min(c.y, c.z));
+  return m > i32(B[4]) * i32(w) || s > i32(B[5]);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let w = B[1]; let h = B[2]; let st = nw.x * 64u;
+  if (B[0] == 0u) {
+  for (var x = gid.x; x < w; x = x + st) {
+    var n = 0u; var first = h; var last = 0u;
+    for (var y = 0u; y < h; y = y + 1u) {
+      if (drawn(x, y)) { n = n + 1u; first = min(first, y); last = y + 1u; }
+    }
+    O[x] = n; O[w + x] = first; O[2u * w + x] = last;
+  }
+  } else {
+  for (var y = gid.x; y < h; y = y + st) {
+    var n = 0u;
+    for (var x = 0u; x < w; x = x + 1u) { if (drawn(x, y)) { n = n + 1u; } }
+    O[3u * w + y] = n;
+  }
+  }
+}
+"
+      readback: true
+    }
+    listens {
+      PictureViews.PV_OPEN -> GPU_OPEN
+      PictureViews.PV_RUN -> GPU_RUN
+      PictureViews.PV_STEP -> GPU_STEP
+      PictureViews.PV_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as PictureViewsPage -> PictureViews, Gpu
+}
