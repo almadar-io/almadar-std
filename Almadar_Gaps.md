@@ -643,7 +643,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-944`
+Next code: `G-STD-945`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
@@ -1685,4 +1685,10 @@ Next code: `G-STD-944`
   Pillar: 1. Severity: medium.
   Root cause: one-off.
   Evidence: latent.
+  Validate-preventable: no.
+
+- **G-STD-944** [mechanical] — The `.lolo` kernel does not know the process id `session-trait:<trait>@<session>`: it creates it as a row, and its "session" mailbox counts miss the work of a session's traits. Owner: almadar-std (`behaviors/lolo/kernel/atoms/std-kernel-process.lolo:75`, `std-kernel-dispatch.lolo:641`, `:666`). The kernel spells the id at `kernel/process.rs:136`; the atom's `kind` test knows `session:` and `store-call:` only and falls to `row`, and the two filters compare `@p.id` with `"session:" + session` exactly. No std kernel atom mentions `session-trait`. Reproduction (not run): a golden posting to a session trait's id, and one ending a session while only a trait of it holds mail. Prevention rung: (3) goldens and a parity case.
+  Pillar: 1. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
   Validate-preventable: no.
