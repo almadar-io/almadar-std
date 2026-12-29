@@ -212,7 +212,7 @@ orbital PhysicsGrainsOrbital {
       GRAINS_CLOCK { reel : number, startMs : number! }
         @description "The film's clock: the epoch ms the world's first moment counts from."
       GRAINS_SET { solids : [GrainSolid]!, hands : [GrainHand]!, lift : GrainPush!, sheets : [GrainSheet]?, cut : GrainCut? }
-        @description "With waits on: the solids and hands of this run, in place of the config's, the sheets too when they are given, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls). cut makes the sheets the panels of a garment (std-cloth-pattern gives flat, start and sew): flat says where every corner lies on the flat cloth in metres, so a panel may have curved edges, start where it stands before it is sewn, sew which two places of another edge it is drawn to and how far between them; seams close at `closing` metres a second, weight comes in from riseFrom over riseOver seconds (until then the cloth is braked, so that the closing seams do not throw it about), and body is the skin the cloth rests on, as triangles of a glb: 12 bytes a point for place and facing, 12 a triangle."
+        @description "With waits on: the solids and hands of this run, in place of the config's, the sheets too when they are given, and how far the sheets start from their place. For a form that is only known at run time, such as a dressed person as balls (std-mesh-balls). cut makes the sheets the panels of a garment (std-cloth-pattern gives flat, start and sew): flat says where every corner lies on the flat cloth in metres, so a panel may have curved edges, start where it stands before it is sewn, sew which two places of another edge it is drawn to, how far between them, and 1 plus the gap in metres that tacking threads leave (0 is no seam); a sheet held at the top has a waistband there, which keeps its height and moves freely sideways, held otherwise counts for nothing in a cut garment; seams close at `closing` metres a second, weight comes in from riseFrom over riseOver seconds (until then the cloth is braked, so that the closing seams do not throw it about), and body is the skin the cloth rests on, as triangles of a glb: 12 bytes a point for place and facing, 12 a triangle."
       F32.F32_ENCODED -> GRAINS_ENCODED
       GRAINS_ENCODED { bits : [number]! }
       F32.F32_REFUSED -> GRAINS_REFUSED
@@ -320,7 +320,7 @@ orbital PhysicsGrainsOrbital {
 // plan, f32 but for the two whole numbers written anew for every pass: 0 pass (whole), grains, cells, sources | 1 gravity xyz, small step in seconds | 2 radius, friction, bounce, small steps since the start (whole) | 3 wind xyz, drag | 4 solids, height of the ground, kind under the skin (-1 none), corners along one side of it | 5 the skin's middle x z, width, depth | 6 its colour at rest | 7 its colour in fast flow, w below 0 when the sheets feel each other
 // source, 7 rows: first, count, kind, hold in radii | centre, from second | half size, over seconds | speed xyz, spread | drawn size, life, growth, weight | colour | late colour
 // a sheet is a source of kind 6: first, count, kind, corners along a side | upper left corner, from second | along the width, second its top edge is pulled from | along the height, slack | thickness, pull along x, where held, weight | colour, stripes | other colour, pull along z. Its corners are drawn from 8 words each (place, facing), from the first grain's 16 words on
-// a cut garment: row 4 has -2 as the kind under the skin | row 5: first row of its corners, body points, body triangles, closing speed | row 6: weight comes in from second, over seconds | per corner 4 rows: place on the flat cloth | where it stands first | two seams: corner, corner, share, on | then the body as packed words: places, facings, triangles
+// a cut garment: row 4 has -2 as the kind under the skin | row 5: first row of its corners, body points, body triangles, closing speed | row 6: weight comes in from second, over seconds | per corner 4 rows: place on the flat cloth | where it stands first | two seams: corner, corner, share, 1 and the gap it keeps (0 none) | then the body as packed words: places, facings, triangles
 // solid, 4 rows: kind 0 box 1 ball 2 upright cylinder, from second, until second (3 is a hand: first corner of its sheet | target, speed | place on the sheet, reach) | centre | half size, turn about y | speed
 const WATER = 0u; const SAND = 1u; const RUBBLE = 2u; const SPARK = 3u; const SMOKE = 4u; const BLADE = 5u; const CLOTH = 6u;
 const PI = 3.14159265; const COMPANY = 0.5;
@@ -486,7 +486,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
 fn spot(k : u32, s : Source) -> vec2<f32> { let m = u32(s.hold); return vec2(f32(k % m), f32(k / m)) / f32(m - 1u); }
 fn drawn(s : Source) -> vec3<f32> { return vec3(s.life, 0.0, s.late.w); }
 fn pulled(s : Source) -> bool { let t = clock() - s.over; let v = length(drawn(s)); return v > 0.0 && t >= 0.0 && t * v < length(s.speed); }
-fn pinned(k : u32, s : Source) -> bool { let m = u32(s.hold); let c = vec2(k % m, k / m); let how = u32(s.grow); let side = c.x == 0u || c.x == m - 1u; if (how == 0u) { return c.y == 0u; } if (how == 1u) { return c.x == 0u; } if (how == 4u) { return c.y == 0u && pulled(s); } return side && (c.y == 0u || (how == 3u && c.y == m - 1u)); }
+fn pinned(k : u32, s : Source) -> bool { if (cut()) { return false; } let m = u32(s.hold); let c = vec2(k % m, k / m); let how = u32(s.grow); let side = c.x == 0u || c.x == m - 1u; if (how == 0u) { return c.y == 0u; } if (how == 1u) { return c.x == 0u; } if (how == 4u) { return c.y == 0u && pulled(s); } return side && (c.y == 0u || (how == 3u && c.y == m - 1u)); }
 fn laid(q : vec2<f32>, s : Source) -> vec3<f32> { let how = u32(s.grow); let a = select(0.5 + (q.x - 0.5) * s.spread, q.x, how == 1u); let b = select(q.y, 0.5 + (q.y - 0.5) * s.spread, how == 1u || how == 3u); return s.centre + s.half * a + s.speed * b; }
 // the hand that holds corner k now: where it goes, how fast; speed 0 is none
 fn held(k : u32, s : Source) -> vec4<f32> { let t = clock(); let q = spot(k, s); for (var h = 0u; h < many(4u).x; h = h + 1u) { let a = 8u + 7u * many(0u).w + 4u * h; let head = f4(a); if (head.x != 3.0 || t < head.y || t >= head.z || u32(head.w) != s.first) { continue; } let at = f4(a + 2u); if (length((q - at.xy) * vec2(length(s.half), length(s.speed))) <= at.z) { return f4(a + 1u); } } return vec4(0.0); }
@@ -525,12 +525,14 @@ fn cloth(i : u32, phase : u32) {
         for (var e = 0; e < 4; e = e + 1) { let step = select(vec2(0, reach.y), vec2(reach.x, 0), e < 2) * select(-1, 1, (e & 1) == 0); let at = c + step; if (max(abs(step.x), abs(step.y)) < 3 || any(at < vec2(0)) || any(at >= vec2(m))) { continue; }
           let j = u32(at.y * m + at.x); let d = me.xyz - state[s.first + j].xyz; let l = length(d); let rest = between(k, j, s); if (l >= rest) { continue; }
           shift = shift + d * ((rest - l) / max(l, 1e-6) * 0.25 * select(0.5, 1.0, pinned(j, s) || state[s.first + j].w > 0.5)); all = all + 0.25; } }
-      if (cut()) { for (var e = 2u; e < 4u; e = e + 1u) { let w = piece(i, e); if (w.w > 0.0) { let d = mix(state[u32(w.x)].xyz, state[u32(w.y)].xyz, w.z) - me.xyz; let pull = select(2.0, 8.0, length(d) < 0.01); shift = shift + d * (pull * 0.5 * min(1.0, f4(5u).w * f4(1u).w / max(length(d), 1e-9))); all = all + pull; } } }
+      if (cut()) { for (var e = 2u; e < 4u; e = e + 1u) { let w = piece(i, e); if (w.w > 0.0) { let d = mix(state[u32(w.x)].xyz, state[u32(w.y)].xyz, w.z) - me.xyz; let open = length(d) - (w.w - 1.0); if (open <= 0.0) { continue; } let pull = select(2.0, 8.0, open < 0.01); shift = shift + d * (pull * 0.5 * min(open, f4(5u).w * f4(1u).w) / max(length(d), 1e-9)); all = all + pull; } } }
       shift = shift * (1.8 / all); }
     state[3u * n + i] = vec4(shift, 0.0); return;
   }
   if (phase == 14u) {
-    if (pinned(k, s) || me.w > 0.5) { return; } var p = me.xyz + state[3u * n + i].xyz; let q = spot(k, s); let how = u32(s.grow);
+    if (pinned(k, s) || me.w > 0.5) { return; } var p = me.xyz + state[3u * n + i].xyz;
+    // a waistband keeps its height and moves freely sideways
+    if (cut()) { if (u32(s.grow) == 0u && c.y == 0) { p.y = piece(i, 1u).y; } state[i] = vec4(p, 0.0); return; } let q = spot(k, s); let how = u32(s.grow);
     for (var e = 0u; e < 4u; e = e + 1u) {
       let to = select(vec2(f32(e & 1u), f32(e >> 1u)), select(vec2(q.x, 0.0), vec2(0.0, q.y), how == 1u), how < 2u); if ((how < 2u && e > 0u) || (how == 2u && e > 1u) || how == 4u) { break; }
       let far = length((q - to) * vec2(length(s.half), length(s.speed))) * 1.01; let d = p - laid(to, s); let l = length(d); if (l > far) { p = p - d * ((l - far) / l); }

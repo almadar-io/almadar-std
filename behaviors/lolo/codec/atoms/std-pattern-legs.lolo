@@ -1,0 +1,158 @@
+app std-pattern-legs [
+  version: "1.0.0",
+  description: "std-pattern-legs — cuts the sewing pattern of trousers or a skirt from a few measurements, as panels and seams that std-cloth-pattern takes. PATTERN_LEGS { tag, cut } -> PATTERN_LEGS_CUT { tag, panels, seams, hands } or PATTERN_LEGS_FAILED { tag, message }. Metres; numbers rounded to 1e-6. Method: a trouser block drafted as flat panels, after the parametric panel drafting of GarmentCode (https://arxiv.org/html/2306.03642v2). cut.kind is trousers or skirt; cut.corners is the side of every panel; waistHeight the waist above the ground; body { frontZ, backZ: where front and back cloth stand, legHalf: x of a leg's middle, legLean: how far that middle moves outward from the crotch to this garment's hem (0.08 hip to ankle on the reference body, hips x 0.117, ankles x 0.20) }. World: y up, +z the face, +x the wearer's left. TROUSERS take waistRound, rise (waist to crotch point), hookFront, hookBack (how far the crotch point reaches inward past the centre seam), thighRound (round one leg at the crotch), hemRound (round one leg opening), length (waist to hem). Four flat panels front-left, front-right, back-left, back-right. In a panel let a be the cloth distance from the centre seam towards the side and py the distance below the waist: waist a 0 to waistRound/4 at py 0; side edge (waistRound/4, 0), (thighRound/2 - hook, rise), (legHalf + legLean + hemRound/4 - hook, length); inner edge the crotch curve, a quadratic Bezier from (0, 0) with control (0, rise) to (-hook, rise) in 8 straight pieces, then the inseam to (legHalf + legLean - hemRound/4 - hook, length). Cloth x is a times +1 for front-left and back-right, -1 for front-right and back-left. A panel stands flat at x = hook (wearer's left) or -hook (right), y = waistHeight, z = frontZ, or backZ turned 180, so all four crotch points start at x 0. Seams: the two fronts along the crotch curve share of the inner edge, the two backs the same, front to back along the whole side edge and along the inseam share. SKIRT takes waistRound, hemRound, length, gores 2 to 4 and slit (metres along a side seam left open above the hem, absent is 0). Each gore is a trapezoid waistRound/gores wide at the top, hemRound/gores at the hem, length high, with a straight hem. 2 gores (front, back) stand flat at frontZ and backZ turned 180. 3 gores (front, back-left, back-right, turned 0, 120, 240) and 4 (front-left, back-left, back-right, front-right, turned 45, 135, 225, 315) stand round about the upright axis through z = (frontZ + backZ)/2 with radius the larger of hemRound/(2 pi) and (frontZ - backZ)/2. Every gore's right edge is sewn to the next one's left edge; the slit opens the seams at the wearer's sides (both of 2, two of 4; 3 gores have no side seam, so a slit is refused). hands lists { panel, share along the top edge } for every top corner: nothing here holds the waist, the runner fastens those."
+]
+;; @capabilities "trousers pattern, skirt pattern, gores, sewing pattern, garment, tailor, waist"
+
+type PatternLegsBody = { frontZ : number!, backZ : number!, legHalf : number, legLean : number }
+type PatternLegsRecord = { kind : string!, corners : int!, waistRound : number, waistHeight : number, rise : number, hookFront : number, hookBack : number, thighRound : number, hemRound : number, length : number, gores : int, slit : number, body : PatternLegsBody! }
+type PatternLegsPoint = { x : number!, y : number! }
+type PatternLegsPlace = { kind : string!, x : number!, y : number!, z : number!, turn : number!, tilt : number!, radius : number! }
+type PatternLegsPanel = { name : string!, side : int!, top : [PatternLegsPoint]!, bottom : [PatternLegsPoint]!, left : [PatternLegsPoint]!, right : [PatternLegsPoint]!, place : PatternLegsPlace! }
+type PatternLegsEnd = { panel : string!, edge : string!, start : number!, end : number! }
+type PatternLegsSeam = { a : PatternLegsEnd!, b : PatternLegsEnd! }
+type PatternLegsHand = { panel : string!, share : number! }
+type PatternLegsLeg = { name : string!, way : number!, flip : number!, hook : number!, z : number!, turn : number! }
+
+orbital PatternLegsOrbital {
+  entity PatternLegsRun [runtime] {
+    id : string!
+    tag : string = ""
+  }
+
+  trait PatternLegs -> @rebindable PatternLegsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PATTERN_LEGS -> idle
+        (let ((c : PatternLegsRecord ?cut))
+          (let ((waist (default (object/get @c "waistRound") 0)) (high (default (object/get @c "waistHeight") 0))
+                (rise (default (object/get @c "rise") 0)) (hookF (default (object/get @c "hookFront") 0)) (hookB (default (object/get @c "hookBack") 0))
+                (thigh (default (object/get @c "thighRound") 0)) (hem (default (object/get @c "hemRound") 0)) (len (default (object/get @c "length") 0))
+                (gores (default (object/get @c "gores") 0)) (slit (default (object/get @c "slit") 0))
+                (legHalf (default (object/get @c.body "legHalf") 0)) (lean (object/get @c.body "legLean")))
+            (let ((need : [string] (array/map (array/filter (array/flatten [
+                      [{ name: "waistRound", v: @waist }, { name: "waistHeight", v: @high }, { name: "hemRound", v: @hem }, { name: "length", v: @len }, { name: "corners", v: @c.corners }],
+                      (if (= @c.kind "trousers") [{ name: "rise", v: @rise }, { name: "hookFront", v: @hookF }, { name: "hookBack", v: @hookB }, { name: "thighRound", v: @thigh }, { name: "body.legHalf", v: @legHalf }] []) ])
+                    (fn m (<= @m.v 0)))
+                  (fn m (str/concat "pattern-legs: " @m.name " is not above 0, give it in metres (corners: a count)")))))
+              (let ((bad : [string] (array/flatten [
+                      (if (and (!= @c.kind "trousers") (!= @c.kind "skirt")) ["pattern-legs: kind is trousers or skirt"] []),
+                      @need,
+                      (if (<= @c.body.frontZ @c.body.backZ) ["pattern-legs: body.frontZ is not in front of body.backZ, give frontZ the larger number"] []),
+                      (if (= @c.kind "trousers") (array/flatten [
+                        (if (>= @rise @len) ["pattern-legs: rise is not below length, lengthen length or lower rise"] []),
+                        (if (< @thigh (* 0.5 @hem)) ["pattern-legs: thighRound is below half of hemRound, widen thighRound or narrow hemRound"] []),
+                        (if (= @lean null) ["pattern-legs: give body.legLean, 0 for legs that hang straight"] []),
+                        (if (<= (+ @legHalf (default @lean 0)) (default (/ @hem 4) 0)) ["pattern-legs: the two leg openings overlap, narrow hemRound"] []) ]) []),
+                      (if (= @c.kind "skirt") (array/flatten [
+                        (if (or (< @gores 2) (> @gores 4)) ["pattern-legs: gores is 2 to 4"] []),
+                        (if (< @slit 0) ["pattern-legs: slit is below 0, give the open length above the hem or 0"] []),
+                        (if (and (= @gores 3) (> @slit 0)) ["pattern-legs: 3 gores have no seam at the side, use 2 or 4 gores or slit 0"] []) ]) []) ])))
+                (let ((side (default (math/sqrt (+ (* (default (/ (- @hem @waist) (* 2 @gores)) 0) (default (/ (- @hem @waist) (* 2 @gores)) 0)) (* @len @len))) 0)))
+                  (emit PATTERN_LEGS_CHECKED { tag: ?tag, cut: @c,
+                    err: (default (array/nth (array/flatten [@bad, (if (and (= @c.kind "skirt") (>= @slit @side)) ["pattern-legs: slit is as long as the side seam, shorten slit"] [])]) 0) "") }))))))
+      PATTERN_LEGS_CHECKED -> idle when (!= ?err "")
+        (emit PATTERN_LEGS_FAILED { tag: ?tag, message: ?err })
+      PATTERN_LEGS_CHECKED -> idle when (= ?cut.kind "trousers")
+        (let ((c : PatternLegsRecord ?cut))
+          (let ((quarter (default (/ (default (object/get @c "waistRound") 0) 4) 0)) (high (default (object/get @c "waistHeight") 0))
+                (rise (default (object/get @c "rise") 0)) (thigh (default (/ (default (object/get @c "thighRound") 0) 2) 0))
+                (hem (default (/ (default (object/get @c "hemRound") 0) 4) 0)) (len (default (object/get @c "length") 0))
+                (mid (+ (default (object/get @c.body "legHalf") 0) (default (object/get @c.body "legLean") 0)))
+                (legs : [PatternLegsLeg] [
+                  { name: "front-left", way: 1, flip: 1, hook: (default (object/get @c "hookFront") 0), z: @c.body.frontZ, turn: 0 },
+                  { name: "front-right", way: -1, flip: -1, hook: (default (object/get @c "hookFront") 0), z: @c.body.frontZ, turn: 0 },
+                  { name: "back-left", way: 1, flip: -1, hook: (default (object/get @c "hookBack") 0), z: @c.body.backZ, turn: 180 },
+                  { name: "back-right", way: -1, flip: 1, hook: (default (object/get @c "hookBack") 0), z: @c.body.backZ, turn: 180 } ]))
+            (let ((panels : [PatternLegsPanel] (array/map @legs (fn leg
+                    (let ((point (fn (a py) { x: (+ 0 (default (/ (math/round (* 1000000 @a @leg.flip)) 1000000) 0)), y: (+ 0 (default (/ (math/round (* 1000000 @py)) 1000000) 0)) })))
+                      (let ((inner : [PatternLegsPoint] (array/flatten [
+                              (array/map (array/range 0 9) (fn k
+                                (let ((t (default (/ @k 8) 0)))
+                                  { x: (+ 0 (default (/ (math/round (* -1000000 @leg.hook @t @t @leg.flip)) 1000000) 0)), y: (+ 0 (default (/ (math/round (* 1000000 @rise @t (- 2 @t))) 1000000) 0)) }))),
+                              [{ x: (+ 0 (default (/ (math/round (* 1000000 (- (- @mid @hem) @leg.hook) @leg.flip)) 1000000) 0)), y: @len }] ]))
+                            (outer : [PatternLegsPoint] [
+                              { x: (+ 0 (default (/ (math/round (* 1000000 @quarter @leg.flip)) 1000000) 0)), y: 0 },
+                              { x: (+ 0 (default (/ (math/round (* 1000000 (- @thigh @leg.hook) @leg.flip)) 1000000) 0)), y: @rise },
+                              { x: (+ 0 (default (/ (math/round (* 1000000 (- (+ @mid @hem) @leg.hook) @leg.flip)) 1000000) 0)), y: @len } ]))
+                        (let ((w0 : PatternLegsPoint { x: 0, y: 0 })
+                              (w1 : PatternLegsPoint { x: (+ 0 (default (/ (math/round (* 1000000 @quarter @leg.flip)) 1000000) 0)), y: 0 })
+                              (h0 : PatternLegsPoint (default (array/nth @inner 9) { x: 0, y: 0 }))
+                              (h1 : PatternLegsPoint (default (array/nth @outer 2) { x: 0, y: 0 }))
+                              (fwd (> @leg.flip 0)))
+                          { name: @leg.name, side: @c.corners,
+                            top: (if @fwd [@w0, @w1] [@w1, @w0]),
+                            bottom: (if @fwd [@h0, @h1] [@h1, @h0]),
+                            left: (if @fwd @inner @outer),
+                            right: (if @fwd @outer @inner),
+                            place: { kind: "flat", x: (* @leg.way @leg.hook), y: @high, z: @leg.z, turn: @leg.turn, tilt: 0, radius: 0 } })))))))
+              (let ((crotch : [number] (array/map [(default (object/get (default (array/nth @panels 0) { name: "", side: 0, top: [], bottom: [], left: [], right: [], place: { kind: "flat", x: 0, y: 0, z: 0, turn: 0, tilt: 0, radius: 0 } }) "left") []), (default (object/get (default (array/nth @panels 2) { name: "", side: 0, top: [], bottom: [], left: [], right: [], place: { kind: "flat", x: 0, y: 0, z: 0, turn: 0, tilt: 0, radius: 0 } }) "right") [])] (fn pts
+                        (let ((steps : [number] (array/map (array/slice @pts 1 (array/len @pts)) (fn q i
+                                (let ((o (default (array/nth @pts @i) @q)))
+                                  (default (math/sqrt (+ (* (- @q.x @o.x) (- @q.x @o.x)) (* (- @q.y @o.y) (- @q.y @o.y)))) 0))))))
+                          (+ 0 (default (/ (math/round (* 1000000 (default (/ (array/sum (array/slice @steps 0 8)) (array/sum @steps)) 0))) 1000000) 0)))))))
+                (let ((front (default (array/nth @crotch 0) 0)) (back (default (array/nth @crotch 1) 0)))
+                  (emit PATTERN_LEGS_CUT { tag: ?tag, panels: @panels,
+                    seams: [
+                      { a: { panel: "front-left", edge: "left", start: 0, end: @front }, b: { panel: "front-right", edge: "right", start: 0, end: @front } },
+                      { a: { panel: "back-left", edge: "right", start: 0, end: @back }, b: { panel: "back-right", edge: "left", start: 0, end: @back } },
+                      { a: { panel: "front-left", edge: "right", start: 0, end: 1 }, b: { panel: "back-left", edge: "left", start: 0, end: 1 } },
+                      { a: { panel: "front-right", edge: "left", start: 0, end: 1 }, b: { panel: "back-right", edge: "right", start: 0, end: 1 } },
+                      { a: { panel: "front-left", edge: "left", start: @front, end: 1 }, b: { panel: "back-left", edge: "right", start: @back, end: 1 } },
+                      { a: { panel: "front-right", edge: "right", start: @front, end: 1 }, b: { panel: "back-right", edge: "left", start: @back, end: 1 } } ],
+                    hands: (array/flatten (array/map @panels (fn p (array/map (array/range 0 @c.corners) (fn i
+                      { panel: @p.name, share: (+ 0 (default (/ (math/round (* 1000000 (default (/ @i (- @c.corners 1)) 0))) 1000000) 0)) }))))) }))))))
+      PATTERN_LEGS_CHECKED -> idle
+        (let ((c : PatternLegsRecord ?cut))
+          (let ((gores (default (object/get @c "gores") 2)) (high (default (object/get @c "waistHeight") 0))
+                (waist (default (object/get @c "waistRound") 0)) (hem (default (object/get @c "hemRound") 0))
+                (len (default (object/get @c "length") 0)) (slit (default (object/get @c "slit") 0)))
+            (let ((top (default (/ @waist (* 2 @gores)) 0)) (low (default (/ @hem (* 2 @gores)) 0))
+                  (names : [string] (if (= @gores 2) ["front", "back"] (if (= @gores 3) ["front", "back-left", "back-right"] ["front-left", "back-left", "back-right", "front-right"])))
+                  (turns : [number] (if (= @gores 2) [0, 180] (if (= @gores 3) [0, 120, 240] [45, 135, 225, 315])))
+                  (radius (math/max (default (/ @hem 6.283185307179586) 0) (default (/ (- @c.body.frontZ @c.body.backZ) 2) 0)))
+                  (axis (default (/ (+ @c.body.frontZ @c.body.backZ) 2) 0)))
+              (let ((t (+ 0 (default (/ (math/round (* 1000000 @top)) 1000000) 0))) (b (+ 0 (default (/ (math/round (* 1000000 @low)) 1000000) 0)))
+                    (open (- 1 (default (/ @slit (default (math/sqrt (+ (* (- @low @top) (- @low @top)) (* @len @len))) 0)) 0))))
+                (let ((sewn (+ 0 (default (/ (math/round (* 1000000 @open)) 1000000) 0)))
+                      (panels : [PatternLegsPanel] (array/map @names (fn name i
+                        (let ((turn (default (array/nth @turns @i) 0)))
+                          (let ((angle (default (/ (* @turn 3.141592653589793) 180) 0)))
+                            { name: @name, side: @c.corners,
+                              top: [{ x: (- 0 @t), y: 0 }, { x: @t, y: 0 }],
+                              bottom: [{ x: (- 0 @b), y: @len }, { x: @b, y: @len }],
+                              left: [{ x: (- 0 @t), y: 0 }, { x: (- 0 @b), y: @len }],
+                              right: [{ x: @t, y: 0 }, { x: @b, y: @len }],
+                              place: (if (= @gores 2)
+                                { kind: "flat", x: 0, y: @high, z: (if (= @i 0) @c.body.frontZ @c.body.backZ), turn: @turn, tilt: 0, radius: 0 }
+                                { kind: "round", x: (+ 0 (default (/ (math/round (* 1000000 @radius (math/sin @angle))) 1000000) 0)), y: @high, z: (+ 0 (default (/ (math/round (* 1000000 (+ @axis (* @radius (math/cos @angle))))) 1000000) 0)), turn: @turn, tilt: 0, radius: (+ 0 (default (/ (math/round (* 1000000 @radius)) 1000000) 0)) }) }))))))
+                  (emit PATTERN_LEGS_CUT { tag: ?tag, panels: @panels,
+                    seams: (array/map @names (fn name i
+                      (let ((far (if (or (= @gores 2) (and (= @gores 4) (= (default (math/mod @i 2) 1) 0))) @sewn 1)))
+                        { a: { panel: @name, edge: "right", start: 0, end: @far }, b: { panel: (default (array/nth @names (default (math/mod (+ @i 1) @gores) 0)) @name), edge: "left", start: 0, end: @far } }))),
+                    hands: (array/flatten (array/map @names (fn name (array/map (array/range 0 @c.corners) (fn i
+                      { panel: @name, share: (+ 0 (default (/ (math/round (* 1000000 (default (/ @i (- @c.corners 1)) 0))) 1000000) 0)) }))))) }))))))
+    }
+
+    emits {
+      PATTERN_LEGS_CUT -> external { tag : string!, panels : [PatternLegsPanel]!, seams : [PatternLegsSeam]!, hands : [PatternLegsHand]! }
+        @description "The panels and seams of the garment, and the top corners to hold at the waist."
+        @tier "primary"
+      PATTERN_LEGS_FAILED -> external { tag : string!, message : string! }
+        @description "The record was refused; the message says what to change."
+        @tier "primary"
+      PATTERN_LEGS_CHECKED -> internal { tag : string!, cut : PatternLegsRecord!, err : string! }
+    }
+
+    listens {
+      PATTERN_LEGS { tag : string!, cut : PatternLegsRecord! }
+        @description "Cut trousers or a skirt from these measurements."
+        @synonyms "trousers, skirt, sewing pattern, measurements"
+      PATTERN_LEGS_CHECKED { tag : string!, cut : PatternLegsRecord!, err : string! }
+    }
+  }
+
+  page boot as PatternLegsPage -> PatternLegs
+}
