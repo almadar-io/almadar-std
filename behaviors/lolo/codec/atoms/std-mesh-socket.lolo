@@ -1,0 +1,138 @@
+app std-mesh-socket [
+  version: "1.0.0",
+  description: "std-mesh-socket — makes a round ball inside a bent mesh round again, in .lolo, and lays the skin around it on the ball. MESH_SOCKET { tag, rest, points, balls, least, most, hold, end, clear, rim }. rest is the mesh before bending, points the mesh after, [x, y, z] each, the same length. Each ball names its points, the skin near it with each point's reach (its distance from the middle in ball radii before bending), and two corners of its opening: from where they were and to where they are wanted, x and y. The ball takes its shape from rest, sized by how much the corners moved apart but never below least or above most, its middle between the wanted corners; its depth keeps the mean depth that the near points under reach rim had before bending. Skin keeps at least clear radii from the middle and lies fully on the ball up to reach hold, follows less and less up to reach end and stays beyond it. Balls are done in the order given. Answers MESH_SOCKETED { tag, points, balls: [{ middle, radius }] } or MESH_SOCKET_FAILED { tag, message }. It knows no body and no creature."
+]
+;; @capabilities "seat a ball in a bent mesh, restore a round part after warping, wrap a surface onto a sphere, fit skin over a ball"
+
+type MsNear = { point : number!, reach : number! }
+type MsBall = { ball : [number]!, near : [MsNear]!, from : [[number]]!, to : [[number]]! }
+type MsMade = { middle : [number]!, radius : number! }
+type MsSeat = [string, [number]]
+type MsDone = { moved : Map string [number]!, made : [MsMade]! }
+
+orbital MeshSocketOrbital {
+  entity MeshSocketRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    rest : [[number]] = []
+    points : [[number]] = []
+    balls : [MsBall] = []
+    least : number = 0
+    most : number = 0
+    hold : number = 0
+    end : number = 0
+    clear : number = 0
+    rim : number = 0
+    err : string = ""
+  }
+
+  trait MeshSocket -> @rebindable MeshSocketRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_SOCKET -> idle
+        (set @entity.tag ?tag)
+        (set @entity.rest ?rest)
+        (set @entity.points ?points)
+        (set @entity.balls ?balls)
+        (set @entity.least ?least)
+        (set @entity.most ?most)
+        (set @entity.hold ?hold)
+        (set @entity.end ?end)
+        (set @entity.clear ?clear)
+        (set @entity.rim ?rim)
+        (set @entity.err
+          (let ((count (array/len ?points)) (rim ?rim))
+            (if (!= (array/len ?rest) @count) "socket: rest and points differ in length"
+            (if (array/some (array/concat ?rest ?points) (fn p (!= (array/len @p) 3))) "socket: a point is three numbers"
+            (if (or (<= ?least 0) (< ?most ?least)) "socket: least is above 0 and most is not below it"
+            (if (<= ?end ?hold) "socket: end is above hold"
+            (if (< ?clear 0) "socket: clear is below 0"
+            (if (array/some ?balls (fn b (or (= (array/len @b.ball) 0)
+                  (array/some (array/concat @b.ball (array/map @b.near (fn n @n.point))) (fn i (or (< @i 0) (>= @i @count) (!= @i (math/floor @i))))))))
+              "socket: a ball has points, and every named point exists"
+            (if (array/some ?balls (fn b (or (!= (array/len @b.from) 2) (!= (array/len @b.to) 2)
+                  (array/some (array/concat @b.from @b.to) (fn p (< (array/len @p) 2))))))
+              "socket: from and to are two places of x and y"
+            (if (array/some ?balls (fn b (let ((a : [number] (default (array/nth @b.from 0) [])) (z : [number] (default (array/nth @b.from 1) [])))
+                  (and (= (default (array/nth @a 0) 0) (default (array/nth @z 0) 0)) (= (default (array/nth @a 1) 0) (default (array/nth @z 1) 0))))))
+              "socket: the two corners were in one place"
+            (if (array/some ?balls (fn b (let ((ys : [number] (array/map @b.ball (fn i (default (array/nth (default (array/nth ?rest @i) []) 1) 0)))))
+                  (= (default (array/min @ys) 0) (default (array/max @ys) 0)))))
+              "socket: a ball has no height"
+            (if (array/some ?balls (fn b (not (array/some @b.near (fn n (< @n.reach @rim))))))
+              "socket: no near point under rim gives the depth" ""))))))))))))
+        (emit MS_CHECKED { })
+      MS_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_SOCKET_FAILED { tag: @entity.tag, message: @entity.err })
+        (set @entity.rest [])
+        (set @entity.points [])
+        (set @entity.balls [])
+      MS_CHECKED -> idle
+        (let ((done : MsDone (array/reduce @entity.balls { moved: {}, made: [] } (fn (at b)
+          (let ((xs : [number] (array/map @b.ball (fn i (default (array/nth (default (array/nth @entity.rest @i) []) 0) 0))))
+                (ys : [number] (array/map @b.ball (fn i (default (array/nth (default (array/nth @entity.rest @i) []) 1) 0))))
+                (zs : [number] (array/map @b.ball (fn i (default (array/nth (default (array/nth @entity.rest @i) []) 2) 0))))
+                (fa : [number] (default (array/nth @b.from 0) []))
+                (fb : [number] (default (array/nth @b.from 1) []))
+                (ta : [number] (default (array/nth @b.to 0) []))
+                (tb : [number] (default (array/nth @b.to 1) []))
+                (rim : [MsNear] (array/filter @b.near (fn n (< @n.reach @entity.rim)))))
+            (let ((cx (/ (+ (default (array/min @xs) 0) (default (array/max @xs) 0)) 2))
+                  (cy (/ (+ (default (array/min @ys) 0) (default (array/max @ys) 0)) 2))
+                  (cz (/ (+ (default (array/min @zs) 0) (default (array/max @zs) 0)) 2))
+                  (r (/ (- (default (array/max @ys) 0) (default (array/min @ys) 0)) 2))
+                  (dx (- (default (array/nth @fa 0) 0) (default (array/nth @fb 0) 0)))
+                  (dy (- (default (array/nth @fa 1) 0) (default (array/nth @fb 1) 0)))
+                  (ex (- (default (array/nth @ta 0) 0) (default (array/nth @tb 0) 0)))
+                  (ey (- (default (array/nth @ta 1) 0) (default (array/nth @tb 1) 0)))
+                  (bent (default (/ (array/sum (array/map @rim (fn n (default (array/nth (default (object/get @at.moved (str/concat "" @n.point)) (default (array/nth @entity.points @n.point) [])) 2) 0)))) (array/len @rim)) 0))
+                  (was (default (/ (array/sum (array/map @rim (fn n (default (array/nth (default (array/nth @entity.rest @n.point) []) 2) 0)))) (array/len @rim)) 0)))
+              (let ((s (math/max @entity.least (math/min @entity.most (default (/ (math/sqrt (+ (* @ex @ex) (* @ey @ey))) (math/sqrt (+ (* @dx @dx) (* @dy @dy)))) 0))))
+                    (nx (/ (+ (default (array/nth @ta 0) 0) (default (array/nth @tb 0) 0)) 2))
+                    (ny (/ (+ (default (array/nth @ta 1) 0) (default (array/nth @tb 1) 0)) 2)))
+                (let ((nz (- @bent (* @s (- @was @cz))))
+                      (radius (* @r @s)))
+                  (let ((owned : [MsSeat] (array/map @b.ball (fn i
+                          (let ((q : [number] (default (array/nth @entity.rest @i) [])))
+                            [(str/concat "" @i), [(+ @nx (* (- (default (array/nth @q 0) 0) @cx) @s)), (+ @ny (* (- (default (array/nth @q 1) 0) @cy) @s)), (+ @nz (* (- (default (array/nth @q 2) 0) @cz) @s))]])))))
+                    (let ((own : Map string [number] (object/fromEntries @owned)))
+                    (let ((skin : [MsSeat] (array/map @b.near (fn n
+                            (let ((key (str/concat "" @n.point)))
+                              (let ((p : [number] (default (object/get @own @key) (default (object/get @at.moved @key) (default (array/nth @entity.points @n.point) [])))))
+                                (let ((x (default (array/nth @p 0) 0)) (y (default (array/nth @p 1) 0)) (z (default (array/nth @p 2) 0))
+                                      (out (* (math/max @n.reach @entity.clear) @radius)))
+                                  (let ((u (- @x @nx)) (v (- @y @ny)))
+                                    (let ((h (- (- (* @out @out) (* @u @u)) (* @v @v))))
+                                      (let ((pull (math/max 0 (math/min 1 (default (/ (- @entity.end @n.reach) (- @entity.end @entity.hold)) 0)))))
+                                        [@key, (if (<= @h 0) @p [@x, @y, (+ @z (* @pull (- (+ @nz (default (math/sqrt @h) 0)) @z)))])]))))))))))
+                    (let ((laid : Map string [number] (object/fromEntries @skin)))
+                      { moved: (object/merge (object/merge @at.moved @own) @laid),
+                        made: (array/append @at.made { middle: [(/ (math/round (* 1000000 @nx)) 1000000), (/ (math/round (* 1000000 @ny)) 1000000), (/ (math/round (* 1000000 @nz)) 1000000)], radius: (/ (math/round (* 1000000 @radius)) 1000000) }) }))))))))))))
+          (emit MESH_SOCKETED { tag: @entity.tag, balls: @done.made, points: (array/map @entity.points (fn (p i)
+            (let ((q : [number] (default (object/get @done.moved (str/concat "" @i)) @p)))
+              (array/map @q (fn v (/ (math/round (* 1000000 @v)) 1000000)))))) }))
+        (set @entity.rest [])
+        (set @entity.points [])
+        (set @entity.balls [])
+    }
+
+    emits {
+      MESH_SOCKETED -> external { tag : string!, points : [[number]]!, balls : [MsMade]! }
+        @description "The points in the order they came, and where each ball now sits and how large it is."
+        @tier "primary"
+      MESH_SOCKET_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed."
+        @tier "primary"
+      MS_CHECKED -> internal { }
+    }
+
+    listens {
+      MESH_SOCKET { tag : string!, rest : [[number]]!, points : [[number]]!, balls : [MsBall]!, least : number!, most : number!, hold : number!, end : number!, clear : number!, rim : number! }
+        @description "Make the balls of a bent mesh round again and lay the skin around them on them."
+        @synonyms "restore a sphere after warping, seat a ball in an opening, wrap skin onto a ball"
+      MS_CHECKED { }
+    }
+  }
+}
