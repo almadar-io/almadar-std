@@ -1,0 +1,136 @@
+app std-mesh-ride [
+  version: "1.0.0",
+  description: "std-mesh-ride — lets a cloud of points ride on a skin, in .lolo: bound once to the triangles of one body, it follows any other body made of the same triangles, exactly and at no further search. MESH_BIND { tag, points, skin, triangles, full, reach } takes the points ([x, y, z] each), the skin they were made on as a flat list x y z and its triangles. Each point is held by the nearest place on the skin: the triangle, the place in it, and the way from there to the point, measured along the triangle's first edge, across it and straight out. It answers MESH_BOUND { tag, held, free }, held counting the points within reach and free saying for each point how much of it the skin does not hold, 0 to 1 (a point with 0 needs no other way of moving), or MESH_BIND_FAILED { tag, message }. Then MESH_RIDE { tag, skin, loose }, as often as there are bodies, takes the same skin points in their new places and where every point would go without the skin (std-mesh-stretch), and answers MESH_RODE { tag, points } or MESH_RIDE_FAILED { tag, message }. A point nearer than full rides fully, one past reach stays loose, and between them it is mixed, so a lock that lies on the skin at its root and hangs free at its tip has no kink. METHOD, researched 2026-12-29: this is how game characters share clothes, hair and beards (MakeHuman's .mhclo files bind each clothes point to three body points and an offset; surface deform and wrap deformers do the same). Marks alone cannot do it: between two marks a layer a millimetre thick sinks into the skin. It knows no body and no creature."
+]
+;; @capabilities "bind points to a mesh surface, surface deform, wrap deformer, carry clothes hair or a beard to another body, keep a layer on the skin, barycentric binding"
+
+type RideTri = { t : int!, ax : number!, ay : number!, az : number!, ux : number!, uy : number!, uz : number!, wx : number!, wy : number!, wz : number! }
+type RideHit = { d2 : number!, t : int!, b : number!, c : number!, ex : number!, ey : number!, ez : number! }
+type RideHold = { t : int!, b : number!, c : number!, along : number!, across : number!, out : number!, share : number! }
+type RideFrame = { x : [number]!, y : [number]!, n : [number]! }
+
+orbital MeshRideOrbital {
+  entity MeshRideRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] = []
+    triangles : [number] = []
+    corners : int @description "How many numbers the skin has." = 0
+    tris : [RideTri] = []
+    full : number = 0
+    reach : number = 0
+    holds : [RideHold] @description "What holds each point; t is -1 where nothing does." = []
+    err : string = ""
+  }
+
+  trait MeshRide -> @rebindable MeshRideRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_BIND -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.triangles ?triangles)
+        (set @entity.corners (array/len ?skin))
+        (set @entity.full ?full)
+        (set @entity.reach ?reach)
+        (set @entity.holds [])
+        (set @entity.err (if (or (= (array/len ?triangles) 0) (or (!= (math/mod (array/len ?triangles) 3) 0) (!= (math/mod (array/len ?skin) 3) 0))) "ride: the skin and its triangles come in threes" (if (array/some ?triangles (fn t (or (< @t 0) (>= (* 3 @t) (array/len ?skin))))) "ride: a triangle names a corner that is not there" (if (or (< ?full 0) (<= ?reach ?full)) "ride: reach is more than full, and full is not below 0" (if (array/some ?points (fn p (!= (array/len @p) 3))) "ride: a point is three numbers" "")))))
+        (set @entity.tris (if (!= @entity.err "") [] (array/pmap (array/range 0 (/ (array/len ?triangles) 3)) (fn t
+          (let ((a (* 3 (default (array/nth ?triangles (* 3 @t)) 0))) (b (* 3 (default (array/nth ?triangles (+ 1 (* 3 @t))) 0))) (c (* 3 (default (array/nth ?triangles (+ 2 (* 3 @t))) 0))))
+            (let ((ax (default (array/nth ?skin @a) 0)) (ay (default (array/nth ?skin (+ 1 @a)) 0)) (az (default (array/nth ?skin (+ 2 @a)) 0)))
+              { t: (math/floor @t), ax: @ax, ay: @ay, az: @az,
+                ux: (- (default (array/nth ?skin @b) 0) @ax), uy: (- (default (array/nth ?skin (+ 1 @b)) 0) @ay), uz: (- (default (array/nth ?skin (+ 2 @b)) 0) @az),
+                wx: (- (default (array/nth ?skin @c) 0) @ax), wy: (- (default (array/nth ?skin (+ 1 @c)) 0) @ay), wz: (- (default (array/nth ?skin (+ 2 @c)) 0) @az) }))))))
+        (emit RIDE_SET { })
+      RIDE_SET -> idle when (!= @entity.err "")
+        (emit MESH_BIND_FAILED { tag: @entity.tag, message: @entity.err })
+      RIDE_SET -> idle
+        ;; the triangles lie in boxes; a point asks its own box first, then ring by ring outwards while a nearer one is possible
+        (let ((reach : number @entity.reach) (cell : number (/ @entity.reach 2)))
+          (let ((grid (array/groupBy (array/flatten (array/map (array/filter @entity.tris (fn q
+                  (let ((nx (- (* @q.uy @q.wz) (* @q.uz @q.wy))) (ny (- (* @q.uz @q.wx) (* @q.ux @q.wz))) (nz (- (* @q.ux @q.wy) (* @q.uy @q.wx))))
+                    (> (+ (* @nx @nx) (* @ny @ny) (* @nz @nz)) 0)))) (fn q
+                (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ax (math/min 0 @q.ux @q.wx)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ax (math/max 0 @q.ux @q.wx)) @cell) 0)))) (fn x
+                  (array/flatten (array/map (array/range (math/floor (default (/ (+ @q.ay (math/min 0 @q.uy @q.wy)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.ay (math/max 0 @q.uy @q.wy)) @cell) 0)))) (fn y
+                    (array/map (array/range (math/floor (default (/ (+ @q.az (math/min 0 @q.uz @q.wz)) @cell) 0)) (+ 1 (math/floor (default (/ (+ @q.az (math/max 0 @q.uz @q.wz)) @cell) 0)))) (fn z
+                      { k: (str/concat @x "," @y "," @z), q: @q }))))))))))) "k"))
+                (steps : [[number]] (array/flatten (array/map [-2, -1, 0, 1, 2] (fn x (array/flatten (array/map [-2, -1, 0, 1, 2] (fn y (array/map [-2, -1, 0, 1, 2] (fn z [@x, @y, @z]))))))))))
+            (let ((rings : [[[number]]] (array/map [0, 1, 2] (fn r (array/filter @steps (fn s (= (default (array/max (array/map @s (fn v (math/abs @v)))) 0) @r)))))))
+              (set @entity.holds (array/pmap @entity.points (fn p
+                (let ((px (default (array/nth @p 0) 0)) (py (default (array/nth @p 1) 0)) (pz (default (array/nth @p 2) 0)))
+                  (let ((cx (math/floor (default (/ @px @cell) 0))) (cy (math/floor (default (/ @py @cell) 0))) (cz (math/floor (default (/ @pz @cell) 0))))
+                    (let ((best : RideHit (array/reduce [0, 1, 2] { d2: (* @reach @reach), t: -1, b: 0, c: 0, ex: 0, ey: 0, ez: 0 } (fn (sofar r)
+                        (if (and (> @r 0) (<= (math/sqrt @sofar.d2) (* (- @r 1) @cell))) @sofar
+                          (array/reduce (array/flatten (array/map (default (array/nth @rings @r) []) (fn s (object/get @grid (str/concat (+ @cx (default (array/nth @s 0) 0)) "," (+ @cy (default (array/nth @s 1) 0)) "," (+ @cz (default (array/nth @s 2) 0))) [])))) @sofar (fn (hit cand)
+                            (let ((q : RideTri @cand.q))
+                              (let ((apx (- @px @q.ax)) (apy (- @py @q.ay)) (apz (- @pz @q.az)))
+                                (let ((d1 (+ (* @q.ux @apx) (* @q.uy @apy) (* @q.uz @apz))) (d2 (+ (* @q.wx @apx) (* @q.wy @apy) (* @q.wz @apz)))
+                                      (d3 (+ (* @q.ux (- @apx @q.ux)) (* @q.uy (- @apy @q.uy)) (* @q.uz (- @apz @q.uz)))) (d4 (+ (* @q.wx (- @apx @q.ux)) (* @q.wy (- @apy @q.uy)) (* @q.wz (- @apz @q.uz))))
+                                      (d5 (+ (* @q.ux (- @apx @q.wx)) (* @q.uy (- @apy @q.wy)) (* @q.uz (- @apz @q.wz)))) (d6 (+ (* @q.wx (- @apx @q.wx)) (* @q.wy (- @apy @q.wy)) (* @q.wz (- @apz @q.wz)))))
+                                  (let ((va (- (* @d3 @d6) (* @d5 @d4))) (vb (- (* @d5 @d2) (* @d1 @d6))) (vc (- (* @d1 @d4) (* @d3 @d2))))
+                                    (let ((bc : [number]
+                                            (if (and (<= @d1 0) (<= @d2 0)) [0, 0]
+                                              (if (and (>= @d3 0) (<= @d4 @d3)) [1, 0]
+                                                (if (and (<= @vc 0) (>= @d1 0) (<= @d3 0)) [(default (/ @d1 (- @d1 @d3)) 0), 0]
+                                                  (if (and (>= @d6 0) (<= @d5 @d6)) [0, 1]
+                                                    (if (and (<= @vb 0) (>= @d2 0) (<= @d6 0)) [0, (default (/ @d2 (- @d2 @d6)) 0)]
+                                                      (if (and (<= @va 0) (>= (- @d4 @d3) 0) (>= (- @d5 @d6) 0))
+                                                        (let ((w (default (/ (- @d4 @d3) (+ (- @d4 @d3) (- @d5 @d6))) 0))) [(- 1 @w), @w])
+                                                        [(default (/ @vb (+ @va @vb @vc)) 0), (default (/ @vc (+ @va @vb @vc)) 0)]))))))))
+                                      (let ((s (default (array/nth @bc 0) 0)) (u (default (array/nth @bc 1) 0)))
+                                        (let ((ex (- @apx (+ (* @s @q.ux) (* @u @q.wx)))) (ey (- @apy (+ (* @s @q.uy) (* @u @q.wy)))) (ez (- @apz (+ (* @s @q.uz) (* @u @q.wz)))))
+                                          (let ((dd (+ (* @ex @ex) (* @ey @ey) (* @ez @ez))))
+                                            (if (< @dd @hit.d2) { d2: @dd, t: @q.t, b: @s, c: @u, ex: @ex, ey: @ey, ez: @ez } @hit))))))))))))))))
+                      (if (< @best.t 0) { t: -1, b: 0, c: 0, along: 0, across: 0, out: 0, share: 0 }
+                        (let ((q : RideTri (default (array/nth @entity.tris @best.t) { t: 0, ax: 0, ay: 0, az: 0, ux: 1, uy: 0, uz: 0, wx: 0, wy: 1, wz: 0 })))
+                          (let ((nx (- (* @q.uy @q.wz) (* @q.uz @q.wy))) (ny (- (* @q.uz @q.wx) (* @q.ux @q.wz))) (nz (- (* @q.ux @q.wy) (* @q.uy @q.wx))) (ul (math/sqrt (+ (* @q.ux @q.ux) (* @q.uy @q.uy) (* @q.uz @q.uz)))))
+                            (let ((nl (math/sqrt (+ (* @nx @nx) (* @ny @ny) (* @nz @nz)))))
+                              { t: @best.t, b: @best.b, c: @best.c,
+                                along: (default (/ (+ (* @best.ex @q.ux) (* @best.ey @q.uy) (* @best.ez @q.uz)) @ul) 0),
+                                across: (default (/ (+ (* @best.ex (- (* @ny @q.uz) (* @nz @q.uy))) (* @best.ey (- (* @nz @q.ux) (* @nx @q.uz))) (* @best.ez (- (* @nx @q.uy) (* @ny @q.ux)))) (* @nl @ul)) 0),
+                                out: (default (/ (+ (* @best.ex @nx) (* @best.ey @ny) (* @best.ez @nz)) @nl) 0),
+                                share: (math/clamp (default (/ (- @reach (default (math/sqrt @best.d2) @reach)) (- @reach @entity.full)) 0) 0 1) })))))))))))))
+        (set @entity.tris [])
+        (emit RIDE_HELD { })
+      RIDE_HELD -> idle
+        (emit MESH_BOUND { tag: @entity.tag, held: (array/len (array/filter @entity.holds (fn h (>= @h.t 0)))), free: (array/map @entity.holds (fn h (/ (math/round (* 1000000 (- 1 @h.share))) 1000000))) })
+      MESH_RIDE -> idle when (= (array/len @entity.holds) 0)
+        (emit MESH_RIDE_FAILED { tag: ?tag, message: "ride: no points are bound" })
+      MESH_RIDE -> idle when (or (!= (array/len ?skin) @entity.corners) (!= (array/len ?loose) (array/len @entity.holds)))
+        (emit MESH_RIDE_FAILED { tag: ?tag, message: "ride: the skin and the loose points are as many as were bound" })
+      MESH_RIDE -> idle
+        (emit MESH_RODE { tag: ?tag, points: (array/pmap @entity.holds (fn (h i)
+          (let ((free : [number] (default (array/nth ?loose @i) [0, 0, 0])))
+            (if (<= @h.share 0) @free
+              (let ((spot : [[number]] (array/map [0, 1, 2] (fn o (let ((at (* 3 (default (array/nth @entity.triangles (+ @o (* 3 @h.t))) 0)))) (array/map [0, 1, 2] (fn e (default (array/nth ?skin (+ @at @e)) 0))))))))
+                (let ((a : [number] (default (array/nth @spot 0) [])) (b : [number] (default (array/nth @spot 1) [])) (c : [number] (default (array/nth @spot 2) [])))
+                  (let ((ux (- (default (array/nth @b 0) 0) (default (array/nth @a 0) 0))) (uy (- (default (array/nth @b 1) 0) (default (array/nth @a 1) 0))) (uz (- (default (array/nth @b 2) 0) (default (array/nth @a 2) 0)))
+                        (wx (- (default (array/nth @c 0) 0) (default (array/nth @a 0) 0))) (wy (- (default (array/nth @c 1) 0) (default (array/nth @a 1) 0))) (wz (- (default (array/nth @c 2) 0) (default (array/nth @a 2) 0))))
+                    (let ((nx (- (* @uy @wz) (* @uz @wy))) (ny (- (* @uz @wx) (* @ux @wz))) (nz (- (* @ux @wy) (* @uy @wx))) (ul (math/sqrt (+ (* @ux @ux) (* @uy @uy) (* @uz @uz)))))
+                      (let ((nl (math/sqrt (+ (* @nx @nx) (* @ny @ny) (* @nz @nz)))))
+                        (let ((f : RideFrame { x: (array/map [@ux, @uy, @uz] (fn v (default (/ @v @ul) 0))), y: (array/map [(- (* @ny @uz) (* @nz @uy)), (- (* @nz @ux) (* @nx @uz)), (- (* @nx @uy) (* @ny @ux))] (fn v (default (/ @v (* @nl @ul)) 0))), n: (array/map [@nx, @ny, @nz] (fn v (default (/ @v @nl) 0))) }))
+                          (array/map [0, 1, 2] (fn e
+                            (let ((on (+ (default (array/nth @a @e) 0) (* @h.b (default (array/nth [@ux, @uy, @uz] @e) 0)) (* @h.c (default (array/nth [@wx, @wy, @wz] @e) 0))
+                                  (* @h.along (default (array/nth @f.x @e) 0)) (* @h.across (default (array/nth @f.y @e) 0)) (* @h.out (default (array/nth @f.n @e) 0)))))
+                              (/ (math/round (* 1000000 (+ (* @h.share @on) (* (- 1 @h.share) (default (array/nth @free @e) 0))))) 1000000)))))))))))))) })
+    }
+
+    emits {
+      RIDE_SET -> internal { }
+      RIDE_HELD -> internal { }
+      MESH_BOUND -> external { tag : string!, held : number!, free : [number]! }
+      MESH_BIND_FAILED -> external { tag : string!, message : string! }
+      MESH_RODE -> external { tag : string!, points : [[number]]! }
+      MESH_RIDE_FAILED -> external { tag : string!, message : string! }
+    }
+
+    listens {
+      MESH_BIND { tag : string!, points : [[number]]!, skin : [number]!, triangles : [number]!, full : number!, reach : number! }
+      MESH_RIDE { tag : string!, skin : [number]!, loose : [[number]]! }
+    }
+  }
+
+  page boot as MeshRidePage -> MeshRide
+}

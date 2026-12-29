@@ -1,0 +1,685 @@
+{
+ "atom": "codec/atoms/std-mesh-ride.lolo",
+ "trait": "MeshRide",
+ "source": "Counted by hand on one triangle that is turned a quarter, doubled and moved.",
+ "cases": [
+  {
+   "id": "a point near the skin turns and moves with its triangle and keeps its height",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0.25,
+        0.25,
+        0.1
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          0
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           9.5,
+           0.5,
+           0.1
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "one binding serves any number of bodies",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0.25,
+        0.25,
+        0.1
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          0
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           9.5,
+           0.5,
+           0.1
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           0.25,
+           0.25,
+           0.1
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "out of reach a point goes where it would go without the skin",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0,
+        0,
+        3
+       ],
+       [
+        0.25,
+        0.25,
+        0.1
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          1,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        7,
+        8,
+        9
+       ],
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           7,
+           8,
+           9
+          ],
+          [
+           9.5,
+           0.5,
+           0.1
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "between full and reach the two are mixed",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0.25,
+        0.25,
+        0.35
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          0.5
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           4.75,
+           0.25,
+           0.175
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a point beside the skin keeps its way from the edge",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0.5,
+        -0.1,
+        0
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          0
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RODE",
+        "payload": {
+         "tag": "r",
+         "points": [
+          [
+           10.1,
+           1,
+           0
+          ]
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a triangle that names no corner is refused",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       3
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BIND_FAILED",
+        "payload": {
+         "tag": "b",
+         "message": "ride: a triangle names a corner that is not there"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "riding before binding is refused",
+   "steps": [
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       10,
+       0,
+       0,
+       10,
+       2,
+       0,
+       8,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RIDE_FAILED",
+        "payload": {
+         "tag": "r",
+         "message": "ride: no points are bound"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "another count of skin points is refused",
+   "steps": [
+    {
+     "event": "MESH_BIND",
+     "payload": {
+      "tag": "b",
+      "points": [
+       [
+        0.25,
+        0.25,
+        0.1
+       ]
+      ],
+      "skin": [
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       1,
+       0
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "full": 0.2,
+      "reach": 0.5
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_BOUND",
+        "payload": {
+         "tag": "b",
+         "held": 1,
+         "free": [
+          0
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "MESH_RIDE",
+     "payload": {
+      "tag": "r",
+      "skin": [
+       0,
+       0,
+       0
+      ],
+      "loose": [
+       [
+        0,
+        0,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MESH_RIDE_FAILED",
+        "payload": {
+         "tag": "r",
+         "message": "ride: the skin and the loose points are as many as were bound"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
