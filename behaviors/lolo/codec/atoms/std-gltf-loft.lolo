@@ -1,10 +1,11 @@
 app std-gltf-loft [
   version: "1.0.0",
-  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). A part with through above 0 lets that share of the light through, as glass does (KHR_materials_transmission; its refraction is 1.5). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. It knows no object by name."
+  description: "std-gltf-loft — makes a small model (.glb) from outlines: a blade, a shield, a bowl, a column, a horn, a tent pole. GLTF_LOFT { tag, parts } takes parts, each one plain material and a row of outlines (rings), and joins every outline to the next, closing the first and the last. An outline is a flat list x y z, x y z ...; all outlines of a part have the same number of points, and seen from the far end back toward the first outline they run counter-clockwise. The numbers of all parts are encoded by a std-f32 (GLTF_LOFT_ENCODE answered as GLTF_LOFT_ENCODED). A part with through above 0 lets that share of the light through, as glass does (KHR_materials_transmission; its refraction is 1.5). It answers GLTF_LOFTED { tag, data, min, max, triangles }, or GLTF_LOFT_FAILED { tag, message }. The model carries no normals, so it is drawn with flat faces: the ridges of a blade stay sharp. A part may say picture, the number of an entry of pictures { colour, colourMime, normal, normalMime, surface, surfaceMime } (PNG or JPEG bytes; normal in the OpenGL sense; surface in the glTF packing, red occlusion, green roughness, blue metal), with tile, the metres one repeat of the pictures covers. Such a part gets texture coordinates: one runs round the outline by the distance along it, the other from outline to outline by the distance between their middles; that second one is v, or u with turn true, for a picture whose grain runs across. Each of its outlines gets its first point once more at the end, so the pictures meet without a smear. color multiplies the colour picture, metallic and roughness multiply the surface picture. Without picture the file is byte for byte what it was. It knows no object by name."
 ]
 ;; @capabilities "make a 3d model from outlines, loft, lathe, turned object, procedural glb, blade or shield mesh without a modelling tool"
 
-type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]!, through : number? }
+type LoftPart = { name : string!, color : [number]!, metallic : number!, roughness : number!, rings : [[number]]!, through : number?, picture : number?, tile : number?, turn : boolean? }
+type LoftPicture = { colour : bytes!, colourMime : string!, normal : bytes!, normalMime : string!, surface : bytes!, surfaceMime : string! }
 type LoftSpan = { from : number!, count : number!, order : [number]! }
 
 orbital GltfLoftOrbital {
@@ -12,6 +13,8 @@ orbital GltfLoftOrbital {
     id : string!
     tag : string = ""
     parts : [LoftPart] = []
+    pictures : [LoftPicture] = []
+    uvs : [number] @description "Two numbers a point of every part with a picture, part after part." = []
     spans : [LoftSpan] @description "Per part its first point, its points and its triangles, counted from its own first point." = []
     err : string = ""
   }
@@ -23,19 +26,33 @@ orbital GltfLoftOrbital {
       INIT -> idle
       GLTF_LOFT -> idle
         (set @entity.tag ?tag)
-        (set @entity.parts ?parts)
-        (set @entity.err (if (= (array/len ?parts) 0) "loft: no parts" (default (array/find (array/map ?parts (fn p
+        (set @entity.pictures (default ?pictures []))
+        (set @entity.parts (array/map ?parts (fn p (if (= (default @p.picture -1) -1) @p
+          (object/set @p "rings" (array/map @p.rings (fn r (array/concat @r (array/slice @r 0 3)))))))))
+        (set @entity.uvs (array/flatten (array/map ?parts (fn p (if (= (default @p.picture -1) -1) []
+          (let ((tile : number (default @p.tile 0.1))
+                (mids : [[number]] (array/map @p.rings (fn r (let ((n (default (/ (array/len @r) 3) 0))) (array/map [0, 1, 2] (fn k (default (/ (array/sum (array/map (array/range 0 @n) (fn a (default (array/nth @r (+ (* 3 @a) @k)) 0)))) @n) 0))))))))
+            (let ((steps : [number] (array/map (array/range 0 (array/len @p.rings)) (fn k (if (= @k 0) 0 (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth (default (array/nth @mids @k) []) @c) 0) (default (array/nth (default (array/nth @mids (- @k 1)) []) @c) 0)) 2))))) 0))))))
+              (array/flatten (array/map (array/range 0 (array/len @p.rings)) (fn k
+                (let ((r : [number] (default (array/nth @p.rings @k) [])) (along : number (default (/ (array/sum (array/slice @steps 0 (+ @k 1))) @tile) 0)))
+                  (let ((n (default (/ (array/len @r) 3) 0)) (closed : [number] (array/concat @r (array/slice @r 0 3))))
+                    (let ((legs : [number] (array/map (array/range 0 (+ @n 1)) (fn a (if (= @a 0) 0 (default (math/sqrt (array/sum (array/map [0, 1, 2] (fn c (math/pow (- (default (array/nth @closed (+ (* 3 @a) @c)) 0) (default (array/nth @closed (+ (* 3 (- @a 1)) @c)) 0)) 2))))) 0))))))
+                      (array/flatten (array/map (array/range 0 (+ @n 1)) (fn a
+                        (let ((round : number (default (/ (array/sum (array/slice @legs 0 (+ @a 1))) @tile) 0)))
+                          (if (default @p.turn false) [@along, @round] [@round, @along]))))))))))))))))))
+        (set @entity.err (if (= (array/len @entity.parts) 0) "loft: no parts" (default (array/find (array/map @entity.parts (fn p
           (let ((n : number (array/len (default (array/first @p.rings) []))))
             (if (< (array/len @p.rings) 2) (str/concat "loft: " @p.name " needs two outlines")
               (if (or (< @n 9) (!= (math/mod @n 3) 0)) (str/concat "loft: an outline of " @p.name " is not three points or more")
                 (if (array/some @p.rings (fn r (!= (array/len @r) @n))) (str/concat "loft: the outlines of " @p.name " differ in their number of points")
-                  (if (> (* @n (array/len @p.rings)) 196605) (str/concat "loft: more than 65535 points in " @p.name) ""))))))) (fn m (!= @m ""))) "")))
+                  (if (> (* @n (array/len @p.rings)) 196605) (str/concat "loft: more than 65535 points in " @p.name)
+                    (if (and (!= (default @p.picture -1) -1) (or (< (default @p.picture 0) 0) (>= (default @p.picture 0) (array/len @entity.pictures)) (<= (default @p.tile 0) 0))) (str/concat "loft: " @p.name " names a picture that is not there, or no tile above 0") "")))))))) (fn m (!= @m ""))) "")))
         (set @entity.spans [])
         (when (= @entity.err "")
-          (set @entity.spans (array/map (array/range 0 (array/len ?parts)) (fn i
-            (let ((p : LoftPart (default (array/nth ?parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] })))
+          (set @entity.spans (array/map (array/range 0 (array/len @entity.parts)) (fn i
+            (let ((p : LoftPart (default (array/nth @entity.parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] })))
               (let ((n : number (default (/ (array/len (default (array/first @p.rings) [])) 3) 0)) (r : number (array/len @p.rings)))
-                { from: (array/sum (array/map (array/slice ?parts 0 @i) (fn o (/ (array/sum (array/map @o.rings (fn q (array/len @q)))) 3)))),
+                { from: (array/sum (array/map (array/slice @entity.parts 0 @i) (fn o (/ (array/sum (array/map @o.rings (fn q (array/len @q)))) 3)))),
                   count: (* @n @r),
                   order: (array/concat
                     (array/flatten (array/map (array/range 0 (- @r 1)) (fn k (array/flatten (array/map (array/range 0 @n) (fn a
@@ -48,27 +65,43 @@ orbital GltfLoftOrbital {
       LOFT_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_LOFT_FAILED { tag: @entity.tag, message: @entity.err })
       LOFT_CHECKED -> idle
-        (emit GLTF_LOFT_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @entity.parts (fn p (array/flatten @p.rings)))) })
+        (emit GLTF_LOFT_ENCODE { tag: @entity.tag, values: (array/concat (array/flatten (array/map @entity.parts (fn p (array/flatten @p.rings)))) @entity.uvs) })
       GLTF_LOFT_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (axis : [number] [0, 1, 2]))
-          (let ((points : bytes (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") @none)))))
+          (let ((total : number (* 3 (array/sum (array/map @entity.spans (fn s @s.count))))))
+          (let ((points : bytes (bytes/concat (array/map (array/slice ?bits 0 @total) (fn b (default (bytes/write-uint @b 4 "le") @none)))))
+                (coords : bytes (bytes/concat (array/map (array/slice ?bits @total (array/len ?bits)) (fn b (default (bytes/write-uint @b 4 "le") @none)))))
+                (textured : [number] (array/filter (array/range 0 (array/len @entity.parts)) (fn i (!= (default (object/get (default (array/nth @entity.parts @i) { name: "", color: [], metallic: 0, roughness: 1, rings: [] }) "picture") -1) -1))))
+                (blobs : [bytes] (array/flatten (array/map @entity.pictures (fn q [@q.colour, @q.normal, @q.surface]))))
+                (mimes : [string] (array/flatten (array/map @entity.pictures (fn q [@q.colourMime, @q.normalMime, @q.surfaceMime]))))
                 (orders : [bytes] (array/map @entity.spans (fn s (let ((raw : bytes (bytes/concat (array/map @s.order (fn v (default (bytes/write-uint @v 2 "le") @none)))))) (if (= (math/mod (array/len @s.order) 2) 1) (bytes/concat [@raw, (default (bytes/write-uint 0 2 "le") @none)]) @raw)))))
                 (lows : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/min (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0))))))
                 (highs : [[number]] (array/map @entity.spans (fn s (array/map @axis (fn a (default (array/max (array/map (array/range 0 @s.count) (fn v (default (array/nth ?rounded (+ @a (* 3 (+ @s.from @v)))) 0)))) 0)))))))
-            (let ((lens : [number] (array/concat [(bytes/length @points)] (array/map @orders (fn o (bytes/length @o))))) (bin : bytes (bytes/concat (array/concat [@points] @orders))) (kinds : [number] (array/range 0 (array/len @entity.spans))))
+            (let ((padded : [bytes] (array/map @blobs (fn b (bytes/concat [@b, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @b) 4)) 4)))]))))
+                    (coordCounts : [number] (array/map @textured (fn i (default (object/get (default (array/nth @entity.spans @i) { from: 0, count: 0, order: [] }) "count") 0))))
+                    (shown (> (array/len @textured) 0)))
+              (let ((pieces : [bytes] (array/concat (array/concat [@points] @orders) (if @shown (array/concat [@coords] @padded) [])))
+                    (kinds : [number] (array/range 0 (array/len @entity.spans))))
+              (let ((lens : [number] (array/map @pieces (fn o (bytes/length @o)))) (bin : bytes (bytes/concat @pieces)) (coordView : number (+ 1 (array/len @entity.spans))))
               (let ((head : bytes (bytes/from-string (str/concat "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
                     (if (array/some @entity.parts (fn p (> (default @p.through 0) 0))) "\"extensionsUsed\":[\"KHR_materials_transmission\"]," "")
-                    "\"meshes\":" (json/stringify [{ primitives: (array/map @kinds (fn k { attributes: { POSITION: (* 2 @k) }, indices: (+ 1 (* 2 @k)), material: @k, mode: 4 })) }])
-                    ",\"materials\":[" (str/join (array/map @entity.parts (fn p (str/concat "{\"name\":" (json/stringify @p.name) ",\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @p.color) ",\"metallicFactor\":" (json/stringify @p.metallic) ",\"roughnessFactor\":" (json/stringify @p.roughness) "}" (if (> (default @p.through 0) 0) (str/concat ",\"extensions\":{\"KHR_materials_transmission\":{\"transmissionFactor\":" (json/stringify (default @p.through 0)) "}}") "") "}"))) ",")
-                    "],\"accessors\":" (json/stringify (array/flatten (array/map @kinds (fn k (let ((s : LoftSpan (default (array/nth @entity.spans @k) { from: 0, count: 0, order: [] })))
-                      [{ bufferView: 0, byteOffset: (* 12 @s.from), componentType: 5126, count: @s.count, type: "VEC3", min: (default (array/nth @lows @k) []), max: (default (array/nth @highs @k) []) }, { bufferView: (+ 1 @k), byteOffset: 0, componentType: 5123, count: (array/len @s.order), type: "SCALAR" }])))))
+                    "\"meshes\":" (json/stringify [{ primitives: (array/map @kinds (fn k (let ((at : number (array/indexOf @textured @k)))
+                      { attributes: (if (< @at 0) { POSITION: (* 2 @k) } { POSITION: (* 2 @k), TEXCOORD_0: (+ (* 2 (array/len @kinds)) @at) }), indices: (+ 1 (* 2 @k)), material: @k, mode: 4 }))) }])
+                    (if @shown (str/concat ",\"images\":" (json/stringify (array/map (array/range 0 (array/len @blobs)) (fn i { mimeType: (default (array/nth @mimes @i) ""), bufferView: (+ (+ @coordView 1) @i) })))
+                      ",\"textures\":" (json/stringify (array/map (array/range 0 (array/len @blobs)) (fn i { source: @i })))) "")
+                    ",\"materials\":[" (str/join (array/map @entity.parts (fn p (str/concat "{\"name\":" (json/stringify @p.name) ",\"pbrMetallicRoughness\":{\"baseColorFactor\":" (json/stringify @p.color) ",\"metallicFactor\":" (json/stringify @p.metallic) ",\"roughnessFactor\":" (json/stringify @p.roughness)
+                      (if (= (default @p.picture -1) -1) "" (str/concat ",\"baseColorTexture\":{\"index\":" (* 3 (default @p.picture 0)) "},\"metallicRoughnessTexture\":{\"index\":" (+ 2 (* 3 (default @p.picture 0))) "}")) "}"
+                      (if (= (default @p.picture -1) -1) "" (str/concat ",\"normalTexture\":{\"index\":" (+ 1 (* 3 (default @p.picture 0))) "},\"occlusionTexture\":{\"index\":" (+ 2 (* 3 (default @p.picture 0))) "}")) (if (> (default @p.through 0) 0) (str/concat ",\"extensions\":{\"KHR_materials_transmission\":{\"transmissionFactor\":" (json/stringify (default @p.through 0)) "}}") "") "}"))) ",")
+                    "],\"accessors\":" (json/stringify (array/concat (array/flatten (array/map @kinds (fn k (let ((s : LoftSpan (default (array/nth @entity.spans @k) { from: 0, count: 0, order: [] })))
+                      [{ bufferView: 0, byteOffset: (* 12 @s.from), componentType: 5126, count: @s.count, type: "VEC3", min: (default (array/nth @lows @k) []), max: (default (array/nth @highs @k) []) }, { bufferView: (+ 1 @k), byteOffset: 0, componentType: 5123, count: (array/len @s.order), type: "SCALAR" }]))))
+                      (array/map (array/range 0 (array/len @textured)) (fn j { bufferView: @coordView, byteOffset: (* 8 (array/sum (array/slice @coordCounts 0 @j))), componentType: 5126, count: (default (array/nth @coordCounts @j) 0), type: "VEC2" }))))
                     ",\"bufferViews\":" (json/stringify (array/map (array/range 0 (array/len @lens)) (fn k { buffer: 0, byteOffset: (array/sum (array/slice @lens 0 @k)), byteLength: (default (array/nth @lens @k) 0) })))
                     ",\"buffers\":[{\"byteLength\":" (bytes/length @bin) "}]}"))))
                 (let ((text : bytes (bytes/concat [@head, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @head) 4)) 4)))])))
                   (emit GLTF_LOFTED { tag: @entity.tag, triangles: (/ (array/sum (array/map @entity.spans (fn s (array/len @s.order)))) 3),
                     min: (array/map @axis (fn a (default (array/min (array/map @lows (fn l (default (array/nth @l @a) 0)))) 0))),
                     max: (array/map @axis (fn a (default (array/max (array/map @highs (fn l (default (array/nth @l @a) 0)))) 0))),
-                    data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) }))))))
+                    data: (bytes/concat (array/concat (array/concat (array/map [1179937895, 2, (+ 28 (+ (bytes/length @text) (bytes/length @bin))), (bytes/length @text), 1313821514] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@text]) (array/concat (array/map [(bytes/length @bin), 5130562] (fn n (default (bytes/write-uint @n 4 "le") @none))) [@bin]))) })))))))))
       GLTF_LOFT_REFUSED -> idle when (= ?tag @entity.tag)
         (emit GLTF_LOFT_FAILED { tag: @entity.tag, message: (str/concat "loft: number " ?index ": " ?reason) })
     }
@@ -86,7 +119,7 @@ orbital GltfLoftOrbital {
     }
 
     listens {
-      GLTF_LOFT { tag : string!, parts : [LoftPart]! }
+      GLTF_LOFT { tag : string!, parts : [LoftPart]!, pictures : [LoftPicture]? }
         @description "Make this model. color is red, green, blue and alpha, 0 to 1, linear."
         @synonyms "loft, lathe, extrude an outline, procedural mesh"
       GLTF_LOFT_ENCODED { tag : string!, bits : [number]!, rounded : [number]! }
