@@ -198,7 +198,7 @@ orbital AppLayoutOrbital {
         (when (!= @config.notificationsPath "")
           (navigate (str/concat "/" (str/slice @config.notificationsPath 1))))
       LANGUAGE_PICKED -> composing
-        (emit @config.languageChosenEvent { code: ?id })
+        (emit LANGUAGE_CHOSEN { code: ?id })
         (locale/set ?id { emit: { success: LOCALE_BOUND, failure: LOCALE_REFUSED } })
       LOCALE_BOUND -> composing
       LOCALE_REFUSED -> composing
@@ -338,10 +338,6 @@ orbital AppLayoutOrbital {
         @description "Text shown under the viewer's name in the account menu in place of the email (for example the viewer's role and what it sees); empty shows the email."
         @synonyms "account menu subtitle, role label, persona caption"
         @tier "presentation"
-      languageChosenEvent : event = LANGUAGE_CHOSEN
-        @label "Language chosen event"
-        @description "The event the layout emits as the viewer picks a language; AppLayoutLanguageNotice, the layout's client sibling, hears it."
-        @tier "internal"
       signedOutEvent : event = SIGNED_OUT
         @label "Signed out event"
         @description "The event the layout emits as the viewer chooses Sign out; AppLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
@@ -670,48 +666,28 @@ orbital AppLayoutOrbital {
     id : string!
   }
 
-  ;; Signing out is browser work (a host ask), so it runs in a client sibling the layout pulls through signOutEvent.
+  ;; Travels with the layout (pulled through signedOutEvent): signing out is browser work (a host ask), and a picked language the app could not keep is told here.
   trait AppLayoutSignOut -> AppLayoutSignOutData [client] {
     initial: ready
 
     state ready {
       END_SESSION -> ready
         (auth/sign-out)
+      LANGUAGE_LOST -> ready
+        (notify error ?error)
     }
 
     listens {
       END_SESSION { }
         @description "The layout emitted SIGNED_OUT; the browser ends the session."
         @tier "internal"
-      AppLayout.SIGNED_OUT -> END_SESSION
-    }
-  }
-
-  entity AppLayoutLanguageNoticeData [runtime] {
-    id : string!
-  }
-
-  ;; Travels with the layout like AppLayoutSignOut: after a pick it says so when the app could not keep it.
-  trait AppLayoutLanguageNotice -> AppLayoutLanguageNoticeData [client] {
-    initial: idle
-
-    state idle {
-      LANGUAGE_PICK -> idle
-      LANGUAGE_LOST -> idle
-        (notify error ?error)
-    }
-
-    listens {
-      LANGUAGE_PICK { code : string! }
-        @description "The layout bound a picked language."
-        @tier "internal"
       LANGUAGE_LOST { error : string! }
-        @description "The app's language keeper could not save it."
+        @description "The app's language keeper could not save the picked language."
         @tier "internal"
-      AppLayout.LANGUAGE_CHOSEN -> LANGUAGE_PICK
+      AppLayout.SIGNED_OUT -> END_SESSION
       *.LANGUAGE_NOT_KEPT -> LANGUAGE_LOST
     }
   }
 
-  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, NavCounter, AppLayoutLanguageNotice, AppLayoutSignOut [access: public]
+  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, NavCounter, AppLayoutSignOut [access: public]
 }
