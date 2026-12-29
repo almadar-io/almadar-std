@@ -315,8 +315,8 @@ fn swirl(p : vec3<f32>, t : f32) -> vec3<f32> {
   return vec3(cos(a.y) - sin(a.z), cos(a.z) - sin(a.x), cos(a.x) - sin(a.y)) * 0.6 + vec3(cos(b.y) - sin(b.z), cos(b.z) - sin(b.x), cos(b.x) - sin(b.y)) * 0.3;
 }
 fn meets(kind : u32) -> bool { return kind <= RUBBLE || (kind == CLOTH && f4(7u).w < 0.0); }
-// two corners of one sheet that lie that close when it is flat are no layers
-fn sewn(i : u32, k : u32, s : Source, r : f32) -> bool { if (s.kind != CLOTH || k < s.first || k >= s.first + s.count) { return false; } let d = (spot(i - s.first, s) - spot(k - s.first, s)) * vec2(length(s.half), length(s.speed)); return length(d) < 5.0 * r; }
+// how far apart two bodies stay: two radii, but two corners of one sheet never further than they lie when it is flat, or cloth and contact pull against each other and it crumples (Mueller, Ten Minute Physics 15)
+fn apart(i : u32, k : u32, s : Source, r : f32) -> f32 { if (s.kind != CLOTH || k < s.first || k >= s.first + s.count) { return 2.0 * r; } let d = (spot(i - s.first, s) - spot(k - s.first, s)) * vec2(length(s.half), length(s.speed)); return min(2.0 * r, length(d)); }
 // how far out of a solid a point must go; the way out in xyz, how deep in w
 fn outOf(k : u32, p : vec3<f32>, r : f32) -> vec4<f32> {
   let a = 8u + 7u * many(0u).w + 4u * k; let head = f4(a); let t = clock(); if (t < head.y || t >= head.z || head.x == 3.0) { return vec4(0.0); }
@@ -399,11 +399,11 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     let rest = 1.0 / (8.0 * r * r * r); let mine = state[3u * n + i].w; let c = cellOf(me.xyz, h); var touch = 0.0; var push = vec3(0.0); let was = state[2u * n + i].xyz;
     for (var z = -1; z <= 1; z = z + 1) { for (var y = -1; y <= 1; y = y + 1) { for (var x = -1; x <= 1; x = x + 1) {
       let at = c + vec3(x, y, z); var j = atomicLoad(&out[heads + slot(at)]);
-      while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at) && !sewn(i, k, s, r)) {
+      while (j > 0u) { let k = j - 1u; let o = state[k].xyz; if (k != i && all3(cellOf(o, h), at)) {
         let t = source(sourceOf(k)); let d = me.xyz - o; let l = length(d); stands = stands || (state[k].w < 0.0 && d.y > r && d.y < 2.5 * r && length(d.xz) < 0.5 * r);
         if (s.kind == WATER && t.kind == WATER) { let q = soft(l * l, h) / soft(0.09 * h * h, h); shift = shift + (mine + state[3u * n + k].w - 0.0001 * h * h * q * q * q * q) * slope(d, h) / rest; }
-        else if (l < 2.0 * r * (1.0 + NEAR) && l > 1e-6) {
-          let part = t.weight / (s.weight + t.weight); let deep = max(2.0 * r - l, 0.0); let nn = d / l; push = push + nn * deep * part; touch = touch + 1.0;
+        else if (l < apart(i, k, s, r) * (1.0 + NEAR) && l > 1e-6) {
+          let part = t.weight / (s.weight + t.weight); let deep = max(apart(i, k, s, r) - l, 0.0); let nn = d / l; push = push + nn * deep * part; touch = touch + 1.0;
           if (s.kind != WATER && t.kind != WATER) { let rel = (me.xyz - was) - (o - state[2u * n + k].xyz); let along = rel - nn * dot(rel, nn); let a = length(along); let grip = GRIP * f4(2u).y * (deep + NEAR * r); push = push - along * part * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); }
         } }
         j = atomicLoad(&out[nexts + j - 1u]); }
@@ -412,7 +412,7 @@ fn main(@builtin(global_invocation_id) id : vec3<u32>) {
     if (me.w < 0.0) { shift = select(vec3(0.0, -1.0, 0.0), shift, stands); } state[3u * n + i] = vec4(shift, state[3u * n + i].w); return;
   }
   if (phase == 5u) {
-    var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, r, meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
+    var p = me.xyz + state[3u * n + i].xyz; let was = state[2u * n + i].xyz; let size = select(s.size, select(r, max(r, s.size), s.kind == CLOTH), meets(s.kind)); var normal = vec3(0.0); var solid = vec3(0.0); let touching = dot(state[3u * n + i].xyz, state[3u * n + i].xyz) > 0.0 || p.y < floor0 + 1.01 * size;
     for (var k = 0u; k < many(4u).x; k = k + 1u) { let e = outOf(k, p, size); if (e.w > 0.0) { p = p + e.xyz * e.w; normal = e.xyz; solid = solidSpeed(k); let rel = (p - was) - solid * dt; let along = rel - e.xyz * dot(rel, e.xyz); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * e.w; p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip) * select(1.0, 0.0, s.kind == SMOKE || s.kind == SPARK); } }
     if (p.y < floor0 + size) { let deep = floor0 + size - p.y; p.y = floor0 + size; normal = vec3(0.0, 1.0, 0.0); solid = vec3(0.0); let along = vec3(p.x - was.x, 0.0, p.z - was.z); let a = length(along); let grip = select(f4(2u).y, 0.02, s.kind == WATER) * deep; if (s.kind <= RUBBLE || s.kind == CLOTH) { p = p - along * select(min(grip / max(a, 1e-9), 1.0), 1.0, a < grip); } }
     // a grain that hardly moves stays where it lies, as sand does
