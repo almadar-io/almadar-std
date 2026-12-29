@@ -1,0 +1,380 @@
+app std-mesh-project [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-project — bakes the colour picture of a mesh whose shape already lies on its drawings: every texel takes its colour from the front, side or back drawing by known scales, nothing is guessed, with every loop on the GPU through the composed std-gpu-compute. MESH_PROJECT { tag, glb, width, height, side, front, left, back, old, oldSide, oldAt, kinds, fit, tones } takes a .glb (first primitive with POSITION, TEXCOORD_0 and indices), the size of the picture to make, three square drawings of side pixels as raw RGBA already grown over their ground (left is the model's left side, its front toward the picture's left), a second picture the worn things bring of their own and where it lies in the model's texture coordinates, one byte per triangle (0 leave, 1 bare surface, 2 worn thing, 3 bare surface never coloured from the front), the scales and places that lay the drawings on the model, and the colours that tell bare from worn. Points at one place share one normal, bare and worn apart. Answers MESH_PROJECTED { tag, width, height, rgba, painted }, painted the number of texels coloured, a texel of no coloured triangle left zero, or MESH_PROJECT_FAILED { tag, message }. std-mesh-photo is the one that guesses outlines and learns colours."
+]
+;; @capabilities "bake a mesh texture from orthographic drawings, project front side and back pictures on a model, colour a fitted figure and the things worn on it"
+
+type MjFit = {
+  unitsPerPixel : number!,
+  frontMiddle : number!,
+  frontRow : number!,
+  height : number!,
+  sideEdge : number!,
+  sideUnitsPerPixel : number!,
+  frontTop : number!,
+  sideTop : number!,
+  sideScale : number!,
+  backTop : number!,
+  backScale : number!,
+  frontLeft : number!,
+  frontRight : number!,
+  backLeft : number!,
+  backRight : number!,
+  span : number!,
+  underHeight : number!,
+  centre : [number]!
+}
+type MjPlace = { left : number!, top : number!, size : number! }
+type MjTones = {
+  bare : [number]!,
+  bareTolerance : number!,
+  shadowed : [number]!,
+  worn : [number]!,
+  wornDrawn : [number]!,
+  cloth : [number]!,
+  clothLight : number!,
+  ground : [number]!,
+  pale : boolean!,
+  keepsBare : boolean!
+}
+type MjAsset = { version : string! }
+type MjAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MjBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MjPrimitive = { attributes : Map string number, indices : number? }
+type MjMesh = { primitives : [MjPrimitive]! }
+type MjDoc = { asset : MjAsset!, accessors : [MjAccessor]?, bufferViews : [MjBufferView]?, meshes : [MjMesh]? }
+
+orbital MjOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MjRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The model's binary part, the worn picture, the drawings and the kinds." = ""
+    head : [number] @description "The words the program reads: sizes, places in the data, scales and colours." = []
+    sizeB : number @description "Bytes of the working buffer." = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshProject -> @rebindable MjRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_PROJECT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (let ((long (default (bytes/read-uint ?glb 12 4 "le") 0)))
+          (let ((d : MjDoc (default (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @long))) "") MjDoc) { asset: { version: "" } })) (bin : bytes (bytes/slice ?glb (+ 28 @long) (+ 28 @long (default (bytes/read-uint ?glb (+ 20 @long) 4 "le") 0)))))
+            (let ((p : MjPrimitive (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })))
+              (let ((places : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)] (fn n (if (< @n 0) -1
+                      (let ((a : MjAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (+ (default @a.byteOffset 0) (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteOffset") 0)))))))
+                    (strides : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") 0), (default (object/get (default @p.attributes {}) "TEXCOORD_0") 0)] (fn n
+                      (let ((a : MjAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteStride") (if (= @a.type "VEC2") 8 12))))))
+                    (points : MjAccessor (default (array/nth (default @d.accessors []) (default (object/get (default @p.attributes {}) "POSITION") 0)) { componentType: 0, count: 0, type: "" }))
+                    (corners : MjAccessor (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }))
+                    (pad (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))
+                    (sheet (* 4 ?side ?side))
+                    (worn (* 4 ?oldSide ?oldSide))
+                    (f : MjFit ?fit)
+                    (t : MjTones ?tones)
+                    (at : MjPlace ?oldAt))
+                (let ((placed : [number] [@f.frontMiddle, @f.frontRow, @f.height, @f.sideEdge, @f.frontTop, @f.sideTop, @f.sideScale, @f.backTop, @f.backScale, @f.frontLeft, @f.frontRight, @f.backLeft, @f.backRight, @f.span, @f.underHeight, (default (array/nth @f.centre 0) 0), (default (array/nth @f.centre 1) 0), (default (array/nth @f.centre 2) 0), @at.left, @at.top, @at.size])
+                      (colours : [number] (array/concat @t.bare (array/concat @t.shadowed (array/concat @t.worn (array/concat @t.wornDrawn (array/concat @t.cloth (array/concat @t.ground [@t.clothLight])))))))
+                      (first (+ (bytes/length @bin) @pad))
+                      (triangles (math/floor (default (/ @corners.count 3) 0))))
+                  (do
+                    (set @entity.err (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels" (if (or (< ?side 64) (> ?side 2048) (!= (bytes/length ?front) @sheet) (!= (bytes/length ?left) @sheet) (!= (bytes/length ?back) @sheet)) "drawings: front, left and back are squares of side pixels, 64 to 2048, 4 bytes each" (if (or (< ?oldSide 1) (> ?oldSide 2048) (!= (bytes/length ?old) @worn)) "old: the worn picture is a square of oldSide pixels, 4 bytes each" (if (array/some @places (fn q (< @q 0))) "mesh: the first primitive needs POSITION, TEXCOORD_0 and indices" (if (not (or (= @corners.componentType 5123) (= @corners.componentType 5125))) "mesh: indices are 16 or 32 bits wide" (if (!= (bytes/length ?kinds) @triangles) "kinds: one byte for each triangle" (if (or (<= @f.unitsPerPixel 0) (>= @f.unitsPerPixel 4) (<= @f.sideUnitsPerPixel 0) (>= @f.sideUnitsPerPixel 4) (<= @at.size 0) (= @f.frontRight @f.frontLeft) (<= @f.span 0) (!= (array/len @f.centre) 3) (array/some @placed (fn v (or (< @v -2000) (> @v 2000))))) "fit: scales are above 0 and below 4, spans and the front box are not empty, the centre has 3 numbers, no place is further than 2000" (if (or (!= (array/len @colours) 19) (< @t.bareTolerance 0) (>= @t.bareTolerance 4) (array/some @colours (fn v (or (< @v 0) (> @v 255))))) "tones: every colour is 3 numbers from 0 to 255" ""))))))))) 
+                    (set @entity.sizeB (* 4 (+ 64 (* 4 (+ 1 (* 2 @points.count))) (* ?width ?height))))
+                    (set @entity.data (if (= @entity.err "") (bytes/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?old, ?front, ?left, ?back, ?kinds, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length ?kinds) 4)) 4))), (bytes/from-string (str/repeat " " (math/max 0 (- (+ 8 (* 4 ?width ?height)) (+ @first @worn (* 3 @sheet))))))]) (bytes/from-string "")))
+                    (set @entity.head (array/concat
+                      [?width, ?height, @triangles, @points.count, (default (array/nth @places 2) 0), (if (= @corners.componentType 5123) 2 4), (default (array/nth @places 0) 0), (default (array/nth @places 1) 0), (default (array/nth @strides 0) 0), (default (array/nth @strides 1) 0), ?side, ?oldSide,
+                       (default (/ (+ @first @worn) 4) 0), (default (/ (+ @first @worn @sheet) 4) 0), (default (/ (+ @first @worn (* 2 @sheet)) 4) 0), (default (/ @first 4) 0), (+ @first @worn (* 3 @sheet)), (if @t.pale 1 0), (if @t.keepsBare 1 0), (math/round (* 1000000000 @f.unitsPerPixel)), (math/round (* 1000000000 @f.sideUnitsPerPixel))]
+                      (array/concat (array/map @placed (fn v (math/round (* 1000000 (+ 2000 @v)))))
+                        (array/concat [(math/round (* 1000000000 @t.bareTolerance))] (array/map @colours (fn v (math/round (* 1000000 (+ 2000 @v)))))))))))))))
+        (emit MJ_CHECKED { })
+      MJ_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_PROJECT_FAILED { tag: @entity.tag, message: @entity.err })
+      MJ_CHECKED -> idle
+        (emit MJ_OPEN { })
+      MJ_OPENED -> idle
+        (emit MJ_RUN { sizeB: (math/round @entity.sizeB), a: @entity.data, b: (bytes/concat (array/map (array/concat [1] @entity.head) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      MJ_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MJ_STEP { params: (array/map [2, 3, 4] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MJ_RESULT -> idle
+        (let ((long (* 4 @entity.width @entity.height)))
+          (emit MESH_PROJECTED { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/slice ?data 0 @long), painted: (default (bytes/read-uint ?data @long 4 "le") 0) }))
+        (emit MJ_CLOSE { })
+      MJ_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_PROJECT_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MJ_CLOSE { })
+    }
+
+    emits {
+      MESH_PROJECTED -> external { tag : string!, width : number!, height : number!, rgba : bytes!, painted : number! }
+        @description "The baked colour picture, raw RGBA, and how many texels were coloured."
+        @tier "primary"
+      MESH_PROJECT_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MJ_CHECKED -> internal { }
+      MJ_OPEN -> internal { }
+      MJ_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      MJ_STEP -> internal { params : [bytes]! }
+      MJ_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_PROJECT {
+        tag : string! @description "The caller's name for the request.",
+        glb : bytes! @description "The model; its first primitive is baked.",
+        width : number! @description "Width of the picture to make.",
+        height : number! @description "Height of the picture to make.",
+        side : number! @description "Width and height of each drawing.",
+        front : bytes! @description "The front drawing, raw RGBA, grown over its ground.",
+        left : bytes! @description "The drawing from the model's left side, raw RGBA, grown over its ground.",
+        back : bytes! @description "The back drawing, raw RGBA, grown over its ground.",
+        old : bytes! @description "The picture the worn things bring of their own, raw RGBA.",
+        oldSide : number! @description "Width and height of that picture.",
+        oldAt : MjPlace! @description "The square of the model's texture coordinates that picture lies in: its left, top and size.",
+        kinds : bytes! @description "One byte per triangle: 0 leave, 1 bare surface, 2 worn thing, 3 bare surface never coloured from the front.",
+        fit : MjFit! @description "Scales and places that lay the drawings on the model.",
+        tones : MjTones! @description "The colours that tell the bare surface from the things worn on it."
+      }
+        @description "Bake this model's colour picture from its drawings."
+        @synonyms "texture baking, orthographic projection, colour a mesh from drawings, turnaround sheet to texture"
+      Gpu.GPU_OPENED -> MJ_OPENED
+      MJ_OPENED { }
+      Gpu.GPU_RESULT -> MJ_RESULT
+      MJ_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MJ_FAILED
+      MJ_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh project: word 0 of buffer b names the pass
+// A: the model's binary part, the worn picture, front, left, back, the kinds;  O: the picture, then texels painted
+// B: 64 parameters, from 64 normals by place, then which triangle each texel belongs to
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+// a number sent as millionths above -2000
+fn V(i : u32) -> f32 { return f32(bitcast<i32>(P(i) - 2000000000u)) / 1000000.0; }
+fn nPix() -> u32 { return P(1u) * P(2u); }
+fn slots() -> u32 { return 2u * P(4u) + 1u; }
+fn oOwner() -> u32 { return 64u + 4u * slots(); }
+fn f(at : u32) -> f32 { return bitcast<f32>(A[at >> 2u]); }
+fn corner(k : u32) -> u32 {
+  let at = P(5u) + k * P(6u);
+  if (P(6u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn placeOf(v : u32) -> vec3<f32> { let o = P(7u) + v * P(9u); return vec3<f32>(f(o), f(o + 4u), f(o + 8u)); }
+fn uvOf(v : u32) -> vec2<f32> { let o = P(8u) + v * P(10u); return vec2<f32>(f(o), f(o + 4u)); }
+fn kindOf(t : u32) -> u32 { let at = P(17u) + t; return (A[at >> 2u] >> ((at & 3u) * 8u)) & 255u; }
+fn cross2(a : vec2<f32>, b : vec2<f32>) -> f32 { return a.x * b.y - a.y * b.x; }
+
+// points at one place share one normal, whatever seams the picture has; bare and worn apart
+fn slotOf(p : vec3<f32>, worn : u32, make : bool) -> u32 {
+  let w = bitcast<vec3<u32>>(p + vec3<f32>(0.0));
+  var h = w.x * 73856093u + worn * 1540483477u; h = (h ^ (h >> 15u)) + w.y * 19349663u; h = (h ^ (h >> 13u)) * 83492791u + w.z * 2654435761u; h = h ^ (h >> 16u); h = max(h * 2246822519u, 1u);
+  var s = h % slots();
+  for (var i = 0u; i < slots(); i = i + 1u) {
+    let at = 64u + 4u * s;
+    var k = P(at);
+    if (k == 0u && make) { let r = atomicCompareExchangeWeak(&B[at], 0u, h); if (r.exchanged) { return at; } k = r.old_value; if (k == 0u) { continue; } }
+    if (k == h || k == 0u) { return at; }
+    s = (s + 1u) % slots();
+  }
+  return 64u;
+}
+// 1: normals by place
+fn passShape(t : u32) {
+  let worn = u32(kindOf(t) == 2u);
+  let a = placeOf(corner(3u * t)); let b = placeOf(corner(3u * t + 1u)); let c = placeOf(corner(3u * t + 2u));
+  let n = vec3<i32>(cross(b - a, c - a) * 30000000.0);
+  let pts = array<vec3<f32>, 3>(a, b, c);
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    let s = slotOf(pts[k], worn, true);
+    atomicAdd(&B[s + 1u], bitcast<u32>(n.x)); atomicAdd(&B[s + 2u], bitcast<u32>(n.y)); atomicAdd(&B[s + 3u], bitcast<u32>(n.z));
+  }
+}
+fn normalAt(v : u32, worn : u32) -> vec3<f32> {
+  let s = slotOf(placeOf(v), worn, false);
+  let n = vec3<f32>(f32(bitcast<i32>(P(s + 1u))), f32(bitcast<i32>(P(s + 2u))), f32(bitcast<i32>(P(s + 3u))));
+  let l = length(n);
+  if (l == 0.0) { return n; }
+  return n / l;
+}
+
+fn sizeOf() -> vec2<f32> { return vec2<f32>(f32(P(1u)), f32(P(2u))); }
+// 2: the last triangle that covers a texel takes it; failing that, the last one that reaches its rim
+fn passClaim(t : u32) {
+  let kind = kindOf(t);
+  if (kind < 1u || kind > 3u) { return; }
+  let a = uvOf(corner(3u * t)) * sizeOf(); let b = uvOf(corner(3u * t + 1u)) * sizeOf(); let c = uvOf(corner(3u * t + 2u)) * sizeOf();
+  let area = cross2(b - a, c - a);
+  if (area == 0.0) { return; }
+  let lo = vec2<i32>(max(floor(min(a, min(b, c))) - 1.0, vec2<f32>(0.0)));
+  let hi = vec2<i32>(min(floor(max(a, max(b, c)) + 1.0), sizeOf() - 1.0));
+  for (var y = lo.y; y <= hi.y; y = y + 1) {
+    for (var x = lo.x; x <= hi.x; x = x + 1) {
+      let q = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5) - a;
+      let v = cross2(q, c - a) / area; let w = cross2(b - a, q) / area; let u = 1.0 - v - w;
+      let low = min(u, min(v, w));
+      if (low < -0.35) { continue; }
+      atomicMax(&B[oOwner() + u32(y) * P(1u) + u32(x)], (t + 1u) | select(0u, 0x80000000u, low >= 0.0));
+    }
+  }
+}
+
+fn texel(word : u32) -> vec3<f32> { return unpack4x8unorm(A[word]).rgb * 255.0; }
+// a drawing read between its pixels
+fn pick(base : u32, x : f32, y : f32) -> vec3<f32> {
+  let s = P(11u); let top = f32(s) - 2.0;
+  let cx = clamp(x, 0.0, top); let cy = clamp(y, 0.0, top);
+  let p = u32(cx); let q = u32(cy); let u = cx - f32(p); let v = cy - f32(q);
+  let i = base + q * s + p; let j = i + s;
+  return mix(mix(texel(i), texel(i + 1u), u), mix(texel(j), texel(j + 1u), u), v);
+}
+fn ownPicture(uv : vec2<f32>) -> vec3<f32> {
+  let s = i32(P(12u));
+  let at = clamp(vec2<i32>(floor(uv * f32(s))), vec2<i32>(0), vec2<i32>(s - 1));
+  return texel(P(16u) + u32(at.y * s + at.x));
+}
+
+fn unitsPerPixel() -> f32 { return f32(P(20u)) / 1000000000.0; }
+fn frontMiddle() -> f32 { return V(22u); }
+fn frontRow() -> f32 { return V(23u); }
+fn heightAt() -> f32 { return V(24u); }
+fn spanUnits() -> f32 { return V(35u); }
+fn underHeight() -> f32 { return V(36u); }
+fn centre() -> vec3<f32> { return vec3<f32>(V(37u), V(38u), V(39u)); }
+fn colour(i : u32) -> vec3<f32> { return vec3<f32>(V(i), V(i + 1u), V(i + 2u)); }
+
+// the colour of a point from the three drawings, by the way it faces; a point looking up reads lower in the drawing
+fn project(p : vec3<f32>, n : vec3<f32>, noFront : bool) -> vec3<f32> {
+  var r = length(n); if (r == 0.0) { r = 1.0; }
+  let nz = n.z / r;
+  var wa = clamp((nz - 0.5) / 0.25, 0.0, 1.0); var wc = clamp((-nz - 0.45) / 0.25, 0.0, 1.0);
+  if (noFront) { wa = 0.0; wc = select(0.0, wc, nz < -0.6); }
+  let wb = max(0.0, 1.0 - wa - wc);
+  let k = unitsPerPixel();
+  let x = frontMiddle() + p.x / k;
+  let y = frontRow() - (p.y - heightAt()) / k + max(0.0, n.y / r - 0.45) * 0.35 * spanUnits() / k;
+  var s = vec3<f32>(0.0);
+  if (wa > 0.0) { s = s + wa * pick(P(13u), x, y); }
+  if (wb > 0.0) { s = s + wb * pick(P(14u), (V(25u) - p.z) / (f32(P(21u)) / 1000000000.0), V(27u) + (y - V(26u)) * V(28u)); }
+  if (wc > 0.0) {
+    let fl = V(31u); let fr = V(32u); let bl = V(33u); let br = V(34u);
+    s = s + wc * pick(P(15u), bl + br - (bl + (x - fl) * (br - bl) / (fr - fl)), V(29u) + (y - V(26u)) * V(30u));
+  }
+  return s;
+}
+
+fn lum(c : vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.3, 0.59, 0.11)); }
+fn chroma(c : vec3<f32>) -> vec2<f32> { let s = c.r + c.g + c.b + 1.0; return c.rg / s; }
+fn looksBare(c : vec3<f32>, low : f32) -> bool {
+  let t = lum(c) / lum(colour(44u + 0u));
+  return t > low && t < 1.45 && length(chroma(c) - chroma(colour(44u))) < f32(P(43u)) / 1000000000.0;
+}
+fn looksCloth(c : vec3<f32>) -> bool {
+  let cloth = colour(56u); let t = lum(c) / lum(cloth);
+  return t > 0.45 && t < 1.25 && length(chroma(c) - chroma(cloth)) < 0.028;
+}
+
+fn wornColour(p : vec3<f32>, normal : vec3<f32>, tc : vec2<f32>) -> vec3<f32> {
+  var n = normal;
+  if (dot(p - centre(), n) < 0.0) { n = -n; }
+  var q = project(p, n, false);
+  let uv = (tc - vec2<f32>(V(40u), V(41u))) / V(42u);
+  let bare = colour(44u); let ownTone = colour(50u); let drawn = colour(53u); let cloth = colour(56u); let ground = colour(59u); let light = V(62u);
+  let own = ownPicture(uv);
+  let pale = P(18u) == 1u;
+  if (pale) {
+    let onGround = length(q - ground) < 22.0;
+    if (lum(own) > 0.55 * light) {
+      if (!looksCloth(q) || onGround) { q = cloth * clamp(lum(own) / light, 0.72, 1.08); }
+    } else if (lum(q) > 0.5 * lum(cloth) && (!looksCloth(q) || onGround)) { q = mix(q, own, 0.8); }
+  } else {
+    if ((!looksBare(drawn, 0.5) && looksBare(q, 0.5) && (!looksBare(own, 0.5) || lum(own) < 0.6 * lum(q))) || length(q - ground) < 30.0) { q = own; }
+    if (length(q - ground) < 30.0 && length(ownTone - ground) > 60.0) { q = ownTone; }
+    if (length(q - ground) < 110.0 && lum(own) < 0.5 * lum(q) && lum(drawn) < 0.6 * lum(ground)) { q = own; }
+  }
+  if (lum(q) < 0.22 * lum(ownTone) && lum(q) < 14.0) { q = ownTone; }
+  if (looksBare(q, 0.5) && !looksBare(ownTone, 0.5) && P(19u) == 0u) { q = ownTone * (0.85 + 0.3 * abs(sin(uv.x * 90.0 + uv.y * 60.0))); }
+  return q;
+}
+fn bareColour(p : vec3<f32>, n : vec3<f32>, noFront : bool) -> vec3<f32> {
+  var q = project(p, n, noFront);
+  let chin = underHeight(); let span = spanUnits(); let under = colour(47u);
+  if (p.y < chin + 0.03 * span && n.y < -0.2 && p.z > centre().z) {
+    q = mix(q, under, clamp((-0.2 - n.y) / 0.2, 0.0, 1.0) * clamp((chin + 0.03 * span - p.y) / (0.04 * span), 0.0, 1.0));
+  }
+  if (p.y < chin + 0.02 * span && !looksBare(q, 0.7)) { q = under; }
+  return q;
+}
+
+// 3: the colour of every taken texel
+fn passPaint(i : u32) {
+  let held = P(oOwner() + i);
+  if (held == 0u) { O[i] = 0u; return; }
+  let t = (held & 0x7fffffffu) - 1u;
+  let kind = kindOf(t);
+  let ids = vec3<u32>(corner(3u * t), corner(3u * t + 1u), corner(3u * t + 2u));
+  let ta = uvOf(ids.x); let tb = uvOf(ids.y); let tc = uvOf(ids.z);
+  let a = ta * sizeOf(); let b = tb * sizeOf(); let c = tc * sizeOf();
+  let area = cross2(b - a, c - a);
+  let at = vec2<f32>(f32(i % P(1u)) + 0.5, f32(i / P(1u)) + 0.5) - a;
+  let v = cross2(at, c - a) / area; let w = cross2(b - a, at) / area; let u = 1.0 - v - w;
+  let worn = u32(kind == 2u);
+  let p = u * placeOf(ids.x) + v * placeOf(ids.y) + w * placeOf(ids.z);
+  let n = u * normalAt(ids.x, worn) + v * normalAt(ids.y, worn) + w * normalAt(ids.z, worn);
+  var q : vec3<f32>;
+  if (kind == 2u) { q = wornColour(p, n, u * ta + v * tb + w * tc); }
+  else { q = bareColour(p, n, kind == 3u); }
+  let out = vec3<u32>(floor(clamp(q, vec3<f32>(0.0), vec3<f32>(255.0)) + 0.002));
+  O[i] = out.r | (out.g << 8u) | (out.b << 16u) | 0xff000000u;
+  atomicAdd(&B[63u], 1u);
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 1u) { for (var t = gid.x; t < P(3u); t = t + st) { passShape(t); } }
+  if (pass_ == 2u) { for (var t = gid.x; t < P(3u); t = t + st) { passClaim(t); } }
+  if (pass_ == 3u) { for (var i = gid.x; i < nPix(); i = i + st) { passPaint(i); } }
+  if (pass_ == 4u) { if (gid.x == 0u) { O[nPix()] = P(63u); } }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshProject.MJ_OPEN -> GPU_OPEN
+      MeshProject.MJ_RUN -> GPU_RUN
+      MeshProject.MJ_STEP -> GPU_STEP
+      MeshProject.MJ_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshProjectPage -> MeshProject, Gpu
+}
