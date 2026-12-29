@@ -40,9 +40,17 @@ for t in $topics; do
     obs=$G/.observed/$label.$t.txt
     touch "$known"
     : > "$obs"
+    parts=$(mktemp -d)
+    n=0
     for f in $files; do
-      $ORB validate $flags --json "$f" 2>/dev/null | findings "$f" >> "$obs"
+      n=$((n + 1))
+      while [ "$(jobs -rp | wc -l)" -ge "${GATE_JOBS:-4}" ]; do sleep 0.2; done
+      ( $ORB validate $flags --json "$f" 2>/dev/null | findings "$f" > "$parts/$(printf '%06d' "$n")" ) &
     done
+    wait
+    [ "$(ls "$parts" | wc -l)" -eq "$n" ] || { echo "validate gate[$t $kind]: a file left no result"; exit 2; }
+    cat "$parts"/* > "$obs"
+    rm -r "$parts"
     echo "validate gate[$t $kind]: $(printf '%s\n' "$files" | grep -c .) files"
     ratchet "$known" "$obs" || status=1
   done

@@ -648,7 +648,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: observed.
   Validate-preventable: no.
-Next code: `G-STD-947`
+- **G-STD-947** [mechanical] — std-rasm-companion is a base that apps compose, but `orb validate --final` judges it as a finished app: it reports the undo toast's UNDO_OFFER as never sent and the identity `Member` as provided by nothing. Both come from the composing app. Owner: almadar-std (`ui/rasm/organisms/std-rasm-companion.lolo`) with the final rules. Reproduce: `orb validate --final` on the file. Done when a program can state that it is a base for others, or the file gives the demo its own identity and undo offer. Prevention rung: (2) `orb validate`.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+Next code: `G-STD-948`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
@@ -819,11 +824,6 @@ Next code: `G-STD-947`
   Evidence: observed.
   Validate-preventable: no.
 
-- **G-STD-834** [architectural] — A program that composes std-seed-instances beside an entity with an invariant fails validate with `ORB_S_INVARIANT_VIOLATED`. Owner: almadar-std (`store/atoms/std-seed-instances.lolo`) with the orbital-core prover. Symptom: std-inventory (`InventorySeed`) does not validate 0/0. Reproduction: `orb validate` std-inventory (the finding is from a Phase 8 run report, not rerun here). The cause is inferred, not run: the prover assumes the seeder's `persist batch`, whose target is chosen at run time, can create any row, including an approved ApprovalRequest with no `decidedAt`. Prevention rung: (2) the prover checks a seed write against the declared instances.
-  Pillar: none. Severity: critical.
-  Root cause: one-off.
-  Evidence: observed.
-  Validate-preventable: no.
 - **G-STD-835** [mechanical] — No lint refuses a client-sent event on a `stepOwner: program` trait, although the owner ruled such a trait accepts none. Owner: almadar-std (`cli/atoms/std-orb-lint-program-step-write.lolo`). Symptom: the protection rests only on the convention that an entry trait checks the visitor and then sends to a writer trait. Reproduction: by reading; `ORB_T_PROGRAM_TRAIT_CLIENT_EVENT` is in no std file, the written lint is held and not mounted. Prevention rung: (2) `orb validate`, that lint.
   Pillar: 3. Severity: medium.
   Root cause: one-off.
