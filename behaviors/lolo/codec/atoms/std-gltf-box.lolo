@@ -1,0 +1,156 @@
+app std-gltf-box [
+  version: "1.0.0",
+  description: "std-gltf-box — lays one repeating material on a binary glTF (.glb) mesh by box projection, so a large piece keeps its detail at any size, in .lolo. GLTF_BOX { tag, data, tile, color, metallic, roughness, pictures } reads the one mesh (float VEC3 POSITION and NORMAL, uint16 or uint32 indices, every primitive), and gives each triangle texture coordinates from the two axes across the one its face points most along, in metres over tile, the metres one repeat of the pictures covers; opposite faces run opposite ways so no picture is mirrored, and v runs down on upright faces. Corners are not shared, so a seam lies exactly where the leading axis changes. pictures { colour, colourMime, normal, normalMime, surface, surfaceMime } (PNG or JPEG; normal in the OpenGL sense; surface red occlusion, green roughness, blue metal) become the one material, repeating; color multiplies the colour picture, metallic and roughness the surface. calm { low, high, pictures } is optional: triangles whose middle lies in that box, in metres, take these pictures instead, as a second material, so that a face can stay smooth on a cracked stone. The positions are decoded by a std-f32 (GLTF_BOX_DECODE answered as GLTF_BOX_DECODED) and the coordinates encoded by one (GLTF_BOX_ENCODE answered as GLTF_BOX_ENCODED). It answers GLTF_BOXED { tag, data, triangles } or GLTF_BOX_FAILED { tag, message }. The model keeps its places and normals; other data of the input is left out. METHOD: box (cube) projection with a tiling material is how large environment pieces keep texel density without a unique bake (https://80.lv/articles/tiling-textures-in-game-environments/ , https://docs.unity3d.com/Packages/com.unity.probuilder@6.0/manual/workflow-uvs.html); the normal picture is read in the frame the coordinates give (glTF 2.0, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)."
+]
+;; @capabilities "box projected texture coordinates on a .glb mesh, tiling material on a large 3d model, metre true uvs"
+
+type GbAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type GbView = { byteOffset : number?, byteStride : number?, byteLength : number! }
+type GbPrim = { attributes : Map string number, indices : number? }
+type GbMesh = { primitives : [GbPrim]! }
+type GbDoc = { accessors : [GbAccessor]?, bufferViews : [GbView]?, meshes : [GbMesh]? }
+type GbCalm = { low : [number]!, high : [number]!, pictures : GbPictures! }
+type GbMaterial = { pbrMetallicRoughness : GbPbr!, normalTexture : GbRef!, occlusionTexture : GbRef! }
+type GbRef = { index : number! }
+type GbPbr = { baseColorFactor : [number]!, metallicFactor : number!, roughnessFactor : number!, baseColorTexture : GbRef!, metallicRoughnessTexture : GbRef! }
+type GbAttributes = { POSITION : number!, NORMAL : number!, TEXCOORD_0 : number! }
+type GbSurface = { attributes : GbAttributes!, indices : number!, material : number! }
+type GbImage = { bufferView : number!, mimeType : string! }
+type GbIndices = { bufferView : number!, byteOffset : number!, componentType : number!, count : number!, type : string! }
+type GbOut = { bufferView : number!, componentType : number!, count : number!, type : string!, min : [number]?, max : [number]? }
+type GbPictures = { colour : bytes!, colourMime : string!, normal : bytes!, normalMime : string!, surface : bytes!, surfaceMime : string! }
+
+orbital GltfBoxOrbital {
+  entity GltfBoxRun [runtime] {
+    id : string!
+    tag : string = ""
+    tile : number = 1
+    color : [number] = []
+    metallic : number = 0
+    roughness : number = 1
+    pictures : GbPictures?
+    calm : GbCalm?
+    places : bytes @description "Every corner's position, 12 bytes each." = ""
+    facing : bytes @description "Every corner's normal, 12 bytes each." = ""
+    values : [number] = []
+  }
+
+  trait GltfBox -> @rebindable GltfBoxRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_BOX -> idle
+        (let ((f : bytes ?data) (jl (default (bytes/read-uint ?data 12 4 "le") 0)))
+          (let ((d : GbDoc (default (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @jl))) "") GbDoc) {})) (noA { componentType: 0, count: 0, type: "" }) (noV { byteLength: 0 }))
+            (let ((prims : [GbPrim] (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") []))
+                  (accs (default @d.accessors [])) (views (default @d.bufferViews [])))
+              (let ((parts (array/map @prims (fn p
+                      (let ((order : GbAccessor (default (array/nth @accs (default @p.indices (array/len @accs))) @noA)))
+                        (let ((iv : GbView (default (array/nth @views (default @order.bufferView (array/len @views))) @noV)) (wide (if (= @order.componentType 5123) 2 4)))
+                          (let ((at (+ 28 @jl (default @iv.byteOffset 0) (default @order.byteOffset 0))))
+                            (let ((idx : [number] (array/map (array/range 0 @order.count) (fn i (default (bytes/read-uint @f (+ @at (* @i @wide)) @wide "le") 0))))
+                                  (sides (array/map ["POSITION", "NORMAL"] (fn name
+                                    (let ((a : GbAccessor (default (array/nth @accs (default (object/get (default @p.attributes {}) @name) (array/len @accs))) @noA)))
+                                      (let ((v : GbView (default (array/nth @views (default @a.bufferView (array/len @views))) @noV)))
+                                        { from: (+ 28 @jl (default @v.byteOffset 0) (default @a.byteOffset 0)), step: (default @v.byteStride 12), ok: (and (= @a.componentType 5126) (= @a.type "VEC3")) }))))))
+                              (let ((none { from: 0, step: 12, ok: false }))
+                                (let ((ps (default (array/nth @sides 0) @none)) (ns (default (array/nth @sides 1) @none)))
+                                  { ok: (and @ps.ok @ns.ok (> @order.count 0)),
+                                    places: (bytes/concat (array/map @idx (fn k (let ((s (+ @ps.from (* @k @ps.step)))) (bytes/slice @f @s (+ @s 12)))))),
+                                    facing: (bytes/concat (array/map @idx (fn k (let ((s (+ @ns.from (* @k @ns.step)))) (bytes/slice @f @s (+ @s 12)))))) }))))))))))
+                (do
+                  (set @entity.tag ?tag)
+                  (set @entity.tile ?tile)
+                  (set @entity.color ?color)
+                  (set @entity.metallic ?metallic)
+                  (set @entity.roughness ?roughness)
+                  (set @entity.pictures ?pictures)
+                  (set @entity.calm (default ?calm null))
+                  (set @entity.places (if (and (> (array/len @parts) 0) (array/every @parts (fn q @q.ok))) (bytes/concat (array/map @parts (fn q @q.places))) (bytes/from-string "")))
+                  (set @entity.facing (bytes/concat (array/map @parts (fn q @q.facing))))
+                  (emit GB_READ { }))))))
+      GB_READ -> idle when (= (bytes/length @entity.places) 0)
+        (emit GLTF_BOX_FAILED { tag: @entity.tag, message: "box: the file is not one mesh of indexed triangles with float positions and normals" })
+      GB_READ -> idle
+        (emit GLTF_BOX_DECODE { tag: @entity.tag, data: @entity.places })
+      GLTF_BOX_DECODED -> idle when (= ?tag @entity.tag)
+        (let ((p : [number] ?values) (tile @entity.tile))
+          (do
+            (set @entity.values @p)
+            (emit GLTF_BOX_ENCODE { tag: @entity.tag, values: (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @p) 9) 0))) (fn t
+              (let ((c (array/map (array/range 0 9) (fn i (default (array/nth @p (+ (* 9 @t) @i)) 0)))))
+                (let ((ax (default (array/nth @c 0) 0)) (ay (default (array/nth @c 1) 0)) (az (default (array/nth @c 2) 0)))
+                  (let ((ux (- (default (array/nth @c 3) 0) @ax)) (uy (- (default (array/nth @c 4) 0) @ay)) (uz (- (default (array/nth @c 5) 0) @az)) (wx (- (default (array/nth @c 6) 0) @ax)) (wy (- (default (array/nth @c 7) 0) @ay)) (wz (- (default (array/nth @c 8) 0) @az)))
+                    (let ((nx (- (* @uy @wz) (* @uz @wy))) (ny (- (* @uz @wx) (* @ux @wz))) (nz (- (* @ux @wy) (* @uy @wx))))
+                      (let ((lead (if (and (>= (math/abs @nx) (math/abs @ny)) (>= (math/abs @nx) (math/abs @nz))) 0 (if (>= (math/abs @ny) (math/abs @nz)) 1 2))))
+                        (array/flatten (array/map [0, 3, 6] (fn o
+                          (let ((x (default (array/nth @c @o) 0)) (y (default (array/nth @c (+ @o 1)) 0)) (z (default (array/nth @c (+ @o 2)) 0)))
+                            (let ((u (if (= @lead 0) (if (> @nx 0) (- 0 @z) @z) (if (= @lead 1) @x (if (> @nz 0) @x (- 0 @x)))))
+                                  (v (if (= @lead 1) (if (> @ny 0) @z (- 0 @z)) (- 0 @y))))
+                              [(default (/ @u @tile) 0), (default (/ @v @tile) 0)]))))))))))))) })))
+      GLTF_BOX_ENCODED -> idle when (= ?tag @entity.tag)
+        (let ((p : [number] @entity.values) (n (math/floor (default (/ (array/len @entity.values) 3) 0))) (none : bytes (bytes/from-string "")) (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))
+              (empty : GbPictures { colour: (bytes/from-string ""), colourMime: "", normal: (bytes/from-string ""), normalMime: "", surface: (bytes/from-string ""), surfaceMime: "" })
+              (still : GbCalm (default @entity.calm { low: [1, 1, 1], high: [0, 0, 0], pictures: { colour: (bytes/from-string ""), colourMime: "", normal: (bytes/from-string ""), normalMime: "", surface: (bytes/from-string ""), surfaceMime: "" } })))
+          (let ((inside : [boolean] (array/map (array/range 0 (math/floor (default (/ @n 3) 0))) (fn t
+                    (array/every [0, 1, 2] (fn a
+                      (let ((m (default (/ (+ (default (array/nth @p (+ (* 9 @t) @a)) 0) (default (array/nth @p (+ (* 9 @t) 3 @a)) 0) (default (array/nth @p (+ (* 9 @t) 6 @a)) 0)) 3) 0)))
+                        (and (>= @m (default (array/nth @still.low @a) 0)) (<= @m (default (array/nth @still.high @a) 0))))))))))
+            (let ((groups : [[number]] (array/filter (array/map [false, true] (fn side (array/filter (array/range 0 (array/len @inside)) (fn t (= (default (array/nth @inside @t) false) @side))))) (fn g (> (array/len @g) 0)))))
+              (let ((counts : [number] (array/map @groups (fn g (* 3 (array/len @g)))))
+                    (uv : bytes (bytes/concat (array/map ?bits (fn w (default (bytes/write-uint @w 4 "le") @none)))))
+                    (order : bytes (bytes/concat (array/flatten (array/map @groups (fn g (array/flatten (array/map @g (fn t (array/map [0, 1, 2] (fn k (default (bytes/write-uint (+ (* 3 @t) @k) 4 "le") @none)))))))))))
+                    (main : GbPictures (default @entity.pictures @empty)))
+                (let ((pics : [GbPictures] (if (> (array/len @groups) 1) [@main, @still.pictures] (if (array/some @inside (fn q @q)) [@still.pictures] [@main]))))
+                  (let ((blobs : [bytes] (array/concat [@entity.places, @entity.facing, @uv, @order] (array/flatten (array/map @pics (fn q [@q.colour, @q.normal, @q.surface]))))))
+                    (let ((blocks : [bytes] (array/map @blobs (fn b (bytes/concat [@b, (bytes/slice @zeros 0 (math/mod (- 4 (math/mod (bytes/length @b) 4)) 4))])))))
+                      (let ((starts : [number] (array/map (array/range 0 (array/len @blocks)) (fn i (array/sum (array/map (array/slice @blocks 0 @i) (fn b (bytes/length @b)))))))
+                            (bin : bytes (bytes/concat @blocks))
+                            (low (array/map [0, 1, 2] (fn a (array/reduce (array/range 0 @n) (default (array/nth @p @a) 0) (fn m i (math/min @m (default (array/nth @p (+ (* 3 @i) @a)) 0)))))))
+                            (high (array/map [0, 1, 2] (fn a (array/reduce (array/range 0 @n) (default (array/nth @p @a) 0) (fn m i (math/max @m (default (array/nth @p (+ (* 3 @i) @a)) 0))))))))
+                        (let ((outs : [GbOut] [{ bufferView: 0, componentType: 5126, count: @n, type: "VEC3", min: @low, max: @high }, { bufferView: 1, componentType: 5126, count: @n, type: "VEC3" }, { bufferView: 2, componentType: 5126, count: @n, type: "VEC2" }])
+                              (indices : [GbIndices] (array/map (array/range 0 (array/len @counts)) (fn g { bufferView: 3, byteOffset: (* 4 (array/sum (array/slice @counts 0 @g))), componentType: 5125, count: (default (array/nth @counts @g) 0), type: "SCALAR" })))
+                              (surfaces : [GbSurface] (array/map (array/range 0 (array/len @counts)) (fn g { attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, indices: (+ 3 @g), material: @g })))
+                              (materials : [GbMaterial] (array/map (array/range 0 (array/len @pics)) (fn g { pbrMetallicRoughness: { baseColorFactor: @entity.color, metallicFactor: @entity.metallic, roughnessFactor: @entity.roughness, baseColorTexture: { index: (* 3 @g) }, metallicRoughnessTexture: { index: (+ 2 (* 3 @g)) } }, normalTexture: { index: (+ 1 (* 3 @g)) }, occlusionTexture: { index: (+ 2 (* 3 @g)) } })))
+                              (images : [GbImage] (array/flatten (array/map (array/range 0 (array/len @pics)) (fn g
+                                (let ((q : GbPictures (default (array/nth @pics @g) @empty)))
+                                  [{ bufferView: (+ 4 (* 3 @g)), mimeType: @q.colourMime }, { bufferView: (+ 5 (* 3 @g)), mimeType: @q.normalMime }, { bufferView: (+ 6 (* 3 @g)), mimeType: @q.surfaceMime }]))))))
+                          (let ((json (bytes/from-string (json/stringify {
+                                  asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+                                  meshes: [{ primitives: @surfaces }], materials: @materials,
+                                  textures: (array/map (array/range 0 (array/len @images)) (fn i { source: @i, sampler: 0 })),
+                                  samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }],
+                                  images: @images,
+                                  accessors: (array/concat @outs @indices),
+                                  bufferViews: (array/map (array/range 0 (array/len @blobs)) (fn i { buffer: 0, byteOffset: (default (array/nth @starts @i) 0), byteLength: (bytes/length (default (array/nth @blobs @i) @none)) })),
+                                  buffers: [{ byteLength: (bytes/length @bin) }] }))))
+                            (let ((pad (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4)))
+                              (let ((jlen (+ (bytes/length @json) @pad)) (blen (bytes/length @bin)))
+                                (emit GLTF_BOXED { tag: @entity.tag, triangles: (math/floor (default (/ @n 3) 0)), data: (bytes/concat [
+                                  (bytes/concat (array/map [1179937895, 2, (+ 28 @jlen @blen), @jlen, 1313821514] (fn w (default (bytes/write-uint @w 4 "le") @none)))),
+                                  @json, (bytes/from-string (str/slice "   " 0 @pad)),
+                                  (bytes/concat (array/map [@blen, 5130562] (fn w (default (bytes/write-uint @w 4 "le") @none)))),
+                                  @bin]) })))))))))))))
+    }
+
+    emits {
+      GLTF_BOX_DECODE -> external { tag : string!, data : bytes! }
+      GLTF_BOX_ENCODE -> external { tag : string!, values : [number]! }
+      GLTF_BOXED -> external { tag : string!, data : bytes!, triangles : number! }
+      GLTF_BOX_FAILED -> external { tag : string!, message : string! }
+      GB_READ -> internal { }
+    }
+
+    listens {
+      GLTF_BOX { tag : string!, data : bytes!, tile : number!, color : [number]!, metallic : number!, roughness : number!, pictures : GbPictures!, calm : GbCalm? }
+        @description "Lay the material on the model; tile in metres."
+      GLTF_BOX_DECODED { values : [number]!, tag : string! }
+        @description "The numbers of the positions."
+      GLTF_BOX_ENCODED { bits : [number]!, rounded : [number]!, tag : string! }
+        @description "The coordinates as 32-bit patterns."
+    }
+  }
+
+  page boot as GltfBoxPage -> GltfBox
+}
