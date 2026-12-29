@@ -1,0 +1,326 @@
+app std-mesh-opening [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-opening — paints a ball that sits in an opening of a surface and cleans the surface around the opening, so the surface can close over the ball without carrying the drawn ball, in .lolo with every loop on the GPU through the composed std-gpu-compute. MESH_OPENING { tag, glb, width, height, rgba, side, front, fit, grain, around, balls, tones } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0 and indices), its colour picture so far as raw 8-bit RGBA rows top to bottom, and front, a square drawing of side pixels, raw RGBA, seen from +z. fit lays a place on the model on the drawing: column = fit.column + x / fit.scale, row = fit.row - (y - fit.height) / fit.scale. grain is how many drawing pixels one step of the distances from the opening's edge is. around lists the triangles {first, count} of the surface that has the openings. Each ball, 1 to 4: triangles (its own, {first, count}), middle [x, y, z] and radius on the model, disc {at, radius} in drawing pixels (what is copied from the drawing; the disc stands level with the ball's middle, under at), outline (the opening, in drawing pixels), split (the height on the model above which the surface is above the opening), weights {point, weight} (mesh point numbers, how far each point moves when the opening closes, as a share of the way, 1 the whole way). tones: surround and tolerance (the surface's own colour and how far its hue may stray), above, below and edge (what the surface becomes above and below the opening and on its upper rim), rest (the ball outside the disc), rim (what a disc place becomes that shows the surface or a glare), shade (how much the ball is darkened, 0 to 1). The ball is painted anew; the surface within 1.9 radii in front of the ball's middle is repainted from the drawing and fades into the picture. Nothing else changes, and alpha is kept. Answers MESH_OPENED { tag, width, height, rgba } or MESH_OPENING_FAILED { tag, message }. Lengths are the model's own units."
+]
+;; @capabilities "paint a ball in an opening of a mesh, clean the texture around an opening before a surface closes over it, project a disc from a drawing onto a sphere"
+
+type MoRange = { first : number!, count : number! }
+type MoFit = { scale : number!, column : number!, row : number!, height : number! }
+type MoDisc = { at : [number]!, radius : number! }
+type MoWeight = { point : number!, weight : number! }
+type MoBall = { triangles : [MoRange]!, middle : [number]!, radius : number!, split : number!, disc : MoDisc!, outline : [[number]]!, weights : [MoWeight]! }
+type MoTones = { surround : [number]!, tolerance : number!, above : [number]!, below : [number]!, edge : [number]!, rest : [number]!, rim : [number]!, shade : number! }
+type MoAsset = { version : string! }
+type MoAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type MoBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type MoPrimitive = { attributes : Map string number, indices : number? }
+type MoMesh = { primitives : [MoPrimitive]! }
+type MoDoc = { asset : MoAsset!, accessors : [MoAccessor]?, bufferViews : [MoBufferView]?, meshes : [MoMesh]? }
+
+orbital MoOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity MoRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    width : number = 0
+    height : number = 0
+    data : bytes @description "The model's binary part, the picture, the drawing, then the numbers the program reads." = ""
+    listAt : number @description "The word of the data where the numbers start." = 0
+    sizeB : number @description "Bytes of the working buffer." = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshOpening -> @rebindable MoRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_OPENING -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.stepped false)
+        (let ((long (default (bytes/read-uint ?glb 12 4 "le") 0)))
+          (let ((d : MoDoc (default (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @long))) "") MoDoc) { asset: { version: "" } }))
+                (bin : bytes (bytes/slice ?glb (+ 28 @long) (+ 28 @long (default (bytes/read-uint ?glb (+ 20 @long) 4 "le") 0)))))
+            (let ((p : MoPrimitive (default (array/first (default (object/get (default (array/first (default @d.meshes [])) { primitives: [] }) "primitives") [])) { attributes: {} })))
+              (let ((places : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") -1), (default (object/get (default @p.attributes {}) "TEXCOORD_0") -1), (default @p.indices -1)] (fn n (if (< @n 0) -1
+                      (let ((a : MoAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (+ (default @a.byteOffset 0) (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteOffset") 0)))))))
+                    (strides : [number] (array/map [(default (object/get (default @p.attributes {}) "POSITION") 0), (default (object/get (default @p.attributes {}) "TEXCOORD_0") 0)] (fn n
+                      (let ((a : MoAccessor (default (array/nth (default @d.accessors []) @n) { componentType: 0, count: 0, type: "" })))
+                        (default (object/get (default (array/nth (default @d.bufferViews []) (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }) "byteStride") (if (= @a.type "VEC2") 8 12))))))
+                    (points : MoAccessor (default (array/nth (default @d.accessors []) (default (object/get (default @p.attributes {}) "POSITION") 0)) { componentType: 0, count: 0, type: "" }))
+                    (corners : MoAccessor (default (array/nth (default @d.accessors []) (default @p.indices 0)) { componentType: 0, count: 0, type: "" }))
+                    (pad (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4))
+                    (balls : [MoBall] ?balls))
+                (let ((tris (math/floor (default (/ @corners.count 3) 0)))
+                      (rgbaAt (+ @pad (bytes/length @bin)))
+                      (ranges : [[number]] (array/concat (array/map ?around (fn r [@r.first, @r.count, 0]))
+                        (array/flatten (array/map (array/range 0 (array/len @balls)) (fn i
+                          (array/map (default (object/get (default (array/nth @balls @i) { triangles: [], middle: [], radius: 0, split: 0, disc: { at: [], radius: 0 }, outline: [], weights: [] }) "triangles") []) (fn r [@r.first, @r.count, (+ @i 1)])))))))
+                      (weights : [MoWeight] (array/flatten (array/map @balls (fn b @b.weights)))))
+                  (let ((outlineAt (+ 42 (* 16 (array/len @balls)) (* 3 (array/len @ranges)) (* 2 (array/len @weights)))))
+                    (let ((words : [number] (array/concat
+                            [?width, ?height, @tris, (array/len @balls), @rgbaAt, (if (= @corners.componentType 5123) 2 4), @points.count,
+                              (default (array/nth @places 0) 0), (default (array/nth @places 1) 0), (default (array/nth @places 2) 0),
+                              (default (array/nth @strides 0) 0), (default (array/nth @strides 1) 0), ?side,
+                              (array/len @ranges), (array/len @weights),
+                              (+ 42 (* 16 (array/len @balls))), (+ 42 (* 16 (array/len @balls)) (* 3 (array/len @ranges)))]
+                            (array/concat (array/map [(object/get ?fit "column"), (object/get ?fit "row"), (object/get ?fit "height")] (fn v (+ 2147483648 (math/round (* 1000000 (default @v 0))))))
+                              (array/concat [(math/round (* 1000000000 (default (object/get ?fit "scale") 0))), (math/round (* 1000000 ?grain)), (math/round (* 1000000 (default (object/get ?tones "tolerance") 0))), (math/round (* 1000000 (default (object/get ?tones "shade") 0)))]
+                                (array/concat (array/map (array/flatten (array/map [(default (object/get ?tones "surround") []), (default (object/get ?tones "above") []), (default (object/get ?tones "below") []), (default (object/get ?tones "edge") []), (default (object/get ?tones "rest") []), (default (object/get ?tones "rim") [])] (fn col
+                                        (array/map [0, 1, 2] (fn c (default (array/nth @col @c) 0))))))
+                                      (fn v (math/round (* 1000 @v))))
+                                  (array/concat (array/flatten (array/map (array/range 0 (array/len @balls)) (fn i
+                                        (let ((b : MoBall (default (array/nth @balls @i) { triangles: [], middle: [], radius: 0, split: 0, disc: { at: [], radius: 0 }, outline: [], weights: [] })))
+                                          (array/concat (array/map [(default (array/nth @b.middle 0) 0), (default (array/nth @b.middle 1) 0), (default (array/nth @b.middle 2) 0), (default (object/get @b "radius") 0), (default (array/nth (default (object/get @b.disc "at") []) 0) 0), (default (array/nth (default (object/get @b.disc "at") []) 1) 0), (default (object/get @b.disc "radius") 0), (default (object/get @b "split") 0)]
+                                              (fn v (+ 2147483648 (math/round (* 1000000 @v)))))
+                                            [(+ @outlineAt (array/sum (array/map (array/slice @balls 0 @i) (fn e (* 2 (array/len @e.outline)))))), (array/len @b.outline), 0, 0, 0, 0, 0, 0])))))
+                                    (array/concat (array/flatten @ranges)
+                                      (array/concat (array/flatten (array/map @weights (fn w [@w.point, (+ 2147483648 (math/round (* 1000000 @w.weight)))])))
+                                        (array/map (array/flatten (array/flatten (array/map @balls (fn b @b.outline)))) (fn v (+ 2147483648 (math/round (* 1000000 @v))))))))))))))
+                    (do
+                      (set @entity.err
+                        (if (or (< ?width 2) (< ?height 2) (> (* ?width ?height) 4194304)) "size: a picture is 2 by 2 to 2048 by 2048 pixels"
+                        (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: the bytes are not 4 * width * height"
+                        (if (or (< ?side 16) (> ?side 2048) (!= (bytes/length ?front) (* 4 ?side ?side))) "front: a square of side pixels, 16 to 2048, 4 bytes each"
+                        (if (array/some @places (fn q (< @q 0))) "mesh: the first primitive needs POSITION, TEXCOORD_0 and indices"
+                        (if (not (or (= @corners.componentType 5123) (= @corners.componentType 5125))) "mesh: indices are 16 or 32 bits wide"
+                        (if (or (<= (default (object/get ?fit "scale") 0) 0) (> (default (object/get ?fit "scale") 0) 4) (<= ?grain 0)) "fit: scale is above 0 and at most 4, grain is above 0"
+                        (if (or (< (array/len @balls) 1) (> (array/len @balls) 4)) "balls: 1 to 4 balls"
+                        (if (array/some @balls (fn b (or (!= (array/len @b.middle) 3) (<= @b.radius 0) (!= (array/len (default (object/get @b.disc "at") [])) 2)))) "balls: a ball has a middle of 3 numbers, a radius above 0 and a disc at 2 numbers"
+                        (if (array/some @balls (fn b (or (< (array/len @b.outline) 3) (array/some @b.outline (fn q (!= (array/len @q) 2)))))) "balls: an outline has at least 3 places of 2 numbers"
+                        (if (array/some @ranges (fn r (or (< (default (array/nth @r 0) 0) 0) (< (default (array/nth @r 1) 0) 0) (> (+ (default (array/nth @r 0) 0) (default (array/nth @r 1) 0)) @tris)))) "triangles: a range reaches outside the mesh"
+                        (if (array/some @weights (fn w (or (< @w.point 0) (>= @w.point @points.count)))) "weights: a point names no point of the mesh"
+                        (if (array/some [(default (object/get ?tones "surround") []), (default (object/get ?tones "above") []), (default (object/get ?tones "below") []), (default (object/get ?tones "edge") []), (default (object/get ?tones "rest") []), (default (object/get ?tones "rim") [])] (fn col (!= (array/len @col) 3))) "tones: every colour has 3 numbers" "")))))))))))))
+                      (set @entity.listAt (default (/ (+ @rgbaAt (* 4 ?width ?height) (* 4 ?side ?side)) 4) 0))
+                      (set @entity.sizeB (* 4 (+ 16 @points.count (* ?width ?height))))
+                      (set @entity.data (if (= @entity.err "")
+                        (bytes/concat [@bin, (bytes/from-string (str/repeat " " @pad)), ?rgba, ?front,
+                          (bytes/concat (array/map @words (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))])
+                        (bytes/from-string "")))))))))))
+        (emit MO_CHECKED { })
+      MO_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_OPENING_FAILED { tag: @entity.tag, message: @entity.err })
+      MO_CHECKED -> idle
+        (emit MO_OPEN { })
+      MO_OPENED -> idle
+        (emit MO_RUN { sizeB: (math/round @entity.sizeB), a: @entity.data, b: (bytes/concat (array/map [1, @entity.listAt] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+        (set @entity.data (bytes/from-string ""))
+      MO_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MO_STEP { params: (array/map [2, 3] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MO_RESULT -> idle
+        (emit MESH_OPENED { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/slice ?data 0 (* 4 @entity.width @entity.height)) })
+        (emit MO_CLOSE { })
+      MO_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit MESH_OPENING_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MO_CLOSE { })
+    }
+
+    emits {
+      MESH_OPENED -> external { tag : string!, width : number!, height : number!, rgba : bytes! }
+        @description "The colour picture with the balls painted and the surface around the openings cleaned, raw RGBA of the same size."
+        @tier "primary"
+      MESH_OPENING_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MO_CHECKED -> internal { }
+      MO_OPEN -> internal { }
+      MO_RUN -> internal { a : bytes!, b : bytes!, sizeB : int! }
+      MO_STEP -> internal { params : [bytes]! }
+      MO_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_OPENING { tag : string!, glb : bytes!, width : number!, height : number!, rgba : bytes!, side : number!, front : bytes!, fit : MoFit!, grain : number!, around : [MoRange]!, balls : [MoBall]!, tones : MoTones! }
+        @description "Paint the balls in this model's openings and clean the surface around them."
+        @synonyms "paint a ball in a socket, clean a texture around an opening, repaint the rim of an opening"
+      Gpu.GPU_OPENED -> MO_OPENED
+      MO_OPENED { }
+      Gpu.GPU_RESULT -> MO_RESULT
+      MO_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MO_FAILED
+      MO_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh opening: word 0 of buffer b names the pass, word 1 the word of a where the numbers start
+// A: the model's binary part, the picture, the drawing, the numbers;  O: the picture
+// B: 16 words, one weight a mesh point, one claim a texel
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const REACH = 1.9;
+const FADE = 0.55;
+const WALK = 2.6;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn L(i : u32) -> u32 { return A[P(1u) + i]; }
+fn F(i : u32) -> f32 { return f32(bitcast<i32>(L(i) ^ 0x80000000u)) / 1000000.0; }
+fn nPix() -> u32 { return L(0u) * L(1u); }
+fn scale() -> f32 { return f32(L(20u)) / 1000000000.0; }
+fn grain() -> f32 { return f32(L(21u)) / 1000000.0; }
+fn tolerance() -> f32 { return f32(L(22u)) / 1000000.0; }
+fn shade() -> f32 { return f32(L(23u)) / 1000000.0; }
+fn tone(n : u32) -> vec3<f32> { let at = 24u + 3u * n; return vec3<f32>(f32(L(at)), f32(L(at + 1u)), f32(L(at + 2u))) / 1000.0; }
+fn ball(b : u32, k : u32) -> f32 { return F(42u + 16u * b + k); }
+fn middle(b : u32) -> vec3<f32> { return vec3<f32>(ball(b, 0u), ball(b, 1u), ball(b, 2u)); }
+fn f(at : u32) -> f32 { return bitcast<f32>(A[at >> 2u]); }
+fn corner(k : u32) -> u32 {
+  let at = L(9u) + k * L(5u);
+  if (L(5u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn placeOf(v : u32) -> vec3<f32> { let o = L(7u) + v * L(10u); return vec3<f32>(f(o), f(o + 4u), f(o + 8u)); }
+fn uvOf(v : u32) -> vec2<f32> { let o = L(8u) + v * L(11u); return vec2<f32>(f(o) * f32(L(0u)), f(o + 4u) * f32(L(1u))); }
+fn cross2(a : vec2<f32>, b : vec2<f32>) -> f32 { return a.x * b.y - a.y * b.x; }
+fn bytesOf(w : u32) -> vec3<f32> { return vec3<f32>(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u)); }
+
+// -1 not walked, 0 surface around, b + 1 ball b
+fn kindOf(t : u32) -> i32 {
+  var kind = -1;
+  for (var i = 0u; i < L(13u); i = i + 1u) {
+    let at = L(15u) + 3u * i;
+    if (t >= L(at) && t < L(at) + L(at + 1u)) {
+      if (L(at + 2u) > 0u) { return i32(L(at + 2u)); }
+      for (var b = 0u; b < L(3u); b = b + 1u) {
+        let m = middle(b); let r = ball(b, 3u);
+        for (var k = 0u; k < 3u; k = k + 1u) {
+          let p = placeOf(corner(3u * t + k));
+          if (length(p.xy - m.xy) < WALK * r && p.z >= m.z - r) { kind = 0; }
+        }
+      }
+    }
+  }
+  return kind;
+}
+
+fn drawingAt(x : i32, y : i32) -> vec3<f32> { return bytesOf(A[(L(4u) >> 2u) + nPix() + u32(y) * L(12u) + u32(x)]); }
+fn pick(x0 : f32, y0 : f32) -> vec3<f32> {
+  let top = f32(L(12u)) - 2.0;
+  let x = clamp(x0, 0.0, top); let y = clamp(y0, 0.0, top);
+  let p = i32(floor(x)); let q = i32(floor(y)); let u = x - f32(p); let v = y - f32(q);
+  return mix(mix(drawingAt(p, q), drawingAt(p + 1, q), u), mix(drawingAt(p, q + 1), drawingAt(p + 1, q + 1), u), v);
+}
+fn lum(c : vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.3, 0.59, 0.11)); }
+fn hue(c : vec3<f32>) -> vec2<f32> { return c.xy / (c.x + c.y + c.z + 1.0); }
+fn isSurround(c : vec3<f32>, lo : f32) -> bool {
+  let t = lum(c) / max(lum(tone(0u)), 1.0);
+  return t > lo && t < 1.45 && distance(hue(c), hue(tone(0u))) < tolerance();
+}
+// signed distance to the outline in drawing pixels, negative inside
+fn inside(b : u32, at : vec2<f32>) -> f32 {
+  let start = L(42u + 16u * b + 8u); let n = L(42u + 16u * b + 9u);
+  var inn = false; var best = 1.0e9; var j = n - 1u;
+  for (var i = 0u; i < n; i = i + 1u) {
+    let a = vec2<f32>(F(start + 2u * i), F(start + 2u * i + 1u));
+    let c = vec2<f32>(F(start + 2u * j), F(start + 2u * j + 1u));
+    if ((a.y > at.y) != (c.y > at.y)) { if (at.x < (c.x - a.x) * (at.y - a.y) / (c.y - a.y) + a.x) { inn = !inn; } }
+    let e = c - a; var len2 = dot(e, e); if (len2 == 0.0) { len2 = 1.0; }
+    let t = clamp(dot(at - a, e) / len2, 0.0, 1.0);
+    best = min(best, length(at - a - t * e));
+    j = i;
+  }
+  return select(best, -best, inn);
+}
+
+fn ballColour(b : u32, p : vec3<f32>) -> vec3<f32> {
+  let m = middle(b); let at = vec2<f32>(ball(b, 4u), ball(b, 5u)); let reach = ball(b, 6u) * scale();
+  let rel = p.xy - m.xy; let hx = (at.x - F(17u)) * scale() - m.x; let r = length(rel - vec2<f32>(hx, 0.0));
+  var q = tone(4u);
+  if (r < reach) {
+    q = pick(at.x + (rel.x - hx) / scale(), at.y - rel.y / scale());
+    if ((lum(q) > 150.0 && r > reach * 0.5) || isSurround(q, 0.75)) { q = tone(5u); }
+    if (r > reach * 0.86) { q = q * 0.6; }
+  }
+  return q * shade();
+}
+struct Painted { colour : vec3<f32>, touched : bool }
+fn surfaceColour(p : vec3<f32>, moved : f32, before : vec3<f32>) -> Painted {
+  var out = Painted(before, false);
+  let at = vec2<f32>(F(17u) + p.x / scale(), F(18u) - (p.y - F(19u)) / scale());
+  for (var b = 0u; b < L(3u); b = b + 1u) {
+    let m = middle(b); let r = length(p.xy - m.xy) / ball(b, 3u);
+    if (p.z < m.z || r > REACH) { continue; }
+    let g = inside(b, at) / grain(); let up = p.y > ball(b, 7u);
+    var z = pick(at.x, at.y);
+    if (g < 0.0) { z = select(tone(2u), tone(3u), up); }
+    else if (up && moved > 0.12 && g > 7.0) { z = mix(z, tone(1u), min(0.75, (moved - 0.12) * 2.0) * clamp((g - 7.0) / 4.0, 0.0, 1.0)); }
+    else if (!up && g < 8.0) { z = mix(z, tone(2u), clamp((8.0 - g) / 5.0, 0.0, 1.0)); }
+    if (g >= 0.0 && g < 14.0 && lum(z) > lum(tone(0u)) * 1.12 && !isSurround(z, 0.6)) { z = select(tone(2u), tone(1u), up); }
+    out = Painted(mix(out.colour, z, clamp((REACH - r) / FADE, 0.0, 1.0)), true);
+  }
+  return out;
+}
+fn packed(c : vec3<f32>, alpha : u32) -> u32 {
+  let v = vec3<u32>(floor(clamp(c, vec3<f32>(0.0), vec3<f32>(255.0))));
+  return v.r | (v.g << 8u) | (v.b << 16u) | alpha;
+}
+
+// 2 claims: the triangle that holds a texel paints it, else the last one that comes close; 3 paints
+fn walk(t : u32, paint : bool) {
+  let kind = kindOf(t);
+  if (kind < 0) { return; }
+  let i = vec3<u32>(corner(3u * t), corner(3u * t + 1u), corner(3u * t + 2u));
+  let a = uvOf(i.x); let b = uvOf(i.y); let c = uvOf(i.z);
+  let area = cross2(b - a, c - a);
+  if (area == 0.0) { return; }
+  let pa = placeOf(i.x); let pb = placeOf(i.y); let pc = placeOf(i.z);
+  let size = vec2<i32>(i32(L(0u)), i32(L(1u)));
+  let lo = max(vec2<i32>(floor(min(a, min(b, c)))) - vec2<i32>(1), vec2<i32>(0));
+  let hi = min(vec2<i32>(floor(max(a, max(b, c)))) + vec2<i32>(1), size - vec2<i32>(1));
+  for (var y = lo.y; y <= hi.y; y = y + 1) {
+    for (var x = lo.x; x <= hi.x; x = x + 1) {
+      let q = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5) - a;
+      let v = cross2(q, c - a) / area; let w = cross2(b - a, q) / area; let u = 1.0 - v - w;
+      let least = min(u, min(v, w));
+      if (least < -0.35) { continue; }
+      let texel = u32(y * size.x + x);
+      let key = (t + 1u) | select(0u, 0x80000000u, least >= 0.0);
+      let slot = 16u + L(6u) + texel;
+      if (!paint) { atomicMax(&B[slot], key); continue; }
+      if (P(slot) != key) { continue; }
+      let p = pa * u + pb * v + pc * w;
+      let before = A[(L(4u) >> 2u) + texel];
+      if (kind > 0) { O[texel] = packed(ballColour(u32(kind - 1), p), before & 0xff000000u); continue; }
+      let moved = u * bitcast<f32>(P(16u + i.x)) + v * bitcast<f32>(P(16u + i.y)) + w * bitcast<f32>(P(16u + i.z));
+      let made = surfaceColour(p, moved, bytesOf(before));
+      if (made.touched) { O[texel] = packed(made.colour, before & 0xff000000u); }
+    }
+  }
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 64u; let pass_ = P(0u);
+  if (pass_ == 1u) {
+    for (var i = gid.x; i < nPix(); i = i + st) { O[i] = A[(L(4u) >> 2u) + i]; }
+    for (var i = gid.x; i < L(14u); i = i + st) { let at = L(16u) + 2u * i; atomicStore(&B[16u + L(at)], bitcast<u32>(F(at + 1u))); }
+  }
+  if (pass_ == 2u) { for (var t = gid.x; t < L(2u); t = t + st) { walk(t, false); } }
+  if (pass_ == 3u) { for (var t = gid.x; t < L(2u); t = t + st) { walk(t, true); } }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshOpening.MO_OPEN -> GPU_OPEN
+      MeshOpening.MO_RUN -> GPU_RUN
+      MeshOpening.MO_STEP -> GPU_STEP
+      MeshOpening.MO_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshOpeningPage -> MeshOpening, Gpu
+}
