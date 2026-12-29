@@ -1,0 +1,149 @@
+app std-gltf-morph [
+  version: "1.0.0",
+  description: "std-gltf-morph — adds shapes (glTF 2.0 morph targets) to a binary glTF (.glb), in .lolo. GLTF_MORPH { tag, data, shapes } takes the .glb bytes and shapes { name, moves: [{ point, by }] } (how far the points of mesh 0 primitive 0 move, in model units; a point not named stays). It asks for every float to be encoded (GLTF_MORPH_ENCODE { tag, values } answered by std-f32 as GM_ENCODED { bits, rounded, tag }). Each shape becomes one sparse POSITION target accessor with min and max; a shape with no moves is an accessor of zeros. The other primitives of mesh 0 get targets of zeros, since all primitives of a mesh carry the same number. The mesh gets weights of 0 and extras.targetNames; a scene sets the weights by name, over whatever clip the model plays. Answers GLTF_MORPHED { tag, data, shapes } or GLTF_MORPH_FAILED { tag, message }."
+]
+;; @capabilities "add morph targets and blend shapes to a .glb 3D model"
+
+type GmAsset = { version : string!, generator : string?, copyright : string? }
+type GmScene = { name : string?, nodes : [number]? }
+type GmSparsePart = { bufferView : number!, byteOffset : number?, componentType : number? }
+type GmSparse = { count : number!, indices : GmSparsePart!, values : GmSparsePart! }
+type GmAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, normalized : boolean?, count : number!, type : string!, max : [number]?, min : [number]?, sparse : GmSparse?, name : string? }
+type GmBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number?, target : number?, name : string? }
+type GmBuffer = { byteLength : number!, uri : string?, name : string? }
+type GmTexRef = { index : number!, texCoord : number?, scale : number?, strength : number? }
+type GmPbr = { baseColorFactor : [number]?, baseColorTexture : GmTexRef?, metallicFactor : number?, roughnessFactor : number?, metallicRoughnessTexture : GmTexRef? }
+type GmMaterial = { name : string?, pbrMetallicRoughness : GmPbr?, normalTexture : GmTexRef?, occlusionTexture : GmTexRef?, emissiveTexture : GmTexRef?, emissiveFactor : [number]?, alphaMode : string?, alphaCutoff : number?, doubleSided : boolean? }
+type GmImage = { name : string?, uri : string?, mimeType : string?, bufferView : number? }
+type GmTexture = { name : string?, sampler : number?, source : number? }
+type GmSampler = { magFilter : number?, minFilter : number?, wrapS : number?, wrapT : number? }
+type GmExtras = { targetNames : [string]? }
+type GmPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number?, targets : [Map string number]? }
+type GmMesh = { name : string?, primitives : [GmPrimitive]!, weights : [number]?, extras : GmExtras? }
+type GmNode = { name : string?, mesh : number?, skin : number?, camera : number?, children : [number]?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]?, weights : [number]? }
+type GmSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type GmTarget = { node : number?, path : string! }
+type GmChannel = { sampler : number!, target : GmTarget! }
+type GmAnimSampler = { input : number!, output : number!, interpolation : string? }
+type GmAnimation = { name : string?, channels : [GmChannel]!, samplers : [GmAnimSampler]! }
+type GmDoc = { asset : GmAsset!, scene : number?, scenes : [GmScene]?, nodes : [GmNode]?, meshes : [GmMesh]?, materials : [GmMaterial]?, textures : [GmTexture]?, images : [GmImage]?, samplers : [GmSampler]?, accessors : [GmAccessor]?, bufferViews : [GmBufferView]?, buffers : [GmBuffer]?, skins : [GmSkin]?, animations : [GmAnimation]?, extensionsUsed : [string]?, extensionsRequired : [string]? }
+type GmMove = { point : number!, by : [number]! }
+type GmShape = { name : string!, moves : [GmMove]! }
+
+orbital GltfMorphOrbital {
+  entity GltfMorphRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    data : bytes = ""
+    doc : GmDoc?
+    jsonLen : number = 0
+    binLen : number = 0
+    shapes : [GmShape] @description "The shapes, the moves of each ordered by point." = []
+    points : number @description "How many points primitive 0 of mesh 0 has." = 0
+    err : string = ""
+  }
+
+  trait GltfMorph -> GltfMorphRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_MORPH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.shapes (array/map ?shapes (fn s { name: @s.name, moves: (array/sort @s.moves "point") })))
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.binLen (default (bytes/read-uint ?data (+ 20 @entity.jsonLen) 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GmDoc))
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })))
+          (let ((prim (default (array/nth (default (object/get (default (array/nth (default @d.meshes []) 0) { primitives: [] }) "primitives") []) 0) { attributes: { } })))
+            (let ((pos (default (array/nth (default @d.accessors []) (default (object/get (default @prim.attributes { }) "POSITION") (array/len (default @d.accessors [])))) { componentType: 0, count: 0, type: "" })))
+              (set @entity.points (if (and (= @pos.componentType 5126) (= @pos.type "VEC3")) @pos.count 0)))))
+        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (!= (default (bytes/read-uint ?data (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.buffers [])) 1) "glb: the file does not hold exactly one buffer" (if (= @entity.points 0) "morph: mesh 0 has no float positions" (if (array/some (default (object/get (default (array/nth (default @entity.doc.meshes []) 0) { primitives: [] }) "primitives") []) (fn p (> (array/len (default @p.targets [])) 0))) "morph: mesh 0 already has shapes" (if (= (array/len ?shapes) 0) "morph: no shapes" (if (array/some ?shapes (fn s (= @s.name ""))) "morph: a shape without a name" (if (!= (array/len (array/unique (array/map ?shapes (fn s @s.name)))) (array/len ?shapes)) "morph: two shapes of one name" ""))))))))))))
+        (when (= @entity.err "")
+          (let ((bad (array/find @entity.shapes (fn s (array/some @s.moves (fn m (or (!= (array/len @m.by) 3) (or (< @m.point 0) (or (>= @m.point @entity.points) (!= (math/floor @m.point) @m.point))))))))))
+            (when (!= @bad null) (set @entity.err (str/concat "morph: shape " @bad.name " moves a point that is not there, or not by three numbers")))))
+        (when (= @entity.err "")
+          (let ((twice (array/find @entity.shapes (fn s (array/some (array/range 1 (array/len @s.moves)) (fn i (= (object/get (default (array/nth @s.moves @i) { point: -1, by: [] }) "point") (object/get (default (array/nth @s.moves (- @i 1)) { point: -2, by: [] }) "point"))))))))
+            (when (!= @twice null) (set @entity.err (str/concat "morph: shape " @twice.name " moves one point twice")))))
+        (emit GM_CHECKED { })
+      GM_CHECKED -> idle when (!= @entity.err "")
+        (emit GLTF_MORPH_FAILED { tag: @entity.tag, message: @entity.err })
+      GM_CHECKED -> idle when (= @entity.err "")
+        (emit GLTF_MORPH_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @entity.shapes (fn s (array/flatten (array/map @s.moves (fn m @m.by)))))) })
+      GM_REFUSED -> idle
+        (emit GLTF_MORPH_FAILED { tag: @entity.tag, message: (str/concat "float " ?index " is not a finite binary32: " ?reason) })
+      GM_ENCODED -> idle
+        (let ((d (default @entity.doc { asset: { version: "2.0" } }))
+              (floats (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") (bytes/from-string ""))))))
+              (places (bytes/concat (array/flatten (array/map @entity.shapes (fn s (array/map @s.moves (fn m (default (bytes/write-uint @m.point 4 "le") (bytes/from-string "")))))))))
+              (lens (array/map @entity.shapes (fn s (array/len @s.moves)))))
+          (let ((starts (array/map (array/range 0 (array/len @lens)) (fn k { moves: (array/sum (array/slice @lens 0 @k)), views: (array/count (array/slice @lens 0 @k) (fn n (> @n 0))) })))
+                (accBase (array/len (default @d.accessors [])))
+                (viewBase (array/len (default @d.bufferViews [])))
+                (mesh (default (array/nth (default @d.meshes []) 0) { primitives: [] })))
+            (let ((shapeViews (array/flatten (array/map (array/range 0 (array/len @lens)) (fn k (let ((n (default (array/nth @lens @k) 0)) (before (object/get (default (array/nth @starts @k) { moves: 0, views: 0 }) "moves" 0)))
+                    (if (= @n 0) [] (list
+                      { buffer: 0, byteOffset: (+ @entity.binLen (bytes/length @floats) (* 4 @before)), byteLength: (* 4 @n) }
+                      { buffer: 0, byteOffset: (+ @entity.binLen (* 12 @before)), byteLength: (* 12 @n) })))))))
+                  (targets (array/map (array/range 0 (array/len @lens)) (fn k (let ((n (default (array/nth @lens @k) 0)) (at (default (array/nth @starts @k) { moves: 0, views: 0 })))
+                    (let ((vals (array/slice ?rounded (* 3 @at.moves) (* 3 (+ @at.moves @n))))
+                          (view (+ @viewBase (* 2 @at.views))))
+                      (let ((axes (array/map [0, 1, 2] (fn a (array/map (array/range 0 @n) (fn i (default (array/nth @vals (+ (* 3 @i) @a)) 0)))))))
+                        (let ((low (array/map @axes (fn x (if (= @n 0) 0 (if (< @n @entity.points) (math/min 0 (default (array/min @x) 0)) (default (array/min @x) 0))))))
+                              (high (array/map @axes (fn x (if (= @n 0) 0 (if (< @n @entity.points) (math/max 0 (default (array/max @x) 0)) (default (array/max @x) 0)))))))
+                          (if (= @n 0) { componentType: 5126, count: @entity.points, type: "VEC3", min: @low, max: @high }
+                            { componentType: 5126, count: @entity.points, type: "VEC3", min: @low, max: @high, sparse: { count: @n, indices: { bufferView: @view, componentType: 5125 }, values: { bufferView: (+ @view 1) } } }))))))))
+                  (flats (array/map (array/drop @mesh.primitives 1) (fn p { componentType: 5126, type: "VEC3", min: [0, 0, 0], max: [0, 0, 0], count: (object/get (default (array/nth (default @d.accessors []) (default (object/get (default @p.attributes { }) "POSITION") (array/len (default @d.accessors [])))) { componentType: 0, count: 0, type: "" }) "count" 0) }))))
+              (let ((prims (array/map (array/range 0 (array/len @mesh.primitives)) (fn j (let ((p (default (array/nth @mesh.primitives @j) { attributes: { } })))
+                        (object/merge @p { targets: (array/map (array/range 0 (array/len @lens)) (fn k { POSITION: (if (= @j 0) (+ @accBase @k) (+ @accBase (array/len @lens) (- @j 1))) })) })))))
+                      (total (+ @entity.binLen (bytes/length @floats) (bytes/length @places)))
+                      (buffer (default (array/nth (default @d.buffers []) 0) { byteLength: 0 })))
+                  (let ((d2 (object/merge @d {
+                          meshes: (array/concat (list (object/merge @mesh { primitives: @prims, weights: (array/map @lens (fn n 0)), extras: (object/merge (default @mesh.extras { }) { targetNames: (array/map @entity.shapes (fn s @s.name)) }) })) (array/drop (default @d.meshes []) 1)),
+                          accessors: (array/concat (default @d.accessors []) (array/concat @targets @flats)),
+                          bufferViews: (array/concat (default @d.bufferViews []) @shapeViews),
+                          buffers: (list (object/merge @buffer { byteLength: @total })) })))
+                    (let ((text (bytes/from-string (json/stringify @d2))))
+                      (let ((jpad (math/mod (- 4 (math/mod (bytes/length @text) 4)) 4)) (bpad (math/mod (- 4 (math/mod @total 4)) 4)))
+                        (let ((jlen (+ (bytes/length @text) @jpad)) (blen (+ @total @bpad)))
+                          (emit GLTF_MORPHED { tag: @entity.tag, shapes: (array/len @entity.shapes), data: (bytes/concat (list
+                            (bytes/slice @entity.data 0 8)
+                            (default (bytes/write-uint (+ 28 @jlen @blen) 4 "le") (bytes/from-string ""))
+                            (default (bytes/write-uint @jlen 4 "le") (bytes/from-string ""))
+                            (bytes/slice @entity.data 16 20)
+                            @text
+                            (bytes/from-string (str/repeat " " @jpad))
+                            (default (bytes/write-uint @blen 4 "le") (bytes/from-string ""))
+                            (default (bytes/write-uint 5130562 4 "le") (bytes/from-string ""))
+                            (bytes/slice @entity.data (+ 28 @entity.jsonLen) (+ 28 @entity.jsonLen @entity.binLen))
+                            @floats
+                            @places
+                            (bytes/slice (default (bytes/write-uint 0 4 "le") (bytes/from-string "")) 0 @bpad))) })))))))))
+    }
+
+    emits {
+      GLTF_MORPH_ENCODE -> external { tag : string!, values : [number]! }
+        @description "Every float to be written, the moves of every shape in order, for std-f32 to encode."
+        @tier "primary"
+      GLTF_MORPHED -> external { tag : string!, data : bytes!, shapes : number! }
+        @description "The model with the shapes added; the count is what was added."
+        @tier "primary"
+      GLTF_MORPH_FAILED -> external { tag : string!, message : string! }
+        @description "The shapes could not be added."
+        @tier "primary"
+      GM_CHECKED -> internal { }
+    }
+
+    listens {
+      GLTF_MORPH { tag : string!, data : bytes!, shapes : [GmShape]! }
+        @description "Add these shapes to the .glb bytes."
+        @synonyms "add morph targets, add blend shapes, add shape keys to a glb"
+      GM_ENCODED { bits : [number]!, rounded : [number]!, tag : string }
+      GM_REFUSED { index : number!, reason : string!, tag : string }
+      GM_CHECKED { }
+    }
+  }
+
+  page boot as GltfMorphPage -> GltfMorph
+}
