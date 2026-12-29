@@ -1,0 +1,95 @@
+app std-mesh-stretch [
+  version: "1.0.0",
+  description: "std-mesh-stretch — bends a cloud of points so that chosen places land where they are wanted and everything between follows smoothly, in .lolo. MESH_STRETCH { tag, points, from, to, soft, share? } takes the points to bend ([x, y, z] each), the places that are known (from) and where each of them belongs (to). Every place pulls on every point by its distance (a radial spline with a linear part), so a face made of thousands of points follows a few hundred marks without a dent. soft lets the marks be missed a little, in units of the model, which calms marks that contradict each other; 0 hits them exactly. share, one number from 0 to 1 per point, holds points back: 0 stays, 1 follows fully. Marks that all lie on one line or plane are fine: across it nothing is bent. The cost grows with the third power of the marks; 100 to 250 are plenty for a head. Answers MESH_STRETCHED { tag, points }, or MESH_STRETCH_FAILED { tag, message }. It knows no body and no creature."
+]
+;; @capabilities "bend a mesh to landmarks, fit a face to a drawing, radial basis warp, thin plate spline, morph a model by marks"
+
+type StretchLeft = { rows : [[number]]!, left : [[number]]! }
+
+orbital MeshStretchOrbital {
+  entity MeshStretchRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] = []
+    from : [[number]] = []
+    share : [number] = []
+    rows : [[number]] @description "The equations: one per mark and four for the linear part, the three wanted shifts at the end of each." = []
+    pull : [[number]] @description "What each mark and the linear part add, per axis." = []
+    err : string = ""
+  }
+
+  trait MeshStretch -> @rebindable MeshStretchRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_STRETCH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.from ?from)
+        (set @entity.share (default ?share []))
+        (set @entity.err (if (= (array/len ?from) 0) "stretch: no marks" (if (!= (array/len ?from) (array/len ?to)) "stretch: from and to differ in length" (if (< ?soft 0) "stretch: soft is below 0" (if (and (> (array/len (default ?share [])) 0) (!= (array/len (default ?share [])) (array/len ?points))) "stretch: share needs one number per point" (if (array/some (array/concat ?points (array/concat ?from ?to)) (fn p (!= (array/len @p) 3))) "stretch: a point is three numbers" ""))))))
+        (set @entity.rows (if (!= @entity.err "") [] (let ((n (array/len ?from)))
+          (array/concat
+            (array/map ?from (fn (p i) (let ((x (default (array/nth @p 0) 0)) (y (default (array/nth @p 1) 0)) (z (default (array/nth @p 2) 0)) (q : [number] (default (array/nth ?to @i) [0, 0, 0])))
+              (array/concat (array/map ?from (fn (o j) (if (= @i @j) (- 0 ?soft)
+                (let ((a (- @x (default (array/nth @o 0) 0))) (b (- @y (default (array/nth @o 1) 0))) (c (- @z (default (array/nth @o 2) 0)))) (math/sqrt (+ (* @a @a) (+ (* @b @b) (* @c @c))))))))
+                [1, @x, @y, @z, (- (default (array/nth @q 0) 0) @x), (- (default (array/nth @q 1) 0) @y), (- (default (array/nth @q 2) 0) @z)]))))
+            (array/map [0, 1, 2, 3] (fn a (array/concat (array/map ?from (fn p (if (= @a 0) 1 (default (array/nth @p (- @a 1)) 0)))) [0, 0, 0, 0, 0, 0, 0])))))))
+        (emit STRETCH_SET { })
+      STRETCH_SET -> idle when (!= @entity.err "")
+        (emit MESH_STRETCH_FAILED { tag: @entity.tag, message: @entity.err })
+      STRETCH_SET -> idle
+        ;; each round takes the row that is largest in the first column, clears that column in the others and drops it
+        (let ((done : StretchLeft (array/reduce (array/range 0 (array/len @entity.rows)) { rows: [], left: @entity.rows } (fn (at step)
+          (let ((heads : [number] (array/map @at.left (fn r (math/abs (default (array/first @r) 0))))))
+            (let ((most (default (array/max @heads) 0)))
+              (let ((k (array/findIndex @heads (fn h (= @h @most)))))
+                (let ((top : [number] (default (array/nth @at.left @k) [])))
+                  (let ((lead (default (array/first @top) 0)))
+                    (let ((unit : [number] (array/map (array/drop @top 1) (fn v (if (< @most 0.0000000001) 0 (default (/ @v @lead) 0))))))
+                      { rows: (array/append @at.rows @unit),
+                        left: (array/pmap (array/filter (array/map @at.left (fn (r i) (if (= @i @k) [] @r))) (fn r (> (array/len @r) 0))) (fn r
+                          (let ((f (default (array/first @r) 0)) (rest : [number] (array/drop @r 1)))
+                            (if (= @f 0) @rest (array/map @rest (fn (v i) (- @v (* @f (default (array/nth @unit @i) 0))))))))) }))))))))))
+          (set @entity.pull (array/reduce (array/reverse @done.rows) [] (fn (known r)
+            (let ((n (array/len @known)))
+              (array/prepend @known (array/map [0, 1, 2] (fn a (- (default (array/nth @r (+ @n @a)) 0)
+                (array/sum (array/map @known (fn (w j) (* (default (array/nth @r @j) 0) (default (array/nth @w @a) 0))))))))))))))
+        (set @entity.rows [])
+        (emit STRETCH_SOLVED { })
+      STRETCH_SOLVED -> idle
+        (let ((n (array/len @entity.from)) (marks : [[number]] (array/map @entity.from (fn (p i) (array/concat @p (default (array/nth @entity.pull @i) [0, 0, 0]))))))
+          (let ((flat : [[number]] (array/drop @entity.pull @n)))
+            (emit MESH_STRETCHED { tag: @entity.tag, points: (array/pmap @entity.points (fn (p i)
+              (let ((s (default (array/nth @entity.share @i) 1)) (x (default (array/nth @p 0) 0)) (y (default (array/nth @p 1) 0)) (z (default (array/nth @p 2) 0)))
+                (if (= @s 0) @p
+                  (let ((far : [number] (array/map @marks (fn m (let ((a (- @x (default (array/nth @m 0) 0))) (b (- @y (default (array/nth @m 1) 0))) (c (- @z (default (array/nth @m 2) 0)))) (math/sqrt (+ (* @a @a) (+ (* @b @b) (* @c @c)))))))))
+                    (array/map [0, 1, 2] (fn a (let ((add (+ (array/sum (array/map @marks (fn (m j) (* (default (array/nth @far @j) 0) (default (array/nth @m (+ 3 @a)) 0)))))
+                        (array/sum (array/map [1, @x, @y, @z] (fn (v j) (* @v (default (array/nth (default (array/nth @flat @j) []) @a) 0))))))))
+                      (/ (math/round (* 1000000 (+ (default (array/nth @p @a) 0) (* @s @add)))) 1000000))))))))) })))
+        (set @entity.points [])
+        (set @entity.pull [])
+        (set @entity.share [])
+    }
+
+    emits {
+      MESH_STRETCHED -> external { tag : string!, points : [[number]]! }
+        @description "The bent points, in the order they came."
+        @tier "primary"
+      MESH_STRETCH_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed."
+        @tier "primary"
+      STRETCH_SET -> internal { }
+      STRETCH_SOLVED -> internal { }
+    }
+
+    listens {
+      MESH_STRETCH { tag : string!, points : [[number]]!, from : [[number]]!, to : [[number]]!, soft : number!, share : [number]? }
+        @description "Bend these points so that the marks in from land on to."
+        @synonyms "warp a mesh, fit landmarks, radial basis deformation, bend a face to a picture"
+      STRETCH_SET { }
+      STRETCH_SOLVED { }
+    }
+  }
+}
