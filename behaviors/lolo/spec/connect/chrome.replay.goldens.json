@@ -11245,6 +11245,83 @@
       ]
     },
     {
+      "id": "key-phase-down-holds-shift",
+      "note": "a held key is pressed and answered without a release",
+      "config": {
+        "scriptDir": "node_modules/",
+        "profileDir": {
+          "anchor": "cwd",
+          "path": "profile"
+        },
+        "downloadDir": {
+          "anchor": "cwd",
+          "path": "downloads"
+        },
+        "preferencesDir": {
+          "anchor": "cwd",
+          "path": "profile/Default"
+        },
+        "preferencesFile": {
+          "anchor": "cwd",
+          "path": "profile/Default/Preferences"
+        }
+      },
+      "defaults": [],
+      "steps": [
+        {
+          "event": "PAGE_KEY",
+          "payload": {
+            "key": "k1",
+            "keyName": "ShiftLeft",
+            "phase": "down"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "t",
+            "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+            "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+            "url": "",
+            "downloadPath": "/work/downloads",
+            "browser": "Chrome/156"
+          },
+          "expect": {
+            "state": "busy",
+            "emits": [
+              {
+                "event": "CDP_COMMAND",
+                "payload": {
+                  "key": "key-down",
+                  "method": "Input.dispatchKeyEvent",
+                  "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+                  "paramsJson": "{\"type\":\"rawKeyDown\",\"key\":\"Shift\",\"code\":\"ShiftLeft\",\"windowsVirtualKeyCode\":16,\"modifiers\":0,\"text\":\"\"}"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CHROME_REPLY",
+          "payload": {
+            "key": "key-down",
+            "method": "Input.dispatchKeyEvent",
+            "frame": "{\"id\":17,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PAGE_KEY_SENT",
+                "payload": {
+                  "key": "k1"
+                }
+              }
+            ]
+          },
+          "from": "busy"
+        }
+      ]
+    },
+    {
       "id": "key-phase-up-releases-the-key",
       "note": "the release alone ends a held key",
       "config": {
