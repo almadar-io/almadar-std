@@ -13747,6 +13747,62 @@
       ]
     },
     {
+      "id": "a repo no package of --only comes from is left out",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LIST_READ",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoib3JiaXRhbC1ydXN0IiwicGFja2FnZSI6IkBhbG1hZGFyL29yYiIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoidiIsInJlZ2lzdHJ5IjoibnBtanMifSx7InJlcG8iOiJvcmJpdGFsLXJ1c3QvY3JhdGVzL29yYml0YWwtc2hlbGwtcnVzdCIsInBhY2thZ2UiOiJAYWxtYWRhci9vcmItc2hlbGwtcnVzdCIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoidiIsInJlZ2lzdHJ5IjoibnBtanMifSx7InJlcG8iOiJvcmJpdGFsLXJ1c3QvY3JhdGVzL29yYml0YWwtc2hlbGwtcnVzdCIsInBhY2thZ2UiOiJAYWxtYWRhci9vcmItZGVza3RvcCIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoiZGVza3RvcC12IiwicmVnaXN0cnkiOiJucG1qcyIsInJlbGVhc2VzV2l0aCI6IkBhbG1hZGFyL29yYi1zaGVsbC1ydXN0In1dLCJnYXRlcyI6W119"
+            }
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "leftOut": [
+                "orbital-rust"
+              ]
+            }
+          },
+          "entity": {
+            "only": [
+              "@almadar/orb-shell-rust"
+            ],
+            "root": "/w",
+            "planning": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no --only no repo is left out",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_LIST_READ",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoib3JiaXRhbC1ydXN0IiwicGFja2FnZSI6IkBhbG1hZGFyL29yYiIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoidiIsInJlZ2lzdHJ5IjoibnBtanMifSx7InJlcG8iOiJvcmJpdGFsLXJ1c3QvY3JhdGVzL29yYml0YWwtc2hlbGwtcnVzdCIsInBhY2thZ2UiOiJAYWxtYWRhci9vcmItc2hlbGwtcnVzdCIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoidiIsInJlZ2lzdHJ5IjoibnBtanMifSx7InJlcG8iOiJvcmJpdGFsLXJ1c3QvY3JhdGVzL29yYml0YWwtc2hlbGwtcnVzdCIsInBhY2thZ2UiOiJAYWxtYWRhci9vcmItZGVza3RvcCIsImZpbGUiOiJDYXJnby50b21sIiwidGFnIjoiZGVza3RvcC12IiwicmVnaXN0cnkiOiJucG1qcyIsInJlbGVhc2VzV2l0aCI6IkBhbG1hZGFyL29yYi1zaGVsbC1ydXN0In1dLCJnYXRlcyI6W119"
+            }
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "leftOut": []
+            }
+          },
+          "entity": {
+            "only": [],
+            "root": "/w",
+            "planning": true
+          }
+        }
+      ]
+    },
+    {
       "id": "--only: an entry not named is held: no bump, no build, its own version stands in the plan",
       "steps": [
         {
@@ -15635,8 +15691,8 @@
             "bump": "patch",
             "publish": true,
             "snapAt": 0,
-            "only": [
-              "@x/b"
+            "leftOut": [
+              "a"
             ]
           }
         }
@@ -20869,6 +20925,163 @@
             ],
             "entries": [],
             "gates": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "what moved in a repo the release leaves out reads as it was built",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECHECKED",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "fresh": {
+                "a/src": "old-a"
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": false,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "a/src/x.rs\tnew"
+            ],
+            "allInputs": [
+              "a/src"
+            ],
+            "entries": [],
+            "gates": [],
+            "digests": {
+              "a/src": "old-a"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "recheck": "commit",
+            "leftOut": [
+              "a"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: what moved in a released repo stops the commit",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL"
+              }
+            ],
+            "neverEmits": [
+              "REL_SHIP_NEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "check": false,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "a/src/x.rs\tnew",
+              "b/y.rs\tnew"
+            ],
+            "allInputs": [
+              "a/src",
+              "b"
+            ],
+            "entries": [],
+            "gates": [],
+            "digests": {
+              "a/src": "old-a",
+              "b": "old-b"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "recheck": "commit",
+            "leftOut": [
+              "a"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a resumed release goes on when only a left-out repo moved",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "drift": []
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": false,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "a/src/x.rs\tnew"
+            ],
+            "allInputs": [
+              "a/src"
+            ],
+            "entries": [],
+            "gates": [],
+            "digests": {
+              "a/src": "old-a",
+              "b": "old-b"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": [],
+              "ship": {
+                "news": {},
+                "ships": [],
+                "writes": [],
+                "digests": {
+                  "a/src": "old-a"
+                },
+                "shipRegs": [],
+                "done": []
+              }
+            },
+            "recheck": "",
+            "resuming": true,
+            "leftOut": [
+              "a"
+            ]
           }
         }
       ]
