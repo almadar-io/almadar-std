@@ -16,8 +16,9 @@ if [ "$count" -eq 0 ]; then
   echo "t6 lint: no organism files found under behaviors/lolo"
   exit 2
 fi
-for f in $files; do
-  $ORB lint all "$f" --json 2>/dev/null | node -e '
+parts=$(mktemp -d)
+lint_one() {
+  $ORB lint all "$1" --json 2>/dev/null | node -e '
     const name = process.argv[1];
     let text = "";
     process.stdin.on("data", (c) => { text += c; });
@@ -25,7 +26,17 @@ for f in $files; do
       let report;
       try { report = JSON.parse(text); } catch { console.log(`${name}#UNREADABLE`); return; }
       for (const finding of report.findings ?? []) console.log(`${name}#${finding.severity}#${finding.code}#${finding.path ?? ""}`);
-    });' "$f" >> "$obs"
+    });' "$1" > "$2"
+}
+n=0
+for f in $files; do
+  n=$((n + 1))
+  while [ "$(jobs -rp | wc -l)" -ge "${GATE_JOBS:-4}" ]; do sleep 0.2; done
+  lint_one "$f" "$parts/$(printf '%06d' "$n")" &
 done
+wait
+[ "$(ls "$parts" | wc -l)" -eq "$n" ] || { echo "t6 lint: a file left no result"; exit 2; }
+cat "$parts"/* > "$obs"
+rm -r "$parts"
 echo "t6 lint: $count organisms linted"
 ratchet $G/known-failures/lint.txt "$obs"
