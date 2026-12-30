@@ -1,12 +1,12 @@
 app std-gltf-hard-rig [
   version: "1.0.0",
-  description: "std-gltf-hard-rig — builds one skinned model out of hard parts that never bend, in .lolo: a kit of pieces put together, each piece whole on one bone. GLTF_HARD_RIG { tag, bones, models, places, materials } takes bones { name, parent, at } (parent is the number of an earlier bone, -1 for the root; at is the joint in model metres, rest pose), models, binary glTF files of one mesh each whose primitives have float POSITION and NORMAL (TEXCOORD_0 or not) and named materials, places { model, bone, turn, at, scale, mirror, swap } and materials { name, color, metallic, roughness, emissive }. A place puts one model into the figure: a point p of the model becomes turn times (scale times p), turn being nine numbers column after column (the model's x, y and z axes in the figure), then with mirror on its x is negated (which makes the other side from one piece, its triangles turned over so they still face out, its normals mirrored), then plus at. Every vertex of that place gets weight 1 on its bone. swap { from, to } gives a material of the model another name, so a row can make a piece of another metal. All places are merged into one primitive per material name, with the textures of the first model that has that name (equal pictures are stored once); a materials row of that name sets color, metallic, roughness and emissive (the light the material gives off itself, black is off). It answers GLTF_HARD_RIGGED { tag, data, triangles, materials } or GLTF_HARD_RIG_FAILED { tag, message }. Numbers are read by a std-f32 (GLTF_HARD_RIG_DECODE answered as HR_DECODED) and written by one (GLTF_HARD_RIG_ENCODE answered as HR_ENCODED). METHOD: a rigid rig is one mesh in which each limb follows one bone whole, its joint the pivot (https://create.roblox.com/docs/art/modeling/rig-a-simple-mesh ; glTF 2.0 skins, JOINTS_0 and WEIGHTS_0, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#skins); parts of one material are one draw call."
+  description: "std-gltf-hard-rig — builds one skinned model out of hard parts that never bend, in .lolo: a kit of pieces put together, each piece whole on one bone. A place may carry factor, four numbers multiplied into the colour factor of the piece's own materials (a material the call restyles by name keeps the given colour). GLTF_HARD_RIG { tag, bones, models, places, materials } takes bones { name, parent, at } (parent is the number of an earlier bone, -1 for the root; at is the joint in model metres, rest pose), models, binary glTF files of one mesh each whose primitives have float POSITION and NORMAL (TEXCOORD_0 or not) and named materials, places { model, bone, turn, at, scale, mirror, swap } and materials { name, color, metallic, roughness, emissive }. A place puts one model into the figure: a point p of the model becomes turn times (scale times p), turn being nine numbers column after column (the model's x, y and z axes in the figure), then with mirror on its x is negated (which makes the other side from one piece, its triangles turned over so they still face out, its normals mirrored), then plus at. Every vertex of that place gets weight 1 on its bone. swap { from, to } gives a material of the model another name, so a row can make a piece of another metal. All places are merged into one primitive per material name, with the textures of the first model that has that name (equal pictures are stored once); a materials row of that name sets color, metallic, roughness and emissive (the light the material gives off itself, black is off). It answers GLTF_HARD_RIGGED { tag, data, triangles, materials } or GLTF_HARD_RIG_FAILED { tag, message }. Numbers are read by a std-f32 (GLTF_HARD_RIG_DECODE answered as HR_DECODED) and written by one (GLTF_HARD_RIG_ENCODE answered as HR_ENCODED). METHOD: a rigid rig is one mesh in which each limb follows one bone whole, its joint the pivot (https://create.roblox.com/docs/art/modeling/rig-a-simple-mesh ; glTF 2.0 skins, JOINTS_0 and WEIGHTS_0, https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#skins); parts of one material are one draw call."
 ]
 ;; @capabilities "assemble a figure from kit pieces, mirrored left and right, rigid skinning one part one bone, hard surface rig, robot skeleton, merge parts by material"
 
 type HrBone = { name : string!, parent : number!, at : [number]! }
 type HrSwap = { from : string!, to : string! }
-type HrPlace = { model : number!, bone : number!, turn : [number]!, at : [number]!, scale : number!, mirror : boolean!, swap : [HrSwap]! }
+type HrPlace = { model : number!, bone : number!, turn : [number]!, at : [number]!, scale : number!, mirror : boolean!, swap : [HrSwap]!, factor : [number]? }
 type HrTone = { name : string!, color : [number]!, metallic : number!, roughness : number!, emissive : [number]! }
 type HrAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
 type HrView = { byteOffset : number?, byteLength : number! }
@@ -27,7 +27,7 @@ type HrNode = { name : string!, translation : [number]?, children : [number]?, m
 type HrOut = { bufferView : number!, componentType : number!, count : number!, type : string!, normalized : boolean?, min : [number]?, max : [number]? }
 type HrAttributes = { POSITION : number!, NORMAL : number!, TEXCOORD_0 : number!, JOINTS_0 : number!, WEIGHTS_0 : number! }
 type HrSurface = { attributes : HrAttributes!, indices : number!, material : number! }
-type HrGroup = { name : string!, model : number!, count : number!, positions : [number]!, normals : [number]!, uvs : bytes!, joints : bytes!, weights : bytes!, order : [number]! }
+type HrGroup = { name : string!, model : number!, factor : [number]!, count : number!, positions : [number]!, normals : [number]!, uvs : bytes!, joints : bytes!, weights : bytes!, order : [number]! }
 
 orbital GltfHardRigOrbital {
   entity GltfHardRigRun [runtime] {
@@ -113,7 +113,7 @@ orbital GltfHardRigOrbital {
                       (let ((look : HrLook (default (array/find @entity.looks (fn l (and (= @l.name @shown) (= @l.model @p.model)))) { name: "", material: {}, model: 0 })))
                         (let ((m : HrMaterial @look.material))
                           (let ((pbr : HrPbr (default @m.pbrMetallicRoughness {})))
-                            { place: @q, piece: @p, name: @shown, key: (if (= (default @pbr.baseColorTexture.index -1) -1) @shown (str/concat @shown "#" (default (array/nth @p.pictures (default @pbr.baseColorTexture.index 0)) -1))) }))))))))))))
+                            { place: @q, piece: @p, name: @shown, key: (str/concat (if (= (default @pbr.baseColorTexture.index -1) -1) @shown (str/concat @shown "#" (default (array/nth @p.pictures (default @pbr.baseColorTexture.index 0)) -1))) "*" (str/join (array/map (default @q.factor []) (fn f (str/concat "" @f))) ",")) }))))))))))))
             (let ((names : [string] (array/unique (array/map @named (fn n @n.key)))))
               (let ((groups : [HrGroup] (array/map @names (fn name
                       (let ((mine (array/filter @named (fn n (= @n.key @name)))))
@@ -139,7 +139,7 @@ orbital GltfHardRigOrbital {
                                         uvs: @p.uvs, count: @p.count, bone: @q.bone,
                                         order: (if @q.mirror (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @p.order) 3) 0))) (fn f [(default (array/nth @p.order (* 3 @f)) 0), (default (array/nth @p.order (+ (* 3 @f) 2)) 0), (default (array/nth @p.order (+ (* 3 @f) 1)) 0)]))) @p.order) })))))))))
                           (let ((bases : [number] (array/map (array/range 0 (array/len @cuts)) (fn i (array/sum (array/map (array/slice @cuts 0 @i) (fn c @c.count)))))))
-                            { name: (default (object/get (default (array/first @mine) { name: @name }) "name") @name), model: (default (object/get (default (object/get (default (array/first @mine) {}) "piece") {}) "model") 0), count: (array/sum (array/map @cuts (fn c @c.count))),
+                            { name: (default (object/get (default (array/first @mine) { name: @name }) "name") @name), factor: (default (object/get (default (object/get (default (array/first @mine) {}) "place") {}) "factor") []), model: (default (object/get (default (object/get (default (array/first @mine) {}) "piece") {}) "model") 0), count: (array/sum (array/map @cuts (fn c @c.count))),
                               positions: (array/flatten (array/map @cuts (fn c @c.positions))),
                               normals: (array/flatten (array/map @cuts (fn c @c.normals))),
                               uvs: (bytes/concat (array/map @cuts (fn c @c.uvs))),
@@ -154,7 +154,7 @@ orbital GltfHardRigOrbital {
       HR_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (zeros : bytes (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))
               (groups : [HrGroup] @entity.groups) (bones : [HrBone] @entity.bones) (bits : [number] ?bits) (round : [number] ?rounded)
-              (noG : HrGroup { name: "", model: 0, count: 0, positions: [], normals: [], uvs: (bytes/from-string ""), joints: (bytes/from-string ""), weights: (bytes/from-string ""), order: [] }))
+              (noG : HrGroup { name: "", model: 0, factor: [], count: 0, positions: [], normals: [], uvs: (bytes/from-string ""), joints: (bytes/from-string ""), weights: (bytes/from-string ""), order: [] }))
           (let ((word : [bytes] (array/map @bits (fn w (default (bytes/write-uint @w 4 "le") @none))))
                 (starts : [number] (array/map (array/range 0 (array/len @groups)) (fn i (array/sum (array/map (array/slice @groups 0 @i) (fn g (* 6 @g.count))))))))
             (let ((mstart : number (array/sum (array/map @groups (fn g (* 6 @g.count))))))
@@ -190,7 +190,7 @@ orbital GltfHardRigOrbital {
                                 (object/merge
                                   { name: @g.name,
                                     pbrMetallicRoughness: (object/merge
-                                      { baseColorFactor: (if @toned @tone.color (default @pbr.baseColorFactor [1, 1, 1, 1])), metallicFactor: (if @toned @tone.metallic (default @pbr.metallicFactor 1)), roughnessFactor: (if @toned @tone.roughness (default @pbr.roughnessFactor 1)) }
+                                      { baseColorFactor: (if @toned @tone.color (let ((own : [number] (default @pbr.baseColorFactor [1, 1, 1, 1]))) (array/map [0, 1, 2, 3] (fn c (* (default (array/nth @own @c) 1) (default (array/nth @g.factor @c) 1)))))), metallicFactor: (if @toned @tone.metallic (default @pbr.metallicFactor 1)), roughnessFactor: (if @toned @tone.roughness (default @pbr.roughnessFactor 1)) }
                                       (if (= (default @pbr.baseColorTexture.index -1) -1) {} { baseColorTexture: { index: (default (array/nth @pics (default @pbr.baseColorTexture.index 0)) 0) }, metallicRoughnessTexture: { index: (default (array/nth @pics (default @pbr.metallicRoughnessTexture.index 0)) 0) } })) }
                                   (object/merge
                                     (if (= (default @m.normalTexture.index -1) -1) {} { normalTexture: { index: (default (array/nth @pics (default @m.normalTexture.index 0)) 0) }, occlusionTexture: { index: (default (array/nth @pics (default @m.occlusionTexture.index 0)) 0) } })
