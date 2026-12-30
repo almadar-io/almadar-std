@@ -14,7 +14,7 @@ type HrPrim = { attributes : Map string number, indices : number?, material : nu
 type HrMesh = { primitives : [HrPrim]! }
 type HrTexRef = { index : number! }
 type HrPbr = { baseColorFactor : [number]?, metallicFactor : number?, roughnessFactor : number?, baseColorTexture : HrTexRef?, metallicRoughnessTexture : HrTexRef? }
-type HrMaterial = { name : string?, pbrMetallicRoughness : HrPbr?, normalTexture : HrTexRef?, occlusionTexture : HrTexRef?, emissiveFactor : [number]? }
+type HrMaterial = { name : string?, pbrMetallicRoughness : HrPbr?, normalTexture : HrTexRef?, occlusionTexture : HrTexRef?, emissiveFactor : [number]?, doubleSided : boolean? }
 type HrImage = { bufferView : number!, mimeType : string! }
 type HrTexture = { source : number! }
 type HrDoc = { accessors : [HrAccessor]?, bufferViews : [HrView]?, meshes : [HrMesh]?, materials : [HrMaterial]?, images : [HrImage]?, textures : [HrTexture]? }
@@ -194,7 +194,8 @@ orbital GltfHardRigOrbital {
                                       (if (= (default @pbr.baseColorTexture.index -1) -1) {} { baseColorTexture: { index: (default (array/nth @pics (default @pbr.baseColorTexture.index 0)) 0) }, metallicRoughnessTexture: { index: (default (array/nth @pics (default @pbr.metallicRoughnessTexture.index 0)) 0) } })) }
                                   (object/merge
                                     (if (= (default @m.normalTexture.index -1) -1) {} { normalTexture: { index: (default (array/nth @pics (default @m.normalTexture.index 0)) 0) }, occlusionTexture: { index: (default (array/nth @pics (default @m.occlusionTexture.index 0)) 0) } })
-                                    (if @toned { emissiveFactor: @tone.emissive } {})))))))))
+                                    (object/merge (if @toned { emissiveFactor: @tone.emissive } {})
+                                      (if (= @m.doubleSided null) {} { doubleSided: (default @m.doubleSided false) }))))))))))
                         (nodes : [HrNode] (array/concat [{ name: "body", mesh: 0, skin: 0 }] (array/map (array/range 0 (array/len @bones)) (fn i
                           (let ((b : HrBone (default (array/nth @bones @i) { name: "", parent: -1, at: [0, 0, 0] })))
                             (let ((p : HrBone (default (array/nth @bones (if (< @b.parent 0) (array/len @bones) @b.parent)) { name: "", parent: -1, at: [0, 0, 0] }))
