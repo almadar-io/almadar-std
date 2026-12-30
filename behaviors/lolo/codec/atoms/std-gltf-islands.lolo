@@ -1,6 +1,6 @@
 app std-gltf-islands [
   version: "1.0.0",
-  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bone the skin does not have, a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. GLTF_CUT_ROUNDS { tag, data, rounds, keep } cuts round pieces such as the wheels of a car out of one closed mesh: a round is a middle x y z, an axis nx ny nz of length 1, a radius and the span from..to along the axis, in mesh coordinates; without keep every triangle that reaches into a round goes, with keep only the triangles wholly inside one stay, so the ragged seam belongs to neither. GLTF_FILL_ROUNDS { tag, data, rounds } closes narrow holes instead: every point that lies in a round is laid on its middle, so the skin around the hole meets there; the middle is encoded through GLTF_ISLANDS_ENCODE { tag, values }, answered by a std-f32 as GLTF_ISLANDS_ENCODED, and dropped then counts the triangles laid together whole. GLTF_DROP_BONE { tag, data, bone, beyond } drops instead, in the same way and with the same answers, every triangle whose three vertices all have the named bone of skin 0 as their greatest weight (JOINTS_0 and WEIGHTS_0; the first of equal weights counts); a triangle shared with another bone stays. beyond is an optional plane [x, y, z, d] in mesh coordinates: every triangle whose vertices all satisfy x px + y py + z pz > d goes too, whichever bone holds it, so a collar can stay while the chin and neck above it go. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps the largest connected component by triangle count plus every other component of at least `keepShare` times its triangles, so a foot, a hand or a head modelled as its own closed piece stays and stray specks go. Every triangle outside the kept ones is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bone the skin does not have, a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. GLTF_CUT_ROUNDS { tag, data, rounds, keep } cuts round pieces such as the wheels of a car out of one closed mesh: a round is a middle x y z, an axis nx ny nz of length 1, a radius and the span from..to along the axis, in mesh coordinates; without keep every triangle that reaches into a round goes, with keep only the triangles wholly inside one stay, so the ragged seam belongs to neither. GLTF_CUT_PLANES { tag, data, planes, rim } cuts on half-spaces instead and splits what crosses them (Sutherland-Hodgman clipping in the triangle's own barycentric weights, so every attribute is interpolated alike; the new vertex values are encoded through GLTF_ISLANDS_ENCODE), the border straight and, with rim, folded inward. GLTF_FILL_ROUNDS { tag, data, rounds } closes narrow holes instead: every point that lies in a round is laid on its middle, so the skin around the hole meets there; the middle is encoded through GLTF_ISLANDS_ENCODE { tag, values }, answered by a std-f32 as GLTF_ISLANDS_ENCODED, and dropped then counts the triangles laid together whole. GLTF_DROP_BONE { tag, data, bone, beyond } drops instead, in the same way and with the same answers, every triangle whose three vertices all have the named bone of skin 0 as their greatest weight (JOINTS_0 and WEIGHTS_0; the first of equal weights counts); a triangle shared with another bone stays. beyond is an optional plane [x, y, z, d] in mesh coordinates: every triangle whose vertices all satisfy x px + y py + z pz > d goes too, whichever bone holds it, so a collar can stay while the chin and neck above it go. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
 ]
 ;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the body and its larger separate pieces"
 
@@ -15,6 +15,10 @@ type GiField = { base : number!, stride : number!, width : number! }
 type GiKey = { k : number! }
 type GiRound = { x : number!, y : number!, z : number!, nx : number!, ny : number!, nz : number!, radius : number!, from : number!, to : number! }
 type GiKeyed = { v : number!, k : string! }
+type GiPlane = { nx : number!, ny : number!, nz : number!, d : number! }
+type GiEdge = { a : number!, b : number! }
+type GiClip = { t : number!, pts : [[number]]!, news : [[number]]!, faces : [number]! }
+type GiAttr = { name : string!, at : number!, width : number!, stride : number! }
 
 orbital GiOrbital {
   entity GiRun [runtime] {
@@ -59,6 +63,11 @@ orbital GiOrbital {
     keep : [number] = []
     kept : number = 0
     err : string = ""
+    planes : [GiPlane] @description "The half-spaces to cut on; empty when something else is asked." = []
+    rim : number @description "How far the cut border is folded inward, in mesh units; 0 for none." = 0
+    clips : [GiClip] = []
+    attrs : [GiAttr] = []
+    fresh : [number] @description "The values of the new vertices, attribute after attribute, vertex after vertex." = []
     rgba : bytes @description "The colour picture a tone cut reads." = ""
     pictureSide : int @description "Its width and height; 0 when no tone cut is asked." = 0
     warm : number = 0
@@ -74,6 +83,7 @@ orbital GiOrbital {
       GLTF_ISLANDS -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.planes [])
         (set @entity.bone "")
         (set @entity.rounds [])
         (set @entity.fill false)
@@ -82,6 +92,7 @@ orbital GiOrbital {
       GLTF_DROP_BONE -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.planes [])
         (set @entity.bone ?bone)
         (set @entity.rounds [])
         (set @entity.fill false)
@@ -94,17 +105,31 @@ orbital GiOrbital {
       GLTF_CUT_ROUNDS -> idle when (>= (array/len ?rounds) 1)
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.planes [])
         (set @entity.bone "")
         (set @entity.rounds ?rounds)
         (set @entity.inside ?keep)
         (set @entity.fill false)
         (set @entity.pictureSide 0)
         (emit GI_OPEN { })
+      GLTF_CUT_PLANES -> idle when (< (array/len ?planes) 1)
+        (emit GLTF_ISLANDS_FAILED { tag: ?tag, message: "no plane to cut on" })
+      GLTF_CUT_PLANES -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.bone "")
+        (set @entity.rounds [])
+        (set @entity.fill false)
+        (set @entity.pictureSide 0)
+        (set @entity.planes ?planes)
+        (set @entity.rim (default ?rim 0))
+        (emit GI_OPEN { })
       GLTF_FILL_ROUNDS -> idle when (< (array/len ?rounds) 1)
         (emit GLTF_ISLANDS_FAILED { tag: ?tag, message: "no round to fill" })
       GLTF_FILL_ROUNDS -> idle when (>= (array/len ?rounds) 1)
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.planes [])
         (set @entity.bone "")
         (set @entity.rounds ?rounds)
         (set @entity.fill true)
@@ -115,6 +140,7 @@ orbital GiOrbital {
       GLTF_CUT_TONE -> idle
         (set @entity.tag ?tag)
         (set @entity.data ?data)
+        (set @entity.planes [])
         (set @entity.bone "")
         (set @entity.rounds [])
         (set @entity.fill false)
@@ -198,6 +224,94 @@ orbital GiOrbital {
                 (set @entity.kept (array/count @entity.tl (fn x (= @x 0))))
                 (set @entity.rgba (bytes/from-string ""))
                 (emit GI_RESOLVED { }))))))
+      GI_READ -> idle when (and (= @entity.err "") (> (array/len @entity.planes) 0))
+        (let ((accs : [GiAccessor] (default @entity.doc.accessors [])) (views : [GiBufferView] (default @entity.doc.bufferViews [])))
+          (set @entity.attrs (array/map (object/keys (default @entity.prim.attributes {})) (fn name
+            (let ((a : GiAccessor (default (array/nth @accs (default (object/get (default @entity.prim.attributes {}) @name) 0)) { componentType: 0, count: 0, type: "" })))
+              (let ((v : GiBufferView (default (array/nth @views (default @a.bufferView 0)) { buffer: 0, byteLength: 0 }))
+                    (width (if (!= @a.componentType 5126) 0 (if (= @a.type "VEC2") 2 (if (= @a.type "VEC3") 3 (if (= @a.type "VEC4") 4 0))))))
+                { name: @name, at: (+ @entity.binStart (default @v.byteOffset 0) (default @a.byteOffset 0)), width: @width, stride: (default @v.byteStride (* 4 @width)) }))))))
+        (emit GI_CUT { })
+      GI_CUT -> idle when (array/some @entity.attrs (fn a (= @a.width 0)))
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: "a plane cut needs every attribute as float32 VEC2, VEC3 or VEC4" })
+      GI_CUT -> idle
+        (let ((planes : [GiPlane] @entity.planes) (pq : [number] @entity.pq) (idx : [number] @entity.idx) (rim : number @entity.rim))
+          (let ((dist : [[number]] (array/map @planes (fn p (array/map (array/range 0 @entity.vertCount) (fn v
+                  (- (/ (+ (* @p.nx (default (array/nth @pq (* 3 @v)) 0)) (* @p.ny (default (array/nth @pq (+ 1 (* 3 @v))) 0)) (* @p.nz (default (array/nth @pq (+ 2 (* 3 @v))) 0))) 100000) @p.d)))))))
+            (let ((side : [number] (array/map (array/range 0 @entity.triCount) (fn t
+                    (let ((a (default (array/nth @idx (* 3 @t)) 0)) (b (default (array/nth @idx (+ 1 (* 3 @t))) 0)) (c (default (array/nth @idx (+ 2 (* 3 @t))) 0)))
+                      (array/reduce @dist 0 (fn (acc row)
+                        (let ((da (default (array/nth @row @a) 0)) (db (default (array/nth @row @b) 0)) (dc (default (array/nth @row @c) 0)))
+                          (if (= @acc 2) 2
+                            (if (and (> @da 0.000001) (> @db 0.000001) (> @dc 0.000001)) 2
+                              (if (or (> @da 0.000001) (> @db 0.000001) (> @dc 0.000001)) 1 @acc)))))))))))
+              (do
+                (set @entity.tl @side)
+                (set @entity.clips (array/map (array/filter (array/range 0 @entity.triCount) (fn t (= (default (array/nth @side @t) 0) 1))) (fn t
+                  (let ((corner : [number] (array/map [0, 1, 2] (fn k (default (array/nth @idx (+ (* 3 @t) @k)) 0)))))
+                    (let ((at : [[number]] (array/map @dist (fn row (array/map @corner (fn i (default (array/nth @row @i) 0)))))))
+                      (let ((pts : [[number]] (array/reduce @at [[1, 0, 0], [0, 1, 0], [0, 0, 1]] (fn (poly d)
+                              (array/flatten (array/map (array/range 0 (array/len @poly)) (fn i
+                                (let ((p : [number] (default (array/nth @poly @i) [1, 0, 0])) (q : [number] (default (array/nth @poly (default (math/mod (+ @i 1) (array/len @poly)) 0)) [1, 0, 0])))
+                                  (let ((dp (+ (* (default (array/nth @p 0) 0) (default (array/nth @d 0) 0)) (* (default (array/nth @p 1) 0) (default (array/nth @d 1) 0)) (* (default (array/nth @p 2) 0) (default (array/nth @d 2) 0))))
+                                        (dq (+ (* (default (array/nth @q 0) 0) (default (array/nth @d 0) 0)) (* (default (array/nth @q 1) 0) (default (array/nth @d 1) 0)) (* (default (array/nth @q 2) 0) (default (array/nth @d 2) 0)))))
+                                    (array/concat (if (<= @dp 0.000001) [@p] [])
+                                      (if (or (and (< @dp -0.000001) (> @dq 0.000001)) (and (> @dp 0.000001) (< @dq -0.000001)))
+                                        (let ((u (default (/ @dp (- @dp @dq)) 0)))
+                                          [(array/map [0, 1, 2] (fn k (+ (default (array/nth @p @k) 0) (* @u (- (default (array/nth @q @k) 0) (default (array/nth @p @k) 0))))))])
+                                        [])))))))))))
+                        (if (< (array/len @pts) 3) { t: @t, pts: [], news: [], faces: [] }
+                          (let ((own : [number] (array/map @pts (fn w (array/findIndex [0, 1, 2] (fn k (= (default (array/nth @w @k) 0) 1)))))))
+                            (let ((made : [number] (array/filter (array/range 0 (array/len @pts)) (fn i (< (default (array/nth @own @i) -1) 0)))))
+                              (let ((code : [number] (array/map (array/range 0 (array/len @pts)) (fn i (if (>= (default (array/nth @own @i) -1) 0) (default (array/nth @own @i) 0) (- -1 (array/indexOf @made @i))))))
+                                    (border : [number] (if (<= @rim 0) [] (array/filter (array/range 0 (array/len @pts)) (fn i
+                                      (array/some @at (fn d
+                                        (let ((p : [number] (default (array/nth @pts @i) [1, 0, 0])) (q : [number] (default (array/nth @pts (default (math/mod (+ @i 1) (array/len @pts)) 0)) [1, 0, 0])))
+                                          (and (< (math/abs (+ (* (default (array/nth @p 0) 0) (default (array/nth @d 0) 0)) (* (default (array/nth @p 1) 0) (default (array/nth @d 1) 0)) (* (default (array/nth @p 2) 0) (default (array/nth @d 2) 0)))) 0.00001)
+                                               (< (math/abs (+ (* (default (array/nth @q 0) 0) (default (array/nth @d 0) 0)) (* (default (array/nth @q 1) 0) (default (array/nth @d 1) 0)) (* (default (array/nth @q 2) 0) (default (array/nth @d 2) 0)))) 0.00001))))))))))
+                                { t: @t, pts: @pts,
+                                  news: (array/concat (array/map @made (fn i (array/append (default (array/nth @pts @i) [1, 0, 0]) 0)))
+                                    (array/flatten (array/map @border (fn i [(array/append (default (array/nth @pts @i) [1, 0, 0]) 1), (array/append (default (array/nth @pts (default (math/mod (+ @i 1) (array/len @pts)) 0)) [1, 0, 0]) 1)])))),
+                                  faces: (array/concat
+                                    (array/flatten (array/map (array/range 1 (- (array/len @pts) 1)) (fn i [(default (array/nth @code 0) 0), (default (array/nth @code @i) 0), (default (array/nth @code (+ @i 1)) 0)])))
+                                    (array/flatten (array/map (array/range 0 (array/len @border)) (fn e
+                                      (let ((i (default (array/nth @border @e) 0)))
+                                        (let ((p (default (array/nth @code @i) 0)) (q (default (array/nth @code (default (math/mod (+ @i 1) (array/len @pts)) 0)) 0))
+                                              (sp (- -1 (+ (array/len @made) (* 2 @e)))) (sq (- -1 (+ (array/len @made) (* 2 @e) 1))))
+                                          [@q, @p, @sp, @q, @sp, @sq])))))) }))))))))))
+                (emit GI_CLIPPED { })))))
+      GI_CLIPPED -> idle
+        (let ((planes : [GiPlane] @entity.planes) (idx : [number] @entity.idx) (attrs : [GiAttr] @entity.attrs) (rim : number @entity.rim))
+          (do
+            (set @entity.fresh (array/flatten (array/map @entity.clips (fn clip
+              (let ((corner : [number] (array/map [0, 1, 2] (fn k (default (array/nth @idx (+ (* 3 @clip.t) @k)) 0)))))
+                (let ((values : [[[number]]] (array/map @attrs (fn a (array/map @corner (fn i (array/map (array/range 0 @a.width) (fn k
+                        (let ((u (default (bytes/read-uint @entity.data (+ @a.at (* @i @a.stride) (* 4 @k)) 4 "le") 0)))
+                          (let ((sg (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608)))
+                            (if (= @e 0) (* (- 1 (* 2 @sg)) (* @m (math/pow 2 -149))) (* (- 1 (* 2 @sg)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))))))
+                  (array/flatten (array/map @clip.news (fn w
+                    (let ((mix : [[number]] (array/map (array/range 0 (array/len @attrs)) (fn j
+                            (let ((of : [[number]] (default (array/nth @values @j) [])))
+                              (array/map (array/range 0 (default (object/get (default (array/nth @attrs @j) { name: "", at: 0, width: 0, stride: 0 }) "width") 0)) (fn k
+                                (+ (* (default (array/nth @w 0) 0) (default (array/nth (default (array/nth @of 0) []) @k) 0))
+                                   (* (default (array/nth @w 1) 0) (default (array/nth (default (array/nth @of 1) []) @k) 0))
+                                   (* (default (array/nth @w 2) 0) (default (array/nth (default (array/nth @of 2) []) @k) 0))))))))))
+                      (let ((normal : [number] (let ((ni (array/findIndex @attrs (fn a (= @a.name "NORMAL"))))) (if (< @ni 0) [0, 0, 0] (default (array/nth @mix @ni) [0, 0, 0])))))
+                        (let ((nl (default (math/sqrt (array/sum (array/map @normal (fn v (* @v @v))))) 0)))
+                          (let ((unit : [number] (array/map @normal (fn v (if (> @nl 0) (default (/ @v @nl) 0) @v)))))
+                            (array/flatten (array/map (array/range 0 (array/len @attrs)) (fn j
+                              (let ((name (default (object/get (default (array/nth @attrs @j) { name: "", at: 0, width: 0, stride: 0 }) "name") "")) (v : [number] (default (array/nth @mix @j) [])))
+                                (if (= @name "NORMAL") @unit
+                                  (if (!= @name "POSITION") @v
+                                    (let ((flat : [number] (array/reduce @planes @v (fn (at p)
+                                            (let ((off (- (+ (* @p.nx (default (array/nth @at 0) 0)) (* @p.ny (default (array/nth @at 1) 0)) (* @p.nz (default (array/nth @at 2) 0))) @p.d)))
+                                              (if (< (math/abs @off) 0.00002) [(- (default (array/nth @at 0) 0) (* @off @p.nx)), (- (default (array/nth @at 1) 0) (* @off @p.ny)), (- (default (array/nth @at 2) 0) (* @off @p.nz))] @at))))))
+                                      (if (= (default (array/nth @w 3) 0) 1)
+                                        (array/map [0, 1, 2] (fn c (- (default (array/nth @flat @c) 0) (* @rim (default (array/nth @unit @c) 0)))))
+                                        @flat)))))))))))))))))))))
+            (emit GI_FRESHED { })))
+      GI_FRESHED -> idle
+        (emit GLTF_ISLANDS_ENCODE { tag: @entity.tag, values: @entity.fresh })
       GI_READ -> idle when (and (> (array/len @entity.rounds) 0) @entity.fill)
         (set @entity.into (array/map (array/range 0 @entity.vertCount) (fn v (let ((x (/ (default (array/nth @entity.pq (* 3 @v)) 0) 100000)) (y (/ (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) 100000)) (z (/ (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0) 100000)))
           (array/findIndex @entity.rounds (fn r (let ((dx (- @x @r.x)) (dy (- @y @r.y)) (dz (- @z @r.z)))
@@ -230,6 +344,43 @@ orbital GiOrbital {
         (set @entity.keep (let ((sizes (array/map (array/unique @entity.tl) (fn l { l: @l, n: (array/count @entity.tl (fn x (= @x @l))) })))) (let ((top (array/reduce @sizes 0 (fn acc p (math/max @acc @p.n))))) (array/map (array/filter @sizes (fn p (>= @p.n (* @top @config.keepShare)))) (fn p @p.l)))))
         (set @entity.kept (array/count @entity.tl (fn x (array/some @entity.keep (fn l (= @l @x))))))
         (emit GI_RESOLVED { })
+      GLTF_ISLANDS_ENCODED -> idle when (and (= ?tag @entity.tag) (> (array/len @entity.planes) 0))
+        (let ((attrs : [GiAttr] @entity.attrs) (clips : [GiClip] @entity.clips) (idx : [number] @entity.idx) (bits : [number] ?bits) (n @entity.vertCount))
+          (let ((starts : [number] (array/reduce @clips [0] (fn (acc c) (array/append @acc (+ (default (array/last @acc) 0) (array/len @c.news))))))
+                (offs : [number] (array/reduce @attrs [0] (fn (acc a) (array/append @acc (+ (default (array/last @acc) 0) @a.width)))))
+                (zeros (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))))
+            (let ((made : number (default (array/last @starts) 0)) (record : number (default (array/last @offs) 0))
+                  (tris : [number] (array/concat
+                    (array/flatten (array/map (array/filter (array/range 0 @entity.triCount) (fn t (= (default (array/nth @entity.tl @t) 2) 0))) (fn t [(default (array/nth @idx (* 3 @t)) 0), (default (array/nth @idx (+ 1 (* 3 @t))) 0), (default (array/nth @idx (+ 2 (* 3 @t))) 0)])))
+                    (array/flatten (array/map (array/range 0 (array/len @clips)) (fn k
+                      (let ((c : GiClip (default (array/nth @clips @k) { t: 0, pts: [], news: [], faces: [] })) (base (+ @n (default (array/nth @starts @k) 0))))
+                        (array/map @c.faces (fn f (if (>= @f 0) (default (array/nth @idx (+ (* 3 @c.t) @f)) 0) (+ @base (- -1 @f))))))))))))
+              (let ((bin : bytes (bytes/slice @entity.data @entity.binStart (+ @entity.binStart (default (bytes/read-uint @entity.data (- @entity.binStart 8) 4 "le") 0)))))
+                (let ((chunks : [bytes] (array/concat (array/map @attrs (fn (a j)
+                          (bytes/concat [(if (= @a.stride (* 4 @a.width)) (bytes/slice @entity.data @a.at (+ @a.at (* @n @a.stride)))
+                                           (bytes/concat (array/map (array/range 0 @n) (fn v (bytes/slice @entity.data (+ @a.at (* @v @a.stride)) (+ @a.at (* @v @a.stride) (* 4 @a.width)))))))
+                                         (bytes/concat (array/map (array/range 0 (* @made @a.width)) (fn i
+                                           (default (bytes/write-uint (default (array/nth @bits (+ (* (math/floor (default (/ @i @a.width) 0)) @record) (default (array/nth @offs @j) 0) (default (math/mod @i @a.width) 0))) 0) 4 "le") @zeros))))])))
+                        [(bytes/concat (array/map @tris (fn i (default (bytes/write-uint @i 4 "le") @zeros))))])))
+                  (let ((base (+ (bytes/length @bin) (math/mod (- 4 (math/mod (bytes/length @bin) 4)) 4)))
+                        (names : [string] (array/map @attrs (fn a @a.name))) (d : GiDoc (default @entity.doc { })))
+                    (let ((places : [number] (array/reduce @chunks [@base] (fn (acc c) (array/append @acc (+ (default (array/last @acc) 0) (bytes/length @c))))))
+                          (views : [GiBufferView] (default @d.bufferViews [])) (accs : [GiAccessor] (default @d.accessors [])))
+                      (let ((blen (default (array/last @places) 0))
+                            (moreViews : [GiBufferView] (array/concat @views (array/map (array/range 0 (array/len @chunks)) (fn j { buffer: 0, byteOffset: (default (array/nth @places @j) 0), byteLength: (bytes/length (default (array/nth @chunks @j) @zeros)) }))))
+                            (moreAccs : [GiAccessor] (array/map (array/range 0 (array/len @accs)) (fn i
+                              (let ((a : GiAccessor (default (array/nth @accs @i) { componentType: 0, count: 0, type: "" }))
+                                    (j (array/findIndex @names (fn name (= (default (object/get (default @entity.prim.attributes {}) @name) -1) @i)))))
+                                (if (>= @j 0) (object/merge @a { bufferView: (+ (array/len @views) @j), byteOffset: 0, count: (+ @n @made) })
+                                  (if (= @i (default @entity.prim.indices -1)) (object/merge @a { bufferView: (+ (array/len @views) (array/len @names)), byteOffset: 0, count: (array/len @tris), componentType: 5125 })
+                                    @a)))))))
+                        (let ((json (bytes/from-string (json/stringify (object/merge @d { buffers: [{ byteLength: @blen }], bufferViews: @moreViews, accessors: @moreAccs })))))
+                          (let ((jlen (+ (bytes/length @json) (math/mod (- 4 (math/mod (bytes/length @json) 4)) 4))))
+                            (emit GLTF_ISLANDS_DONE { tag: @entity.tag, kept: (math/floor (/ (array/len @tris) 3)), dropped: (array/count @entity.tl (fn x (= @x 2))),
+                              data: (bytes/concat (array/concat (array/map [1179937895, 2, (+ 28 @jlen @blen), @jlen, 1313821514] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))
+                                (array/concat [@json, (bytes/from-string (str/slice "   " 0 (- @jlen (bytes/length @json))))]
+                                  (array/concat (array/map [@blen, 5130562] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))
+                                    (array/concat [@bin, (bytes/slice @zeros 0 (- @base (bytes/length @bin)))] @chunks))))) })))))))))))
       GLTF_ISLANDS_ENCODED -> idle when (= ?tag @entity.tag)
         (let ((none : bytes (bytes/from-string "")) (end : number (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12)))
           (let ((middles : [bytes] (array/map (array/range 0 (array/len @entity.rounds)) (fn r (bytes/concat (array/map (array/range 0 3) (fn a (default (bytes/write-uint (default (array/nth ?bits (+ @a (* 3 @r))) 0) 4 "le") @none)))))))
@@ -268,7 +419,7 @@ orbital GiOrbital {
         @description "The file could not be read or its mesh is not an indexed float32 triangle mesh."
         @tier "primary"
       GLTF_ISLANDS_ENCODE -> external { tag : string!, values : [number]! }
-        @description "For a std-f32's F32_ENCODE: the middles of the rounds to fill."
+        @description "For a std-f32's F32_ENCODE: the middles of the rounds to fill, or the values of the vertices a plane cut makes."
         @tier "primary"
       GI_OPEN -> internal { }
       GI_LOAD -> internal { }
@@ -279,6 +430,9 @@ orbital GiOrbital {
       GI_ROUND -> internal { }
       GI_ROUNDED -> internal { }
       GI_RESOLVED -> internal { }
+      GI_CUT -> internal { }
+      GI_CLIPPED -> internal { }
+      GI_FRESHED -> internal { }
     }
 
     listens {
@@ -296,6 +450,14 @@ orbital GiOrbital {
       }
         @description "Cut round pieces out of mesh 0 primitive 0: without keep the model without them, with keep the pieces alone."
         @synonyms "separate the wheels of a car, take a wheel out of a model"
+      GLTF_CUT_PLANES {
+        tag : string!
+        data : bytes!
+        planes : [GiPlane]!
+        rim : number?
+      }
+        @description "Cut mesh 0 primitive 0 on half-spaces: what has nx x + ny y + nz z at most d for every plane stays. A triangle that crosses a plane is split on it, its attributes interpolated, so the new border is straight. rim above 0 folds that border inward along the normal by that many mesh units, so a plate shows thickness. Every attribute must be float32."
+        @synonyms "clip a mesh by a plane, cut a plate out of a model with a clean edge, give a cut shell thickness"
       GLTF_CUT_TONE {
         tag : string!
         data : bytes!
