@@ -663,7 +663,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
-Next code: `G-STD-950`
+- **G-STD-950** [mechanical] — The lint for lint engines takes any trait with a config knob named `rules` for an engine, so a behavior that uses that ordinary word cannot validate. Owner: almadar-std `cli/atoms/std-orb-lint-engine-rule-count.lolo` (it selects traits by the presence of `config.rules`; it should select those that listen to LINT_FOUND). Symptom (2026-12-30): a trait with `rules : [string]` holding interview advice got one ORB_LINT_RULE_COUNT_MISMATCH error per entry. Reproduce: rename `manner` to `rules` in almadar-behaviors `research/atoms/research-conversation.lolo` and run `orb-dev validate`. Workaround in use: the knob is called `manner`. Prevention: a lint golden with a `rules` knob on a trait that hears no LINT_FOUND.
+  Pillar: none. Severity: medium. Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+Next code: `G-STD-951`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
