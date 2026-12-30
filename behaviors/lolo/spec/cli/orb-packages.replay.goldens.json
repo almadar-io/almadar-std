@@ -8300,6 +8300,549 @@
     "RegistryHttp",
     "Versions"
    ]
+  },
+  {
+   "id": "a-program-candidate-asks-for-this-hosts-platform-package-before-it-is-taken",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PKG_SAT",
+     "payload": {
+      "requestId": "update",
+      "value": true
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [
+       {
+        "package": "@almadar/orb-shell-rust",
+        "version": "19.8.0",
+        "missing": false
+       }
+      ],
+      "cursor": 0,
+      "targets": [],
+      "refused": [],
+      "skipped": [],
+      "cands": [
+       {
+        "version": "20.0.0",
+        "key": 20000000000000,
+        "language": "^1",
+        "provides": "",
+        "url": "u20",
+        "integrity": "i20",
+        "deps": {
+         "@almadar/orb-shell-rust-darwin-arm64": "20.0.0"
+        }
+       }
+      ],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_HOST_ASK"
+       },
+       {
+        "event": "PK_GET",
+        "payload": {
+         "key": "hostdep",
+         "target": "/@almadar%2forb-shell-rust-darwin-arm64/20.0.0"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_UPGRADE_NEXT",
+       "PKG_DOWNLOAD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-candidate-whose-platform-package-was-seen-is-taken",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PKG_SAT",
+     "payload": {
+      "requestId": "update",
+      "value": true
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [
+       {
+        "package": "@almadar/orb-shell-rust",
+        "version": "19.8.0",
+        "missing": false
+       }
+      ],
+      "cursor": 0,
+      "targets": [],
+      "refused": [],
+      "skipped": [],
+      "cands": [
+       {
+        "version": "20.0.0",
+        "key": 20000000000000,
+        "language": "^1",
+        "provides": "",
+        "url": "u20",
+        "integrity": "i20",
+        "deps": {
+         "@almadar/orb-shell-rust-darwin-arm64": "20.0.0"
+        }
+       }
+      ],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "u20",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_UPGRADE_NEXT"
+       },
+       {
+        "event": "PKG_DOWNLOAD",
+        "payload": {
+         "url": "u20"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_HOST_ASK"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-program-candidate-with-no-listed-platform-package-is-passed-over",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "hostdep",
+      "status": 404,
+      "headers": {},
+      "body": "e30="
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [
+       {
+        "package": "@almadar/orb-shell-rust",
+        "version": "19.8.0",
+        "missing": false
+       }
+      ],
+      "cursor": 0,
+      "targets": [],
+      "refused": [],
+      "skipped": [],
+      "cands": [
+       {
+        "version": "20.0.0",
+        "key": 20000000000000,
+        "language": "^1",
+        "provides": "",
+        "url": "u20",
+        "integrity": "i20",
+        "deps": {
+         "@almadar/orb-shell-rust-darwin-arm64": "20.0.0"
+        }
+       }
+      ],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false,
+      "hostDeps": [
+       {
+        "name": "@almadar/orb-shell-rust-darwin-arm64",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "hostDepAt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_HOST_MISSING"
+       },
+       {
+        "event": "PKG_CAND_NEXT"
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD",
+       "PACKAGE_INSTALLED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-listed-platform-package-of-this-host-is-found",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "hostdep",
+      "status": 200,
+      "headers": {},
+      "body": "eyJ2ZXJzaW9uIjoiMjAuMC4wIiwib3MiOlsiZGFyd2luIl0sImNwdSI6WyJhcm02NCJdfQ=="
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [
+       {
+        "package": "@almadar/orb-shell-rust",
+        "version": "19.8.0",
+        "missing": false
+       }
+      ],
+      "cursor": 0,
+      "targets": [],
+      "refused": [],
+      "skipped": [],
+      "cands": [
+       {
+        "version": "20.0.0",
+        "key": 20000000000000,
+        "language": "^1",
+        "provides": "",
+        "url": "u20",
+        "integrity": "i20",
+        "deps": {
+         "@almadar/orb-shell-rust-darwin-arm64": "20.0.0"
+        }
+       }
+      ],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false,
+      "hostDeps": [
+       {
+        "name": "@almadar/orb-shell-rust-darwin-arm64",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "hostDepAt": 0
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_HOST_FOUND"
+       },
+       {
+        "event": "PKG_CAND_NEXT"
+       }
+      ],
+      "neverEmits": [
+       "PKG_HOST_MISSING"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-exact-add-of-a-program-asks-for-the-platform-package-before-downloading",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "resolve",
+      "status": 200,
+      "headers": {},
+      "body": "eyJ2ZXJzaW9uIjoiMjAuMC4wIiwiZGlzdCI6eyJ0YXJiYWxsIjoiaHR0cHM6Ly9yZWdpc3RyeS5leGFtcGxlL3MudGd6IiwiaW50ZWdyaXR5Ijoic2hhNTEyLXMifSwib3JiUHJvZ3JhbSI6eyJraW5kIjoic2hlbGwiLCJuYW1lIjoicnVzdCJ9LCJvcHRpb25hbERlcGVuZGVuY2llcyI6eyJAYWxtYWRhci9vcmItc2hlbGwtcnVzdC1kYXJ3aW4tYXJtNjQiOiIyMC4wLjAifX0="
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [],
+      "cursor": 0,
+      "targets": [
+       {
+        "name": "@almadar/orb-shell-rust",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "refused": [],
+      "skipped": [],
+      "cands": [],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_HOST_ASK"
+       },
+       {
+        "event": "PK_GET",
+        "payload": {
+         "key": "hostdep",
+         "target": "/@almadar%2forb-shell-rust-darwin-arm64/20.0.0"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-exact-add-with-no-listed-platform-package-is-refused",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "hostdep",
+      "status": 404,
+      "headers": {},
+      "body": "e30="
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [],
+      "cursor": 0,
+      "targets": [
+       {
+        "name": "@almadar/orb-shell-rust",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "refused": [],
+      "skipped": [],
+      "cands": [],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false,
+      "hostDeps": [
+       {
+        "name": "@almadar/orb-shell-rust-darwin-arm64",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "hostDepAt": 0,
+      "hostMf": {
+       "version": "20.0.0",
+       "dist": {
+        "tarball": "https://registry.example/s.tgz",
+        "integrity": "sha512-s"
+       },
+       "orbProgram": {
+        "kind": "shell",
+        "name": "rust"
+       },
+       "optionalDependencies": {
+        "@almadar/orb-shell-rust-darwin-arm64": "20.0.0"
+       }
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PACKAGE_REFUSED",
+        "payload": {
+         "name": "@almadar/orb-shell-rust",
+         "problem": "ORB_PACKAGE_PLATFORM"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-host-os-uname-cannot-place-is-not-asked",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "resolving",
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "resolve",
+      "status": 200,
+      "headers": {},
+      "body": "eyJ2ZXJzaW9uIjoiMjAuMC4wIiwiZGlzdCI6eyJ0YXJiYWxsIjoiaHR0cHM6Ly9yZWdpc3RyeS5leGFtcGxlL3MudGd6IiwiaW50ZWdyaXR5Ijoic2hhNTEyLXMifSwib3JiUHJvZ3JhbSI6eyJraW5kIjoic2hlbGwiLCJuYW1lIjoicnVzdCJ9LCJvcHRpb25hbERlcGVuZGVuY2llcyI6eyJAYWxtYWRhci9vcmItc2hlbGwtcnVzdC1kYXJ3aW4tYXJtNjQiOiIyMC4wLjAifX0="
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "rows": [],
+      "subjects": [],
+      "cursor": 0,
+      "targets": [
+       {
+        "name": "@almadar/orb-shell-rust",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": ""
+       }
+      ],
+      "refused": [],
+      "skipped": [],
+      "cands": [],
+      "ci": 0,
+      "curKey": 19000008000000,
+      "hostOs": "",
+      "hostCpu": "",
+      "regHost": "",
+      "hostOk": "",
+      "reads": "^1",
+      "coreLang": "1.0.0",
+      "urgent": false
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_DOWNLOAD",
+        "payload": {
+         "url": "https://registry.example/s.tgz"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_HOST_ASK"
+      ]
+     }
+    }
+   ]
   }
  ]
 }
