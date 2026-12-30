@@ -8302,6 +8302,272 @@
    ]
   },
   {
+   "id": "another-hosts-platform-package-the-registry-does-not-list-yet-is-passed-over",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "resolve",
+      "status": 404,
+      "headers": {},
+      "body": "e30="
+     },
+     "from": "resolving",
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_RESOLVED",
+        "payload": {
+         "status": 404
+        }
+       },
+       {
+        "event": "PKG_TARGET_NEXT"
+       }
+      ],
+      "neverEmits": [
+       "PACKAGE_REFUSED",
+       "PKG_DOWNLOAD"
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "targets": [
+       {
+        "name": "@almadar/orb-shell-typescript-windows-x64",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": "",
+        "platform": true
+       }
+      ],
+      "cursor": 0,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "hostOk": "https://registry.example/s.tgz"
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
+  },
+  {
+   "id": "control-a-platform-package-the-registry-fails-to-answer-is-refused",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "steps": [
+    {
+     "event": "PK_REPLIED",
+     "payload": {
+      "key": "resolve",
+      "status": 503,
+      "headers": {},
+      "body": "e30="
+     },
+     "from": "resolving",
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_RESOLVED",
+        "payload": {
+         "status": 503
+        }
+       },
+       {
+        "event": "PACKAGE_REFUSED",
+        "payload": {
+         "name": "@almadar/orb-shell-typescript-windows-x64",
+         "problem": "ORB_PACKAGE_NOT_FOUND"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PKG_DOWNLOAD"
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "targets": [
+       {
+        "name": "@almadar/orb-shell-typescript-windows-x64",
+        "version": "20.0.0",
+        "url": "",
+        "integrity": "",
+        "platform": true
+       }
+      ],
+      "cursor": 0,
+      "hostOs": "darwin",
+      "hostCpu": "arm64",
+      "hostOk": "https://registry.example/s.tgz"
+     }
+    }
+   ],
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ]
+  },
+  {
+   "id": "an-add-into-a-project-with-no-core-reads-the-core-in-the-user-store",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "reading",
+     "event": "PKG_READ",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "pkgs": [],
+      "cursor": 0,
+      "rows": [],
+      "reads": ">=1.7",
+      "coreLang": ""
+     },
+     "expect": {
+      "neverEmits": [
+       "PKG_DISPATCH"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-core-in-the-user-store-is-the-language-the-add-is-judged-against",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "reading",
+     "event": "PKG_USER_CORE",
+     "payload": {
+      "value": {
+       "data": "eyJuYW1lIjoiQGFsbWFkYXIvY29yZSIsInZlcnNpb24iOiIxMi4wLjAiLCJvcmJMYW5ndWFnZSI6eyJ2ZXJzaW9uIjoiMi4wLjAifX0="
+      }
+     },
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "pkgs": [],
+      "cursor": 0,
+      "rows": [],
+      "reads": ">=1.7",
+      "coreLang": ""
+     },
+     "expect": {
+      "state": "dispatching",
+      "entity": {
+       "coreLang": "2.0.0"
+      },
+      "emits": [
+       {
+        "event": "PKG_DISPATCH"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-add-into-a-project-with-its-own-core-reads-no-other",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "reading",
+     "event": "PKG_READ",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "cmd": "add",
+      "dir": "/w",
+      "cwd": "/w",
+      "pkgs": [],
+      "cursor": 0,
+      "rows": [],
+      "reads": ">=1.7",
+      "coreLang": "1.13.0"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_DISPATCH"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-global-update-into-an-empty-store-reads-no-other-core",
+   "config": {
+    "registry": "https://registry.example"
+   },
+   "defaults": [
+    "RegistryHttp",
+    "Versions"
+   ],
+   "steps": [
+    {
+     "from": "reading",
+     "event": "PKG_READ",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "cmd": "update",
+      "dir": "/w",
+      "cwd": "/w",
+      "pkgs": [],
+      "cursor": 0,
+      "rows": [],
+      "reads": ">=1.7",
+      "coreLang": "",
+      "global": true
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "PKG_DISPATCH"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "a-program-candidate-asks-for-this-hosts-platform-package-before-it-is-taken",
    "config": {
     "registry": "https://registry.example"
