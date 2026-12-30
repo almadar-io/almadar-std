@@ -40,7 +40,7 @@ type RelRecorded = { place : string!, inputs : [string]! }
 type RelJournalStep = { key : string!, texts : [RelRestore]!, outputs : [RelOutput]!, seconds : number }
 type RelPieceKind = "build" | "gate" | "prepare"
 type RelPiece = { id : string!, kind : RelPieceKind!, entry : ReleaseEntry!, target : string!, index : number!, count : number!, passed : [number]!, after : [[number]]!, declared : [number], steps : [ReleaseStep]!, needs : [string]!, alone : boolean!, done : boolean!, failed : boolean! }
-type RelRunning = { stage : string!, piece : string!, at : number!, key : string!, start : instant!, slot : string!, alone : boolean! }
+type RelRunning = { stage : string!, piece : string!, at : number!, key : string!, place : string, start : instant!, slot : string!, alone : boolean! }
 type RelResult = { stage : string!, exitCode : number!, error : string!, code : string! }
 type RelCommit = { repo : string!, name : string!, sha : string! }
 type RelShip = { news : Map string string!, ships : [ReleaseShip]!, writes : [RelRestore]!, digests : Map string string!, shipRegs : [string]!, done : [string]!, versions : Map string string, sources : Map string string, commits : [RelCommit] }
@@ -622,25 +622,25 @@ orbital OrbReleaseOrbital {
         (set @entity.snapAt 0)
         (set @entity.snapVerifying false)
         (emit REL_SNAP_NEXT { })
-      REL_SNAP_NEXT -> running when (< @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo")))))))
-        (emit REL_GIT_STEP { requestId: "snap", cwd: (os/path-join @entity.root (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")), op: "head", args: [] })
-      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) (not @entity.snapVerifying))
+      REL_SNAP_NEXT -> running when (< @entity.snapAt (array/len (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo")))))))
+        (emit REL_GIT_STEP { requestId: "snap", cwd: (os/path-join @entity.root (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")), op: "head", args: [] })
+      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) (not @entity.snapVerifying))
         (emit REL_FP_START { })
-      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) @entity.snapVerifying)
+      REL_SNAP_NEXT -> running when (and (>= @entity.snapAt (array/len (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))))) @entity.snapVerifying)
         (set @entity.snapVerifying false)
         (when (= (array/len @entity.ships) 0)
           (do (set @entity.shipAt 0) (emit REL_SHIP_NEXT { })))
         (when (> (array/len @entity.ships) 0)
           (do (set @entity.recheck "commit") (emit REL_FP_START { })))
       REL_GIT_DONE -> running when (and (= @payload.requestId "snap") (not @entity.snapVerifying))
-        (set @entity.snapshot (array/append @entity.snapshot { repo: (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) ""), sha: (str/trim @payload.stdout) }))
+        (set @entity.snapshot (array/append @entity.snapshot { repo: (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) ""), sha: (str/trim @payload.stdout) }))
         (set @entity.snapAt (+ @entity.snapAt 1))
         (emit REL_SNAP_NEXT { })
-      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
+      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
         (set @entity.snapAt (+ @entity.snapAt 1))
         (emit REL_SNAP_NEXT { })
-      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (!= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
-        (emit REL_FAIL { why: (str/concat (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "") " moved from " (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce @entity.entries [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha") " to " (str/trim @payload.stdout) " since the plan, so the release stopped before anything was committed") })
+      REL_GIT_DONE -> running when (and (= @payload.requestId "snap") @entity.snapVerifying (!= (str/trim @payload.stdout) (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha")))
+        (emit REL_FAIL { why: (str/concat (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "") " moved from " (object/get (default (array/find @entity.snapshot (fn r (= (object/get @r "repo") (default (array/nth (array/reduce (array/filter @entity.entries (fn e (or (= (array/len @entity.only) 0) (array/includes @entity.only (object/get @e "package")) (array/includes @entity.only (default (object/get @e "releasesWith") ""))))) [] (fn acc e (if (array/includes @acc (object/get @e "repo")) @acc (array/append @acc (object/get @e "repo"))))) @entity.snapAt) "")))) { repo: "", sha: "" }) "sha") " to " (str/trim @payload.stdout) " since the plan, so the release stopped before anything was committed") })
       REL_FP_START -> running
         (set @entity.fpParts [])
         (set @entity.fpAt 0)
@@ -979,6 +979,7 @@ orbital OrbReleaseOrbital {
                   (set @entity.stepAt (object/get @run "at"))
                   (set @entity.step (default (array/nth (object/get @p "steps") (object/get @run "at")) @entity.step))
                   (set @entity.stepKey (object/get @run "key"))
+                  (set @entity.stepPlace (default (object/get @run "place") ""))
                   (set @entity.stepStart (object/get @run "start"))
                   (when (= (object/get @p "kind") "gate") (set @entity.gateAt (object/get @p "index")))
                   (when (= (object/get @p "kind") "build")
@@ -1041,7 +1042,7 @@ orbital OrbReleaseOrbital {
                               (emit REL_STEP_GO { })))))))))))))
       REL_LAUNCHED -> running
         (let ((p (default (array/find @entity.pieces (fn x (= (object/get @x "id") @entity.piece))) { id: "", kind: "build", entry: { repo: "", package: "", file: "", tag: "", registry: "" }, target: "", index: 0, count: 0, passed: [], after: [], steps: [], needs: [], alone: false, done: false, failed: false })))
-          (set @entity.running (array/append @entity.running { stage: (str/concat @entity.piece "|step:" @entity.stepAt), piece: @entity.piece, at: @entity.stepAt, key: @entity.stepKey, start: @entity.stepStart, slot: (default (object/get @entity.step "slot") (if (= (object/get @entity.step "tool") "cargo") (str/replaceAll (default (object/get (default (object/get @entity.step "env") {}) "CARGO_TARGET_DIR") "target") "{root}/orbital-rust/" "") "")), alone: (or (object/get @p "alone") (default (object/get @entity.step "alone") false)) })))
+          (set @entity.running (array/append @entity.running { stage: (str/concat @entity.piece "|step:" @entity.stepAt), piece: @entity.piece, at: @entity.stepAt, key: @entity.stepKey, place: @entity.stepPlace, start: @entity.stepStart, slot: (default (object/get @entity.step "slot") (if (= (object/get @entity.step "tool") "cargo") (str/replaceAll (default (object/get (default (object/get @entity.step "env") {}) "CARGO_TARGET_DIR") "target") "{root}/orbital-rust/" "") "")), alone: (or (object/get @p "alone") (default (object/get @entity.step "alone") false)) })))
         (set @entity.busy false)
         (set @entity.piece "")
         (emit REL_POOL { })

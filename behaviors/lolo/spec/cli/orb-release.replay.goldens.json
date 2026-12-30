@@ -15593,6 +15593,56 @@
       ]
     },
     {
+      "id": "the pin leaves out a repo --only does not release",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_SNAP_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "snap",
+                  "cwd": "/w/b",
+                  "op": "head",
+                  "args": []
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "a",
+                "package": "@x/a",
+                "file": "package.json",
+                "tag": "a-v",
+                "registry": "npmjs"
+              },
+              {
+                "repo": "b",
+                "package": "@x/b",
+                "file": "package.json",
+                "tag": "b-v",
+                "registry": "npmjs"
+              }
+            ],
+            "bump": "patch",
+            "publish": true,
+            "snapAt": 0,
+            "only": [
+              "@x/b"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control: once every repo is pinned the build pass starts",
       "defaults": [
         "GitStepRunner",
@@ -29737,6 +29787,186 @@
                 "alone": false
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step that ends is booked in its own place, not in the place of the step launched last",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RUN_DONE",
+          "payload": {
+            "stage": "b|step:0",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "kb",
+              "stepPlace": "gate|b|0"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "publish": false,
+            "bump": "patch",
+            "lines": [],
+            "parallel": 2,
+            "busy": false,
+            "inbox": [],
+            "piece": "",
+            "failures": [],
+            "ships": [],
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
+            "restores": [],
+            "gates": [
+              {
+                "name": "a",
+                "covers": [
+                  "@x/a"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "a.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "b",
+                "covers": [
+                  "@x/a"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "b.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "pieces": [
+              {
+                "id": "a",
+                "kind": "gate",
+                "index": 0,
+                "count": 1,
+                "passed": [],
+                "after": [
+                  []
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "a.sh"
+                    ],
+                    "env": {}
+                  }
+                ],
+                "needs": [],
+                "alone": false,
+                "done": false,
+                "failed": false,
+                "entry": {
+                  "repo": "",
+                  "package": "",
+                  "file": "",
+                  "tag": "",
+                  "registry": ""
+                },
+                "target": ""
+              },
+              {
+                "id": "b",
+                "kind": "gate",
+                "index": 1,
+                "count": 1,
+                "passed": [],
+                "after": [
+                  []
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "b.sh"
+                    ],
+                    "env": {}
+                  }
+                ],
+                "needs": [],
+                "alone": false,
+                "done": false,
+                "failed": false,
+                "entry": {
+                  "repo": "",
+                  "package": "",
+                  "file": "",
+                  "tag": "",
+                  "registry": ""
+                },
+                "target": ""
+              }
+            ],
+            "running": [
+              {
+                "stage": "a|step:0",
+                "piece": "a",
+                "at": 0,
+                "key": "ka",
+                "start": "2026-12-30T00:00:00.000Z",
+                "slot": "",
+                "alone": false,
+                "place": "gate|a|0"
+              },
+              {
+                "stage": "b|step:0",
+                "piece": "b",
+                "at": 0,
+                "key": "kb",
+                "start": "2026-12-30T00:00:00.000Z",
+                "slot": "",
+                "alone": false,
+                "place": "gate|b|0"
+              }
+            ],
+            "stepPlace": "gate|a|0",
+            "stepKey": "ka"
           }
         }
       ]
