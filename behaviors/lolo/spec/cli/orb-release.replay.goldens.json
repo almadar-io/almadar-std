@@ -18609,6 +18609,83 @@
       ]
     },
     {
+      "id": "--build publishes nothing, so it asks for no sign-in",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "buildOnly": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PROVEN",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "NpmCli"
+      ]
+    },
+    {
+      "id": "control: --publish asks every shipping registry for the sign-in first",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "buildOnly": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PRE_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "NpmCli"
+      ]
+    },
+    {
       "id": "npmUserconfig: the preflight asks npm whoami of the first shipping registry with the release config",
       "steps": [
         {
