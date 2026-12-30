@@ -3,7 +3,7 @@
   "trait": "OrbRelease",
   "cases": [
     {
-      "id": "the call asks std-args to parse the eleven flags",
+      "id": "the call asks std-args to parse the twelve flags",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -33,6 +33,12 @@
                     },
                     {
                       "name": "check",
+                      "aliases": [],
+                      "takesValue": false,
+                      "repeatable": false
+                    },
+                    {
+                      "name": "build",
                       "aliases": [],
                       "takesValue": false,
                       "repeatable": false
@@ -176,7 +182,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and not both --publish and --check\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and at most one of --publish, --check and --build\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -209,7 +215,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and not both --publish and --check\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and at most one of --publish, --check and --build\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -241,7 +247,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: unknown flag --bogus\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: unknown flag --bogus\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -1525,7 +1531,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "shipAt": 0,
             "ships": [
               {
@@ -2100,7 +2105,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "shipAt": 0,
             "ships": [
               {
@@ -2182,10 +2186,10 @@
           },
           "expect": {
             "state": "running",
-            "emits": [
+            "effects": [
               {
-                "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "commit" }
+                "type": "os/write-file",
+                "key": "journal"
               }
             ]
           },
@@ -2215,8 +2219,33 @@
         {
           "trait": "OrbRelease",
           "from": "running",
+          "event": "REL_SHIPPED_SAVED",
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": {
+                  "then": "commit"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -3039,8 +3068,7 @@
                 "registry": "npmjs"
               }
             ],
-            "shipAt": 0,
-            "shipping": true
+            "shipAt": 0
           }
         },
         {
@@ -4856,7 +4884,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --severity security or critical needs both --advisory and --fixes\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --severity security or critical needs both --advisory and --fixes\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -4893,7 +4921,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --severity security or critical needs both --advisory and --fixes\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --severity security or critical needs both --advisory and --fixes\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -4930,7 +4958,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --advisory and --fixes are only for --severity security or critical\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --advisory and --fixes are only for --severity security or critical\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -4964,7 +4992,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --advisory and --fixes are only for --severity security or critical\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --advisory and --fixes are only for --severity security or critical\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -4998,7 +5026,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --severity takes security, critical or normal\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --severity takes security, critical or normal\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -5668,7 +5696,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --language-major needs a released package whose orbLanguage.sources changed since its last tag; none does, so nothing was written\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --language-major needs a released package whose orbLanguage.sources changed since its last tag; none does, so nothing was written\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ],
@@ -6253,7 +6281,9 @@
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "cargolock" }
+                "payload": {
+                  "then": "cargolock"
+                }
               }
             ]
           },
@@ -6350,7 +6380,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -6673,9 +6707,9 @@
           "from": "running",
           "event": "REL_JOURNAL_WRITTEN",
           "payload": {
-           "value": {
-             "bytes": 2
-           }
+            "value": {
+              "bytes": 2
+            }
           },
           "expect": {
             "state": "running",
@@ -6921,7 +6955,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "shipAt": 0,
             "ships": [
               {
@@ -7181,9 +7214,9 @@
           "from": "running",
           "event": "REL_JOURNAL_WRITTEN",
           "payload": {
-           "value": {
-             "bytes": 2
-           }
+            "value": {
+              "bytes": 2
+            }
           },
           "expect": {
             "state": "running",
@@ -7278,7 +7311,11 @@
     },
     {
       "id": "control: a pending entry's build steps end the entry in the build pass; nothing is pushed until the ship pass",
-      "defaults": ["GitStepRunner", "GitSteps", "GitCli"],
+      "defaults": [
+        "GitStepRunner",
+        "GitSteps",
+        "GitCli"
+      ],
       "steps": [
         {
           "trait": "OrbRelease",
@@ -7427,9 +7464,9 @@
           "from": "running",
           "event": "REL_JOURNAL_WRITTEN",
           "payload": {
-           "value": {
-             "bytes": 2
-           }
+            "value": {
+              "bytes": 2
+            }
           },
           "expect": {
             "state": "running",
@@ -7785,7 +7822,7 @@
       ]
     },
     {
-      "id": "--check writes the planned version like a publish, then runs only the build steps of an entry that needs a release, then takes the next entry",
+      "id": "--build writes the planned version like a publish, then runs only the build steps of an entry that needs a release, then takes the next entry",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -7857,11 +7894,12 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "planning": false,
             "text": "[workspace.package]\nversion = \"19.1.0\"\n",
             "rewrites": [],
-            "restores": []
+            "restores": [],
+            "buildOnly": true
           }
         },
         {
@@ -7882,7 +7920,9 @@
               },
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "cargolock" }
+                "payload": {
+                  "then": "cargolock"
+                }
               }
             ]
           },
@@ -7932,7 +7972,7 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "planning": false,
             "text": "[workspace.package]\nversion = \"19.1.0\"\n",
             "rewrites": [],
@@ -7941,14 +7981,19 @@
                 "path": "orbital-rust/Cargo.toml",
                 "text": "[workspace.package]\nversion = \"19.1.0\"\n"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         },
         {
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -8014,7 +8059,7 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "planning": false,
             "text": "[workspace.package]\nversion = \"19.1.0\"\n",
             "rewrites": [],
@@ -8065,7 +8110,8 @@
                 "pins": []
               }
             ],
-            "buildAt": 0
+            "buildAt": 0,
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -8178,7 +8224,7 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "steps": [
               {
                 "phase": "build",
@@ -8206,7 +8252,8 @@
                 "AR": "{root}/tools/llvm-ar"
               }
             },
-            "entries": []
+            "entries": [],
+            "buildOnly": true
           }
         },
         {
@@ -8214,16 +8261,18 @@
           "from": "running",
           "event": "REL_JOURNAL_WRITTEN",
           "payload": {
-           "value": {
-             "bytes": 2
-           }
+            "value": {
+              "bytes": 2
+            }
           },
           "expect": {
             "state": "running",
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "step" }
+                "payload": {
+                  "then": "step"
+                }
               }
             ]
           },
@@ -8273,7 +8322,7 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "steps": [
               {
                 "phase": "build",
@@ -8301,14 +8350,19 @@
                 "AR": "{root}/tools/llvm-ar"
               }
             },
-            "entries": []
+            "entries": [],
+            "buildOnly": true
           }
         },
         {
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -8392,8 +8446,9 @@
               ]
             },
             "publish": false,
-            "check": true,
-            "planning": false
+            "check": false,
+            "planning": false,
+            "buildOnly": true
           }
         },
         {
@@ -8447,7 +8502,7 @@
               ]
             },
             "publish": false,
-            "check": true,
+            "check": false,
             "planning": false,
             "ships": [
               {
@@ -8490,7 +8545,8 @@
                 "pins": []
               }
             ],
-            "buildAt": 0
+            "buildAt": 0,
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -8527,7 +8583,7 @@
       ]
     },
     {
-      "id": "control: --check of a released entry runs nothing",
+      "id": "control: --build of a released entry runs nothing",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -8589,8 +8645,9 @@
               ]
             },
             "publish": false,
-            "check": true,
-            "planning": false
+            "check": false,
+            "planning": false,
+            "buildOnly": true
           }
         }
       ]
@@ -8620,7 +8677,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and not both --publish and --check\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: expected no paths, at most one of --major, --minor, --patch, and at most one of --publish, --check and --build\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ]
@@ -8684,6 +8741,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -8703,6 +8764,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -8722,7 +8787,8 @@
               }
             ],
             "gateAt": 0,
-            "check": true
+            "check": false,
+            "buildOnly": true
           }
         },
         {
@@ -8775,6 +8841,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -8794,6 +8864,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -8813,7 +8887,7 @@
               }
             ],
             "gateAt": 0,
-            "check": true,
+            "check": false,
             "stepPhase": "gate",
             "steps": [
               {
@@ -8828,7 +8902,8 @@
                 }
               }
             ],
-            "stepAt": 0
+            "stepAt": 0,
+            "buildOnly": true
           }
         },
         {
@@ -8836,9 +8911,9 @@
           "from": "running",
           "event": "REL_JOURNAL_WRITTEN",
           "payload": {
-           "value": {
-             "bytes": 2
-           }
+            "value": {
+              "bytes": 2
+            }
           },
           "expect": {
             "state": "running",
@@ -8863,7 +8938,7 @@
                 "event": "RELEASE_ANSWERED",
                 "payload": {
                   "status": 200,
-                  "body": "orb release --check (--patch): every build and gate passed; the files it wrote are put back, and a --publish of this same tree skips every step that passed here\ngate desktop: skipped, none of @almadar/orb-desktop is released in this run\n"
+                  "body": "orb release --build (--patch): every build and package gate passed; the files it wrote are put back, and a --publish of this content skips every step that passed here\ngate desktop: skipped, none of @almadar/orb-desktop is released in this run\n"
                 }
               }
             ],
@@ -8894,6 +8969,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -8913,6 +8992,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -8932,7 +9015,7 @@
               }
             ],
             "gateAt": 0,
-            "check": true,
+            "check": false,
             "stepPhase": "gate",
             "steps": [
               {
@@ -8947,7 +9030,8 @@
                 }
               }
             ],
-            "stepAt": 0
+            "stepAt": 0,
+            "buildOnly": true
           }
         }
       ]
@@ -9014,6 +9098,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9033,6 +9121,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9052,7 +9144,8 @@
               }
             ],
             "gateAt": 0,
-            "check": true
+            "check": false,
+            "buildOnly": true
           }
         }
       ]
@@ -9105,6 +9198,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9124,6 +9221,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9206,6 +9307,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9225,6 +9330,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9297,7 +9406,9 @@
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "restored" }
+                "payload": {
+                  "then": "restored"
+                }
               }
             ],
             "neverEmits": [
@@ -9335,6 +9446,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9354,6 +9469,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9391,7 +9510,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -9419,7 +9542,9 @@
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "restored" }
+                "payload": {
+                  "then": "restored"
+                }
               }
             ]
           },
@@ -9446,6 +9571,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9465,6 +9594,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9498,7 +9631,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -9565,6 +9702,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               },
               {
@@ -9584,6 +9725,10 @@
                       "ORB_BIN": "{root}/bin/orb"
                     }
                   }
+                ],
+                "on": "package",
+                "inputs": [
+                  "gates"
                 ]
               }
             ],
@@ -9760,7 +9905,9 @@
               },
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "cargolock" }
+                "payload": {
+                  "then": "cargolock"
+                }
               }
             ],
             "entity": {
@@ -9848,7 +9995,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -9951,7 +10102,9 @@
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "cargolock" }
+                "payload": {
+                  "then": "cargolock"
+                }
               }
             ],
             "neverEmits": [
@@ -10016,7 +10169,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -10119,10 +10276,10 @@
           },
           "expect": {
             "state": "running",
-            "emits": [
+            "effects": [
               {
-                "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "commit" }
+                "type": "os/write-file",
+                "key": "journal"
               }
             ],
             "entity": {
@@ -10137,7 +10294,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust",
             "name": "@almadar/orb",
             "file": "Cargo.toml",
@@ -10177,8 +10333,33 @@
         {
           "trait": "OrbRelease",
           "from": "running",
+          "event": "REL_SHIPPED_SAVED",
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": {
+                  "then": "commit"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -10214,10 +10395,10 @@
           },
           "expect": {
             "state": "running",
-            "emits": [
+            "effects": [
               {
-                "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "commit" }
+                "type": "os/write-file",
+                "key": "journal"
               }
             ],
             "entity": {
@@ -10232,7 +10413,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
             "file": "Cargo.toml",
@@ -10268,8 +10448,33 @@
         {
           "trait": "OrbRelease",
           "from": "running",
+          "event": "REL_SHIPPED_SAVED",
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": {
+                  "then": "commit"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -10317,7 +10522,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
             "file": "Cargo.toml",
@@ -10356,7 +10560,9 @@
             "emits": [
               {
                 "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "lockcommit" }
+                "payload": {
+                  "then": "lockcommit"
+                }
               }
             ],
             "entity": {
@@ -10366,7 +10572,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
             "file": "Cargo.toml",
@@ -10399,7 +10604,11 @@
           "trait": "OrbRelease",
           "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -10454,7 +10663,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
             "file": "Cargo.toml",
@@ -10501,7 +10709,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust/crates/orbital-shell-typescript",
             "name": "@almadar/orb-shell-typescript",
             "file": "Cargo.toml",
@@ -10542,7 +10749,6 @@
           "entity": {
             "root": "/w",
             "publish": true,
-            "shipping": true,
             "repo": "orbital-rust",
             "name": "@almadar/orb",
             "file": "Cargo.toml",
@@ -11144,7 +11350,6 @@
             "root": "/w",
             "bump": "patch",
             "publish": true,
-            "shipping": true,
             "shipAt": 1,
             "ships": [
               {
@@ -11167,7 +11372,7 @@
       ]
     },
     {
-      "id": "control: the plan pass of --check runs no build steps; only the build pass does, once",
+      "id": "control: the plan pass of --build runs no build steps; only the build pass does, once",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -11196,7 +11401,7 @@
           },
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "next": "11.0.1",
             "cur": {
@@ -11250,7 +11455,8 @@
               }
             ],
             "ships": [],
-            "planning": true
+            "planning": true,
+            "buildOnly": true
           }
         },
         {
@@ -11273,7 +11479,7 @@
           },
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "cur": {
               "repo": "orbital-rust/crates/orbital-shell-typescript",
@@ -11325,7 +11531,8 @@
               }
             ],
             "ships": [],
-            "planning": false
+            "planning": false,
+            "buildOnly": true
           }
         },
         {
@@ -11335,7 +11542,7 @@
           "payload": {},
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "cur": {
               "repo": "orbital-rust/crates/orbital-shell-typescript",
@@ -11413,7 +11620,8 @@
               }
             ],
             "planning": false,
-            "buildAt": 0
+            "buildAt": 0,
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -12145,7 +12353,6 @@
               "@almadar/eslint-plugin": "3.2.0"
             },
             "publish": true,
-            "shipping": true,
             "mode": "release",
             "pinLocked": false
           }
@@ -12246,7 +12453,6 @@
               "@almadar/eslint-plugin": "3.2.0"
             },
             "publish": true,
-            "shipping": true,
             "mode": "release",
             "pinLocked": false,
             "shipLock": false,
@@ -12338,7 +12544,6 @@
               "@almadar/eslint-plugin": "3.2.0"
             },
             "publish": true,
-            "shipping": true,
             "mode": "release",
             "pinLocked": false
           }
@@ -12398,7 +12603,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "error: --only names @almadar/orb-shell-python, which is not a package in release.json\n\nUsage: orb release [--publish|--check] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
+                  "stderr": "error: --only names @almadar/orb-shell-python, which is not a package in release.json\n\nUsage: orb release [--publish|--check|--build] [--major|--minor|--patch] [--language-major] [--severity security|critical|normal] [--advisory <text>] [--fixes <range>] [--only <package>[,<package>...]] [--allow-dirty]\n\nFor more information, try '--help'."
                 }
               }
             ],
@@ -13063,7 +13268,7 @@
                 "registry": "npmjs"
               }
             ],
-            "check": true,
+            "check": false,
             "ships": [
               {
                 "entry": {
@@ -13105,7 +13310,8 @@
                 "pins": []
               }
             ],
-            "buildAt": 0
+            "buildAt": 0,
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -13123,10 +13329,10 @@
                   "argv": [
                     "zigbuild",
                     "--release-mode",
-                    "check"
+                    "publish"
                   ],
                   "env": {
-                    "MODE": "check"
+                    "MODE": "publish"
                   }
                 }
               }
@@ -13737,10 +13943,10 @@
           },
           "expect": {
             "state": "running",
-            "emits": [
+            "effects": [
               {
-                "event": "REL_INFLIGHT_SAVE",
-                "payload": { "then": "commit" }
+                "type": "os/write-file",
+                "key": "journal"
               }
             ],
             "neverEmits": [
@@ -13776,8 +13982,36 @@
         {
           "trait": "OrbRelease",
           "from": "running",
+          "event": "REL_SHIPPED_SAVED",
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": {
+                  "then": "commit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_RETRY_START"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
           "event": "REL_INFLIGHT_SAVED",
-          "payload": { "value": { "bytes": 1 } },
+          "payload": {
+            "value": {
+              "bytes": 1
+            }
+          },
           "expect": {
             "state": "running",
             "emits": [
@@ -14300,7 +14534,11 @@
     },
     {
       "id": "control: once every repo is pinned the build pass starts",
-      "defaults": ["GitStepRunner", "GitSteps", "GitCli"],
+      "defaults": [
+        "GitStepRunner",
+        "GitSteps",
+        "GitCli"
+      ],
       "steps": [
         {
           "trait": "OrbRelease",
@@ -14594,7 +14832,6 @@
               }
             ],
             "entity": {
-              "shipping": true,
               "shipAt": 0,
               "snapVerifying": false
             }
@@ -14805,7 +15042,7 @@
       ]
     },
     {
-      "id": "a check or a publish ends its plan by taking the tree's fingerprint, before anything is written",
+      "id": "a build ends its plan by taking the content, before anything is written",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -14844,15 +15081,16 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
-            "entries": []
+            "entries": [],
+            "buildOnly": true
           }
         }
       ]
     },
     {
-      "id": "control: a dry run takes no fingerprint",
+      "id": "control: a dry run takes no content",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -14888,7 +15126,7 @@
       ]
     },
     {
-      "id": "the fingerprint covers every entry's repo and the submodules under it, and of the other repos only those holding a path release.json declares",
+      "id": "the content covers the root, every repo a declared input lies in or around, and no other",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -14937,9 +15175,8 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
-            "fpFor": "start",
             "entries": [
               {
                 "repo": "orbital-rust",
@@ -14956,9 +15193,12 @@
                 "registry": "npmjs"
               }
             ],
-            "fpPaths": [
+            "buildOnly": true,
+            "allInputs": [
               "release.json",
-              "almadar/orb/scripts"
+              "almadar/orb/scripts",
+              "orbital-rust",
+              "standalone/src"
             ]
           }
         }
@@ -15013,7 +15253,7 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
             "fpRepos": [
               "."
@@ -15028,7 +15268,8 @@
                 "tag": "v",
                 "registry": "npmjs"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         }
       ]
@@ -15070,7 +15311,7 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
             "fpRepos": [
               "."
@@ -15085,13 +15326,14 @@
                 "tag": "v",
                 "registry": "npmjs"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         }
       ]
     },
     {
-      "id": "a repo's part is its files' content hashes by path: an edit not yet committed counts as its new content",
+      "id": "a repo's content is its files' hashes by path from the root: an edit not yet committed counts as its new content",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -15122,7 +15364,9 @@
             ],
             "entity": {
               "fpParts": [
-                ". f5ce2e1b07f81ef160173575adae93bd2161a9293ec52b285b6a708d7cfe2e1f"
+                "b.txt\thb",
+                "a.txt\th1",
+                "n.txt\thn"
               ],
               "fpAt": 1
             }
@@ -15136,7 +15380,7 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
             "fpRepos": [
               ".",
@@ -15160,13 +15404,14 @@
                 "tag": "v",
                 "registry": "npmjs"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         }
       ]
     },
     {
-      "id": "control: the same content committed gives the same part, so a commit between a check and its publish keeps the fingerprint",
+      "id": "control: the same content committed gives the same lines, so a commit between a check and its publish keeps the keys",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -15185,7 +15430,9 @@
             ],
             "entity": {
               "fpParts": [
-                ". f5ce2e1b07f81ef160173575adae93bd2161a9293ec52b285b6a708d7cfe2e1f"
+                "a.txt\th1",
+                "b.txt\thb",
+                "n.txt\thn"
               ]
             }
           },
@@ -15198,7 +15445,7 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
             "fpRepos": [
               ".",
@@ -15217,7 +15464,8 @@
                 "tag": "v",
                 "registry": "npmjs"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         }
       ]
@@ -15257,7 +15505,7 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
+            "check": false,
             "publish": false,
             "fpRepos": [
               "."
@@ -15279,194 +15527,8 @@
                 "tag": "v",
                 "registry": "npmjs"
               }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the run key is the fingerprint, the release flags and the plan's versions, and the journal is the one of the flags; a run starts by finding it",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_REPO",
-          "payload": {},
-          "expect": {
-            "state": "running",
-            "effects": [
-              {
-                "type": "os/mkdir"
-              }
             ],
-            "entity": {
-              "runKey": "99d5bf6a1649a2c72c850bbe88ce8e38cc94f18d71789015e516cd00510d404c",
-              "runParts": [
-                ". p1",
-                "x p2"
-              ],
-              "journalKey": "dd5c06bbb0a5659fdd32cf32c469e65805e35d83c4d3be65de313d343da2547e"
-            }
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [],
-            "check": true,
-            "publish": false,
-            "fpFor": "start",
-            "fpRepos": [
-              ".",
-              "x"
-            ],
-            "fpAt": 2,
-            "fpParts": [
-              ". p1",
-              "x p2"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: another bump makes another run key",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_REPO",
-          "payload": {},
-          "expect": {
-            "state": "running",
-            "effects": [
-              {
-                "type": "os/mkdir"
-              }
-            ],
-            "entity": {
-              "runKey": "e1e0670ffab4610adfe7288acfcfc847b7cbf9203a7b5565675ac0e148d3b346"
-            }
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "patch",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [],
-            "check": true,
-            "publish": false,
-            "fpFor": "start",
-            "fpRepos": [
-              ".",
-              "x"
-            ],
-            "fpAt": 2,
-            "fpParts": [
-              ". p1",
-              "x p2"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a tree a stopped ship pass left is marked: the run resumes under the stopped run's key and fingerprint parts",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_STOP_READ",
-          "payload": {
-           "value": {
-             "data": "eyJrZXkiOiJrLW9yaWdpbmFsIiwicGFydHMiOlsiLiBwLW9yaWdpbmFsIiwiY29yZSBjLW9yaWdpbmFsIl19"
-           }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_LOG",
-                "payload": {
-                  "line": "[orb release] this tree is the one a stopped ship pass left: resuming run k-original\n"
-                }
-              },
-              {
-                "event": "REL_JOURNAL_LOOK",
-                "payload": {}
-              }
-            ],
-            "entity": {
-              "runKey": "k-original",
-              "runParts": [
-                ". p-original",
-                "core c-original"
-              ]
-            }
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [],
-            "check": true,
-            "publish": false,
-            "runKey": "k-tree",
-            "runParts": [
-              ". p-tree",
-              "core c-tree"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: no mark keeps the tree's own key",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_STOP_EXISTS",
-          "payload": {
-           "value": {
-             "ok": false
-           }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_JOURNAL_LOOK",
-                "payload": {}
-              }
-            ],
-            "entity": {
-              "runKey": "k-tree"
-            }
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [],
-            "check": true,
-            "publish": false,
-            "runKey": "k-tree"
+            "buildOnly": true
           }
         }
       ]
@@ -15479,9 +15541,9 @@
           "from": "running",
           "event": "REL_JOURNAL_READ",
           "payload": {
-           "value": {
-             "data": "eyJzdGVwcyI6eyJidWlsZHxAYWxtYWRhci9vcmJ8MHx4Ijp7InRleHRzIjpbeyJwYXRoIjoib3JiaXRhbC1ydXN0L0NhcmdvLmxvY2siLCJ0ZXh0IjoibG9jayBhZnRlciJ9XX19fQ=="
-           }
+            "value": {
+              "data": "eyJzdGVwcyI6eyJidWlsZHxAYWxtYWRhci9vcmJ8MHx4Ijp7InRleHRzIjpbeyJwYXRoIjoib3JiaXRhbC1ydXN0L0NhcmdvLmxvY2siLCJ0ZXh0IjoibG9jayBhZnRlciJ9XX19fQ=="
+            }
           },
           "expect": {
             "state": "running",
@@ -15489,7 +15551,7 @@
               {
                 "event": "REL_LOG",
                 "payload": {
-                  "line": "[orb release] journal k1: 1 passed steps recorded; a step whose packages are unchanged is skipped\n"
+                  "line": "[orb release] journal k1: 1 passed steps recorded; a step whose inputs are unchanged is skipped\n"
                 }
               },
               {
@@ -15521,10 +15583,9 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
             "publish": false,
-            "runKey": "k1",
-            "journalKey": "k1"
+            "journalKey": "k1",
+            "buildOnly": true
           }
         }
       ]
@@ -15537,9 +15598,9 @@
           "from": "running",
           "event": "REL_JOURNAL_READ",
           "payload": {
-           "value": {
-             "data": "W10="
-           }
+            "value": {
+              "data": "W10="
+            }
           },
           "expect": {
             "state": "running",
@@ -15564,11 +15625,10 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
             "publish": false,
-            "runKey": "k1",
             "restores": [],
-            "journalKey": "k1"
+            "journalKey": "k1",
+            "buildOnly": true
           }
         }
       ]
@@ -15581,9 +15641,9 @@
           "from": "running",
           "event": "REL_JOURNAL_EXISTS",
           "payload": {
-           "value": {
-             "ok": false
-           }
+            "value": {
+              "ok": false
+            }
           },
           "expect": {
             "state": "running",
@@ -15595,7 +15655,8 @@
             ],
             "entity": {
               "journal": {
-                "steps": {}
+                "steps": {},
+                "shipped": []
               }
             }
           },
@@ -15608,22 +15669,21 @@
             "only": [],
             "langMajor": false,
             "lines": [],
-            "check": true,
             "publish": false,
-            "runKey": "k1",
-            "journalKey": "k1"
+            "journalKey": "k1",
+            "buildOnly": true
           }
         }
       ]
     },
     {
-      "id": "a build step that passed before with its packages unchanged is skipped: it is not run, and the release files it changed are written as it left them",
+      "id": "a build step that passed before with its inputs unchanged is skipped: it is not run, and the files it changed are written as it left them",
       "steps": [
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_STEP_GO",
           "payload": {},
+          "event": "REL_STEP_GO",
           "expect": {
             "state": "running",
             "emits": [
@@ -15646,7 +15706,7 @@
               "REL_STEP_NODE"
             ],
             "entity": {
-              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s1"
+              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91"
             }
           },
           "entity": {
@@ -15662,7 +15722,10 @@
                   "{root}/b.mjs",
                   "{version}"
                 ],
-                "env": {}
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
               }
             ],
             "step": {
@@ -15672,39 +15735,47 @@
                 "{root}/b.mjs",
                 "{version}"
               ],
-              "env": {}
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
             },
             "target": "19.2.0",
-            "check": true,
+            "buildOnly": true,
             "lines": [],
             "gates": [],
             "gateAt": 0,
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
             "journal": {
               "steps": {
-                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s1": {
+                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
                   "texts": [
                     {
                       "path": "orbital-rust/Cargo.lock",
-                      "text": "lock after"
+                      "text": "lock after",
+                      "written": "lock before"
                     }
                   ]
                 }
-              }
-            },
-            "scopeKey": "s1",
-            "runKey": "r1"
+              },
+              "shipped": []
+            }
           }
         }
       ]
     },
     {
-      "id": "control: a step the journal holds only for another scope of its packages runs",
+      "id": "control: a step the journal holds only for other content under its inputs runs",
       "steps": [
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_STEP_GO",
           "payload": {},
+          "event": "REL_STEP_GO",
           "expect": {
             "state": "running",
             "emits": [
@@ -15724,7 +15795,7 @@
               "REL_STEP_SKIP"
             ],
             "entity": {
-              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s1"
+              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|6125fc760e6f4ba15fb31928d60c88521a2e99aa7cc87b41f81c5dbb5daf9d85"
             }
           },
           "entity": {
@@ -15740,7 +15811,10 @@
                   "{root}/b.mjs",
                   "{version}"
                 ],
-                "env": {}
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
               }
             ],
             "step": {
@@ -15750,51 +15824,51 @@
                 "{root}/b.mjs",
                 "{version}"
               ],
-              "env": {}
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
             },
             "target": "19.2.0",
-            "check": true,
+            "buildOnly": true,
             "lines": [],
             "gates": [],
             "gateAt": 0,
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d2"
+            },
             "journal": {
               "steps": {
-                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s0": {
+                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
                   "texts": []
                 }
-              }
-            },
-            "scopeKey": "s1",
-            "runKey": "r1"
+              },
+              "shipped": []
+            }
           }
         }
       ]
     },
     {
-      "id": "control: the same step with other arguments, a check's {mode} for a publish's, is another step",
+      "id": "control: a build and a publish substitute {mode} alike, so a publish skips what a build passed",
       "steps": [
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_STEP_GO",
           "payload": {},
+          "event": "REL_STEP_GO",
           "expect": {
             "state": "running",
             "emits": [
               {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "/w/b.mjs",
-                    "publish"
-                  ],
-                  "env": {}
-                }
+                "event": "REL_STEP_SKIP",
+                "payload": {}
               }
             ],
             "neverEmits": [
-              "REL_STEP_SKIP"
+              "REL_STEP_NODE"
             ]
           },
           "entity": {
@@ -15810,7 +15884,10 @@
                   "{root}/b.mjs",
                   "{mode}"
                 ],
-                "env": {}
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
               }
             ],
             "step": {
@@ -15820,21 +15897,30 @@
                 "{root}/b.mjs",
                 "{mode}"
               ],
-              "env": {}
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
             },
             "target": "19.2.0",
-            "check": false,
+            "buildOnly": false,
             "lines": [],
             "gates": [],
             "gateAt": 0,
-            "publish": true,
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
             "journal": {
               "steps": {
-                "build|@almadar/orb|0|614baadcde723b4666a2ecc1844b4fbce0e2a66e36d0981950aa350e3d35b2be": {
+                "build|@almadar/orb|0|336e3e29354445fef495b79c035b46f10d36b17a9f6c12f1049c7bbcd376997c|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
                   "texts": []
                 }
-              }
-            }
+              },
+              "shipped": []
+            },
+            "publish": true
           }
         }
       ]
@@ -15889,11 +15975,12 @@
               "env": {}
             },
             "target": "19.2.0",
-            "check": true,
+            "check": false,
             "lines": [],
             "gates": [],
             "gateAt": 0,
-            "replayTexts": []
+            "replayTexts": [],
+            "buildOnly": true
           }
         }
       ]
@@ -15952,7 +16039,7 @@
               "env": {}
             },
             "target": "19.2.0",
-            "check": true,
+            "check": false,
             "lines": [],
             "gates": [],
             "gateAt": 0,
@@ -15963,7 +16050,9 @@
               }
             ],
             "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a",
-            "stepStart": "2026-12-14T00:00:00.000Z"
+            "stepStart": "2026-12-14T00:00:00.000Z",
+            "buildOnly": true,
+            "entries": []
           }
         }
       ]
@@ -15976,9 +16065,9 @@
           "from": "running",
           "event": "REL_RECORD_READ",
           "payload": {
-           "value": {
-             "data": "bG9jayBhZnRlcg=="
-           }
+            "value": {
+              "data": "bG9jayBhZnRlcg=="
+            }
           },
           "expect": {
             "state": "running",
@@ -15991,15 +16080,17 @@
             "entity": {
               "journal": {
                 "steps": {
-                  "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s1": {
+                  "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
                     "texts": [
                       {
                         "path": "orbital-rust/Cargo.lock",
-                        "text": "lock after"
+                        "text": "lock after",
+                        "written": "lock before"
                       }
                     ]
                   }
-                }
+                },
+                "shipped": []
               }
             }
           },
@@ -16029,11 +16120,10 @@
               "env": {}
             },
             "target": "19.2.0",
-            "check": true,
+            "check": false,
             "lines": [],
             "gates": [],
             "gateAt": 0,
-            "runKey": "k1",
             "restores": [
               {
                 "path": "orbital-rust/Cargo.lock",
@@ -16042,76 +16132,58 @@
             ],
             "recordAt": 0,
             "recordTexts": [],
-            "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|s1",
+            "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91",
             "journal": {
-              "steps": {}
+              "steps": {},
+              "shipped": []
             },
             "journalKey": "k1",
-            "scopeKey": "s1"
+            "buildOnly": true
           }
         }
       ]
     },
     {
-      "id": "a stop in the ship pass records the tree it leaves, so a re-run on it ships on without building again",
+      "id": "a stop in the ship pass answers at once: the committed writes are in the journal, so a re-run keeps its keys",
       "steps": [
         {
           "trait": "OrbRelease",
           "from": "running",
-          "event": "REL_FAIL",
           "payload": {
             "why": "the registry did not list it"
           },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_FP_START",
-                "payload": {}
-              },
-              {
-                "event": "REL_GIT_STEP",
-                "payload": {
-                  "requestId": "fp-subs",
-                  "cwd": "/w",
-                  "op": "submoduleStatus",
-                  "args": [
-                    "recursive"
-                  ]
-                }
-              }
-            ],
-            "neverEmits": [
-              "RELEASE_ANSWERED"
-            ],
-            "entity": {
-              "fpFor": "stop",
-              "failWhy": "the registry did not list it"
-            }
-          },
+          "event": "REL_FAIL",
           "entity": {
             "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
             "lines": [
               "ship @almadar/core@11.0.0"
             ],
             "publish": true,
-            "shipping": true,
             "restores": [],
             "repo": "core",
-            "name": "@almadar/core",
-            "runKey": "k1"
+            "name": "@almadar/core"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "ship @almadar/core@11.0.0",
+                  "stderr": "Error: orb release: stopped at core (@almadar/core): the registry did not list it. Fix it and re-run to resume."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START"
+            ]
           }
         }
       ]
     },
     {
-      "id": "control: a stop in the build pass answers at once: the files are put back and its tree is the one it started from",
+      "id": "control: a stop in the build pass with nothing written answers at once",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -16146,1073 +16218,9 @@
             "langMajor": false,
             "lines": [],
             "publish": true,
-            "shipping": false,
             "restores": [],
             "repo": "core",
-            "name": "@almadar/core",
-            "runKey": "k1"
-          }
-        }
-      ]
-    },
-    {
-      "id": "the stop's tree is marked with the run's key under the key of that tree",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_REPO",
-          "payload": {},
-          "expect": {
-            "state": "running",
-            "effects": [
-              {
-                "type": "os/write-file"
-              }
-            ]
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [
-              "ship @almadar/core@11.0.0"
-            ],
-            "publish": true,
-            "shipping": false,
-            "restores": [],
-            "repo": "core",
-            "name": "@almadar/core",
-            "runKey": "k1",
-            "fpFor": "stop",
-            "failWhy": "the registry did not list it",
-            "fpRepos": [
-              "."
-            ],
-            "fpAt": 1,
-            "fpParts": [
-              ". p9"
-            ],
-            "runParts": [
-              ". p1"
-            ]
-          }
-        },
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_STOP_MARKED",
-          "payload": {
-           "value": {
-             "bytes": 14
-           }
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RELEASE_ANSWERED",
-                "payload": {
-                  "status": 500,
-                  "body": "ship @almadar/core@11.0.0",
-                  "stderr": "Error: orb release: stopped at core (@almadar/core): the registry did not list it. The files this run wrote and had not committed were put back, and the tree it left is recorded: a re-run on it skips every step that passed and ships on from here. Fix it and re-run to resume."
-                }
-              }
-            ]
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [
-              "ship @almadar/core@11.0.0"
-            ],
-            "publish": true,
-            "shipping": false,
-            "restores": [],
-            "repo": "core",
-            "name": "@almadar/core",
-            "runKey": "k1",
-            "fpFor": "stop",
-            "failWhy": "the registry did not list it"
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a git failure while recording the stop answers the first stop and says the resume is not recorded",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FAIL",
-          "payload": {
-            "why": "git_failed"
-          },
-          "expect": {
-            "state": "ready",
-            "emits": [
-              {
-                "event": "RELEASE_ANSWERED",
-                "payload": {
-                  "status": 500,
-                  "body": "ship @almadar/core@11.0.0",
-                  "stderr": "Error: orb release: stopped at core (@almadar/core): the registry did not list it. The tree it left could not be recorded for a resume (git_failed), so a re-run builds again. Fix it and re-run to resume."
-                }
-              }
-            ],
-            "neverEmits": [
-              "REL_FP_START"
-            ]
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [
-              "ship @almadar/core@11.0.0"
-            ],
-            "publish": true,
-            "shipping": false,
-            "restores": [],
-            "repo": "core",
-            "name": "@almadar/core",
-            "runKey": "k1",
-            "fpFor": "stop",
-            "failWhy": "the registry did not list it"
-          }
-        }
-      ]
-    },
-    {
-      "id": "a repo outside the set counts only the paths release.json declares, so an edit to a ledger beside them keeps the fingerprint",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_PART",
-          "payload": {
-            "hashes": [
-              "hd"
-            ]
-          },
-          "entity": {
-            "root": "/w",
-            "entries": [
-              {
-                "repo": "orbital-rust",
-                "package": "@x/orbitalrust",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs"
-              }
-            ],
-            "fpPaths": [
-              "release.json",
-              "scripts/release"
-            ],
-            "fpRepos": [
-              "."
-            ],
-            "fpAt": 0,
-            "fpParts": [],
-            "fpStaged": "100644 hr 0\trelease.json\n100644 hs 0\tscripts/release/s.sh\n100644 hx 0\tscripts/releasex.sh\n100644 h0 0\tdocs/Almadar_Gaps.md\n",
-            "fpRemoved": [],
-            "fpRehash": [
-              "docs/Almadar_Gaps.md"
-            ]
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_FP_REPO",
-                "payload": {}
-              }
-            ],
-            "entity": {
-              "fpParts": [
-                ". 352790f6438b548f1651a46319fa42636967d06f5a1818e828c9bb38222c72b6"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a path declared inside a submodule outside the set counts by its path from the root",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_PART",
-          "payload": {
-            "hashes": []
-          },
-          "entity": {
-            "root": "/w",
-            "entries": [
-              {
-                "repo": "orbital-rust",
-                "package": "@x/orbitalrust",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs"
-              }
-            ],
-            "fpPaths": [
-              "almadar/orb/scripts"
-            ],
-            "fpRepos": [
-              "almadar/orb"
-            ],
-            "fpAt": 0,
-            "fpParts": [],
-            "fpStaged": "100644 h1 0\tscripts/stage.mjs\n100644 h2 0\tsrc/page.lolo\n",
-            "fpRemoved": [],
-            "fpRehash": []
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_FP_REPO",
-                "payload": {}
-              }
-            ],
-            "entity": {
-              "fpParts": [
-                "almadar/orb 609ae4e5576d87ba71afa9ad8ff23abf0fc6debbbc0e53cae66554a20eb9eeaf"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a build's key covers its own repo, the repos of every entry before it with their enclosing repos and submodules, and the root paths; a later entry's repo is left out",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ],
-            "news": {
-              "@x/a": "1.1.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.1.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "ef25ca4b8acc3ca3dd18148ea440cce027afd9e5acfe405bee947924bf6dc13a",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a fix in a later entry's repo keeps an earlier entry's build key, so its build is skipped",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-changed"
-            ],
-            "news": {
-              "@x/a": "1.1.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.1.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "ef25ca4b8acc3ca3dd18148ea440cce027afd9e5acfe405bee947924bf6dc13a",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a change in a submodule of the repo that encloses the entry changes its build key",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-changed",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ],
-            "news": {
-              "@x/a": "1.1.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.1.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "94164b4aad8bb9e48fe0cfa0d55a59629aa2fd2dcc897cca31b8a91d4129ca2a",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a change in a root path release.json declares changes every build key",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-changed",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ],
-            "news": {
-              "@x/a": "1.1.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.1.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "32bf7aad97cd217f697d9d4742c6c2f54f26c406bf92af8a0f8b84792ca4aa94",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
+            "name": "@almadar/core"
           }
         }
       ]
@@ -17227,7 +16235,7 @@
           "payload": {},
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "bump": "minor",
             "langMajor": false,
@@ -17326,7 +16334,8 @@
             "cursor": 0,
             "journal": {
               "steps": {}
-            }
+            },
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -17357,7 +16366,7 @@
           "payload": {},
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "bump": "minor",
             "langMajor": false,
@@ -17506,15 +16515,7 @@
               "steps": {}
             },
             "planning": false,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ]
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -17558,7 +16559,7 @@
           "payload": {},
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "publish": false,
             "bump": "minor",
             "langMajor": false,
@@ -17707,7 +16708,8 @@
               "steps": {}
             },
             "buildAt": 3,
-            "gates": []
+            "gates": [],
+            "buildOnly": true
           },
           "expect": {
             "state": "running",
@@ -17720,468 +16722,6 @@
             "neverEmits": [
               "REL_STEPS_START"
             ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a mark written before marks carried parts resumes the key and keeps this tree's parts",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_STOP_READ",
-          "payload": {
-           "value": {
-             "data": "eyJrZXkiOiJrLW9yaWdpbmFsIn0="
-           }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_LOG",
-                "payload": {
-                  "line": "[orb release] this tree is the one a stopped ship pass left: resuming run k-original\n"
-                }
-              },
-              {
-                "event": "REL_JOURNAL_LOOK",
-                "payload": {}
-              }
-            ],
-            "entity": {
-              "runKey": "k-original",
-              "runParts": [
-                ". p-tree",
-                "core c-tree"
-              ]
-            }
-          },
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "lines": [],
-            "check": true,
-            "publish": false,
-            "runKey": "k-tree",
-            "runParts": [
-              ". p-tree",
-              "core c-tree"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a build's key changes when the plan gives its entry or an entry before it another version, so a re-planned version builds again",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ],
-            "news": {
-              "@x/a": "1.2.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.1.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "77ac08b6a04d753f7f2864f5b682da86b5f1738e7769c305c29838d0508a8d35",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: another version for an entry listed after it keeps a build's key",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_BUILD_NEXT",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "check": true,
-            "publish": false,
-            "bump": "minor",
-            "langMajor": false,
-            "severity": "",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "entries": [
-              {
-                "repo": "packages/a",
-                "package": "@x/a",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/a/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "orbital-rust/crates/x",
-                "package": "@x/x",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "orbital-rust/crates/x/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              },
-              {
-                "repo": "packages/c",
-                "package": "@x/c",
-                "file": "package.json",
-                "tag": "v",
-                "registry": "npmjs",
-                "steps": [
-                  {
-                    "phase": "build",
-                    "tool": "node",
-                    "args": [
-                      "packages/c/b.mjs"
-                    ],
-                    "env": {}
-                  }
-                ]
-              }
-            ],
-            "fpRepos": [
-              ".",
-              "almadar/orb",
-              "orbital-rust",
-              "orbital-rust/crates/core",
-              "orbital-rust/crates/x",
-              "packages/a",
-              "packages/c"
-            ],
-            "ships": [
-              {
-                "entry": {
-                  "repo": "packages/a",
-                  "package": "@x/a",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/a/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "orbital-rust/crates/x",
-                  "package": "@x/x",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "orbital-rust/crates/x/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              },
-              {
-                "entry": {
-                  "repo": "packages/c",
-                  "package": "@x/c",
-                  "file": "package.json",
-                  "tag": "v",
-                  "registry": "npmjs",
-                  "steps": [
-                    {
-                      "phase": "build",
-                      "tool": "node",
-                      "args": [
-                        "packages/c/b.mjs"
-                      ],
-                      "env": {}
-                    }
-                  ]
-                },
-                "target": "1.1.0",
-                "mode": "release",
-                "lock": false,
-                "cargoLock": false,
-                "pins": []
-              }
-            ],
-            "cursor": 3,
-            "journal": {
-              "steps": {}
-            },
-            "buildAt": 1,
-            "runParts": [
-              ". h-",
-              "almadar/orb h-almadarorb",
-              "orbital-rust h-orbitalrust",
-              "orbital-rust/crates/core h-orbitalrustcratescore",
-              "orbital-rust/crates/x h-orbitalrustcratesx",
-              "packages/a h-packagesa",
-              "packages/c h-packagesc"
-            ],
-            "news": {
-              "@x/a": "1.1.0",
-              "@x/x": "1.1.0",
-              "@x/c": "1.2.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "emits": [
-              {
-                "event": "REL_STEPS_START",
-                "payload": {
-                  "phase": "build"
-                }
-              },
-              {
-                "event": "REL_STEP_NODE",
-                "payload": {
-                  "stage": "step:0",
-                  "argv": [
-                    "orbital-rust/crates/x/b.mjs"
-                  ],
-                  "env": {}
-                }
-              }
-            ],
-            "entity": {
-              "scopeKey": "ef25ca4b8acc3ca3dd18148ea440cce027afd9e5acfe405bee947924bf6dc13a",
-              "name": "@x/x",
-              "repo": "orbital-rust/crates/x",
-              "target": "1.1.0"
-            }
           }
         }
       ]
@@ -18509,58 +17049,6 @@
       ]
     },
     {
-      "id": "the run key hashes the planned versions, so a resumed run finds the stop mark its stopped run wrote",
-      "steps": [
-        {
-          "trait": "OrbRelease",
-          "from": "running",
-          "event": "REL_FP_REPO",
-          "payload": {},
-          "entity": {
-            "root": "/w",
-            "bump": "minor",
-            "severity": "normal",
-            "advisory": "",
-            "fixes": "",
-            "only": [],
-            "langMajor": false,
-            "entries": [
-              {
-                "repo": "core",
-                "package": "@almadar/core",
-                "file": "package.json",
-                "tag": "core-v",
-                "registry": "npmjs"
-              }
-            ],
-            "fpRepos": [
-              "core"
-            ],
-            "fpAt": 1,
-            "fpParts": [
-              "core p1"
-            ],
-            "fpFor": "start",
-            "news": {},
-            "planNews": {
-              "@almadar/core": "11.0.0"
-            }
-          },
-          "expect": {
-            "state": "running",
-            "effects": [
-              {
-                "type": "os/mkdir"
-              }
-            ],
-            "entity": {
-              "runKey": "bb73dbc22cc8d4001c4fd50817d12fffbd8516d004df0feafc8f1f312a7be3a4"
-            }
-          }
-        }
-      ]
-    },
-    {
       "id": "control: the versions the second pass is filling do not enter the run key",
       "steps": [
         {
@@ -18592,7 +17080,6 @@
             "fpParts": [
               "core p1"
             ],
-            "fpFor": "start",
             "news": {
               "@almadar/core": "99.0.0"
             },
@@ -18602,15 +17089,13 @@
           },
           "expect": {
             "state": "running",
-            "entity": {
-              "runKey": "bb73dbc22cc8d4001c4fd50817d12fffbd8516d004df0feafc8f1f312a7be3a4"
-            }
+            "entity": {}
           }
         }
       ]
     },
     {
-      "id": "a file fingerprintIgnore names is left out of its repo's fingerprint, so a ledger line added mid-release does not rebuild",
+      "id": "a file fingerprintIgnore names is left out of the content, so a ledger line added mid-release does not rebuild",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -18637,7 +17122,6 @@
             "fpParts": [],
             "fpRemoved": [],
             "fpRehash": [],
-            "fpFor": "start",
             "fpStaged": "100644 b1 0\tsrc/a.ts\n100644 g1 0\tAlmadar_Gaps.md\n",
             "fpIgnore": [
               "Almadar_Gaps.md"
@@ -18653,7 +17137,7 @@
             ],
             "entity": {
               "fpParts": [
-                "core b60997d7a42cd0201dc3fd8cb3c4fb242df2aba9cb32cbfeba3bc15502516f2d"
+                "core/src/a.ts\tb1"
               ],
               "fpAt": 1
             }
@@ -18662,7 +17146,7 @@
       ]
     },
     {
-      "id": "control: without fingerprintIgnore every file of the repo is fingerprinted",
+      "id": "control: without fingerprintIgnore every file of the repo is content",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -18689,7 +17173,6 @@
             "fpParts": [],
             "fpRemoved": [],
             "fpRehash": [],
-            "fpFor": "start",
             "fpStaged": "100644 b1 0\tsrc/a.ts\n100644 g1 0\tAlmadar_Gaps.md\n",
             "fpIgnore": []
           },
@@ -18697,8 +17180,10 @@
             "state": "running",
             "entity": {
               "fpParts": [
-                "core 74c2b3eb54a1ea1db54ea0c0873dea2230a00950fb030455443911d3e68a1a70"
-              ]
+                "core/src/a.ts\tb1",
+                "core/Almadar_Gaps.md\tg1"
+              ],
+              "fpAt": 1
             }
           }
         }
@@ -19115,7 +17600,7 @@
       ]
     },
     {
-      "id": "control: --check runs no preflight and goes on to the write pass",
+      "id": "control: without a build or a publish no preflight asks the registry",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -19126,7 +17611,7 @@
             "state": "running",
             "emits": [
               {
-                "event": "REL_ENTRY",
+                "event": "REL_PROVEN",
                 "payload": {}
               }
             ],
@@ -19148,7 +17633,7 @@
               "github"
             ],
             "preAt": 0,
-            "check": true
+            "check": false
           }
         }
       ]
@@ -19242,7 +17727,9 @@
           "from": "running",
           "event": "REL_HOME_READ",
           "payload": {
-            "value": { "value": "/h" }
+            "value": {
+              "value": "/h"
+            }
           },
           "expect": {
             "state": "running",
@@ -19272,7 +17759,9 @@
           "from": "running",
           "event": "REL_HOME_READ",
           "payload": {
-            "value": { "value": "" }
+            "value": {
+              "value": ""
+            }
           },
           "expect": {
             "state": "running",
@@ -19392,8 +17881,6 @@
             "journal": {
               "steps": {}
             },
-            "scopeKey": "s",
-            "runKey": "r",
             "npmEnv": {
               "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
             },
@@ -19463,8 +17950,6 @@
             "journal": {
               "steps": {}
             },
-            "scopeKey": "s",
-            "runKey": "r",
             "npmEnv": {
               "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
             },
@@ -19576,8 +18061,6 @@
             "journal": {
               "steps": {}
             },
-            "scopeKey": "s",
-            "runKey": "r",
             "npmEnv": {
               "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
             },
@@ -19646,8 +18129,6 @@
             "journal": {
               "steps": {}
             },
-            "scopeKey": "s",
-            "runKey": "r",
             "npmEnv": {},
             "npmrcPath": ""
           }
@@ -19922,7 +18403,7 @@
       ]
     },
     {
-      "id": "inflight: the record is written during a check too",
+      "id": "inflight: the record is written during a build too",
       "steps": [
         {
           "trait": "OrbRelease",
@@ -19942,7 +18423,7 @@
           },
           "entity": {
             "root": "/w",
-            "check": true,
+            "check": false,
             "journalKey": "k1",
             "restores": [
               {
@@ -19950,7 +18431,8 @@
                 "text": "T",
                 "written": "W"
               }
-            ]
+            ],
+            "buildOnly": true
           }
         }
       ]
@@ -19971,7 +18453,9 @@
               {
                 "event": "REL_INFLIGHT_SAVED",
                 "payload": {
-                  "value": { "bytes": 0 }
+                  "value": {
+                    "bytes": 0
+                  }
                 }
               }
             ],
@@ -20117,7 +18601,8 @@
             "recoverAt": 0,
             "recoverPut": 0,
             "publish": false,
-            "check": true
+            "check": false,
+            "buildOnly": true
           }
         }
       ]
@@ -20162,7 +18647,8 @@
             ],
             "recoverAt": 0,
             "recoverPut": 0,
-            "check": true
+            "check": false,
+            "buildOnly": true
           }
         }
       ]
@@ -20210,7 +18696,8 @@
             ],
             "recoverAt": 0,
             "recoverPut": 0,
-            "check": true
+            "check": false,
+            "buildOnly": true
           }
         }
       ]
@@ -20608,6 +19095,1940 @@
           },
           "entity": {
             "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "content: the hash of an input covers the files under it",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_DIGESTED",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "digests": {
+                "orbital-rust/crates/orbital-shell-android": "50168ab2c8c864d7c703ef378b4ce1484dc5aa6ddd6b506de43fdf946734028b"
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "orbital-rust/crates/orbital-cli/src/main.rs\to1",
+              "orbital-rust/crates/orbital-shell-android/src/a.rs\th1",
+              "orbital-rust/crates/orbital-shell-android-extra/x.rs\to1"
+            ],
+            "allInputs": [
+              "orbital-rust/crates/orbital-shell-android"
+            ],
+            "entries": [],
+            "gates": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit outside a step's inputs, a sibling folder with the same prefix included, keeps its hash",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_DIGESTED",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "digests": {
+                "orbital-rust/crates/orbital-shell-android": "50168ab2c8c864d7c703ef378b4ce1484dc5aa6ddd6b506de43fdf946734028b"
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "orbital-rust/crates/orbital-cli/src/main.rs\to2",
+              "orbital-rust/crates/orbital-shell-android/src/a.rs\th1",
+              "orbital-rust/crates/orbital-shell-android-extra/x.rs\to2"
+            ],
+            "allInputs": [
+              "orbital-rust/crates/orbital-shell-android"
+            ],
+            "entries": [],
+            "gates": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit inside the inputs changes the hash",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_DIGESTED",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "digests": {
+                "orbital-rust/crates/orbital-shell-android": "9b4a8076b5128ab4bad167485add18eb3e5fa528b7593e2fbf2f4db29dba803a"
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "orbital-rust/crates/orbital-shell-android/src/a.rs\th2"
+            ],
+            "allInputs": [
+              "orbital-rust/crates/orbital-shell-android"
+            ],
+            "entries": [],
+            "gates": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a declared input that holds no file stops the run naming it",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_CONTENT_NEXT",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_DIGESTED",
+                "payload": {}
+              },
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: release.json: these inputs hold no file: gone. Nothing was written."
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [
+              "a/x\th"
+            ],
+            "allInputs": [
+              "a",
+              "gone"
+            ],
+            "entries": [],
+            "gates": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "content: Cargo.lock counts without the versions of the workspace's own crates",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "dmVyc2lvbiA9IDQKCltbcGFja2FnZV1dCm5hbWUgPSAib3JiaXRhbC1jbGkiCnZlcnNpb24gPSAiMTkuMS4wIgoKW1twYWNrYWdlXV0KbmFtZSA9ICJzZXJkZSIKdmVyc2lvbiA9ICIxLjAuMCIKc291cmNlID0gInJlZ2lzdHJ5K3giCg=="
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.lock\td8da6609f1dcf3147e74fc487f1ecb321803dc32468f39fcf9ac67bf8dcb3b61"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.lock"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a release that bumps the own crates in Cargo.lock changes no hash",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "dmVyc2lvbiA9IDQKCltbcGFja2FnZV1dCm5hbWUgPSAib3JiaXRhbC1jbGkiCnZlcnNpb24gPSAiMTkuMi4wIgoKW1twYWNrYWdlXV0KbmFtZSA9ICJzZXJkZSIKdmVyc2lvbiA9ICIxLjAuMCIKc291cmNlID0gInJlZ2lzdHJ5K3giCg=="
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.lock\td8da6609f1dcf3147e74fc487f1ecb321803dc32468f39fcf9ac67bf8dcb3b61"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.lock"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a registry dependency's version in Cargo.lock changes the hash",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "dmVyc2lvbiA9IDQKCltbcGFja2FnZV1dCm5hbWUgPSAib3JiaXRhbC1jbGkiCnZlcnNpb24gPSAiMTkuMS4wIgoKW1twYWNrYWdlXV0KbmFtZSA9ICJzZXJkZSIKdmVyc2lvbiA9ICIxLjAuMSIKc291cmNlID0gInJlZ2lzdHJ5K3giCg=="
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.lock\t83710f57537d193258eeac1f83def44585712e20584ef6c9340c75c32819c0ee"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.lock"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "content: a version file still holding what this release committed is hashed as its original",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "W3dvcmtzcGFjZS5wYWNrYWdlXQp2ZXJzaW9uID0gIjE5LjIuMCIK"
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.toml\t2ad3d1af6edfdaed02ea532d2d35eb4d43f447b52843815f1a53522a4262c9f5"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.toml"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [],
+            "journal": {
+              "steps": {},
+              "shipped": [
+                {
+                  "path": "orbital-rust/Cargo.toml",
+                  "text": "[workspace.package]\nversion = \"19.1.0\"\n",
+                  "written": "[workspace.package]\nversion = \"19.2.0\"\n"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "content: a check hashes a file an interrupted run left written as its original",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "W3dvcmtzcGFjZS5wYWNrYWdlXQp2ZXJzaW9uID0gIjE5LjIuMCIK"
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.toml\t2ad3d1af6edfdaed02ea532d2d35eb4d43f447b52843815f1a53522a4262c9f5"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.toml"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [
+              {
+                "path": "orbital-rust/Cargo.toml",
+                "text": "[workspace.package]\nversion = \"19.1.0\"\n",
+                "written": "[workspace.package]\nversion = \"19.2.0\"\n"
+              }
+            ],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file edited after this release wrote it is hashed as it is",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "W3dvcmtzcGFjZS5wYWNrYWdlXQp2ZXJzaW9uID0gIjE5LjMuMCIK"
+            }
+          },
+          "event": "REL_CONTENT_READ",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "contentFixed": [
+                "orbital-rust/Cargo.toml\t4628c5a9d45fa6a4b29c2014b23d6613abff48ad264ca4b076f5e00cf2c81765"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "contentPaths": [
+              "orbital-rust/Cargo.toml"
+            ],
+            "contentAt": 0,
+            "contentFixed": [],
+            "fpParts": [],
+            "allInputs": [],
+            "entries": [],
+            "gates": [],
+            "recoverFiles": [
+              {
+                "path": "orbital-rust/Cargo.toml",
+                "text": "[workspace.package]\nversion = \"19.1.0\"\n",
+                "written": "[workspace.package]\nversion = \"19.2.0\"\n"
+              }
+            ],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "key: a step whose inputs hold no version file takes no planned version, so another entry's version changes no key",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_STEP_GO",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "node",
+                "args": [
+                  "{root}/b.mjs",
+                  "{version}"
+                ],
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "node",
+              "args": [
+                "{root}/b.mjs",
+                "{version}"
+              ],
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
+            },
+            "target": "19.2.0",
+            "buildOnly": true,
+            "lines": [],
+            "gates": [],
+            "gateAt": 0,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs"
+              }
+            ],
+            "news": {
+              "@almadar/orb": "19.2.0"
+            },
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a step whose inputs hold an entry's version file takes its planned version",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_STEP_GO",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|1ee6bfa96f246ea9c4ab4a37882facb47ffd1aabb397049ba75ffa94047093c9"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "node",
+                "args": [
+                  "{root}/b.mjs",
+                  "{version}"
+                ],
+                "env": {},
+                "inputs": [
+                  "orbital-rust"
+                ]
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "node",
+              "args": [
+                "{root}/b.mjs",
+                "{version}"
+              ],
+              "env": {},
+              "inputs": [
+                "orbital-rust"
+              ]
+            },
+            "target": "19.2.0",
+            "buildOnly": true,
+            "lines": [],
+            "gates": [],
+            "gateAt": 0,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs"
+              }
+            ],
+            "news": {
+              "@almadar/orb": "19.2.0"
+            },
+            "digests": {
+              "orbital-rust": "d3"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "key: a source gate takes no planned version, so a check and a publish share it",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_STEP_GO",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "gate|shapes|0|cd15851ccd8997c9f04a831a3a8a3cfd33eb754f990c0eded35362e0b9b12f3b|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "gate",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "bash",
+                "args": [
+                  "g.sh"
+                ],
+                "env": {}
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "bash",
+              "args": [
+                "g.sh"
+              ],
+              "env": {}
+            },
+            "target": "19.2.0",
+            "buildOnly": true,
+            "lines": [],
+            "gates": [
+              {
+                "name": "shapes",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "gateAt": 0,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs"
+              }
+            ],
+            "news": {
+              "@almadar/orb": "19.2.0"
+            },
+            "digests": {
+              "pkg": "d1",
+              "orbital-rust": "d3"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a package gate over a version file takes the planned version",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_STEP_GO",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "gate|shapes|0|cd15851ccd8997c9f04a831a3a8a3cfd33eb754f990c0eded35362e0b9b12f3b|1ee6bfa96f246ea9c4ab4a37882facb47ffd1aabb397049ba75ffa94047093c9"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "gate",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "bash",
+                "args": [
+                  "g.sh"
+                ],
+                "env": {}
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "bash",
+              "args": [
+                "g.sh"
+              ],
+              "env": {}
+            },
+            "target": "19.2.0",
+            "buildOnly": true,
+            "lines": [],
+            "gates": [
+              {
+                "name": "shapes",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "package",
+                "inputs": [
+                  "orbital-rust"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "gateAt": 0,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs"
+              }
+            ],
+            "news": {
+              "@almadar/orb": "19.2.0"
+            },
+            "digests": {
+              "pkg": "d1",
+              "orbital-rust": "d3"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "key: a publish step takes its own entry's version, so the next release publishes again",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_STEP_GO",
+          "expect": {
+            "state": "running",
+            "entity": {
+              "stepKey": "publish|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|29eb775f3ebd51358928b06cf7309c01bfe0aab465ea6bdc5ab0aef659e1e98f"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "publish",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "node",
+                "args": [
+                  "{root}/b.mjs",
+                  "{version}"
+                ],
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "node",
+              "args": [
+                "{root}/b.mjs",
+                "{version}"
+              ],
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
+            },
+            "target": "19.2.0",
+            "buildOnly": true,
+            "lines": [],
+            "gates": [],
+            "gateAt": 0,
+            "entries": [
+              {
+                "repo": "orbital-rust",
+                "package": "@almadar/orb",
+                "file": "Cargo.toml",
+                "tag": "v",
+                "registry": "npmjs"
+              }
+            ],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "--only does not name the journal: one journal per working directory",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {
+              "publish": [],
+              "only": [
+                "@almadar/orb"
+              ]
+            },
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "journalKey": "d1bb8ca354673cd575d31d952490058c9943aef39d5a9553fb4a21ab7a59a19d"
+            }
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without --only, and with another bump, the journal is the same one",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {
+              "publish": [],
+              "major": []
+            },
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "journalKey": "d1bb8ca354673cd575d31d952490058c9943aef39d5a9553fb4a21ab7a59a19d"
+            }
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: another working directory has another journal",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {
+              "publish": []
+            },
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "journalKey": "b3d1db318671a024a7e4b433389f8820d6ca466e2cf700afc29f37ed64f2fa0d"
+            }
+          },
+          "entity": {
+            "root": "/x"
+          }
+        }
+      ]
+    },
+    {
+      "id": "--check reads the declarations and goes to the content: no plan, no version write, no npm, no git push",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fSwiaW5wdXRzIjpbImNvcmUiXX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwib24iOiJzb3VyY2UiLCJpbnB1dHMiOlsiY29yZSJdLCJzdGVwcyI6W3sicGhhc2UiOiJidWlsZCIsInRvb2wiOiJiYXNoIiwiYXJncyI6WyJnLnNoIl0sImVudiI6e319XX1dfQ=="
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_SET_CHECK",
+                "payload": {}
+              },
+              {
+                "event": "REL_FP_START",
+                "payload": {}
+              },
+              {
+                "event": "REL_GIT_STEP",
+                "payload": {
+                  "requestId": "fp-subs",
+                  "cwd": "/w",
+                  "op": "submoduleStatus",
+                  "args": [
+                    "recursive"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_HOME_ASK",
+              "REL_NPM_RUN",
+              "REL_PNPM_RUN",
+              "REL_WRITE",
+              "REL_WRITE_TEXT",
+              "REL_PREFLIGHT",
+              "RELEASE_ANSWERED"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without --check the same release.json goes on to the plan",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fSwiaW5wdXRzIjpbImNvcmUiXX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwib24iOiJzb3VyY2UiLCJpbnB1dHMiOlsiY29yZSJdLCJzdGVwcyI6W3sicGhhc2UiOiJidWlsZCIsInRvb2wiOiJiYXNoIiwiYXJncyI6WyJnLnNoIl0sImVudiI6e319XX1dfQ=="
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_HOME_ASK",
+                "payload": {}
+              },
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START",
+              "RELEASE_ANSWERED"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step without inputs is refused",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwib24iOiJzb3VyY2UiLCJpbnB1dHMiOlsiY29yZSJdLCJzdGVwcyI6W3sicGhhc2UiOiJidWlsZCIsInRvb2wiOiJiYXNoIiwiYXJncyI6WyJnLnNoIl0sImVudiI6e319XX1dfQ=="
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: release.json: @almadar/core has a build step that declares no inputs. Nothing was written."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a gate without on is refused",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fSwiaW5wdXRzIjpbImNvcmUiXX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwiaW5wdXRzIjpbImNvcmUiXSwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoiYmFzaCIsImFyZ3MiOlsiZy5zaCJdLCJlbnYiOnt9fV19XX0="
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: release.json: gate \"std\" does not declare on: source or package. Nothing was written."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a gate without inputs is refused",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fSwiaW5wdXRzIjpbImNvcmUiXX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwib24iOiJzb3VyY2UiLCJzdGVwcyI6W3sicGhhc2UiOiJidWlsZCIsInRvb2wiOiJiYXNoIiwiYXJncyI6WyJnLnNoIl0sImVudiI6e319XX1dfQ=="
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: release.json: gate \"std\" declares no inputs. Nothing was written."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a source gate that reads {version} is refused",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJlbnRyaWVzIjpbeyJyZXBvIjoiY29yZSIsInBhY2thZ2UiOiJAYWxtYWRhci9jb3JlIiwiZmlsZSI6InBhY2thZ2UuanNvbiIsInRhZyI6InYiLCJyZWdpc3RyeSI6Im5wbWpzIiwic3RlcHMiOlt7InBoYXNlIjoiYnVpbGQiLCJ0b29sIjoibm9kZSIsImFyZ3MiOlsiYi5tanMiXSwiZW52Ijp7fSwiaW5wdXRzIjpbImNvcmUiXX1dfV0sImdhdGVzIjpbeyJuYW1lIjoic3RkIiwiY292ZXJzIjpbIkBhbG1hZGFyL2NvcmUiXSwib24iOiJzb3VyY2UiLCJpbnB1dHMiOlsiY29yZSJdLCJzdGVwcyI6W3sicGhhc2UiOiJidWlsZCIsInRvb2wiOiJiYXNoIiwiYXJncyI6WyJ7dmVyc2lvbn0iXSwiZW52Ijp7fX1dfV19"
+            }
+          },
+          "event": "REL_LIST_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: release.json: source gate \"std\" reads {version} or {mode}, which only a release has. Nothing was written."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FP_START"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "only": [],
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a check only reads an interrupted run's record: nothing is put back",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W3sicGF0aCI6Im9yYml0YWwtcnVzdC9DYXJnby50b21sIiwidGV4dCI6IlQiLCJ3cml0dGVuIjoiVyJ9XX0="
+            }
+          },
+          "event": "REL_RECOVER_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_RECOVER_NEXT"
+            ],
+            "neverEffects": [
+              "os/write-file"
+            ],
+            "entity": {
+              "recoverFiles": [
+                {
+                  "path": "orbital-rust/Cargo.toml",
+                  "text": "T",
+                  "written": "W"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "--check goes on after a failing gate and names both failures at the end",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "stage": "step:0",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "event": "REL_STEP_DONE",
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "lines": [],
+            "gates": [
+              {
+                "name": "first",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "second",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "gateAt": 0,
+            "stepPhase": "gate",
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "bash",
+                "args": [
+                  "g.sh"
+                ],
+                "env": {}
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "bash",
+              "args": [
+                "g.sh"
+              ],
+              "env": {}
+            },
+            "stepAt": 0,
+            "failures": [],
+            "ships": [],
+            "entries": [],
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_GATE_NEXT",
+                "payload": {}
+              },
+              {
+                "event": "REL_STEP_BASH",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "g.sh"
+                  ],
+                  "env": {}
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL",
+              "RELEASE_ANSWERED"
+            ],
+            "entity": {
+              "failures": [
+                "first: step 1 (bash) exited 1"
+              ]
+            }
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "stage": "step:0",
+            "exitCode": 2,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "event": "REL_STEP_DONE",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "gate second\n     gate step 1: bash g.sh",
+                  "stderr": "Error: orb release --check: 2 source gates failed:\nfirst: step 1 (bash) exited 1\nsecond: step 1 (bash) exited 2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the same failing gate step in a publish stops the run",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "stage": "step:0",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "event": "REL_STEP_DONE",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "gate step 1 (bash) exited 1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_GATE_NEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "check": false,
+            "lines": [],
+            "gates": [
+              {
+                "name": "first",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "second",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "gateAt": 0,
+            "stepPhase": "gate",
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "bash",
+                "args": [
+                  "g.sh"
+                ],
+                "env": {}
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "bash",
+              "args": [
+                "g.sh"
+              ],
+              "env": {}
+            },
+            "stepAt": 0,
+            "failures": [],
+            "ships": [],
+            "entries": [],
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "publish": true,
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "--publish refuses before any write and names the source gate that has not passed for this content",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_PROVEN",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "RELEASE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "",
+                  "stderr": "Error: orb release: run `orb release --check` first; these source gates have not passed for this content: first. Nothing was written."
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_STEP_BASH",
+              "REL_WRITE"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "check": false,
+            "lines": [],
+            "gates": [
+              {
+                "name": "first",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "later",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "package",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "ships": [],
+            "entries": [],
+            "cursor": 0,
+            "planning": false,
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with every source gate in the journal the publish goes on to the write pass",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_PROVEN",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_STEP_BASH"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "check": false,
+            "lines": [],
+            "gates": [
+              {
+                "name": "first",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "later",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "package",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "ships": [],
+            "entries": [],
+            "cursor": 0,
+            "planning": false,
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {
+                "gate|first|0|cd15851ccd8997c9f04a831a3a8a3cfd33eb754f990c0eded35362e0b9b12f3b|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
+                  "texts": []
+                }
+              },
+              "shipped": []
+            },
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "replay: a file as the skipped step found it gets what the step left",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "bG9jayBiZWZvcmU="
+            }
+          },
+          "event": "REL_REPLAY_READ",
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "replay"
+              }
+            ],
+            "neverEmits": [
+              "REL_STEP_GO"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "build",
+            "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91",
+            "replayTexts": [
+              {
+                "path": "orbital-rust/Cargo.lock",
+                "text": "lock after",
+                "written": "lock before"
+              }
+            ],
+            "journal": {
+              "steps": {
+                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
+                  "texts": [
+                    {
+                      "path": "orbital-rust/Cargo.lock",
+                      "text": "lock after",
+                      "written": "lock before"
+                    }
+                  ]
+                }
+              },
+              "shipped": []
+            },
+            "step": {
+              "phase": "build",
+              "tool": "node",
+              "args": [
+                "{root}/b.mjs",
+                "{version}"
+              ],
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
+            },
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "node",
+                "args": [
+                  "{root}/b.mjs",
+                  "{version}"
+                ],
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
+              }
+            ],
+            "stepAt": 0,
+            "target": "19.2.0",
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
+            "gates": [],
+            "gateAt": 0,
+            "lines": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file that is no longer as the step found it makes the step run",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "bG9jayBvdGhlcg=="
+            }
+          },
+          "event": "REL_REPLAY_READ",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_STEP_GO",
+                "payload": {}
+              },
+              {
+                "event": "REL_STEP_NODE",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "/w/b.mjs",
+                    "19.2.0"
+                  ],
+                  "env": {}
+                }
+              }
+            ],
+            "neverEffects": [
+              "os/write-file"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/orb",
+            "stepPhase": "build",
+            "stepKey": "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91",
+            "replayTexts": [
+              {
+                "path": "orbital-rust/Cargo.lock",
+                "text": "lock after",
+                "written": "lock before"
+              }
+            ],
+            "journal": {
+              "steps": {
+                "build|@almadar/orb|0|4e266badfcdd6d8396a7c49b93bd6e785bcc5d0df5fef00e55ffa5fa3da6af0a|c331e5c1879268a5c910a1bb40317f5818e1f9e95ec6a33d0559b1449a1d9a91": {
+                  "texts": [
+                    {
+                      "path": "orbital-rust/Cargo.lock",
+                      "text": "lock after",
+                      "written": "lock before"
+                    }
+                  ]
+                }
+              },
+              "shipped": []
+            },
+            "step": {
+              "phase": "build",
+              "tool": "node",
+              "args": [
+                "{root}/b.mjs",
+                "{version}"
+              ],
+              "env": {},
+              "inputs": [
+                "pkg"
+              ]
+            },
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "node",
+                "args": [
+                  "{root}/b.mjs",
+                  "{version}"
+                ],
+                "env": {},
+                "inputs": [
+                  "pkg"
+                ]
+              }
+            ],
+            "stepAt": 0,
+            "target": "19.2.0",
+            "entries": [],
+            "news": {},
+            "digests": {
+              "pkg": "d1"
+            },
+            "gates": [],
+            "gateAt": 0,
+            "lines": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a commit keeps the committed version write in the journal, so it still hashes as its original",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {
+            "requestId": "commit",
+            "op": "commit",
+            "exitCode": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          "event": "REL_GIT_DONE",
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "journal"
+              }
+            ],
+            "entity": {
+              "restores": [],
+              "journal": {
+                "steps": {},
+                "shipped": [
+                  {
+                    "path": "orbital-rust/Cargo.toml",
+                    "text": "A",
+                    "written": "B"
+                  }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "repo": "orbital-rust",
+            "name": "@almadar/orb",
+            "file": "Cargo.toml",
+            "cur": {
+              "repo": "orbital-rust",
+              "package": "@almadar/orb",
+              "file": "Cargo.toml",
+              "tag": "v",
+              "registry": "npmjs"
+            },
+            "pinWrites": [],
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "restores": [
+              {
+                "path": "orbital-rust/Cargo.toml",
+                "text": "A",
+                "written": "B"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished publish drops the committed writes from the journal",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_SHIP_NEXT",
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "journal"
+              }
+            ],
+            "neverEmits": [
+              "RELEASE_ANSWERED"
+            ],
+            "entity": {
+              "journal": {
+                "steps": {},
+                "shipped": []
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "shipAt": 0,
+            "ships": [],
+            "lines": [],
+            "journalKey": "k1",
+            "journal": {
+              "steps": {},
+              "shipped": [
+                {
+                  "path": "orbital-rust/Cargo.toml",
+                  "text": "A",
+                  "written": "B"
+                }
+              ]
+            }
           }
         }
       ]
