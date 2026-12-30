@@ -855,7 +855,9 @@ orbital OrbReleaseOrbital {
         (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/" @entity.journalKey (if @entity.check "-check" "") ".json.new") } (bytes/from-string (json/stringify @entity.journal)) { key: "journal", emit: { success: REL_SAVED_NEW, failure: REL_FAILED } })
       REL_SHIP_DROPPED -> running
         (emit REL_ENTRY { })
-      REL_PROVEN -> running
+      REL_PROVEN -> running when @entity.buildOnly
+        (emit REL_ENTRY { })
+      REL_PROVEN -> running when (not @entity.buildOnly)
         (set @entity.proving true)
         (set @entity.failures [])
         (set @entity.gateAt 0)

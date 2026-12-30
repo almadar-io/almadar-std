@@ -22456,6 +22456,94 @@
       ]
     },
     {
+      "id": "--build publishes nothing, so it does not wait for the source gates: the write pass starts with none of them passed",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "payload": {},
+          "event": "REL_PROVEN",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_STEP_BASH"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": false,
+            "check": false,
+            "lines": [],
+            "gates": [
+              {
+                "name": "first",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "source",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              },
+              {
+                "name": "later",
+                "covers": [
+                  "@almadar/orb"
+                ],
+                "on": "package",
+                "inputs": [
+                  "pkg"
+                ],
+                "steps": [
+                  {
+                    "phase": "build",
+                    "tool": "bash",
+                    "args": [
+                      "g.sh"
+                    ],
+                    "env": {}
+                  }
+                ]
+              }
+            ],
+            "ships": [],
+            "entries": [],
+            "cursor": 0,
+            "planning": false,
+            "digests": {
+              "pkg": "d1"
+            },
+            "journal": {
+              "steps": {},
+              "shipped": []
+            },
+            "restores": [],
+            "other": {
+              "steps": {},
+              "shipped": []
+            },
+            "buildOnly": true
+          }
+        }
+      ]
+    },
+    {
       "id": "replay: a file as the skipped step found it gets what the step left",
       "steps": [
         {
