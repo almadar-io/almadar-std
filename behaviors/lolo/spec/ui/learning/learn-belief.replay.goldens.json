@@ -1,0 +1,41 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-belief.lolo",
+ "trait": "BeliefView",
+ "cases": [
+  {
+   "id": "three heads seen, then one tail through the composed posterior: mean 4/6 and the curve peaks at 3/4",
+   "config": { "trueChance": 0 },
+   "entity": { "id": "b", "alpha": 4, "beta": 1, "observations": 3 },
+   "defaults": ["BeliefPosterior"],
+   "steps": [
+    { "from": "idle", "event": "BELIEF_FLIP", "payload": { "count": 1 }, "expect": { "entity": { "alpha": 4, "beta": 2, "heads": 3, "tails": 1, "mean": 0.6666666666666666, "peakIndex": 75 }, "emits": [ { "event": "OBSERVE", "payload": { "outcome": false } }, { "event": "BELIEF_UPDATED", "payload": { "heads": 3, "tails": 1, "mean": 0.6666666666666666 } } ] } }
+   ]
+  },
+  {
+   "id": "control: a coin that always lands heads gives three heads from three flips, mean 4/5, peak at the right end",
+   "config": { "trueChance": 1 },
+   "entity": { "id": "b" },
+   "defaults": ["BeliefPosterior"],
+   "steps": [
+    { "from": "idle", "event": "BELIEF_FLIP", "payload": { "count": 3 }, "expect": { "entity": { "alpha": 4, "beta": 1, "heads": 3, "tails": 0, "mean": 0.8, "peakIndex": 100 } } }
+   ]
+  },
+  {
+   "id": "reset returns to the prior",
+   "entity": { "id": "b", "alpha": 4, "beta": 2, "observations": 4 },
+   "defaults": ["BeliefPosterior"],
+   "steps": [
+    { "from": "idle", "event": "BELIEF_RESET", "payload": {}, "expect": { "entity": { "alpha": 1, "beta": 1, "heads": 0, "tails": 0, "mean": 0.5, "observations": 0 }, "emits": [ { "event": "OBSERVE_COUNTS", "payload": { "successes": 0, "failures": 0 } } ] } }
+   ]
+  },
+  {
+   "id": "a prior set on the view reaches the composed posterior",
+   "config": { "priorAlpha": 3, "priorBeta": 7 },
+   "entity": { "id": "b" },
+   "defaults": ["BeliefPosterior"],
+   "steps": [
+    { "from": "idle", "event": "BELIEF_RESET", "payload": {}, "expect": { "entity": { "alpha": 3, "beta": 7, "heads": 0, "tails": 0, "mean": 0.3, "peakIndex": 25 } } }
+   ]
+  }
+ ]
+}

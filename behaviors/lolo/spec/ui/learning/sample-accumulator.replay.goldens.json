@@ -393,6 +393,241 @@
           }
         }
       ]
+    },
+    {
+      "id": "dice: 600 draws all land in the six face bins, no seventh bin",
+      "config": {
+        "sourceKind": "dice",
+        "batchSize": 600
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 600,
+              "counted": 600,
+              "counts.6": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "dice with one face: every draw is 1, one bin holds them all",
+      "config": {
+        "sourceKind": "dice",
+        "faces": 1,
+        "batchSize": 3
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "samples": [
+                1,
+                1,
+                1
+              ],
+              "mean": 1,
+              "counts": [
+                3
+              ],
+              "counted": 3,
+              "counts.0": 3,
+              "shapes.0.type": "rect",
+              "shapes.1.type": "text",
+              "shapes.1.text": "1"
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RESET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 0,
+              "counts": [],
+              "counted": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "normal with spread 0: every sample is the mean, one bin, sd 0",
+      "config": {
+        "sourceKind": "normal",
+        "mean": 10,
+        "spread": 0,
+        "normalMin": 0,
+        "normalMax": 20,
+        "batchSize": 5
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "samples": [
+                10,
+                10,
+                10,
+                10,
+                10
+              ],
+              "mean": 10,
+              "sd": 0,
+              "counts": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                5,
+                0,
+                0,
+                0,
+                0
+              ],
+              "counted": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "normal outside the plotted range: counted in mean, not in any bin",
+      "config": {
+        "sourceKind": "normal",
+        "mean": 30,
+        "spread": 0,
+        "normalMin": 0,
+        "normalMax": 20,
+        "batchSize": 2
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "mean": 30,
+              "counted": 0,
+              "sampleCount": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uniform single draw keeps ten bins and sd 0",
+      "config": {
+        "batchSize": 1
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 1,
+              "counted": 1,
+              "sd": 0,
+              "counts.10": null,
+              "proportion": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "normal with density shown: sixty curve segments follow the ten bars",
+      "config": {
+        "sourceKind": "normal",
+        "showDensity": true,
+        "batchSize": 4
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "shapes.9.type": "rect",
+              "shapes.10.type": "line",
+              "shapes.69.type": "line",
+              "shapes.70": null
+            }
+          }
+        }
+      ]
     }
   ]
 }

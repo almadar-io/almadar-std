@@ -1,0 +1,311 @@
+app std-learn-matrix [
+  version: "1.0.0",
+  description: "Generic matrix-times-vector instrument: y = W·x + b on a small grid. A Step button performs one multiply at a time (current row and column highlighted, running total shown, the bias added after the last column of a row), Show all fills every output, Reset clears them. When editable, every entry of W, x and b has its own plus/minus stepper and the outputs already computed update at once. Every name and caption is config."
+]
+orbital LearnMatrixOrbital {
+  entity LearnMatrixScene [runtime] {
+    id : string!
+    active : boolean = false
+    weights : [number] = []
+    input : [number] = []
+    bias : [number] = []
+    done : int = 0
+    partial : number = 0
+    y : [number] = []
+  }
+
+  trait LearnMatrixSim -> @rebindable LearnMatrixScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (do
+          (set @entity.active true)
+          (set @entity.weights @config.weights)
+          (set @entity.input @config.input)
+          (set @entity.bias @config.bias)
+          (set @entity.done 0)
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_STEP -> idle when (and (== @entity.active true) (< @entity.done (* @config.rows @config.cols)))
+        (do
+          (set @entity.done (+ @entity.done 1))
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_ALL -> idle when (== @entity.active true)
+        (do
+          (set @entity.done (* @config.rows @config.cols))
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_RESET -> idle when (== @entity.active true)
+        (do
+          (set @entity.done 0)
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_SET -> idle when (and (== @entity.active true) (== (array/len ?w) (* @config.rows @config.cols)) (== (array/len ?x) @config.cols) (== (array/len ?b) @config.rows))
+        (do
+          (set @entity.weights ?w)
+          (set @entity.input ?x)
+          (set @entity.bias ?b)
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_W -> idle when (and (== @entity.active true) (== @config.editable true) (>= ?row 0) (< ?row @config.rows) (>= ?col 0) (< ?col @config.cols))
+        (do
+          (set @entity.weights (array/map (array/range 0 (* @config.rows @config.cols)) (fn i (if (== @i (+ (* ?row @config.cols) ?col)) (math/round ?value 4) (default (array/nth @entity.weights @i) 0)))))
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_X -> idle when (and (== @entity.active true) (== @config.editable true) (>= ?col 0) (< ?col @config.cols))
+        (do
+          (set @entity.input (array/map (array/range 0 @config.cols) (fn i (if (== @i ?col) (math/round ?value 4) (default (array/nth @entity.input @i) 0)))))
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_B -> idle when (and (== @entity.active true) (== @config.editable true) (>= ?row 0) (< ?row @config.rows))
+        (do
+          (set @entity.bias (array/map (array/range 0 @config.rows) (fn i (if (== @i ?row) (math/round ?value 4) (default (array/nth @entity.bias @i) 0)))))
+          (emit MATRIX_PAINT {})
+        )
+
+      MATRIX_PAINT -> idle
+        (let (
+            (nRows @config.rows)
+            (nCols @config.cols)
+            (doneCount @entity.done)
+            (total (* @config.rows @config.cols))
+            (curRow (if (> @entity.done 0) (math/floor (/ (- @entity.done 1) @config.cols)) -1))
+            (curCol (if (> @entity.done 0) (math/mod (- @entity.done 1) @config.cols) -1))
+            (runningSum (if (> @entity.done 0)
+              (math/round (array/sum (array/map (array/range 0 (+ @curCol 1)) (fn j
+                (* (default (array/nth @entity.weights (+ (* @curRow @nCols) @j)) 0) (default (array/nth @entity.input @j) 0))))) 4)
+              0))
+            (outputs (array/map (array/range 0 (math/floor (/ @entity.done @config.cols))) (fn r
+              (math/round (+ (default (array/nth @entity.bias @r) 0) (array/sum (array/map (array/range 0 @nCols) (fn j
+                (* (default (array/nth @entity.weights (+ (* @r @nCols) @j)) 0) (default (array/nth @entity.input @j) 0)))))) 4))))
+            (curW (if (> @entity.done 0) (default (array/nth @entity.weights (+ (* @curRow @nCols) @curCol)) 0) 0))
+            (curX (if (> @entity.done 0) (default (array/nth @entity.input @curCol) 0) 0))
+            (stepText (if (== @entity.done 0) @config.startCaption
+              (str/replace (str/replace (str/replace (str/replace (str/replace (str/replace @config.stepCaption
+                "{row}" (default (array/nth @config.rowLabels @curRow) (str/concat (+ @curRow 1))))
+                "{col}" (default (array/nth @config.colLabels @curCol) (str/concat (+ @curCol 1))))
+                "{w}" (str/concat @curW))
+                "{x}" (str/concat @curX))
+                "{product}" (str/concat (math/round (* @curW @curX) 4)))
+                "{sum}" (str/concat @runningSum))))
+            (biasText (if (and (> @entity.done 0) (== @curCol (- @config.cols 1)))
+              (str/replace (str/replace (str/replace (str/replace @config.biasCaption
+                "{row}" (default (array/nth @config.rowLabels @curRow) (str/concat (+ @curRow 1))))
+                "{sum}" (str/concat @runningSum))
+                "{b}" (str/concat (default (array/nth @entity.bias @curRow) 0)))
+                "{y}" (str/concat (default (array/nth @outputs @curRow) 0)))
+              ""))
+            (matrixRows (array/map (array/range 0 @config.rows) (fn r
+              { type: stack, direction: horizontal, gap: sm, align: end, children: (array/concat
+                  [{ type: badge, variant: "default", label: (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) }]
+                  (array/map (array/range 0 @nCols) (fn c
+                    { type: stack, direction: vertical, gap: xs, align: center, children: (array/concat
+                        [{ type: badge, size: md, variant: (if (and (== @r @curRow) (== @c @curCol)) "primary" "neutral"), label: (if @config.editable (default (array/nth @config.colLabels @c) (str/concat (+ @c 1))) (str/concat (default (array/nth @entity.weights (+ (* @r @nCols) @c)) 0))) }]
+                        (if @config.editable [{ type: number-stepper, size: sm, step: @config.step, value: (default (array/nth @entity.weights (+ (* @r @nCols) @c)) 0), action: MATRIX_W, actionPayload: { row: @r, col: @c }, aria-label: (str/concat @config.weightLabel " " (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) " " (default (array/nth @config.colLabels @c) (str/concat (+ @c 1)))) }] [])) }))) })))
+            (inputCells (array/map (array/range 0 @config.cols) (fn c
+              { type: stack, direction: vertical, gap: xs, align: center, children: (array/concat
+                  [{ type: badge, size: md, variant: (if (== @c @curCol) "primary" "neutral"), label: (if @config.editable (default (array/nth @config.colLabels @c) (str/concat (+ @c 1))) (str/concat (default (array/nth @config.colLabels @c) (str/concat (+ @c 1))) ": " (default (array/nth @entity.input @c) 0))) }]
+                  (if @config.editable [{ type: number-stepper, size: sm, step: @config.step, value: (default (array/nth @entity.input @c) 0), action: MATRIX_X, actionPayload: { col: @c }, aria-label: (str/concat @config.inputLabel " " (default (array/nth @config.colLabels @c) (str/concat (+ @c 1)))) }] [])) })))
+            (biasCells (array/map (array/range 0 @config.rows) (fn r
+              { type: stack, direction: vertical, gap: xs, align: center, children: (array/concat
+                  [{ type: badge, size: md, variant: (if (and (== @r @curRow) (== @curCol (- @nCols 1))) "primary" "neutral"), label: (if @config.editable (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) (str/concat (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) ": " (default (array/nth @entity.bias @r) 0))) }]
+                  (if @config.editable [{ type: number-stepper, size: sm, step: @config.step, value: (default (array/nth @entity.bias @r) 0), action: MATRIX_B, actionPayload: { row: @r }, aria-label: (str/concat @config.biasLabel " " (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1)))) }] [])) })))
+            (outputCells (array/map (array/range 0 @config.rows) (fn r
+              { type: badge, size: lg, variant: (if (< @r (array/len @outputs)) "success" (if (== @r @curRow) "primary" "neutral")), label: (str/concat (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) ": " (if (< @r (array/len @outputs)) (str/concat (default (array/nth @outputs @r) 0)) @config.emptyOutput)) })))
+          )
+          (do
+            (set @entity.partial @runningSum)
+            (set @entity.y @outputs)
+            (render-ui main {
+              type: card
+              variant: elevated
+              padding: lg
+              children: [
+                { type: stack, direction: vertical, gap: md, children: [
+                    { type: stack, direction: horizontal, justify: between, align: start, gap: md, wrap: true, children: [
+                        { type: stack, direction: vertical, gap: xs, children: [
+                            { type: typography, variant: h4, content: @config.title },
+                            (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                          ] },
+                        { type: badge, variant: (if (== @doneCount @total) "success" "neutral"), label: (str/concat @doneCount " / " @total " " @config.progressLabel) }
+                      ] },
+                    { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
+                        { type: button, action: MATRIX_STEP, label: @config.stepLabel, icon: "step-forward", variant: primary, disabled: (== @doneCount @total) },
+                        { type: button, action: MATRIX_ALL, label: @config.allLabel, variant: secondary },
+                        { type: button, action: MATRIX_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                      ] },
+                    { type: stack, direction: horizontal, gap: lg, align: start, wrap: true, children: [
+                        { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.weightLabel }] @matrixRows) },
+                        { type: typography, variant: h4, content: "×" },
+                        { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.inputLabel }] @inputCells) },
+                        { type: typography, variant: h4, content: "+" },
+                        { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.biasLabel }] @biasCells) },
+                        { type: typography, variant: h4, content: "=" },
+                        { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.outputLabel }] @outputCells) }
+                      ] },
+                    { type: typography, variant: body, content: @stepText, aria-live: "polite" },
+                    (if (== @biasText "") null { type: typography, variant: body, content: @biasText }),
+                    { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
+                        { type: badge, variant: "primary", label: @config.activeLegend },
+                        { type: badge, variant: "success", label: @config.filledLegend }
+                      ] }
+                  ] }
+              ]
+            })
+            (emit MATRIX_UPDATED { y: @outputs, row: @curRow, col: @curCol })
+          )
+        )
+    }
+
+    emits {
+      MATRIX_PAINT -> internal { }
+      MATRIX_UPDATED -> external {
+        y : [number]
+        row : int
+        col : int
+      }
+        @description "After every change: the outputs computed so far (row order, finished rows only) and the row and column of the last multiply (-1 before the first)."
+        @tier "domain"
+    }
+
+    listens {
+      MATRIX_STEP { }
+        @description "Do the next single multiply."
+        @tier "domain"
+      MATRIX_ALL { }
+        @description "Compute every output at once."
+        @tier "domain"
+      MATRIX_RESET { }
+        @description "Clear the outputs and start again; the values of W, x and b are kept."
+        @tier "domain"
+      MATRIX_SET {
+        w : [number]!
+        x : [number]!
+        b : [number]!
+      }
+        @description "Replace W (row by row), x and b from outside; refused unless the lengths are rows*cols, cols and rows."
+        @tier "domain"
+      MATRIX_W {
+        row : int!
+        col : int!
+        value : number!
+      }
+        @description "Set one entry of W (when editable)."
+        @tier "domain"
+      MATRIX_X {
+        col : int!
+        value : number!
+      }
+        @description "Set one entry of x (when editable)."
+        @tier "domain"
+      MATRIX_B {
+        row : int!
+        value : number!
+      }
+        @description "Set one entry of b (when editable)."
+        @tier "domain"
+    }
+
+    config {
+      rows : int = 2
+        @label "Rows"
+        @description "Number of outputs (rows of W), up to about 4."
+        @tier "domain"
+      cols : int = 2
+        @label "Columns"
+        @description "Number of inputs (columns of W), up to about 4."
+        @tier "domain"
+      weights : [number] = [0.5, 1, -1, 2]
+        @label "W"
+        @description "The matrix, row by row: rows times cols numbers."
+        @tier "domain"
+      input : [number] = [2, 1]
+        @label "x"
+        @description "The input vector, cols numbers."
+        @tier "domain"
+      bias : [number] = [0.5, -1]
+        @label "b"
+        @description "One number added to each row, rows numbers."
+        @tier "domain"
+      editable : boolean = true
+        @label "Editable"
+        @description "Whether the learner can change the entries of W, x and b."
+        @tier "domain"
+      step : number = 0.5
+        @label "Nudge Step"
+        @description "How much one plus or minus press changes an entry; the changed entry snaps to a multiple of it."
+        @tier "presentation"
+      rowLabels : [string] = ["row 1", "row 2"]
+        @label "Row Labels"
+        @description "A name for each row; a missing one shows its number."
+        @tier "presentation"
+      colLabels : [string] = ["col 1", "col 2"]
+        @label "Column Labels"
+        @description "A name for each column; a missing one shows its number."
+        @tier "presentation"
+      weightLabel : string = "W"
+        @label "Matrix Label"
+        @tier "presentation"
+      inputLabel : string = "x"
+        @label "Input Label"
+        @tier "presentation"
+      biasLabel : string = "b"
+        @label "Added Vector Label"
+        @tier "presentation"
+      outputLabel : string = "y"
+        @label "Output Label"
+        @tier "presentation"
+      title : string = "Matrix times vector"
+        @label "Title"
+        @tier "presentation"
+      summary : string = "Each output is one row of W times x, plus b."
+        @label "Summary"
+        @description "One line under the title. Empty shows none."
+        @tier "presentation"
+      startCaption : string = "Press Step to do the first multiply."
+        @label "Start Caption"
+        @tier "presentation"
+      stepCaption : string = "{row}, {col}: {w} × {x} = {product}, running total {sum}"
+        @label "Step Caption"
+        @description "Shown after each multiply; {row} {col} {w} {x} {product} {sum} are filled in."
+        @tier "presentation"
+      biasCaption : string = "{row} is complete, add b: {sum} + ({b}) = {y}"
+        @label "Bias Caption"
+        @description "Shown after the last column of a row; {row} {sum} {b} {y} are filled in."
+        @tier "presentation"
+      stepLabel : string = "Step"
+        @label "Step Button"
+        @tier "presentation"
+      allLabel : string = "Show all"
+        @label "Show All Button"
+        @tier "presentation"
+      resetLabel : string = "Reset"
+        @label "Reset Button"
+        @tier "presentation"
+      progressLabel : string = "multiplies done"
+        @label "Progress Label"
+        @tier "presentation"
+      emptyOutput : string = "?"
+        @label "Empty Output"
+        @description "Shown for an output not computed yet."
+        @tier "presentation"
+      activeLegend : string = "highlighted: used in this step"
+        @label "Highlight Legend"
+        @tier "presentation"
+      filledLegend : string = "green: output computed"
+        @label "Output Legend"
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-matrix" as LearnMatrixPage -> LearnMatrixSim [access: public]
+}

@@ -81,7 +81,12 @@ orbital LearnScatterFitOrbital {
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
-            (set @entity.curves (array/concat (array/append [] @fitCurve) @residualCurves))
+            (set @entity.curves (if @config.guessMode
+              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+                { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
+                { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
+              ]})
+              (array/concat (array/append [] @fitCurve) @residualCurves)))
             (set @entity.done (>= @n @config.maxPoints))
             (set @entity.narration (str/concat (str/concat "" @n) " " @config.narrationLoadedTemplate " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3))))
           )
@@ -162,7 +167,12 @@ orbital LearnScatterFitOrbital {
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
-            (set @entity.curves (array/concat (array/append [] @fitCurve) @residualCurves))
+            (set @entity.curves (if @config.guessMode
+              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+                { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
+                { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
+              ]})
+              (array/concat (array/append [] @fitCurve) @residualCurves)))
             (set @entity.done (>= @n @config.maxPoints))
             (set @entity.narration (str/concat (str/concat "" @n) " " @config.narrationLoadedTemplate " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3))))
           )
@@ -238,7 +248,12 @@ orbital LearnScatterFitOrbital {
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
-            (set @entity.curves (array/concat (array/append [] @fitCurve) @residualCurves))
+            (set @entity.curves (if @config.guessMode
+              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+                { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
+                { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
+              ]})
+              (array/concat (array/append [] @fitCurve) @residualCurves)))
             (set @entity.done (>= @n @config.maxPoints))
             (set @entity.narration (str/concat (str/concat "" @n) " " @config.narrationLoadedTemplate " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3))))
           )
@@ -326,7 +341,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.intercept @newIntercept)
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
-            (set @entity.curves (array/concat @baseCurves @residualCurves))
+            (set @entity.curves (array/concat @baseCurves (if (and @config.guessMode (not @entity.revealed)) [] @residualCurves)))
             (set @entity.done @nowDone)
             (set @entity.narration (str/concat @config.narrationAddedTemplate " " (str/concat "" @n) " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3)) (if @nowDone @config.narrationMaxReachedSuffix "")))
             (if @nowDone (emit LEARN_ROUND_COMPLETE { score: @n, total: @config.maxPoints }) null)
@@ -407,7 +422,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.intercept @newIntercept)
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
-            (set @entity.curves (array/concat @baseCurves @residualCurves))
+            (set @entity.curves (array/concat @baseCurves (if (and @config.guessMode (not @entity.revealed)) [] @residualCurves)))
             (set @entity.narration (str/concat @config.narrationMovedTemplate " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3))))
           )
         )
@@ -532,11 +547,14 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
+              (array/map @entity.points (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @entity.slope (object/get @p x)) @entity.intercept) } ] }))
+              []))
           )
           (do
-            (set @entity.curves (if @config.guessMode
+            (set @entity.curves (array/concat (if @config.guessMode
               (array/append (array/append [] @guessCurve) @fitCurve)
-              (array/append [] @fitCurve)))
+              (array/append [] @fitCurve)) @residualCurves))
             (set @entity.narration (str/concat @config.narrationFitRevealedTemplate " — r = " (str/concat "" (math/round @entity.r 3)) ", R² = " (str/concat "" (math/round @entity.rSquared 3)) " — guess score " (str/concat "" @entity.guessScore) "%"))
           )
         )
@@ -648,7 +666,12 @@ orbital LearnScatterFitOrbital {
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
-            (set @entity.curves (array/concat (array/append [] @fitCurve) @residualCurves))
+            (set @entity.curves (if @config.guessMode
+              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+                { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
+                { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
+              ]})
+              (array/concat (array/append [] @fitCurve) @residualCurves)))
             (set @entity.done (>= @n @config.maxPoints))
             (set @entity.narration (str/concat (str/concat "" @n) " " @config.narrationLoadedTemplate " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3))))
           )
@@ -734,7 +757,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.intercept @newIntercept)
             (set @entity.r @newR)
             (set @entity.rSquared (* @newR @newR))
-            (set @entity.curves (array/concat @baseCurves @residualCurves))
+            (set @entity.curves (array/concat @baseCurves (if (and @config.guessMode (not @entity.revealed)) [] @residualCurves)))
             (set @entity.done @nowDone)
             (set @entity.narration (str/concat @config.narrationAddedTemplate " " (str/concat "" @n) " — r = " (str/concat "" (math/round @newR 3)) ", R² = " (str/concat "" (math/round (* @newR @newR) 3)) (if @nowDone @config.narrationMaxReachedSuffix "")))
             (if @nowDone (emit LEARN_ROUND_COMPLETE { score: @n, total: @config.maxPoints }) null)

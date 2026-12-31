@@ -117,6 +117,9 @@ orbital NeuralTransformerBlockOrbital {
           )
         )
 
+      TRANSFORMER_INFER -> idle when (and (not @entity.opened) (not @entity.opening))
+        (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: "the GPU is not open", kind: "not-open" })
+
       TRANSFORMER_INFER -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let (
             (c0 (default (array/nth @payload.tokens 0) 0))

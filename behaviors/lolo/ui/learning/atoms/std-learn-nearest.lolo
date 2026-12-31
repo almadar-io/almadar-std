@@ -1,0 +1,388 @@
+app std-learn-nearest [
+  version: "1.0.0",
+  description: "Generic k-nearest-neighbour classifier instrument: config-declared labelled points on a math-canvas, a query point the learner places by tapping, and a k slider. Lines and rings mark the k nearest examples (euclidean or manhattan distance) and the query takes the colour of the majority class. A tied vote goes to the class of the nearest example among the tied classes (with two classes, the single nearest example); examples at equal distance are taken in list order. An optional map shades a coarse grid by the class each cell would get."
+]
+orbital LearnNearestOrbital {
+  type LearnNearestPoint = {
+    x : number!
+    y : number!
+    label : int!
+  }
+  type LearnNearestCell = {
+    id : string!
+    x : number!
+    y : number!
+    px : number!
+    py : number!
+  }
+  type LearnNearestSample = {
+    x : number!
+    y : number!
+  }
+  type LearnNearestDot = {
+    x : number!
+    y : number!
+    label : string
+    color : string
+    radius : number
+    style : "closed" | "open"
+  }
+
+  entity LearnNearestScene [runtime] {
+    id : string!
+    queryX : number = 0
+    queryY : number = 0
+    k : int = 1
+    showMap : boolean = false
+    cells : [LearnNearestCell] = []
+    predicted : int = 0
+    votes : [int] = []
+    neighbours : [int] = []
+    kthDistance : number = 0
+  }
+
+  trait LearnNearestSim -> @rebindable LearnNearestScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (let (
+            (side (math/max 2 @config.grid))
+            (cw (default (/ (- @config.xMax @config.xMin) @side) 1))
+            (ch (default (/ (- @config.yMax @config.yMin) @side) 1))
+            (pw (default (/ (- @config.width 48) @side) 1))
+            (ph (default (/ (- @config.height 48) @side) 1))
+          )
+          (do
+            (set @entity.cells (array/map (array/range 0 (* @side @side)) (fn i
+              (let (
+                  (col (math/mod @i @side))
+                  (row (math/floor (default (/ @i @side) 0)))
+                )
+                {
+                  id: (str/concat "cell-" @i)
+                  x: (+ @config.xMin (* (+ @col 0.5) @cw))
+                  y: (- @config.yMax (* (+ @row 0.5) @ch))
+                  px: (+ 24 (* @col @pw))
+                  py: (+ 24 (* @row @ph))
+                }))))
+            (set @entity.queryX (math/clamp @config.queryX @config.xMin @config.xMax))
+            (set @entity.queryY (math/clamp @config.queryY @config.yMin @config.yMax))
+            (set @entity.k (math/clamp @config.k 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
+            (set @entity.showMap false)
+          ))
+        (emit NEAREST_COMPUTE {})
+
+      NEAREST_QUERY -> idle
+        (let (
+            (hits (array/filter @entity.cells (fn c (== (object/get @c id) ?payload.id))))
+            (hitX (array/nth (array/map @hits (fn c (object/get @c x))) 0))
+            (hitY (array/nth (array/map @hits (fn c (object/get @c y))) 0))
+          )
+          (do
+            (set @entity.queryX (math/clamp (default ?x (default @hitX @entity.queryX)) @config.xMin @config.xMax))
+            (set @entity.queryY (math/clamp (default ?y (default @hitY @entity.queryY)) @config.yMin @config.yMax))
+          ))
+        (emit NEAREST_COMPUTE {})
+
+      NEAREST_K -> idle
+        (set @entity.k (math/clamp (math/floor (default ?k (default ?value @entity.k))) 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
+        (emit NEAREST_COMPUTE {})
+
+      NEAREST_MAP -> idle
+        (set @entity.showMap ?on)
+        (emit NEAREST_COMPUTE {})
+
+      NEAREST_RESET -> idle
+        (set @entity.queryX (math/clamp @config.queryX @config.xMin @config.xMax))
+        (set @entity.queryY (math/clamp @config.queryY @config.yMin @config.yMax))
+        (set @entity.k (math/clamp @config.k 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
+        (set @entity.showMap false)
+        (emit NEAREST_COMPUTE {})
+
+      NEAREST_COMPUTE -> idle
+        (let (
+            (total (array/len @config.points))
+            (classes (array/len @config.classNames))
+            (queries (array/concat
+              [ { x: @entity.queryX, y: @entity.queryY } ]
+              (if @entity.showMap (array/map @entity.cells (fn c { x: (object/get @c x), y: (object/get @c y) })) [])))
+            (results (array/map @queries (fn q
+              (let (
+                  (ranked (array/sort (array/map (array/range 0 @total) (fn i
+                    (let (
+                        (p (default (array/nth @config.points @i) { x: 0, y: 0, label: 0 }))
+                        (dx (math/abs (- (object/get @p x) (object/get @q x))))
+                        (dy (math/abs (- (object/get @p y) (object/get @q y))))
+                      )
+                      {
+                        index: @i
+                        label: (object/get @p label)
+                        distance: (if (== @config.distance "manhattan") (+ @dx @dy) (default (math/sqrt (+ (* @dx @dx) (* @dy @dy))) 0))
+                      }))) "distance" "asc"))
+                  (near (array/take @ranked @entity.k))
+                  (tally (array/map (array/range 0 @classes) (fn c
+                    (array/count @near (fn n (== (object/get @n label) @c))))))
+                  (top (default (array/max @tally) 0))
+                  (leading (array/filter @near (fn n (== (default (array/nth @tally (object/get @n label)) 0) @top))))
+                  (gaps (array/map @near (fn n (object/get @n distance))))
+                )
+                {
+                  predicted: (default (array/nth (array/map @leading (fn n (object/get @n label))) 0) 0)
+                  votes: @tally
+                  neighbours: (array/map @near (fn n (math/floor (object/get @n index))))
+                  kth: (default (array/nth @gaps (math/max 0 (- (array/len @gaps) 1))) 0)
+                }))))
+            (answer (default (array/nth @results 0) { predicted: 0, votes: [], neighbours: [], kth: 0 }))
+          )
+          (do
+            (set @entity.predicted (default (object/get @answer predicted) 0))
+            (set @entity.votes (default (object/get @answer votes) []))
+            (set @entity.neighbours (default (object/get @answer neighbours) []))
+            (set @entity.kthDistance (default (object/get @answer kth) 0))
+            (let (
+                (pts : [LearnNearestPoint] @config.points)
+                (near (array/map @entity.neighbours (fn i (default (array/nth @config.points @i) { x: 0, y: 0, label: 0 }))))
+                (links (array/map @near (fn p
+                  { label: "", color: "guide", samples: [ { x: @entity.queryX, y: @entity.queryY }, { x: (object/get @p x), y: (object/get @p y) } ] })))
+                (examples : [LearnNearestDot] (array/map @pts (fn p
+                  { x: (object/get @p x), y: (object/get @p y), color: (default (array/nth @config.classColors (object/get @p label)) "ink"), radius: @config.pointRadius, style: "closed" })))
+                (rings : [LearnNearestDot] (array/map @near (fn p
+                  { x: (object/get @p x), y: (object/get @p y), color: "ink", radius: (+ @config.pointRadius 5), style: "open" })))
+                (queryDots : [LearnNearestDot] [
+                  { x: @entity.queryX, y: @entity.queryY, color: (default (array/nth @config.classColors @entity.predicted) "ink"), radius: (+ @config.pointRadius 3), style: "closed" },
+                  { x: @entity.queryX, y: @entity.queryY, label: @config.queryLabel, color: "highlight", radius: (+ @config.pointRadius 6), style: "open" }
+                ])
+                (halfW (default (/ (- @config.xMax @config.xMin) (* 2 (math/max 2 @config.grid))) 0))
+                (halfH (default (/ (- @config.yMax @config.yMin) (* 2 (math/max 2 @config.grid))) 0))
+                (cellXs (array/map @entity.cells (fn c (object/get @c x))))
+                (cellYs (array/map @entity.cells (fn c (object/get @c y))))
+                (cellClasses (array/map @results (fn r (object/get @r predicted))))
+                (regions (array/map (array/range 0 (if @entity.showMap (array/len @entity.cells) 0)) (fn i
+                  (let (
+                      (cx (default (array/nth @cellXs @i) 0))
+                      (cy (default (array/nth @cellYs @i) 0))
+                      (cls (default (array/nth @cellClasses (+ @i 1)) 0))
+                    )
+                    {
+                      samples: [ { x: (- @cx @halfW), y: (+ @cy @halfH) }, { x: (+ @cx @halfW), y: (+ @cy @halfH) } ]
+                      samples2: [ { x: (- @cx @halfW), y: (- @cy @halfH) }, { x: (+ @cx @halfW), y: (- @cy @halfH) } ]
+                      color: (default (array/nth @config.classColors @cls) "ink")
+                      opacity: @config.mapOpacity
+                    }))))
+                (taps (array/map @entity.cells (fn c
+                  {
+                    id: (object/get @c id)
+                    type: "rect"
+                    x: (object/get @c px)
+                    y: (object/get @c py)
+                    width: (default (/ (- @config.width 48) (math/max 2 @config.grid)) 1)
+                    height: (default (/ (- @config.height 48) (math/max 2 @config.grid)) 1)
+                    opacity: 0
+                  })))
+                (swatches (array/map (array/range 0 (array/len @config.classNames)) (fn c
+                  {
+                    label: (default (array/nth @config.classNames @c) "")
+                    color: (str/concat "var(--color-" (default (array/nth @config.classColors @c) "series-1") ")")
+                  })))
+                (tallyText (str/join (array/map (array/range 0 (array/len @config.classNames)) (fn c
+                  (str/concat (default (array/nth @config.classNames @c) "") ": " (default (array/nth @entity.votes @c) 0)))) ", "))
+                (className (default (array/nth @config.classNames @entity.predicted) ""))
+              )
+              (render-ui main {
+                type: card
+                variant: elevated
+                padding: lg
+                children: [
+                  { type: stack, direction: vertical, gap: md, children: [
+                      { type: stack, direction: horizontal, justify: between, align: center, gap: md, wrap: true, children: [
+                          { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: h4, content: @config.title },
+                              (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                            ] },
+                          { type: badge, label: @className, variant: "primary" }
+                        ] },
+                      { type: math-canvas, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showAxes: true, showGrid: false, showTickLabels: true, gridStep: @config.gridStep, regions: @regions, curves: @links, points: (array/concat @examples @rings @queryDots), shapes: @taps, interactive: true, onShapeClick: "NEAREST_QUERY" },
+                      { type: chart-legend, items: @swatches },
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, content: (str/concat @config.kCaption @entity.k) },
+                          { type: range-slider, min: 1, max: (math/max 1 (math/min @config.kMax (array/len @config.points))), step: 1, value: @entity.k, showTooltip: true, action: "NEAREST_K" }
+                        ] },
+                      { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                          (if @entity.showMap
+                            { type: button, action: NEAREST_MAP, actionPayload: { on: false }, label: @config.hideMapLabel, icon: "map", variant: secondary, aria-pressed: "true" }
+                            { type: button, action: NEAREST_MAP, actionPayload: { on: true }, label: @config.showMapLabel, icon: "map", variant: secondary, aria-pressed: "false" }),
+                          { type: button, action: NEAREST_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                        ] },
+                      { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                          { type: stat-card, label: @config.predictedLabel, value: @className, compact: true },
+                          { type: stat-card, label: @config.votesLabel, value: @tallyText, compact: true },
+                          { type: stat-card, label: @config.kthLabel, value: (str/concat "" (math/round @entity.kthDistance 3)), compact: true }
+                        ] },
+                      { type: typography, variant: caption, color: muted, content: @config.tapCaption },
+                      { type: typography, variant: caption, color: muted, content: @config.linkCaption },
+                      (if @entity.showMap { type: typography, variant: caption, color: muted, content: @config.mapCaption } null)
+                    ] }
+                ]
+              })))
+        )
+        (emit NEAREST_UPDATED { predicted: @entity.predicted, votes: @entity.votes, neighbours: @entity.neighbours })
+    }
+
+    listens {
+      NEAREST_QUERY {
+        payload : { id : string, index : number!, type : string }?
+        x : number?
+        y : number?
+      }
+        @description "Place the query point: x and y in axis coordinates, or the tapped canvas cell as the canvas sends it (the query moves to the cell centre)."
+        @tier "domain"
+      NEAREST_K {
+        k : int?
+        value : number?
+      }
+        @description "Set how many neighbours vote; k names it directly, value is what the slider sends."
+        @tier "domain"
+      NEAREST_MAP {
+        on : boolean!
+      }
+        @description "Show or hide the shaded decision map."
+        @tier "domain"
+      NEAREST_RESET
+        @description "Put the query, k and the map back to their configured start."
+        @tier "domain"
+    }
+
+    emits {
+      NEAREST_COMPUTE -> internal { }
+      NEAREST_UPDATED -> external {
+        predicted : int
+        votes : [int]
+        neighbours : [int]
+      }
+        @description "The answer after each change: the predicted class, the votes per class, and the indexes of the neighbouring points, nearest first."
+        @synonyms "nearest neighbours, classification, vote, prediction"
+        @tier "domain"
+    }
+
+    config {
+      title : string = "Nearest Neighbours"
+        @label "Title"
+        @description "Title shown above the canvas."
+        @tier "presentation"
+      summary : string = "Classify a new point by the closest examples"
+        @label "Concept"
+        @description "One line under the title. Empty shows no line."
+        @tier "presentation"
+      points : [LearnNearestPoint] = [
+        { x: 2, y: 3, label: 0 },
+        { x: 3, y: 2, label: 0 },
+        { x: 3, y: 5, label: 0 },
+        { x: 4, y: 3.5, label: 0 },
+        { x: 6, y: 7, label: 1 },
+        { x: 7, y: 5.5, label: 1 },
+        { x: 8, y: 8, label: 1 },
+        { x: 5, y: 8, label: 1 }
+      ]
+        @label "Examples"
+        @description "Labelled training points in axis coordinates; label is the class index from 0."
+        @tier "domain"
+      classNames : [string] = ["class A", "class B"]
+        @label "Class Names"
+        @description "One name per class, in label order."
+        @tier "domain"
+      classColors : [string] = ["series-1", "series-2", "series-3", "series-4", "series-5", "series-6", "series-7", "series-8"]
+        @label "Class Colors"
+        @description "Canvas tone per class, in label order."
+        @tier "presentation"
+      queryX : number = 5
+        @label "Query X"
+        @description "Where the query point starts, x."
+        @tier "domain"
+      queryY : number = 5
+        @label "Query Y"
+        @description "Where the query point starts, y."
+        @tier "domain"
+      k : int = 3
+        @label "k"
+        @description "How many nearest examples vote at the start."
+        @tier "domain"
+      kMax : int = 7
+        @label "Max k"
+        @description "Upper end of the k slider; never more than the number of examples."
+        @tier "domain"
+      distance : "euclidean" | "manhattan" = "euclidean"
+        @label "Distance"
+        @description "Straight-line distance, or the sum of the horizontal and vertical gaps."
+        @tier "domain"
+      grid : int = 24
+        @label "Grid"
+        @description "Cells per side of the tap targets and of the decision map."
+        @tier "presentation"
+      mapOpacity : number = 0.22
+        @label "Map Opacity"
+        @tier "presentation"
+      xMin : number = 0
+        @label "X Axis Min"
+        @tier "domain"
+      xMax : number = 10
+        @label "X Axis Max"
+        @tier "domain"
+      yMin : number = 0
+        @label "Y Axis Min"
+        @tier "domain"
+      yMax : number = 10
+        @label "Y Axis Max"
+        @tier "domain"
+      gridStep : number = 1
+        @label "Tick Step"
+        @tier "presentation"
+      width : number = 560
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 440
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      pointRadius : number = 5
+        @label "Point Radius"
+        @tier "presentation"
+      queryLabel : string = "?"
+        @label "Query Label"
+        @tier "presentation"
+      kCaption : string = "Neighbours that vote (k): "
+        @label "k Caption"
+        @tier "presentation"
+      showMapLabel : string = "Show map"
+        @label "Show Map Label"
+        @tier "presentation"
+      hideMapLabel : string = "Hide map"
+        @label "Hide Map Label"
+        @tier "presentation"
+      resetLabel : string = "Reset"
+        @label "Reset Label"
+        @tier "presentation"
+      predictedLabel : string = "Predicted class"
+        @label "Predicted Label"
+        @tier "presentation"
+      votesLabel : string = "Votes"
+        @label "Votes Label"
+        @tier "presentation"
+      kthLabel : string = "Distance to k-th neighbour"
+        @label "k-th Distance Label"
+        @tier "presentation"
+      tapCaption : string = "Tap the plot to move the query point."
+        @label "Tap Caption"
+        @tier "presentation"
+      linkCaption : string = "Lines and rings mark the examples that vote."
+        @label "Link Caption"
+        @tier "presentation"
+      mapCaption : string = "Shading shows the class a query in that cell would get."
+        @label "Map Caption"
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-nearest" as LearnNearestPage -> LearnNearestSim [access: public]
+}

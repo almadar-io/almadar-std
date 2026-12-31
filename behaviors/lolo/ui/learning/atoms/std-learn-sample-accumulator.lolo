@@ -1,7 +1,7 @@
 app std-learn-sample-accumulator [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "Generic sample-accumulator engine — a Draw button adds a batch of pseudo-random samples from a config-selected source (uniform 0..1, or a coin flip weighted by bias) into a fixed-bin histogram on a math-canvas, with running sample count, running mean, and (for the coin source) observed proportion vs bias. Subject atoms narrow the source kind and labels through config; this atom owns only the draw-and-accumulate mechanics. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+  description: "Generic sample-accumulator engine — a Draw button adds a batch of pseudo-random samples from a config-selected source (uniform 0..1, a coin flip weighted by bias, a fair die with a chosen number of faces, or a normal bell curve with a chosen mean and spread, sampled by the Box-Muller transform of two uniform draws) into a fixed-bin histogram on a math-canvas, with running sample count, running mean, running standard deviation (uniform and normal), per-face observed share vs 1/faces (dice), an optional true-density curve over the normal histogram, and (for the coin source) observed proportion vs bias. Subject atoms narrow the source kind and labels through config; this atom owns only the draw-and-accumulate mechanics. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
 orbital SampleAccumulatorOrbital {
   type SampleAccShape = {
@@ -61,6 +61,9 @@ orbital SampleAccumulatorOrbital {
     undecidedCount : number! = 0
     lastSteps : number! = 0
     shapes : [SampleAccShape]
+    counts : [number]! = []
+    counted : number! = 0
+    sd : number! = 0
   }
 
   trait SampleAccumulatorSim -> @rebindable SampleAccumulatorScene [client] {
@@ -86,6 +89,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.proportion 0)
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (render-ui main {
           type: box
           padding: md
@@ -113,7 +119,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -141,6 +147,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.proportion 0)
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (render-ui main {
           type: box
           padding: md
@@ -168,7 +177,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -206,6 +215,7 @@ orbital SampleAccumulatorOrbital {
             (upperN (array/len (array/filter @outcomes (fn o (> @o 0)))))
             (lowerN (array/len (array/filter @outcomes (fn o (< @o 0)))))
             (lastO (default (array/last @outcomes) 0))
+            (faceCount (math/max 1 (math/round @config.faces)))
             (newSamples (array/map (array/range @n) (fn (i)
               (if (== @kind "ddm")
                 (let ((o (default (array/nth @outcomes @i) 0))) (if (== @o 0) 1 (/ (math/abs @o) @ddmN)))
@@ -214,22 +224,40 @@ orbital SampleAccumulatorOrbital {
                 (if (== @kind "softmax")
                   (let ((r (math/random)) (hit (array/findIndex @cums (fn c (>= @c @r)))))
                     (/ (+ (if (< @hit 0) (- @catCount 1) @hit) 0.5) (math/max 1 @catCount)))
-                  (math/random)))))))
+                (if (== @kind "dice")
+                  (+ 1 (math/floor (* (math/random) @faceCount)))
+                (if (== @kind "normal")
+                  (+ @config.mean (* @config.spread (* (default (math/sqrt (* -2 (default (math/ln (- 1 (math/random))) 0))) 0) (math/cos (* 6.283185307179586 (math/random))))))
+                  (math/random)))))))))
             (allSamples (array/concat @entity.samples @newSamples))
             (countV (array/len @allSamples))
-            (meanV (/ (array/reduce @allSamples 0 (fn (acc x) (+ @acc @x))) @countV))
+            (meanV (default (/ (array/reduce @allSamples 0 (fn (acc x) (+ @acc @x))) @countV) 0))
             (proportionV (if (== @kind "coin") @meanV 0))
-            (binCountV (if (== @kind "softmax") (math/max 1 @catCount) @config.binCount))
-            (binW (default (/ 1 @binCountV) 0))
-            (counts (array/map (array/range @binCountV) (fn b (array/len (array/filter @allSamples (fn v (if (== @b (- @binCountV 1)) (and (>= @v (* @b @binW)) (<= @v (* (+ @b 1) @binW))) (and (>= @v (* @b @binW)) (< @v (* (+ @b 1) @binW))))))))))
-            (maxCount (math/max 1 (array/reduce @counts 0 (fn (acc c) (math/max @acc @c)))))
+            (sdV (math/sqrt (default (/ (array/reduce @allSamples 0 (fn (acc x) (+ @acc (* (- @x @meanV) (- @x @meanV))))) @countV) 0)))
+            (binCountV (if (== @kind "softmax") (math/max 1 @catCount) (if (== @kind "dice") @faceCount @config.binCount)))
+            (loV (if (== @kind "normal") @config.normalMin (if (== @kind "dice") 0.5 0)))
+            (hiV (if (== @kind "normal") @config.normalMax (if (== @kind "dice") (+ @faceCount 0.5) 1)))
+            (binW (default (/ (- @hiV @loV) @binCountV) 0))
+            (countsV (array/map (array/range @binCountV) (fn b (array/len (array/filter @allSamples (fn v (if (== @b (- @binCountV 1)) (and (>= @v (+ @loV (* @b @binW))) (<= @v @hiV)) (and (>= @v (+ @loV (* @b @binW))) (< @v (+ @loV (* (+ @b 1) @binW)))))))))))
+            (densityOn (and (== @kind "normal") (and @config.showDensity (> @config.spread 0))))
+            (peakV (if @densityOn (default (/ (* @countV @binW) (* @config.spread 2.5066282746310002)) 0) 0))
+            (maxCount (math/max 1 (math/max @peakV (array/reduce @countsV 0 (fn (acc c) (math/max @acc @c))))))
             (plotW (- @config.width 48))
             (plotH (- @config.height 48))
             (histShapes (array/map (array/range @binCountV) (fn b
               (let (
-                  (barH (* (default (/ (default (if (>= @b 0) (array/nth @counts @b) null) 0) @maxCount) 0) @plotH))
+                  (barH (* (default (/ (default (if (>= @b 0) (array/nth @countsV @b) null) 0) @maxCount) 0) @plotH))
                 )
                 { type: "rect", x: (+ 24 (* @b (default (/ @plotW @binCountV) 0))), y: (- (+ 24 @plotH) @barH), width: (* (default (/ @plotW @binCountV) 0) 0.9), height: @barH, tone: @config.color, fillTone: @config.color, fillStyle: "solid" }))))
+            (faceShapes (if (== @kind "dice") (array/map (array/range @binCountV) (fn b { type: "text", x: (+ 24 (* (+ @b 0.45) (default (/ @plotW @binCountV) 0))), y: (+ 24 (+ @plotH 14)), text: (str/concat "" (+ @b 1)), fontSize: 12, align: "center", color: "muted" })) []))
+            (densityShapes (if @densityOn (array/map (array/range 60) (fn j
+              (let (
+                  (xa (+ @loV (default (/ (* @j (- @hiV @loV)) 60) 0)))
+                  (xb (+ @loV (default (/ (* (+ @j 1) (- @hiV @loV)) 60) 0)))
+                  (za (default (/ (- @xa @config.mean) @config.spread) 0))
+                  (zb (default (/ (- @xb @config.mean) @config.spread) 0))
+                )
+                { type: "line", x1: (+ 24 (default (/ (* @j @plotW) 60) 0)), y1: (- (+ 24 @plotH) (default (/ (* (* @peakV (math/pow 2.718281828459045 (* -0.5 (* @za @za)))) @plotH) @maxCount) 0)), x2: (+ 24 (default (/ (* (+ @j 1) @plotW) 60) 0)), y2: (- (+ 24 @plotH) (default (/ (* (* @peakV (math/pow 2.718281828459045 (* -0.5 (* @zb @zb)))) @plotH) @maxCount) 0)), color: @config.densityColor, lineWidth: 2 }))) []))
           )
           (do
             (set @entity.samples @allSamples)
@@ -237,7 +265,10 @@ orbital SampleAccumulatorOrbital {
             (set @entity.mean @meanV)
             (set @entity.proportion @proportionV)
             (set @entity.probs (if (== @kind "softmax") @probs []))
-            (set @entity.shapes @histShapes)
+            (set @entity.shapes (array/map (array/concat @histShapes (array/concat @faceShapes @densityShapes)) (fn sh (default (as @sh "SampleAccShape") { type: "rect" }))))
+            (set @entity.counts @countsV)
+            (set @entity.counted (array/reduce @countsV 0 (fn (acc c) (+ @acc @c))))
+            (set @entity.sd @sdV)
             (set @entity.upperCount (+ @entity.upperCount @upperN))
             (set @entity.lowerCount (+ @entity.lowerCount @lowerN))
             (set @entity.undecidedCount (+ @entity.undecidedCount (- (if (== @kind "ddm") @n 0) (+ @upperN @lowerN))))
@@ -271,7 +302,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -306,7 +337,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -318,6 +349,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.probs [])
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (set @entity.upperCount 0)
         (set @entity.lowerCount 0)
         (set @entity.undecidedCount 0)
@@ -349,7 +383,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -361,6 +395,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.probs [])
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (set @entity.upperCount 0)
         (set @entity.lowerCount 0)
         (set @entity.undecidedCount 0)
@@ -392,7 +429,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_DRIFT" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -404,6 +441,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.probs [])
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (set @entity.upperCount 0)
         (set @entity.lowerCount 0)
         (set @entity.undecidedCount 0)
@@ -435,7 +475,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_THRESHOLD" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -447,6 +487,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.probs [])
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (set @entity.upperCount 0)
         (set @entity.lowerCount 0)
         (set @entity.undecidedCount 0)
@@ -478,7 +521,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_NOISE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -493,6 +536,9 @@ orbital SampleAccumulatorOrbital {
         (set @entity.mean 0)
         (set @entity.proportion 0)
         (set @entity.shapes [])
+        (set @entity.counts [])
+        (set @entity.counted 0)
+        (set @entity.sd 0)
         (render-ui main {
           type: box
           padding: md
@@ -520,7 +566,7 @@ orbital SampleAccumulatorOrbital {
                     { type: range-slider, min: @config.temperatureMin, max: @config.temperatureMax, step: @config.temperatureStep, value: @entity.temperature, showTooltip: true, action: "SET_TEMPERATURE" }
                   ] } null),
                 (if (== @entity.sourceKind "ddm") { type: stack, direction: vertical, gap: sm, children: [ { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmDriftLabel ": " @entity.drift) }, { type: range-slider, min: @config.ddmDriftMin, max: @config.ddmDriftMax, step: @config.ddmDriftStep, value: @entity.drift, showTooltip: true, action: "SET_DRIFT" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmThresholdLabel ": " @entity.threshold) }, { type: range-slider, min: @config.ddmThresholdMin, max: @config.ddmThresholdMax, step: @config.ddmThresholdStep, value: @entity.threshold, showTooltip: true, action: "SET_THRESHOLD" } ] }, { type: stack, direction: vertical, gap: xs, children: [ { type: typography, variant: caption, color: muted, content: (str/concat @config.ddmNoiseLabel ": " @entity.noise) }, { type: range-slider, min: @config.ddmNoiseMin, max: @config.ddmNoiseMax, step: @config.ddmNoiseStep, value: @entity.noise, showTooltip: true, action: "SET_NOISE" } ] } ] } null),
-                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3))))) }
+                { type: typography, variant: body, content: (if (== @entity.sourceKind "ddm") (str/concat @entity.sampleCount " " @config.ddmTrialsLabel " — " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount " — " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps) (if (== @entity.sourceKind "softmax") (str/concat @entity.sampleCount " sample(s) drawn — " (str/join (array/map (array/range (array/len @entity.probs)) (fn k (str/concat (default (array/nth @config.categoryLabels @k) (str/concat "#" @k)) " " (math/round (* 100 (default (array/nth @entity.probs @k) 0)) 1) "%"))) ", ") " (top-p " @config.topP ")") (if (== @entity.sourceKind "coin") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", observed proportion " (math/round @entity.proportion 3) " (bias " @config.bias ")") (if (== @entity.sourceKind "dice") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) (str/join (array/map (array/range (array/len @entity.counts)) (fn f (str/concat " — " @config.diceFaceLabel " " (+ @f 1) ": " (math/round (default (/ (* 100 (default (array/nth @entity.counts @f) 0)) (math/max 1 @entity.sampleCount)) 0) 1) "%"))) "") " (" @config.expectedLabel " " (math/round (default (/ 100 (math/max 1 @config.faces)) 0) 1) "%)") (str/concat @entity.sampleCount " sample(s) drawn — running mean " (math/round @entity.mean 3) ", " @config.sdLabel " " (math/round @entity.sd 3) (if (== @entity.counted @entity.sampleCount) "" (str/concat ", " (- @entity.sampleCount @entity.counted) " " @config.outsideLabel))))))) }
               ] }
           ]
         })
@@ -621,9 +667,52 @@ orbital SampleAccumulatorOrbital {
         @tier "domain"
       sourceKind : string = "uniform"
         @label "Source Kind"
-        @description "Distribution each draw samples from: uniform (0..1), coin (Bernoulli 0/1 weighted by bias), or ddm (a drift-diffusion trial per sample: evidence starts at ddmStart, gains drift plus optional noise each step, and stops at +threshold or -threshold; the sample is the decision step count divided by ddmMaxSteps, and the readout tallies upper, lower and undecided trials), or softmax (a category drawn from softmax(logits / temperature) with top-p, one histogram bar per category)."
-        @synonyms "uniform distribution, coin flip, bernoulli trial, random sampling, source distribution"
+        @description "Distribution each draw samples from: uniform (0..1), dice (a fair die, whole numbers 1..faces, one bar per face), normal (bell curve from mean and spread by the Box-Muller transform, histogram over normalMin..normalMax), coin (Bernoulli 0/1 weighted by bias), or ddm (a drift-diffusion trial per sample: evidence starts at ddmStart, gains drift plus optional noise each step, and stops at +threshold or -threshold; the sample is the decision step count divided by ddmMaxSteps, and the readout tallies upper, lower and undecided trials), or softmax (a category drawn from softmax(logits / temperature) with top-p, one histogram bar per category)."
+        @synonyms "uniform distribution, dice, normal distribution, bell curve, coin flip, bernoulli trial, random sampling, source distribution"
         @tier "domain"
+      faces : number = 6
+        @label "Faces"
+        @description "Number of faces of the dice source; draws are whole numbers 1..faces with one bar each."
+        @synonyms "die faces, dice sides"
+        @tier "domain"
+      mean : number = 0
+        @label "Mean"
+        @description "Centre of the normal source's bell curve."
+        @synonyms "mean, average, mu"
+        @tier "domain"
+      spread : number = 1
+        @label "Spread"
+        @description "Standard deviation of the normal source; 0 makes every draw equal the mean."
+        @synonyms "standard deviation, sigma, spread"
+        @tier "domain"
+      normalMin : number = -4
+        @label "Plot min"
+        @description "Left edge of the normal histogram; draws outside the range count in mean and standard deviation and are reported as outside."
+        @tier "presentation"
+      normalMax : number = 4
+        @label "Plot max"
+        @description "Right edge of the normal histogram."
+        @tier "presentation"
+      showDensity : boolean = false
+        @label "Show density"
+        @description "Draw the true bell curve of the normal source over its histogram, scaled to the expected count per bar."
+        @synonyms "density curve, probability density, theoretical curve"
+        @tier "presentation"
+      densityColor : string = "series-4"
+        @label "Density color"
+        @tier "presentation"
+      diceFaceLabel : string = "face"
+        @label "Face label"
+        @tier "presentation"
+      expectedLabel : string = "expected each"
+        @label "Expected label"
+        @tier "presentation"
+      sdLabel : string = "standard deviation"
+        @label "Standard deviation label"
+        @tier "presentation"
+      outsideLabel : string = "outside the plotted range"
+        @label "Outside label"
+        @tier "presentation"
       batchSize : number = 25
         @label "Batch Size"
         @description "Number of samples the Draw button adds per click."
@@ -728,7 +817,7 @@ orbital SampleAccumulatorOrbital {
         @tier "presentation"
       binCount : number = 10
         @label "Bin Count"
-        @description "Number of histogram buckets across the 0..1 value range."
+        @description "Number of histogram buckets across the value range (the dice and softmax sources use one per face or category)."
         @tier "presentation"
       color : string = "series-1"
         @label "Bar Color"

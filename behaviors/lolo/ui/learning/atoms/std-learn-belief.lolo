@@ -1,0 +1,247 @@
+app std-learn-belief [
+  version: "1.0.0",
+  description: "std-learn-belief — watch a belief about an unknown chance change as evidence arrives. A hidden true chance produces success or failure trials; std-ml-posterior holds the Beta belief and updates it; this atom draws the current density curve, the credible interval, the best guess and the counts."
+]
+orbital LearnBeliefOrbital {
+
+  type BeliefSample = {
+    x : number!
+    y : number!
+  }
+  type BeliefCurve = {
+    label : string!
+    color : string!
+    samples : [BeliefSample]!
+  }
+  type BeliefRegion = {
+    samples : [BeliefSample]!
+    baseline : number!
+    color : string!
+    opacity : number!
+  }
+  type BeliefGuide = {
+    kind : "vline"!
+    at : number!
+    color : string!
+    dash : "dashed"!
+    label : string!
+  }
+
+  entity LearnBeliefScene [runtime, shared] {
+    alpha : float = 1
+    beta : float = 1
+    mean : float = 0
+    intervalLow : float? = null
+    intervalHigh : float? = null
+    observations : number = 0
+    status : "idle" | "insufficient" | "mastered" | "remediate" = idle
+    heads : int = 0
+    tails : int = 0
+    revealed : boolean = false
+    peakIndex : int = 0
+    curves : [BeliefCurve] = []
+    regions : [BeliefRegion] = []
+    guides : [BeliefGuide] = []
+  }
+
+  uses MlPosterior from "std/behaviors/std-ml-posterior"
+
+  trait BeliefPosterior = MlPosterior.traits.PosteriorBelief -> LearnBeliefScene {
+    config {
+      priorAlpha: @config.priorAlpha
+      priorBeta: @config.priorBeta
+    }
+    listens {
+      BeliefView.OBSERVE -> OBSERVE
+      BeliefView.OBSERVE_COUNTS -> OBSERVE_COUNTS
+      POSTERIOR_DECIDE {}
+    }
+  }
+
+  trait BeliefView -> @rebindable LearnBeliefScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.revealed @config.revealTruth)
+        (emit BELIEF_PAINT { alpha: @config.priorAlpha, beta: @config.priorBeta })
+      BELIEF_FLIP -> idle
+        (emit OBSERVE { outcome: (< (math/random) @config.trueChance) })
+        (if (> ?count 1) (emit BELIEF_FLIP { count: (- ?count 1) }) null)
+      BELIEF_RESET -> idle
+        (emit OBSERVE_COUNTS { successes: 0, failures: 0 })
+      BELIEF_REVEAL -> idle
+        (set @entity.revealed ?on)
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+      MASTERY_REACHED -> idle
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+        (emit BELIEF_UPDATED { heads: (math/round (- @entity.alpha @config.priorAlpha)), tails: (math/round (- @entity.beta @config.priorBeta)), mean: @entity.mean })
+      REMEDIATION_NEEDED -> idle
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+        (emit BELIEF_UPDATED { heads: (math/round (- @entity.alpha @config.priorAlpha)), tails: (math/round (- @entity.beta @config.priorBeta)), mean: @entity.mean })
+      EVIDENCE_INSUFFICIENT -> idle
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+        (emit BELIEF_UPDATED { heads: (math/round (- @entity.alpha @config.priorAlpha)), tails: (math/round (- @entity.beta @config.priorBeta)), mean: @entity.mean })
+      BELIEF_PAINT -> idle
+        (let ((logs (array/map (array/range 101) (fn i
+                (let ((px (math/clamp (/ @i 100) 0.000001 0.999999)))
+                  (+ (* (- ?alpha 1) (default (math/ln @px) 0))
+                     (* (- ?beta 1) (default (math/ln (- 1 @px)) 0)))))))
+              (top (default (array/max @logs) 0))
+              (density (array/map (array/range 101) (fn i
+                { x: (/ @i 100), y: (default (math/pow 2.718281828459045 (- (default (array/nth @logs @i) 0) @top)) 0) }))))
+          (do
+            (set @entity.heads (math/round (- ?alpha @config.priorAlpha)))
+            (set @entity.tails (math/round (- ?beta @config.priorBeta)))
+            (set @entity.peakIndex (array/findIndex @logs (fn l (== @l @top))))
+            (set @entity.curves [ { label: @config.curveLabel, color: @config.curveColor, samples: @density } ])
+            (set @entity.regions (if (or (== @entity.intervalLow null) (== @entity.observations 0)) []
+              [ { samples: (array/filter @density (fn p (and (>= (object/get @p x) (default @entity.intervalLow 0)) (<= (object/get @p x) (default @entity.intervalHigh 1))))), baseline: 0, color: @config.intervalColor, opacity: 0.25 } ]))
+            (set @entity.guides (if @entity.revealed
+              [ { kind: "vline", at: @config.trueChance, color: @config.truthColor, dash: "dashed", label: @config.truthLabel } ]
+              []))))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                @trait.BeliefPosterior,
+                { type: stack, direction: vertical, gap: xs, children: [
+                    { type: typography, variant: h4, content: @config.title },
+                    { type: typography, variant: body2, color: muted, content: @config.summary }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 1 }, label: @config.flipOneLabel, icon: "plus", variant: primary },
+                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 10 }, label: @config.flipTenLabel, icon: "chevrons-right", variant: secondary },
+                    { type: button, action: BELIEF_REVEAL, actionPayload: { on: (not @entity.revealed) }, label: (if @entity.revealed @config.hideLabel @config.revealLabel), icon: "eye", variant: ghost },
+                    { type: button, action: BELIEF_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                  ] },
+                { type: math-canvas, width: @config.width, height: @config.height, xMin: 0, xMax: 1, yMin: 0, yMax: 1.1, showAxes: true, showGrid: false, gridStep: 0.1, showTickLabels: true, curves: @entity.curves, regions: @entity.regions, guides: @entity.guides, points: [], vectors: [], shapes: [], interactive: false, animate: false },
+                { type: typography, variant: caption, color: muted, content: @config.axisCaption },
+                { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                    { type: stat-card, label: @config.headsLabel, value: (str/concat @entity.heads) },
+                    { type: stat-card, label: @config.tailsLabel, value: (str/concat @entity.tails) },
+                    { type: stat-card, label: @config.guessLabel, value: (str/concat (math/round (* 100 @entity.mean) 1) "%") },
+                    { type: stat-card, label: @config.intervalLabel, value: (if (== @entity.intervalLow null) @config.noIntervalLabel (if (== @entity.observations 0) @config.noIntervalLabel (str/concat (math/round (* 100 (default @entity.intervalLow 0)) 0) "% – " (math/round (* 100 (default @entity.intervalHigh 1)) 0) "%"))) }
+                  ] }
+              ] }
+          ]
+        })
+    }
+
+    emits {
+      OBSERVE -> external { outcome : boolean! }
+        @description "One trial's outcome, folded into the belief by the composed posterior."
+        @tier "internal"
+      OBSERVE_COUNTS -> external { successes : number!, failures : number! }
+        @description "Reset: the prior plus no evidence."
+        @tier "internal"
+      BELIEF_FLIP -> internal { count : int! }
+        @description "Internal: the remaining trials of a batch."
+        @tier "internal"
+      BELIEF_PAINT -> internal { alpha : float!, beta : float! }
+        @description "Internal: redraw the curve for these Beta parameters."
+        @tier "internal"
+      BELIEF_UPDATED -> external { heads : int!, tails : int!, mean : number! }
+        @description "The belief changed: successes and failures seen, and the best guess (mean)."
+        @tier "primary"
+    }
+
+    listens {
+      BeliefPosterior.MASTERY_REACHED -> MASTERY_REACHED
+      BeliefPosterior.REMEDIATION_NEEDED -> REMEDIATION_NEEDED
+      BeliefPosterior.EVIDENCE_INSUFFICIENT -> EVIDENCE_INSUFFICIENT
+      BELIEF_FLIP {
+        count : int!
+      }
+        @description "Run this many trials, one observation each."
+      BELIEF_RESET {}
+        @description "Forget all evidence and return to the prior."
+      BELIEF_REVEAL {
+        on : boolean!
+      }
+        @description "Show or hide the hidden true chance."
+      BELIEF_PAINT {
+        alpha : float!
+        beta : float!
+      }
+    }
+
+    config {
+      priorAlpha : float = 1
+        @label "Prior successes"
+        @tier "domain"
+      priorBeta : float = 1
+        @label "Prior failures"
+        @tier "domain"
+      trueChance : float = 0.7
+        @label "Hidden true chance"
+        @tier "domain"
+      revealTruth : boolean = false
+        @label "Show the true chance"
+        @tier "domain"
+      title : string = "How sure are we?"
+        @label "Title"
+        @tier "presentation"
+      summary : string = "Run trials and watch the curve. Tall parts are chances we find believable; a narrow hill means we are surer."
+        @label "Summary"
+        @tier "presentation"
+      axisCaption : string = "Across: the possible chance of success, 0 to 1. Up: how believable it is, compared with the most believable one."
+        @label "Axis caption"
+        @tier "presentation"
+      flipOneLabel : string = "Flip once"
+        @label "One-trial button"
+        @tier "presentation"
+      flipTenLabel : string = "Flip 10"
+        @label "Ten-trial button"
+        @tier "presentation"
+      revealLabel : string = "Reveal the truth"
+        @label "Reveal button"
+        @tier "presentation"
+      hideLabel : string = "Hide the truth"
+        @label "Hide button"
+        @tier "presentation"
+      resetLabel : string = "Reset"
+        @label "Reset button"
+        @tier "presentation"
+      headsLabel : string = "Heads"
+        @label "Successes label"
+        @tier "presentation"
+      tailsLabel : string = "Tails"
+        @label "Failures label"
+        @tier "presentation"
+      guessLabel : string = "Best guess"
+        @label "Best guess label"
+        @tier "presentation"
+      intervalLabel : string = "95% likely between"
+        @label "Interval label"
+        @tier "presentation"
+      noIntervalLabel : string = "no trials yet"
+        @label "No interval text"
+        @tier "presentation"
+      curveLabel : string = "belief"
+        @label "Curve label"
+        @tier "presentation"
+      truthLabel : string = "true chance"
+        @label "True chance line label"
+        @tier "presentation"
+      curveColor : string = "series-1"
+        @label "Curve color"
+        @tier "presentation"
+      intervalColor : string = "series-1"
+        @label "Interval color"
+        @tier "presentation"
+      truthColor : string = "series-2"
+        @label "True chance color"
+        @tier "presentation"
+      width : number = 640
+        @label "Canvas width"
+        @tier "presentation"
+      height : number = 320
+        @label "Canvas height"
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-belief" as LearnBeliefPage -> BeliefPosterior, BeliefView [access: public]
+}

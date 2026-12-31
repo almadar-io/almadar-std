@@ -106,7 +106,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "DO_CREATE_1",
+                      "name": "DO_CREATE_d536ddc4",
                       "description": "Create a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -114,7 +114,7 @@
                       }
                     },
                     {
-                      "name": "DO_COMPLETE_2",
+                      "name": "DO_COMPLETE_d1b8e5bf",
                       "description": "Complete a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -122,7 +122,7 @@
                       }
                     },
                     {
-                      "name": "DO_SCHEDULE_3",
+                      "name": "DO_SCHEDULE_9f307b3d",
                       "description": "Schedule an event (Board → CalendarRules)",
                       "parameters": {
                         "type": "object",
@@ -130,7 +130,7 @@
                       }
                     },
                     {
-                      "name": "ASK_4",
+                      "name": "ASK_1308fde3",
                       "description": "Hand over (TasksDesk → TasksDeskAgentDelegate)",
                       "parameters": {
                         "type": "object",
@@ -138,7 +138,7 @@
                       }
                     },
                     {
-                      "name": "ASK_5",
+                      "name": "ASK_441cc93c",
                       "description": "Hand over (CalendarDesk → CalendarDeskAgentDelegate)",
                       "parameters": {
                         "type": "object",
@@ -293,7 +293,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "ASK_4",
+                      "name": "ASK_1308fde3",
                       "description": "Hand over (TasksDesk → TasksDeskAgentDelegate)",
                       "parameters": {
                         "type": "object",
@@ -301,7 +301,7 @@
                       }
                     },
                     {
-                      "name": "ASK_5",
+                      "name": "ASK_441cc93c",
                       "description": "Hand over (CalendarDesk → CalendarDeskAgentDelegate)",
                       "parameters": {
                         "type": "object",
@@ -441,7 +441,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "DO_CREATE_1",
+                      "name": "DO_CREATE_d536ddc4",
                       "description": "Create a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -449,7 +449,7 @@
                       }
                     },
                     {
-                      "name": "DO_COMPLETE_2",
+                      "name": "DO_COMPLETE_d1b8e5bf",
                       "description": "Complete a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -599,7 +599,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "DO_CREATE_1",
+                      "name": "DO_CREATE_d536ddc4",
                       "description": "Create a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -607,7 +607,7 @@
                       }
                     },
                     {
-                      "name": "DO_COMPLETE_2",
+                      "name": "DO_COMPLETE_d1b8e5bf",
                       "description": "Complete a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -615,7 +615,7 @@
                       }
                     },
                     {
-                      "name": "DO_SCHEDULE_3",
+                      "name": "DO_SCHEDULE_9f307b3d",
                       "description": "Schedule an event (Board → CalendarRules)",
                       "parameters": {
                         "type": "object",
@@ -773,7 +773,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "ASK_5",
+                      "name": "ASK_441cc93c",
                       "description": "Hand over (CalendarDesk → CalendarDeskAgentDelegate)",
                       "parameters": {
                         "type": "object",
@@ -1050,7 +1050,7 @@
                 "payload": {
                   "tools": [
                     {
-                      "name": "DO_CREATE_1",
+                      "name": "DO_CREATE_d536ddc4",
                       "description": "Create a task (Board → TaskRules)",
                       "parameters": {
                         "type": "object",
@@ -1188,7 +1188,7 @@
             "entity": {
               "table": [
                 {
-                  "name": "DO_COMPLETE_2",
+                  "name": "DO_COMPLETE_d1b8e5bf",
                   "description": "Complete a task (Board → TaskRules)",
                   "parameters": {
                     "type": "object",
@@ -1335,7 +1335,7 @@
             "entity": {
               "table": [
                 {
-                  "name": "DO_CREATE_1",
+                  "name": "DO_CREATE_d536ddc4",
                   "description": "Create a task (Board → TaskRules)",
                   "parameters": {
                     "type": "object",
@@ -1373,6 +1373,99 @@
             "confirmEvents": [
               "DO_COMPLETE"
             ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ]
+    },
+    {
+      "id": "a-tool-keeps-its-name-when-the-inputs-around-it-change",
+      "note": "A tool's name comes from its own address, so another input appearing or leaving never renames it (compare the first case, where DO_COMPLETE is second).",
+      "steps": [
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hello"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "INPUTS_KNOWN",
+          "from": "preparing",
+          "payload": {
+            "value": {
+              "inputs": [
+                {
+                  "orbital": "Board",
+                  "trait": "TaskRules",
+                  "event": "DO_COMPLETE",
+                  "address": "Board.TaskRules.DO_COMPLETE",
+                  "description": "Complete a task",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              ],
+              "entities": [],
+              "selected": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_CALL_TOOLS",
+                "payload": {
+                  "tools": [
+                    {
+                      "name": "DO_COMPLETE_d1b8e5bf",
+                      "description": "Complete a task (Board → TaskRules)",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        }
+      ],
+      "config": {
+        "tools": [
+          {
+            "scope": "declared",
+            "roles": [
+              "staff"
+            ],
+            "traits": [
+              "TaskRules"
+            ],
+            "entities": []
           }
         ]
       },
