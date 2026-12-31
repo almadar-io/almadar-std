@@ -7104,6 +7104,356 @@
           }
         }
       ]
+    },
+    {
+      "id": "control-a-program-owner-step-another-traits-event-starts-keeps-its-person-and-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "assignee",
+                        "type": "string"
+                      },
+                      {
+                        "name": "remindedAt",
+                        "type": "instant"
+                      }
+                    ],
+                    "update_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "assignee"
+                      ],
+                      "@user.id"
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Scan",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Loaded",
+                            "effects": [
+                              [
+                                "persist",
+                                "update",
+                                "Task",
+                                [
+                                  "object/set",
+                                  {
+                                    "id": "@entity.headId"
+                                  },
+                                  "remindedAt",
+                                  "@now"
+                                ],
+                                {
+                                  "emit": {
+                                    "failure": "ScanFailed",
+                                    "success": "Stepped"
+                                  }
+                                }
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Stepped",
+                            "effects": [
+                              [
+                                "fetch",
+                                "Task",
+                                {
+                                  "emit": {
+                                    "success": "Loaded",
+                                    "failure": "ScanFailed"
+                                  },
+                                  "limit": 1
+                                }
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ScanFailed"
+                          }
+                        ]
+                      },
+                      "config": {
+                        "stepOwner": {
+                          "type": "string",
+                          "default": "program"
+                        }
+                      },
+                      "listens": [
+                        {
+                          "event": "ASKED",
+                          "triggers": "Stepped",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-program-owner-step-its-own-background-tick-also-reaches-is-still-reported",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "assignee",
+                        "type": "string"
+                      },
+                      {
+                        "name": "remindedAt",
+                        "type": "instant"
+                      }
+                    ],
+                    "update_policy": [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "assignee"
+                      ],
+                      "@user.id"
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Scan",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Loaded",
+                            "effects": [
+                              [
+                                "persist",
+                                "update",
+                                "Task",
+                                [
+                                  "object/set",
+                                  {
+                                    "id": "@entity.headId"
+                                  },
+                                  "remindedAt",
+                                  "@now"
+                                ],
+                                {
+                                  "emit": {
+                                    "failure": "ScanFailed",
+                                    "success": "Stepped"
+                                  }
+                                }
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Stepped",
+                            "effects": [
+                              [
+                                "fetch",
+                                "Task",
+                                {
+                                  "emit": {
+                                    "success": "Loaded",
+                                    "failure": "ScanFailed"
+                                  },
+                                  "limit": 1
+                                }
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ScanFailed"
+                          }
+                        ]
+                      },
+                      "config": {
+                        "stepOwner": {
+                          "type": "string",
+                          "default": "program"
+                        }
+                      },
+                      "listens": [
+                        {
+                          "event": "ASKED",
+                          "triggers": "Stepped",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ],
+                      "ticks": [
+                        {
+                          "name": "scan",
+                          "interval": "1h",
+                          "runsInBackground": true,
+                          "effects": [
+                            [
+                              "emit",
+                              "Loaded",
+                              {}
+                            ]
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_T_PROGRAM_STEP_WRITE_DENIED",
+                      "path": "orbitals.Tasks.traits.Scan",
+                      "message": "Trait 'Scan' persists remindedAt of entity Task in a step of the program session, which has no viewer; remindedAt is not `@update server`, so the write meets Task's @update with the anonymous viewer, and every arm of that @update reads a viewer fact: it is denied on every run (EXEC-FIELD-1)",
+                      "suggestion": "Declare remindedAt `@update server \"<reason>\"` on Task, or write it from a viewer's step",
+                      "severity": "error",
+                      "entity": "Task",
+                      "field": "remindedAt"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,245 @@
+app std-neural-next-token [
+  version: "1.0.0",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "A context-one next-token predictor on the GPU. A context token selects one learned row of logits over a fixed vocabulary; softmax gives the next-token probabilities, mean cross-entropy is the loss, and analytic gradients train the row and output bias by full-batch SGD. It owns no dataset, sampler or UI and reuses std-gpu-compute; vocabulary is 2 to 16."
+]
+
+orbital NeuralNextTokenOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity NextTokenScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    errorText : string = ""
+  }
+
+  trait NeuralNextTokenSim -> @rebindable NextTokenScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      INIT -> idle
+      NEXT_TOKEN_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      NEXT_TOKEN_OPEN -> idle
+
+      GPU_OPENED -> idle
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit NEXT_TOKEN_READY { modelId: @config.modelId, vocab: @config.vocab })
+        (when (and @entity.hasData (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      NEXT_TOKEN_SET_DATA -> idle
+        (set @entity.data @payload.data)
+        (set @entity.hasData true)
+        (when (and @entity.opened (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      NEXT_TOKEN_STEP -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      NEXT_TOKEN_RESET -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      NEXT_TOKEN_CLOSE -> idle when (not @entity.busy)
+        (emit GPU_CLOSE {})
+
+      GPU_RESULT -> idle when @entity.busy
+        (let (
+            (raw ?data)
+            (v @config.vocab)
+            (pc (+ (* @v @v) @v))
+            (step (default (bytes/read-uint @raw 0 4 "le") 0))
+            (trainLoss (/ (default (bytes/read-uint @raw 4 4 "le") 0) 1000000))
+            (trainCorrect (default (bytes/read-uint @raw 8 4 "le") 0))
+            (testLoss (/ (default (bytes/read-uint @raw 12 4 "le") 0) 1000000))
+            (testCorrect (default (bytes/read-uint @raw 16 4 "le") 0))
+            (trainCount (default (bytes/read-uint @raw 20 4 "le") 0))
+            (testCount (default (bytes/read-uint @raw 24 4 "le") 0))
+            (weights (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 32 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (gradients (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 1120 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (probs (array/map (array/range 0 (* @v @v)) (fn i (/ (default (bytes/read-uint @raw (+ 2208 (* @i 4)) 4 "le") 0) 65535))))
+          )
+          (do
+            (set @entity.busy false)
+            (set @entity.step @step)
+            (set @entity.trainLoss @trainLoss)
+            (set @entity.testLoss @testLoss)
+            (set @entity.trainCorrect @trainCorrect)
+            (set @entity.testCorrect @testCorrect)
+            (set @entity.trainCount @trainCount)
+            (set @entity.testCount @testCount)
+            (set @entity.weights @weights)
+            (set @entity.gradients @gradients)
+            (set @entity.probs @probs)
+            (emit NEXT_TOKEN_UPDATED {
+              modelId: @config.modelId
+              vocab: @config.vocab
+              step: @step
+              trainLoss: @trainLoss
+              testLoss: @testLoss
+              trainCorrect: @trainCorrect
+              testCorrect: @testCorrect
+              trainCount: @trainCount
+              testCount: @testCount
+              weights: @weights
+              gradients: @gradients
+              probs: @probs
+            })
+          )
+        )
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (set @entity.errorText (str/concat ?error " (" ?kind ")"))
+        (emit NEXT_TOKEN_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+    }
+
+    emits {
+      NEXT_TOKEN_READY -> external {
+        modelId : string!
+        vocab : int!
+      }
+      NEXT_TOKEN_UPDATED -> external {
+        modelId : string!
+        vocab : int!
+        step : int!
+        trainLoss : number!
+        testLoss : number!
+        trainCorrect : int!
+        testCorrect : int!
+        trainCount : int!
+        testCount : int!
+        weights : [number]!
+        gradients : [number]!
+        probs : [number]!
+      }
+      NEXT_TOKEN_ERROR -> external {
+        modelId : string!
+        error : string!
+        kind : string!
+      }
+      GPU_OPEN { }
+        @tier "internal"
+      GPU_RUN {
+        a : bytes!
+        b : bytes!
+        size : int?
+        sizeB : int?
+      }
+        @tier "internal"
+      GPU_STEP { params : [bytes]! }
+        @tier "internal"
+      GPU_CLOSE { }
+        @tier "internal"
+    }
+
+    listens {
+      NeuralNextTokenGpu.GPU_OPENED -> GPU_OPENED
+      NeuralNextTokenGpu.GPU_RESULT -> GPU_RESULT
+      NeuralNextTokenGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      NEXT_TOKEN_OPEN { }
+      NEXT_TOKEN_SET_DATA { data : bytes! }
+      NEXT_TOKEN_STEP { }
+      NEXT_TOKEN_RESET { }
+      NEXT_TOKEN_CLOSE { }
+    }
+
+    config {
+      modelId : string = ""
+      vocab : int = 4
+      seed : int = 13
+      learningRateScaled : int = 500000
+    }
+  }
+
+  trait NeuralNextTokenGpu = Gpu.traits.GpuCompute [client] {
+    config {
+      wgsl: "// one context token -> logits over the vocabulary; each context owns one learned row\n@group(0) @binding(0) var<storage, read> data : array<u32>;\n@group(0) @binding(1) var<storage, read_write> state : array<f32>;\n@group(0) @binding(2) var<storage, read_write> out : array<u32>;\n\nconst MAX_VOCAB : u32 = 16u;\nconst PARAM_SLOTS : u32 = 272u;\nconst PARAM_AT : u32 = 8u;\nconst GRAD_AT : u32 = 280u;\nconst PROB_AT : u32 = 552u;\nconst LOSS_SCALE : f32 = 1000000.0;\nconst WEIGHT_SCALE : f32 = 131072.0;\nconst WEIGHT_BIAS : f32 = 8388608.0;\nconst EPS : f32 = 0.0000001;\n\nfn n_pairs() -> u32 { return arrayLength(&data) / 3u; }\nfn vocab_n() -> u32 { return bitcast<u32>(state[3u]); }\nfn param_count(v : u32) -> u32 { return v * v + v; }\nfn softmax_row(row : u32, v : u32, q : ptr<function, array<f32, 16>>) {\n  var m = -1.0e30;\n  let base = PARAM_AT + row * v;\n  let bias = PARAM_AT + v * v;\n  for (var k = 0u; k < v; k = k + 1u) {\n    (*q)[k] = state[base + k] + state[bias + k];\n    m = max(m, (*q)[k]);\n  }\n  var s = 0.0;\n  for (var k = 0u; k < v; k = k + 1u) {\n    (*q)[k] = exp((*q)[k] - m);\n    s = s + (*q)[k];\n  }\n  for (var k = 0u; k < v; k = k + 1u) { (*q)[k] = (*q)[k] / s; }\n}\nfn init_state(seed : u32) {\n  let v = vocab_n();\n  let pc = param_count(v);\n  var s = seed;\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    state[PARAM_AT + i] = 0.0;\n    state[GRAD_AT + i] = 0.0;\n  }\n  for (var i = 0u; i < v * v; i = i + 1u) {\n    s = s * 1664525u + 1013904223u;\n    let u = f32(s >> 8u) / 16777216.0;\n    state[PARAM_AT + i] = (u * 2.0 - 1.0) * 0.8;\n  }\n  for (var k = 0u; k < v; k = k + 1u) {\n    s = s * 1664525u + 1013904223u;\n    let u = f32(s >> 8u) / 16777216.0;\n    state[PARAM_AT + v * v + k] = (u * 2.0 - 1.0) * 0.1;\n  }\n  state[4u] = 0.0;\n}\nfn update(v : u32, lr : f32) {\n  var g : array<f32, 272>;\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) { g[i] = 0.0; }\n  var count = 0u;\n  let n = n_pairs();\n  for (var si = 0u; si < n; si = si + 1u) {\n    if (data[3u * si + 2u] != 0u) { continue; }\n    count = count + 1u;\n    let ctx = data[3u * si];\n    let tgt = data[3u * si + 1u];\n    var q : array<f32, 16>;\n    softmax_row(ctx, v, &q);\n    for (var k = 0u; k < v; k = k + 1u) {\n      let d = q[k] - select(0.0, 1.0, k == tgt);\n      g[ctx * v + k] = g[ctx * v + k] + d;\n      g[v * v + k] = g[v * v + k] + d;\n    }\n  }\n  if (count == 0u) { return; }\n  let inv = 1.0 / f32(count);\n  let pc = param_count(v);\n  for (var i = 0u; i < pc; i = i + 1u) {\n    let grad = g[i] * inv;\n    state[GRAD_AT + i] = grad;\n    state[PARAM_AT + i] = state[PARAM_AT + i] - lr * grad;\n  }\n}\nfn put_checked(i : u32, x : u32) {\n  if (i < arrayLength(&out)) { out[i] = x; }\n}\n\n@compute @workgroup_size(1)\nfn main() {\n  let reset = bitcast<u32>(state[0u]);\n  let seed = bitcast<u32>(state[1u]);\n  let lr = f32(bitcast<u32>(state[2u])) / 1000000.0;\n  let v = vocab_n();\n  if (reset != 0u) {\n    init_state(seed);\n  } else {\n    update(v, lr);\n    state[4u] = state[4u] + 1.0;\n  }\n  let n = n_pairs();\n  var trLoss = 0.0;\n  var teLoss = 0.0;\n  var trCorrect = 0u;\n  var teCorrect = 0u;\n  var trCount = 0u;\n  var teCount = 0u;\n  for (var si = 0u; si < n; si = si + 1u) {\n    let ctx = data[3u * si];\n    let tgt = data[3u * si + 1u];\n    var q : array<f32, 16>;\n    softmax_row(ctx, v, &q);\n    let loss = -log(clamp(q[tgt], EPS, 1.0));\n    var pred = 0u;\n    var best = q[0u];\n    for (var k = 1u; k < v; k = k + 1u) {\n      if (q[k] > best) { best = q[k]; pred = k; }\n    }\n    if (data[3u * si + 2u] == 0u) {\n      trCount = trCount + 1u;\n      trLoss = trLoss + loss;\n      if (pred == tgt) { trCorrect = trCorrect + 1u; }\n    } else {\n      teCount = teCount + 1u;\n      teLoss = teLoss + loss;\n      if (pred == tgt) { teCorrect = teCorrect + 1u; }\n    }\n  }\n  put_checked(0u, u32(state[4u]));\n  put_checked(1u, u32(round((trLoss / max(f32(trCount), 1.0)) * LOSS_SCALE)));\n  put_checked(2u, trCorrect);\n  put_checked(3u, u32(round((teLoss / max(f32(teCount), 1.0)) * LOSS_SCALE)));\n  put_checked(4u, teCorrect);\n  put_checked(5u, trCount);\n  put_checked(6u, teCount);\n  put_checked(7u, v);\n  let pc = param_count(v);\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    var a = 0.0;\n    var b = 0.0;\n    if (i < pc) { a = state[PARAM_AT + i]; b = state[GRAD_AT + i]; }\n    put_checked(PARAM_AT + i, u32(clamp(round(a * WEIGHT_SCALE + WEIGHT_BIAS), 0.0, 16777215.0)));\n    put_checked(GRAD_AT + i, u32(clamp(round(b * WEIGHT_SCALE + WEIGHT_BIAS), 0.0, 16777215.0)));\n  }\n  for (var ctx = 0u; ctx < v; ctx = ctx + 1u) {\n    var q : array<f32, 16>;\n    softmax_row(ctx, v, &q);\n    for (var k = 0u; k < v; k = k + 1u) {\n      put_checked(PROB_AT + ctx * v + k, u32(round(clamp(q[k], 0.0, 1.0) * 65535.0)));\n    }\n  }\n}\n"
+      workgroups: [1, 1, 1]
+      outBytes: 3232
+      inputUsage: ["storage", "copy-dst"]
+      readback: true
+    }
+    listens {
+      NeuralNextTokenSim.GPU_OPEN -> GPU_OPEN
+      NeuralNextTokenSim.GPU_RUN -> GPU_RUN
+      NeuralNextTokenSim.GPU_STEP -> GPU_STEP
+      NeuralNextTokenSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+}

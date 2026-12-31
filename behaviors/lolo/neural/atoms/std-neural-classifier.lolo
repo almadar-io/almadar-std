@@ -1,0 +1,262 @@
+app std-neural-classifier [
+  version: "1.0.0",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "One GPU classifier process for two-dimensional inputs. The output is one sigmoid unit when classes is 1, or class_count softmax logits when classes is 2 to 16. It owns seeded initialization, mean negative log-likelihood, analytic gradients, full-batch SGD, parameter and gradient readback and the 17×17 probability grid. A hidden width of zero is linear; a positive hidden width is one tanh layer. It renders no UI and knows no dataset."
+]
+
+orbital NeuralClassifierOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity NeuralClassifierScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    field : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    errorText : string = ""
+  }
+
+  trait NeuralClassifierSim -> @rebindable NeuralClassifierScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      INIT -> idle
+
+      NEURAL_CLASSIFIER_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      NEURAL_CLASSIFIER_OPEN -> idle
+
+      GPU_OPENED -> idle
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit NEURAL_CLASSIFIER_READY { modelId: @config.modelId, hidden: @config.hidden })
+        (when (and @entity.hasData (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.hidden 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.classes 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      NEURAL_CLASSIFIER_CLOSE -> idle when (not @entity.busy)
+        (emit GPU_CLOSE {})
+
+      NEURAL_CLASSIFIER_SET_DATA -> idle
+        (set @entity.data @payload.data)
+        (set @entity.hasData true)
+        (when (and @entity.opened (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.hidden 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.classes 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      NEURAL_CLASSIFIER_STEP -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.hidden 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.classes 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      NEURAL_CLASSIFIER_RESET -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.hidden 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.classes 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      GPU_RESULT -> idle when @entity.busy
+        (let (
+            (raw ?data)
+            (step (default (bytes/read-uint @raw 0 4 "le") 0))
+            (trainLoss (/ (default (bytes/read-uint @raw 4 4 "le") 0) 1000000))
+            (trainCorrect (default (bytes/read-uint @raw 8 4 "le") 0))
+            (testLoss (/ (default (bytes/read-uint @raw 12 4 "le") 0) 1000000))
+            (testCorrect (default (bytes/read-uint @raw 16 4 "le") 0))
+            (trainCount (default (bytes/read-uint @raw 20 4 "le") 0))
+            (testCount (default (bytes/read-uint @raw 24 4 "le") 0))
+            (c @config.classes)
+            (pc (if (== @config.hidden 0) (* 3 @c) (+ (* 3 @config.hidden) (* @c @config.hidden) @c)))
+            (weights (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 32 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (field (array/map (array/range 0 (* 289 @c)) (fn i (/ (default (bytes/read-uint @raw (+ 1568 (* @i 4)) 4 "le") 0) 65535))))
+            (gradients (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 800 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (probs (array/map (array/range 0 (* 256 @c)) (fn i (/ (default (bytes/read-uint @raw (+ 20064 (* @i 4)) 4 "le") 0) 65535))))
+          )
+          (do
+            (set @entity.busy false)
+            (set @entity.step @step)
+            (set @entity.trainLoss @trainLoss)
+            (set @entity.testLoss @testLoss)
+            (set @entity.trainCorrect @trainCorrect)
+            (set @entity.testCorrect @testCorrect)
+            (set @entity.trainCount @trainCount)
+            (set @entity.testCount @testCount)
+            (set @entity.weights @weights)
+            (set @entity.field @field)
+            (set @entity.gradients @gradients)
+            (set @entity.probs @probs)
+            (emit NEURAL_CLASSIFIER_UPDATED {
+              modelId: @config.modelId
+              hidden: @config.hidden
+              step: @step
+              trainLoss: @trainLoss
+              testLoss: @testLoss
+              trainCorrect: @trainCorrect
+              testCorrect: @testCorrect
+              trainCount: @trainCount
+              testCount: @testCount
+              paramCount: @pc
+              weights: @weights
+              field: @field
+              gradients: @gradients
+              probs: @probs
+            })
+          )
+        )
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (set @entity.errorText (str/concat ?error " (" ?kind ")"))
+        (emit NEURAL_CLASSIFIER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+    }
+
+    emits {
+      NEURAL_CLASSIFIER_READY -> external {
+        modelId : string!
+        hidden : int!
+      }
+      NEURAL_CLASSIFIER_UPDATED -> external {
+        modelId : string!
+        hidden : int!
+        step : int!
+        trainLoss : number!
+        testLoss : number!
+        trainCorrect : int!
+        testCorrect : int!
+        trainCount : int!
+        testCount : int!
+        paramCount : int!
+        weights : [number]!
+        field : [number]!
+        gradients : [number]!
+        probs : [number]!
+      }
+      NEURAL_CLASSIFIER_ERROR -> external {
+        modelId : string!
+        error : string!
+        kind : string!
+      }
+      GPU_OPEN { }
+        @tier "internal"
+      GPU_RUN {
+        a : bytes!
+        b : bytes!
+        size : int?
+        sizeB : int?
+      }
+        @tier "internal"
+      GPU_STEP {
+        params : [bytes]!
+      }
+        @tier "internal"
+      GPU_CLOSE { }
+        @tier "internal"
+    }
+
+    listens {
+      NeuralClassifierGpu.GPU_OPENED -> GPU_OPENED
+      NeuralClassifierGpu.GPU_RESULT -> GPU_RESULT
+      NeuralClassifierGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      NEURAL_CLASSIFIER_SET_DATA {
+        data : bytes!
+      }
+      NEURAL_CLASSIFIER_STEP { }
+      NEURAL_CLASSIFIER_RESET { }
+      NEURAL_CLASSIFIER_OPEN { }
+      NEURAL_CLASSIFIER_CLOSE { }
+    }
+
+    config {
+      modelId : string = ""
+      hidden : int = 0
+      classes : int = 1
+      seed : int = 7
+      learningRateScaled : int = 500000
+    }
+  }
+
+  trait NeuralClassifierGpu = Gpu.traits.GpuCompute [client] {
+    config {
+      wgsl: "// one GPU invocation trains a two-input classifier with optional tanh hidden layer and 1..16 output classes\n@group(0) @binding(0) var<storage, read> data : array<u32>;\n@group(0) @binding(1) var<storage, read_write> state : array<f32>;\n@group(0) @binding(2) var<storage, read_write> out : array<u32>;\n\nconst GRID : u32 = 17u;\nconst MAX_HIDDEN : u32 = 8u;\nconst MAX_CLASSES : u32 = 16u;\nconst PARAM_SLOTS : u32 = 192u;\nconst PARAM_AT : u32 = 8u;\nconst GRAD_AT : u32 = 200u;\nconst FIELD_AT : u32 = 392u;\nconst PROB_AT : u32 = 5016u;\nconst SAMPLE_SLOTS : u32 = 256u;\nconst LOSS_SCALE : f32 = 1000000.0;\nconst WEIGHT_SCALE : f32 = 131072.0;\nconst WEIGHT_BIAS : f32 = 8388608.0;\nconst EPS : f32 = 0.0000001;\n\nfn n_samples() -> u32 { return arrayLength(&data) / 4u; }\nfn hidden_n() -> u32 { return bitcast<u32>(state[3u]); }\nfn class_n() -> u32 { return bitcast<u32>(state[4u]); }\nfn param_count(h : u32, c : u32) -> u32 {\n  if (h == 0u) { return 3u * c; }\n  return 3u * h + c * h + c;\n}\nfn x_of(i : u32) -> vec2<f32> {\n  return vec2<f32>(f32(data[4u * i]) / 1000.0 - 2.0, f32(data[4u * i + 1u]) / 1000.0 - 2.0);\n}\nfn label_of(i : u32) -> u32 { return data[4u * i + 2u]; }\nfn split_of(i : u32) -> u32 { return data[4u * i + 3u]; }\nfn sig(z : f32) -> f32 {\n  let c = clamp(z, -40.0, 40.0);\n  return 1.0 / (1.0 + exp(-c));\n}\nfn fill_q(x : vec2<f32>, h : u32, c : u32, q : ptr<function, array<f32, 16>>) {\n  if (h == 0u) {\n    for (var ci = 0u; ci < c; ci = ci + 1u) {\n      (*q)[ci] = state[PARAM_AT + 2u * ci] * x.x + state[PARAM_AT + 2u * ci + 1u] * x.y + state[PARAM_AT + 2u * c + ci];\n    }\n  } else {\n    var a : array<f32, 8>;\n    for (var j = 0u; j < h; j = j + 1u) {\n      a[j] = tanh(state[PARAM_AT + 2u * j] * x.x + state[PARAM_AT + 2u * j + 1u] * x.y + state[PARAM_AT + 2u * h + j]);\n    }\n    for (var ci = 0u; ci < c; ci = ci + 1u) {\n      var z = state[PARAM_AT + 3u * h + c * h + ci];\n      for (var j = 0u; j < h; j = j + 1u) {\n        z = z + state[PARAM_AT + 3u * h + ci * h + j] * a[j];\n      }\n      (*q)[ci] = z;\n    }\n  }\n  if (c == 1u) {\n    (*q)[0u] = sig((*q)[0u]);\n  } else {\n    var m = (*q)[0u];\n    for (var ci = 1u; ci < c; ci = ci + 1u) { m = max(m, (*q)[ci]); }\n    var s = 0.0;\n    for (var ci = 0u; ci < c; ci = ci + 1u) {\n      (*q)[ci] = exp((*q)[ci] - m);\n      s = s + (*q)[ci];\n    }\n    for (var ci = 0u; ci < c; ci = ci + 1u) { (*q)[ci] = (*q)[ci] / s; }\n  }\n}\nfn init_state(seed : u32) {\n  let h = hidden_n();\n  let c = class_n();\n  let pc = param_count(h, c);\n  var s = seed;\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    state[PARAM_AT + i] = 0.0;\n    state[GRAD_AT + i] = 0.0;\n  }\n  if (h == 0u) {\n    for (var i = 0u; i < 2u * c; i = i + 1u) {\n      s = s * 1664525u + 1013904223u;\n      let u = f32(s >> 8u) / 16777216.0;\n      state[PARAM_AT + i] = (u * 2.0 - 1.0) * 0.8;\n    }\n    for (var ci = 0u; ci < c; ci = ci + 1u) {\n      s = s * 1664525u + 1013904223u;\n      let u = f32(s >> 8u) / 16777216.0;\n      state[PARAM_AT + 2u * c + ci] = (u * 2.0 - 1.0) * 0.15;\n    }\n  } else {\n    for (var i = 0u; i < pc; i = i + 1u) {\n      s = s * 1664525u + 1013904223u;\n      let u = f32(s >> 8u) / 16777216.0;\n      state[PARAM_AT + i] = (u * 2.0 - 1.0) * 0.8;\n    }\n    for (var j = 0u; j < h; j = j + 1u) { state[PARAM_AT + 2u * h + j] = state[PARAM_AT + 2u * h + j] * 0.25; }\n    for (var ci = 0u; ci < c; ci = ci + 1u) { state[PARAM_AT + 3u * h + c * h + ci] = state[PARAM_AT + 3u * h + c * h + ci] * 0.125; }\n  }\n  state[5u] = 0.0;\n}\nfn update(h : u32, c : u32, lr : f32) {\n  var g : array<f32, 192>;\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) { g[i] = 0.0; }\n  var count = 0u;\n  let n = n_samples();\n  for (var si = 0u; si < n; si = si + 1u) {\n    if (split_of(si) != 0u) { continue; }\n    count = count + 1u;\n    let x = x_of(si);\n    let lab = label_of(si);\n    var q : array<f32, 16>;\n    fill_q(x, h, c, &q);\n    if (h == 0u) {\n      for (var ci = 0u; ci < c; ci = ci + 1u) {\n        let want = select(select(0.0, 1.0, ci == lab), f32(lab), c == 1u);\n        let d = q[ci] - want;\n        g[2u * ci] = g[2u * ci] + d * x.x;\n        g[2u * ci + 1u] = g[2u * ci + 1u] + d * x.y;\n        g[2u * c + ci] = g[2u * c + ci] + d;\n      }\n    } else {\n      var a : array<f32, 8>;\n      for (var j = 0u; j < h; j = j + 1u) {\n        a[j] = tanh(state[PARAM_AT + 2u * j] * x.x + state[PARAM_AT + 2u * j + 1u] * x.y + state[PARAM_AT + 2u * h + j]);\n      }\n      var dlog : array<f32, 16>;\n      for (var ci = 0u; ci < c; ci = ci + 1u) {\n        let want = select(select(0.0, 1.0, ci == lab), f32(lab), c == 1u);\n        let d = q[ci] - want;\n        dlog[ci] = d;\n        for (var j = 0u; j < h; j = j + 1u) {\n          g[3u * h + ci * h + j] = g[3u * h + ci * h + j] + d * a[j];\n        }\n        g[3u * h + c * h + ci] = g[3u * h + c * h + ci] + d;\n      }\n      for (var j = 0u; j < h; j = j + 1u) {\n        var dh = 0.0;\n        for (var ci = 0u; ci < c; ci = ci + 1u) { dh = dh + dlog[ci] * state[PARAM_AT + 3u * h + ci * h + j]; }\n        dh = dh * (1.0 - a[j] * a[j]);\n        g[2u * j] = g[2u * j] + dh * x.x;\n        g[2u * j + 1u] = g[2u * j + 1u] + dh * x.y;\n        g[2u * h + j] = g[2u * h + j] + dh;\n      }\n    }\n  }\n  if (count == 0u) { return; }\n  let inv = 1.0 / f32(count);\n  let pc = param_count(h, c);\n  for (var i = 0u; i < pc; i = i + 1u) {\n    let grad = g[i] * inv;\n    state[GRAD_AT + i] = grad;\n    state[PARAM_AT + i] = state[PARAM_AT + i] - lr * grad;\n  }\n}\nfn put_checked(i : u32, v : u32) {\n  if (i < arrayLength(&out)) { out[i] = v; }\n}\n\n@compute @workgroup_size(1)\nfn main() {\n  let reset = bitcast<u32>(state[0u]);\n  let seed = bitcast<u32>(state[1u]);\n  let lr = f32(bitcast<u32>(state[2u])) / 1000000.0;\n  let h = hidden_n();\n  let c = class_n();\n  if (reset != 0u) {\n    init_state(seed);\n  } else {\n    update(h, c, lr);\n    state[5u] = state[5u] + 1.0;\n  }\n  let n = n_samples();\n  var trLoss = 0.0;\n  var teLoss = 0.0;\n  var trCorrect = 0u;\n  var teCorrect = 0u;\n  var trCount = 0u;\n  var teCount = 0u;\n  for (var si = 0u; si < n; si = si + 1u) {\n    var q : array<f32, 16>;\n    fill_q(x_of(si), h, c, &q);\n    let lab = label_of(si);\n    var loss = 0.0;\n    var pred = 0u;\n    if (c == 1u) {\n      let qq = clamp(q[0u], EPS, 1.0 - EPS);\n      loss = -(f32(lab) * log(qq) + (1.0 - f32(lab)) * log(1.0 - qq));\n      if (q[0u] >= 0.5) { pred = 1u; }\n    } else {\n      loss = -log(clamp(q[lab], EPS, 1.0));\n      var best = q[0u];\n      for (var ci = 1u; ci < c; ci = ci + 1u) {\n        if (q[ci] > best) { best = q[ci]; pred = ci; }\n      }\n    }\n    let ok = (pred == lab);\n    if (split_of(si) == 0u) {\n      trCount = trCount + 1u;\n      trLoss = trLoss + loss;\n      if (ok) { trCorrect = trCorrect + 1u; }\n    } else {\n      teCount = teCount + 1u;\n      teLoss = teLoss + loss;\n      if (ok) { teCorrect = teCorrect + 1u; }\n    }\n  }\n  put_checked(0u, u32(state[5u]));\n  put_checked(1u, u32(round((trLoss / max(f32(trCount), 1.0)) * LOSS_SCALE)));\n  put_checked(2u, trCorrect);\n  put_checked(3u, u32(round((teLoss / max(f32(teCount), 1.0)) * LOSS_SCALE)));\n  put_checked(4u, teCorrect);\n  put_checked(5u, trCount);\n  put_checked(6u, teCount);\n  put_checked(7u, h);\n  let pc = param_count(h, c);\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    var v = 0.0;\n    if (i < pc) { v = state[PARAM_AT + i]; }\n    put_checked(PARAM_AT + i, u32(clamp(round(v * WEIGHT_SCALE + WEIGHT_BIAS), 0.0, 16777215.0)));\n  }\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    var gr = 0.0;\n    if (i < pc) { gr = state[GRAD_AT + i]; }\n    put_checked(GRAD_AT + i, u32(clamp(round(gr * WEIGHT_SCALE + WEIGHT_BIAS), 0.0, 16777215.0)));\n  }\n  for (var gy = 0u; gy < GRID; gy = gy + 1u) {\n    for (var gx = 0u; gx < GRID; gx = gx + 1u) {\n      let cell = gy * GRID + gx;\n      var q : array<f32, 16>;\n      fill_q(vec2<f32>(-2.0 + f32(gx) * 0.25, 2.0 - f32(gy) * 0.25), h, c, &q);\n      for (var ci = 0u; ci < c; ci = ci + 1u) {\n        put_checked(FIELD_AT + ci * GRID * GRID + cell, u32(round(clamp(q[ci], 0.0, 1.0) * 65535.0)));\n      }\n    }\n  }\n  for (var si = 0u; si < SAMPLE_SLOTS; si = si + 1u) {\n    if (si < n) {\n      var q : array<f32, 16>;\n      fill_q(x_of(si), h, c, &q);\n      for (var ci = 0u; ci < c; ci = ci + 1u) {\n        put_checked(PROB_AT + ci * SAMPLE_SLOTS + si, u32(round(clamp(q[ci], 0.0, 1.0) * 65535.0)));\n      }\n    } else {\n      for (var ci = 0u; ci < c; ci = ci + 1u) {\n        put_checked(PROB_AT + ci * SAMPLE_SLOTS + si, 0u);\n      }\n    }\n  }\n}\n",
+      workgroups: [1, 1, 1]
+      outBytes: 36448
+      inputUsage: ["storage", "copy-dst"]
+      readback: true
+    }
+    listens {
+      NeuralClassifierSim.GPU_OPEN -> GPU_OPEN
+      NeuralClassifierSim.GPU_RUN -> GPU_RUN
+      NeuralClassifierSim.GPU_STEP -> GPU_STEP
+      NeuralClassifierSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+}

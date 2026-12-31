@@ -1,0 +1,97 @@
+app softmax-probe [
+  version: "0.0.1",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "Probe two GPU softmax/cross-entropy cases through the reusable std atom."
+]
+
+orbital SoftmaxProbe {
+  uses Softmax from "std/behaviors/std-neural-softmax"
+
+  entity SoftmaxScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasRun : boolean = false
+    lastLabel : int = 0
+    errorText : string = ""
+  }
+
+  entity ProbeState [runtime] {
+    id : string!
+    testIndex : int = 0
+    done : boolean = false
+  }
+
+  trait SoftmaxSim = Softmax.traits.NeuralSoftmaxSim -> SoftmaxScene {
+    listens {
+      ProbeDriver.SOFTMAX_OPEN -> SOFTMAX_OPEN
+      ProbeDriver.SOFTMAX_RUN -> SOFTMAX_RUN
+      SoftmaxGpu.GPU_OPENED -> GPU_OPENED
+      SoftmaxGpu.GPU_RESULT -> GPU_RESULT
+      SoftmaxGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      SOFTMAX_OPEN { }
+      SOFTMAX_RUN { logits : [int]!, label : int! }
+      SOFTMAX_CLOSE { }
+    }
+  }
+
+  trait SoftmaxGpu = Softmax.traits.NeuralSoftmaxGpu {
+    listens {
+      SoftmaxSim.GPU_OPEN -> GPU_OPEN
+      SoftmaxSim.GPU_RUN -> GPU_RUN
+      SoftmaxSim.GPU_STEP -> GPU_STEP
+      SoftmaxSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait ProbeDriver -> ProbeState [client] {
+    initial: idle
+
+    state idle {
+      PROBE_FAIL -> idle
+
+      INIT -> idle
+        (emit SOFTMAX_OPEN {})
+      SOFTMAX_READY -> idle
+        (emit SOFTMAX_RUN { logits: [ (as 2000000 int) (as 1000000 int) (as -1000000 int) ], label: (as 0 int) })
+      SOFTMAX_DONE -> idle when (== @entity.testIndex 0)
+        (set @entity.testIndex 1)
+        (emit SOFTMAX_RUN { logits: [ (as 0 int) (as 0 int) (as 0 int) ], label: (as 2 int) })
+      SOFTMAX_DONE -> idle
+        (set @entity.done true)
+      SOFTMAX_ERROR -> idle
+        (emit PROBE_FAIL { error: ?error, kind: ?kind })
+    }
+
+    emits {
+      SOFTMAX_OPEN { }
+      SOFTMAX_RUN { logits : [int]!, label : int! }
+      PROBE_FAIL { error : string!, kind : string! }
+    }
+
+    listens {
+      SoftmaxSim.SOFTMAX_READY -> SOFTMAX_READY
+      SoftmaxSim.SOFTMAX_DONE -> SOFTMAX_DONE
+      SoftmaxSim.SOFTMAX_ERROR -> SOFTMAX_ERROR
+      SOFTMAX_READY { }
+      SOFTMAX_DONE { label : int!, classes : int!, loss : number!, probs : [number]!, gradients : [number]! }
+      SOFTMAX_ERROR { error : string!, kind : string! }
+    }
+  }
+
+  page boot as SoftmaxProbePage -> ProbeDriver, SoftmaxSim, SoftmaxGpu [access: public]
+}

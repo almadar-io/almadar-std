@@ -1,0 +1,203 @@
+app neural-mount-probe [
+  version: "0.0.1",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "Probe: bind the std neural binary atom to a local entity and mount both its traits."
+]
+
+orbital NeuralMountProbe {
+  uses Linear from "std/behaviors/std-neural-classifier"
+
+  entity LinearScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    field : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    errorText : string = ""
+  }
+
+  entity HiddenScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    field : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    errorText : string = ""
+  }
+
+  trait LinearSim = Linear.traits.NeuralClassifierSim -> LinearScene {
+    config {
+      modelId: "linear"
+      hidden: 0
+      classes: 3
+      seed: 13
+      learningRateScaled: 500000
+    }
+    listens {
+      ProbeDriver.NEURAL_CLASSIFIER_OPEN -> NEURAL_CLASSIFIER_OPEN
+      ProbeDriver.NEURAL_CLASSIFIER_SET_DATA -> NEURAL_CLASSIFIER_SET_DATA
+      ProbeDriver.NEURAL_CLASSIFIER_STEP -> NEURAL_CLASSIFIER_STEP
+      LinearGpu.GPU_OPENED -> GPU_OPENED
+      LinearGpu.GPU_RESULT -> GPU_RESULT
+      LinearGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      NEURAL_CLASSIFIER_SET_DATA { data : bytes! }
+      NEURAL_CLASSIFIER_STEP { }
+      NEURAL_CLASSIFIER_RESET { }
+      NEURAL_CLASSIFIER_CLOSE { }
+    }
+  }
+
+  trait LinearGpu = Linear.traits.NeuralClassifierGpu {
+    listens {
+      LinearSim.GPU_OPEN -> GPU_OPEN
+      LinearSim.GPU_RUN -> GPU_RUN
+      LinearSim.GPU_STEP -> GPU_STEP
+      LinearSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait HiddenSim = Linear.traits.NeuralClassifierSim -> HiddenScene {
+    config {
+      modelId: "hidden"
+      hidden: 4
+      classes: 3
+      seed: 13
+      learningRateScaled: 500000
+    }
+    listens {
+      ProbeDriver.NEURAL_CLASSIFIER_OPEN -> NEURAL_CLASSIFIER_OPEN
+      ProbeDriver.NEURAL_CLASSIFIER_SET_DATA -> NEURAL_CLASSIFIER_SET_DATA
+      ProbeDriver.NEURAL_CLASSIFIER_STEP -> NEURAL_CLASSIFIER_STEP
+      HiddenGpu.GPU_OPENED -> GPU_OPENED
+      HiddenGpu.GPU_RESULT -> GPU_RESULT
+      HiddenGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      NEURAL_CLASSIFIER_SET_DATA { data : bytes! }
+      NEURAL_CLASSIFIER_STEP { }
+      NEURAL_CLASSIFIER_RESET { }
+      NEURAL_CLASSIFIER_CLOSE { }
+    }
+  }
+
+  trait HiddenGpu = Linear.traits.NeuralClassifierGpu {
+    listens {
+      HiddenSim.GPU_OPEN -> GPU_OPEN
+      HiddenSim.GPU_RUN -> GPU_RUN
+      HiddenSim.GPU_STEP -> GPU_STEP
+      HiddenSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  entity ProbeState [runtime] {
+    id : string!
+    stepLinear : int = -1
+    stepHidden : int = -1
+    lossLinear : number = 0
+    lossHidden : number = 0
+    accLinear : int = 0
+    accHidden : int = 0
+  }
+
+  trait ProbeDriver -> ProbeState [client] {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (set @entity.stepLinear -1)
+        (set @entity.stepHidden -1)
+        (emit NEURAL_CLASSIFIER_OPEN {})
+        (emit NEURAL_CLASSIFIER_SET_DATA { data: (default (bytes/from-base64 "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AQAAAJALAABHCQAAAQAAAAEAAADfDAAAAQkAAAEAAAABAAAA3AkAAOIIAAABAAAAAQAAAAwLAAA+CwAAAQAAAAEAAACLDQAALwkAAAEAAAABAAAARQwAAJwJAAABAAAAAQAAAJkNAAAXCgAAAQAAAAEAAABvDQAAnAgAAAEAAAABAAAAjg0AANUIAAABAAAAAQAAAIcNAAAjCQAAAQAAAAEAAAAwCgAAuwkAAAEAAAABAAAAnQwAAE4JAAABAAAAAQAAACIMAAAACgAAAQAAAAEAAABdBwAAkQQAAAIAAAABAAAA2wYAAAgFAAACAAAAAQAAAN4FAADLBQAAAgAAAAEAAAD2BwAAEQUAAAIAAAABAAAAwggAAOYEAAACAAAAAQAAAEgHAADJAgAAAgAAAAEAAAB0CAAAswMAAAIAAAABAAAAFgcAAIUFAAACAAAAAQAAAKwIAACYAwAAAgAAAAEAAAARBwAA+gMAAAIAAAABAAAAbgcAAJQDAAACAAAAAQAAAFsGAAAEBAAAAgAAAAEAAACICQAA7AQAAAIAAAABAAAAYwkAALQEAAACAAAAAQAAAAkHAAB3BAAAAgAAAAEAAADcBQAAjAMAAAIAAAABAAAA") (bytes/from-string "")) })
+      NEURAL_UPDATED -> idle
+        (if (== ?modelId "linear")
+          (do
+            (set @entity.stepLinear ?step)
+            (set @entity.lossLinear ?trainLoss)
+            (set @entity.accLinear ?testCorrect)
+          )
+          (do
+            (set @entity.stepHidden ?step)
+            (set @entity.lossHidden ?trainLoss)
+            (set @entity.accHidden ?testCorrect)
+          )
+        )
+        (when (and (== @entity.stepLinear @entity.stepHidden) (>= @entity.stepLinear 0) (< @entity.stepLinear 120))
+          (emit NEURAL_CLASSIFIER_STEP {})
+        )
+    }
+    emits {
+      NEURAL_CLASSIFIER_OPEN { }
+      NEURAL_CLASSIFIER_SET_DATA { data : bytes! }
+      NEURAL_CLASSIFIER_STEP { }
+    }
+    listens {
+      LinearSim.NEURAL_CLASSIFIER_UPDATED -> NEURAL_UPDATED
+      HiddenSim.NEURAL_CLASSIFIER_UPDATED -> NEURAL_UPDATED
+      NEURAL_UPDATED {
+        modelId : string!
+        hidden : int!
+        step : int!
+        trainLoss : number!
+        testLoss : number!
+        trainCorrect : int!
+        testCorrect : int!
+        trainCount : int!
+        testCount : int!
+        paramCount : int!
+        weights : [number]!
+        field : [number]!
+        gradients : [number]!
+        probs : [number]!
+      }
+    }
+  }
+
+  page boot as NeuralBothProbePage -> ProbeDriver, LinearSim, LinearGpu, HiddenSim, HiddenGpu [access: public]
+}

@@ -1,0 +1,332 @@
+app std-neural-transformer-block [
+  version: "1.0.0",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "A fixed 4-token, 4-dimension causal transformer block on the GPU: token and position embeddings, one scaled dot-product attention head with a causal mask, RMSNorm, a tanh feed-forward path and residual connections. Analytic backward computes all 152 parameter gradients; full-batch SGD trains the block. Attention probabilities, scores and output probabilities are returned for the inspected held-out window."
+]
+
+orbital NeuralTransformerBlockOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity TransformerBlockScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    alpha : [number] = []
+    scores : [number] = []
+    errorText : string = ""
+  }
+
+  trait NeuralTransformerBlockSim -> @rebindable TransformerBlockScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      INIT -> idle
+      TRANSFORMER_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      TRANSFORMER_OPEN -> idle
+
+      GPU_OPENED -> idle
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit TRANSFORMER_READY { modelId: @config.modelId })
+        (when (and @entity.hasData (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      TRANSFORMER_SET_DATA -> idle
+        (set @entity.data @payload.data)
+        (set @entity.hasData true)
+        (when (and @entity.opened (not @entity.busy))
+          (let ((ctl (bytes/concat [
+                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+                (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              ])))
+            (do
+              (set @entity.busy true)
+              (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
+            )
+          )
+        )
+
+      TRANSFORMER_LOAD -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let (
+            (pc (+ (* 8 @config.vocab) 120))
+            (wbytes (bytes/concat (array/map (array/slice @payload.weights 0 @pc) (fn w (default (bytes/write-uint (math/round (+ (* @w 131072) 8388608)) 4 "le") (bytes/from-string ""))))))
+            (ctl (bytes/concat [
+              (default (bytes/write-uint 3 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 42 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              @wbytes
+            ]))
+          )
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      TRANSFORMER_INFER -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let (
+            (c0 (default (array/nth @payload.tokens 0) 0))
+            (c1 (default (array/nth @payload.tokens 1) 0))
+            (c2 (default (array/nth @payload.tokens 2) 0))
+            (c3 (default (array/nth @payload.tokens 3) 0))
+            (ctl (bytes/concat [
+              (default (bytes/write-uint 2 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint (+ @c0 (* @c1 32)) 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint (+ @c2 (* @c3 32)) 4 "le") (bytes/from-string ""))
+            ]))
+          )
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      TRANSFORMER_STEP -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      TRANSFORMER_RESET -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_STEP { params: [@ctl] })
+          )
+        )
+
+      TRANSFORMER_CLOSE -> idle when (not @entity.busy)
+        (emit GPU_CLOSE {})
+
+      GPU_RESULT -> idle when @entity.busy
+        (let (
+            (raw ?data)
+            (v @config.vocab)
+            (pc (+ (* 8 @v) 120))
+            (step (default (bytes/read-uint @raw 0 4 "le") 0))
+            (marker (default (bytes/read-uint @raw 28 4 "le") 0))
+            (trainLoss (/ (default (bytes/read-uint @raw 4 4 "le") 0) 1000000))
+            (trainCorrect (default (bytes/read-uint @raw 8 4 "le") 0))
+            (testLoss (/ (default (bytes/read-uint @raw 12 4 "le") 0) 1000000))
+            (testCorrect (default (bytes/read-uint @raw 16 4 "le") 0))
+            (trainCount (default (bytes/read-uint @raw 20 4 "le") 0))
+            (testCount (default (bytes/read-uint @raw 24 4 "le") 0))
+            (weights (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 64 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (gradients (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 1568 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (probs (array/map (array/range 0 (* 4 @v)) (fn i (/ (default (bytes/read-uint @raw (+ 3072 (* @i 4)) 4 "le") 0) 65535))))
+            (alpha (array/map (array/range 0 16) (fn i (/ (default (bytes/read-uint @raw (+ 3584 (* @i 4)) 4 "le") 0) 65535))))
+            (scores (array/map (array/range 0 16) (fn i (/ (- (default (bytes/read-uint @raw (+ 3648 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+          )
+          (do
+            (set @entity.busy false)
+            (if (== @marker 999999)
+              (do
+                (set @entity.probs @probs)
+                (set @entity.alpha @alpha)
+                (set @entity.scores @scores)
+                (emit TRANSFORMER_INFER_UPDATED {
+                  modelId: @config.modelId
+                  vocab: @config.vocab
+                  step: @step
+                  probs: @probs
+                  alpha: @alpha
+                  scores: @scores
+                })
+              )
+              (do
+                (set @entity.step @step)
+                (set @entity.trainLoss @trainLoss)
+                (set @entity.testLoss @testLoss)
+                (set @entity.trainCorrect @trainCorrect)
+                (set @entity.testCorrect @testCorrect)
+                (set @entity.trainCount @trainCount)
+                (set @entity.testCount @testCount)
+                (set @entity.weights @weights)
+                (set @entity.gradients @gradients)
+                (set @entity.probs @probs)
+                (set @entity.alpha @alpha)
+                (set @entity.scores @scores)
+                (emit TRANSFORMER_UPDATED {
+                  modelId: @config.modelId
+                  step: @step
+                  trainLoss: @trainLoss
+                  testLoss: @testLoss
+                  trainCorrect: @trainCorrect
+                  testCorrect: @testCorrect
+                  trainCount: @trainCount
+                  testCount: @testCount
+                  weights: @weights
+                  gradients: @gradients
+                  probs: @probs
+                  alpha: @alpha
+                  scores: @scores
+                })
+              )
+            )
+          )
+        )
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (set @entity.errorText (str/concat ?error " (" ?kind ")"))
+        (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+    }
+
+    emits {
+      TRANSFORMER_READY -> external {
+        modelId : string!
+      }
+      TRANSFORMER_UPDATED -> external {
+        modelId : string!
+        step : int!
+        trainLoss : number!
+        testLoss : number!
+        trainCorrect : int!
+        testCorrect : int!
+        trainCount : int!
+        testCount : int!
+        weights : [number]!
+        gradients : [number]!
+        probs : [number]!
+        alpha : [number]!
+        scores : [number]!
+      }
+      TRANSFORMER_ERROR -> external {
+        modelId : string!
+        error : string!
+        kind : string!
+      }
+      TRANSFORMER_INFER_UPDATED -> external {
+        modelId : string!
+        vocab : int!
+        step : int!
+        probs : [number]!
+        alpha : [number]!
+        scores : [number]!
+      }
+
+      GPU_OPEN { }
+        @tier "internal"
+      GPU_RUN {
+        a : bytes!
+        b : bytes!
+        size : int?
+        sizeB : int?
+      }
+        @tier "internal"
+      GPU_STEP { params : [bytes]! }
+        @tier "internal"
+      GPU_CLOSE { }
+        @tier "internal"
+    }
+
+    listens {
+      NeuralTransformerBlockGpu.GPU_OPENED -> GPU_OPENED
+      NeuralTransformerBlockGpu.GPU_RESULT -> GPU_RESULT
+      NeuralTransformerBlockGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      TRANSFORMER_OPEN { }
+      TRANSFORMER_SET_DATA { data : bytes! }
+      TRANSFORMER_INFER { tokens : [int]! }
+      TRANSFORMER_LOAD { weights : [number]!  step : int! }
+      TRANSFORMER_STEP { }
+      TRANSFORMER_RESET { }
+      TRANSFORMER_CLOSE { }
+    }
+
+    config {
+      modelId : string = ""
+      seed : int = 13
+      learningRateScaled : int = 500000
+      vocab : int = 4
+    }
+  }
+
+  trait NeuralTransformerBlockGpu = Gpu.traits.GpuCompute [client] {
+    config {
+      wgsl: "// one causal transformer block: 4 tokens x 4 dimensions, one attention head, RMSNorm, tanh MLP\n@group(0) @binding(0) var<storage, read> data : array<u32>;\n@group(0) @binding(1) var<storage, read_write> state : array<f32>;\n@group(0) @binding(2) var<storage, read_write> out : array<u32>;\n\nconst D : u32 = 4u;\nconst L : u32 = 4u;\nconst MAX_VOCAB : u32 = 32u;\nconst PARAM_SLOTS : u32 = 376u;\nconst PARAM_AT : u32 = 16u;\nconst GRAD_AT : u32 = 392u;\nconst PROB_AT : u32 = 768u;\nconst ALPHA_AT : u32 = 896u;\nconst SCORE_AT : u32 = 912u;\nconst LOSS_SCALE : f32 = 1000000.0;\nconst W_SCALE : f32 = 131072.0;\nconst W_BIAS : f32 = 8388608.0;\nconst EPS : f32 = 0.000001;\n// For vocabulary v: E 4v, P 16, Wq/Wk/Wv/Wo 4x16, g1 4, W1/W2 2x16,\n// g2 4, Wout 4v. Total 8v+120 parameters. Maximum 376 at v=32.\n\nstruct Act {\n  x : array<vec4<f32>, 4>,\n  n1 : array<vec4<f32>, 4>,\n  q : array<vec4<f32>, 4>,\n  k : array<vec4<f32>, 4>,\n  v : array<vec4<f32>, 4>,\n  alpha : array<vec4<f32>, 4>,\n  scores : array<vec4<f32>, 4>,\n  c : array<vec4<f32>, 4>,\n  o : array<vec4<f32>, 4>,\n  u : array<vec4<f32>, 4>,\n  n2 : array<vec4<f32>, 4>,\n  m : array<vec4<f32>, 4>,\n  f : array<vec4<f32>, 4>,\n  h : array<vec4<f32>, 4>,\n  p : array<array<f32, 32>, 4>,\n}\n\nvar<private> A : Act;\nstruct Grad {\n  dE : array<vec4<f32>, 4>,\n  dP : array<vec4<f32>, 4>,\n  dWq : array<vec4<f32>, 4>,\n  dWk : array<vec4<f32>, 4>,\n  dWv : array<vec4<f32>, 4>,\n  dWo : array<vec4<f32>, 4>,\n  dg1 : vec4<f32>,\n  dW1 : array<vec4<f32>, 4>,\n  dW2 : array<vec4<f32>, 4>,\n  dg2 : vec4<f32>,\n  dWout : array<vec4<f32>, 32>,\n}\n\nvar<private> G_ACC : Grad;\nfn n_windows() -> u32 { return arrayLength(&data) / 9u; }\nfn vocab_n() -> u32 { return bitcast<u32>(state[3u]); }\nfn param_count(v : u32) -> u32 { return 8u * v + 120u; }\nfn embed_row(id : u32) -> vec4<f32> {\n  return vec4<f32>(state[PARAM_AT + id * 4u], state[PARAM_AT + id * 4u + 1u], state[PARAM_AT + id * 4u + 2u], state[PARAM_AT + id * 4u + 3u]);\n}\nfn load_mat(off : u32) -> array<vec4<f32>, 4> {\n  var m : array<vec4<f32>, 4>;\n  for (var r = 0u; r < 4u; r = r + 1u) {\n    m[r] = vec4<f32>(state[PARAM_AT + off + r * 4u], state[PARAM_AT + off + r * 4u + 1u], state[PARAM_AT + off + r * 4u + 2u], state[PARAM_AT + off + r * 4u + 3u]);\n  }\n  return m;\n}\nfn load_mat_v(off : u32, v : u32) -> array<vec4<f32>, 32> {\n  var m : array<vec4<f32>, 32>;\n  for (var r = 0u; r < v; r = r + 1u) {\n    m[r] = vec4<f32>(state[PARAM_AT + off + r * 4u], state[PARAM_AT + off + r * 4u + 1u], state[PARAM_AT + off + r * 4u + 2u], state[PARAM_AT + off + r * 4u + 3u]);\n  }\n  return m;\n}\nfn load_vec(off : u32) -> vec4<f32> {\n  return vec4<f32>(state[PARAM_AT + off], state[PARAM_AT + off + 1u], state[PARAM_AT + off + 2u], state[PARAM_AT + off + 3u]);\n}\nfn mv(m : ptr<function, array<vec4<f32>, 4>>, x : vec4<f32>) -> vec4<f32> {\n  return vec4<f32>(dot((*m)[0], x), dot((*m)[1], x), dot((*m)[2], x), dot((*m)[3], x));\n}\nfn mtv(m : ptr<function, array<vec4<f32>, 4>>, y : vec4<f32>) -> vec4<f32> {\n  return (*m)[0] * y.x + (*m)[1] * y.y + (*m)[2] * y.z + (*m)[3] * y.w;\n}\nfn rmsnorm(x : vec4<f32>, g : vec4<f32>) -> vec4<f32> {\n  let r = sqrt(dot(x, x) / 4.0 + EPS);\n  return g * (x / r);\n}\nfn softmax4(z : vec4<f32>) -> vec4<f32> {\n  let m = max(max(z.x, z.y), max(z.z, z.w));\n  let e = exp(z - vec4<f32>(m));\n  return e / (e.x + e.y + e.z + e.w);\n}\nfn argmaxv(t : u32, v : u32) -> u32 {\n  var b = 0u;\n  var val = A.p[t][0];\n  for (var k = 1u; k < v; k = k + 1u) {\n    if (A.p[t][k] > val) { b = k; val = A.p[t][k]; }\n  }\n  return b;\n}\nfn softmax_a(z : ptr<function, array<f32, 32>>, v : u32, t : u32) {\n  var m = -1.0e30;\n  for (var k = 0u; k < v; k = k + 1u) { m = max(m, (*z)[k]); }\n  var ss = 0.0;\n  for (var k = 0u; k < v; k = k + 1u) {\n    let e = exp((*z)[k] - m);\n    A.p[t][k] = e;\n    ss = ss + e;\n  }\n  for (var k = 0u; k < v; k = k + 1u) { A.p[t][k] = A.p[t][k] / ss; }\n}\nfn read_tokens(si : u32, tok : ptr<function, array<u32, 4>>, tgt : ptr<function, array<u32, 4>>) {\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    (*tok)[t] = data[si * 9u + t];\n    (*tgt)[t] = data[si * 9u + 4u + t];\n  }\n}\nfn forward(tok : ptr<function, array<u32, 4>>) {\n  let v = vocab_n();\n  let o = 4u * v;\n  let P = load_mat(o);\n  var Wq = load_mat(o + 16u);\n  var Wk = load_mat(o + 32u);\n  var Wv = load_mat(o + 48u);\n  var Wo = load_mat(o + 64u);\n  let g1 = load_vec(o + 80u);\n  var W1 = load_mat(o + 84u);\n  var W2 = load_mat(o + 100u);\n  let g2 = load_vec(o + 116u);\n  var Wout = load_mat_v(o + 120u, v);\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    let id = (*tok)[t];\n    A.x[t] = embed_row(id) + P[t];\n    A.n1[t] = rmsnorm(A.x[t], g1);\n    A.q[t] = mv(&Wq, A.n1[t]);\n    A.k[t] = mv(&Wk, A.n1[t]);\n    A.v[t] = mv(&Wv, A.n1[t]);\n  }\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    var sc : vec4<f32>;\n    for (var s = 0u; s < 4u; s = s + 1u) {\n      if (s <= t) { sc[s] = dot(A.q[t], A.k[s]) * 0.5; } else { sc[s] = -1.0e9; }\n    }\n    A.scores[t] = sc;\n    let al = softmax4(sc);\n    A.alpha[t] = al;\n    A.c[t] = al.x * A.v[0] + al.y * A.v[1] + al.z * A.v[2] + al.w * A.v[3];\n    A.o[t] = mv(&Wo, A.c[t]);\n    A.u[t] = A.x[t] + A.o[t];\n    A.n2[t] = rmsnorm(A.u[t], g2);\n    A.m[t] = tanh(mv(&W1, A.n2[t]));\n    A.f[t] = mv(&W2, A.m[t]);\n    A.h[t] = A.u[t] + A.f[t];\n    var z : array<f32, 32>;\n    for (var k = 0u; k < v; k = k + 1u) { z[k] = dot(Wout[k], A.h[t]); }\n    softmax_a(&z, v, t);\n  }\n}\nfn backward(tok : ptr<function, array<u32, 4>>, tgt : ptr<function, array<u32, 4>>) {\n  let v = vocab_n();\n  let o = 4u * v;\n  var Wq = load_mat(o + 16u);\n  var Wk = load_mat(o + 32u);\n  var Wv = load_mat(o + 48u);\n  var Wo = load_mat(o + 64u);\n  let g1 = load_vec(o + 80u);\n  var W1 = load_mat(o + 84u);\n  var W2 = load_mat(o + 100u);\n  let g2 = load_vec(o + 116u);\n  var Wout = load_mat_v(o + 120u, v);\n  var dq : array<vec4<f32>, 4>;\n  var dk : array<vec4<f32>, 4>;\n  var dv : array<vec4<f32>, 4>;\n  var dxres : array<vec4<f32>, 4>;\n  for (var z = 0u; z < 4u; z = z + 1u) {\n    dq[z] = vec4<f32>(0.0);\n    dk[z] = vec4<f32>(0.0);\n    dv[z] = vec4<f32>(0.0);\n    dxres[z] = vec4<f32>(0.0);\n  }\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    var dz : array<f32, 32>;\n    for (var k = 0u; k < v; k = k + 1u) { dz[k] = A.p[t][k]; }\n    dz[(*tgt)[t]] = dz[(*tgt)[t]] - 1.0;\n    var dh = vec4<f32>(0.0);\n    for (var k = 0u; k < v; k = k + 1u) {\n      G_ACC.dWout[k] = G_ACC.dWout[k] + A.h[t] * dz[k];\n      dh = dh + Wout[k] * dz[k];\n    }\n    for (var r = 0u; r < 4u; r = r + 1u) { G_ACC.dW2[r] = G_ACC.dW2[r] + A.m[t] * dh[r]; }\n    let dm = mtv(&W2, dh);\n    let dpre = dm * (vec4<f32>(1.0) - A.m[t] * A.m[t]);\n    for (var r = 0u; r < 4u; r = r + 1u) { G_ACC.dW1[r] = G_ACC.dW1[r] + A.n2[t] * dpre[r]; }\n    let dn2 = mtv(&W1, dpre);\n    let u = A.u[t];\n    let rinv = 1.0 / sqrt(dot(u, u) / 4.0 + EPS);\n    G_ACC.dg2 = G_ACC.dg2 + dn2 * u * rinv;\n    var du = dh + g2 * dn2 * rinv - u * (rinv * rinv * rinv / 4.0) * dot(dn2 * g2, u);\n    for (var r = 0u; r < 4u; r = r + 1u) { G_ACC.dWo[r] = G_ACC.dWo[r] + A.c[t] * du[r]; }\n    let dc = mtv(&Wo, du);\n    let da0 = dot(dc, A.v[0]);\n    let da1 = dot(dc, A.v[1]);\n    let da2 = dot(dc, A.v[2]);\n    let da3 = dot(dc, A.v[3]);\n    let asum = A.alpha[t][0] * da0 + A.alpha[t][1] * da1 + A.alpha[t][2] * da2 + A.alpha[t][3] * da3;\n    let al0 = A.alpha[t][0];\n    let al1 = A.alpha[t][1];\n    let al2 = A.alpha[t][2];\n    let al3 = A.alpha[t][3];\n    let ds0 = al0 * (da0 - asum);\n    let ds1 = al1 * (da1 - asum);\n    let ds2 = al2 * (da2 - asum);\n    let ds3 = al3 * (da3 - asum);\n    dv[0] = dv[0] + al0 * dc;\n    dv[1] = dv[1] + al1 * dc;\n    dv[2] = dv[2] + al2 * dc;\n    dv[3] = dv[3] + al3 * dc;\n    dq[t] = dq[t] + ds0 * A.k[0] * 0.5 + ds1 * A.k[1] * 0.5 + ds2 * A.k[2] * 0.5 + ds3 * A.k[3] * 0.5;\n    dk[0] = dk[0] + ds0 * A.q[t] * 0.5;\n    dk[1] = dk[1] + ds1 * A.q[t] * 0.5;\n    dk[2] = dk[2] + ds2 * A.q[t] * 0.5;\n    dk[3] = dk[3] + ds3 * A.q[t] * 0.5;\n    dxres[t] = du;\n  }\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    let dn1 = mtv(&Wq, dq[t]) + mtv(&Wk, dk[t]) + mtv(&Wv, dv[t]);\n    for (var r = 0u; r < 4u; r = r + 1u) {\n      G_ACC.dWq[r] = G_ACC.dWq[r] + A.n1[t] * dq[t][r];\n      G_ACC.dWk[r] = G_ACC.dWk[r] + A.n1[t] * dk[t][r];\n      G_ACC.dWv[r] = G_ACC.dWv[r] + A.n1[t] * dv[t][r];\n    }\n    let x = A.x[t];\n    let rinv = 1.0 / sqrt(dot(x, x) / 4.0 + EPS);\n    G_ACC.dg1 = G_ACC.dg1 + dn1 * x * rinv;\n    let dx = dxres[t] + g1 * dn1 * rinv - x * (rinv * rinv * rinv / 4.0) * dot(dn1 * g1, x);\n    let id = (*tok)[t];\n    G_ACC.dE[id] = G_ACC.dE[id] + dx;\n    G_ACC.dP[t] = G_ACC.dP[t] + dx;\n  }\n}\nfn init_state(seed : u32) {\n  for (var i = 0u; i < PARAM_SLOTS; i = i + 1u) {\n    state[PARAM_AT + i] = 0.0;\n    state[GRAD_AT + i] = 0.0;\n  }\n  let v = vocab_n();\n  let o = 4u * v;\n  let pc = param_count(v);\n  var s = seed;\n  for (var i = 0u; i < pc; i = i + 1u) {\n    s = s * 1664525u + 1013904223u;\n    let u = f32(s >> 8u) / 16777216.0;\n    if ((i >= o + 80u && i < o + 84u) || (i >= o + 116u && i < o + 120u)) {\n      state[PARAM_AT + i] = 1.0;\n    } else {\n      state[PARAM_AT + i] = (u * 2.0 - 1.0) * 0.4;\n    }\n  }\n  state[4u] = 0.0;\n}\nfn update(lr : f32) {\n  let v = vocab_n();\n  let o = 4u * v;\n  for (var z = 0u; z < 4u; z = z + 1u) {\n    G_ACC.dE[z] = vec4<f32>(0.0);\n    G_ACC.dP[z] = vec4<f32>(0.0);\n    G_ACC.dWq[z] = vec4<f32>(0.0);\n    G_ACC.dWk[z] = vec4<f32>(0.0);\n    G_ACC.dWv[z] = vec4<f32>(0.0);\n    G_ACC.dWo[z] = vec4<f32>(0.0);\n    G_ACC.dW1[z] = vec4<f32>(0.0);\n    G_ACC.dW2[z] = vec4<f32>(0.0);\n  }\n  for (var z = 0u; z < 32u; z = z + 1u) { G_ACC.dWout[z] = vec4<f32>(0.0); }\n  G_ACC.dg1 = vec4<f32>(0.0);\n  G_ACC.dg2 = vec4<f32>(0.0);\n  var count = 0u;\n  let n = n_windows();\n  for (var si = 0u; si < n; si = si + 1u) {\n    if (data[si * 9u + 8u] != 0u) { continue; }\n    count = count + 1u;\n    var tok : array<u32, 4>;\n    var tgt : array<u32, 4>;\n    read_tokens(si, &tok, &tgt);\n    forward(&tok);\n    backward(&tok, &tgt);\n  }\n  if (count == 0u) { return; }\n  let inv = 1.0 / f32(count * 4u);\n  for (var i = 0u; i < o; i = i + 1u) {\n    let grad = G_ACC.dE[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + i] = grad; state[PARAM_AT + i] = state[PARAM_AT + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dP[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + i] = grad; state[PARAM_AT + o + i] = state[PARAM_AT + o + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dWq[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 16u + i] = grad; state[PARAM_AT + o + 16u + i] = state[PARAM_AT + o + 16u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dWk[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 32u + i] = grad; state[PARAM_AT + o + 32u + i] = state[PARAM_AT + o + 32u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dWv[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 48u + i] = grad; state[PARAM_AT + o + 48u + i] = state[PARAM_AT + o + 48u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dWo[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 64u + i] = grad; state[PARAM_AT + o + 64u + i] = state[PARAM_AT + o + 64u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 4u; i = i + 1u) {\n    let grad = G_ACC.dg1[i] * inv;\n    state[GRAD_AT + o + 80u + i] = grad; state[PARAM_AT + o + 80u + i] = state[PARAM_AT + o + 80u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dW1[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 84u + i] = grad; state[PARAM_AT + o + 84u + i] = state[PARAM_AT + o + 84u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 16u; i = i + 1u) {\n    let grad = G_ACC.dW2[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 100u + i] = grad; state[PARAM_AT + o + 100u + i] = state[PARAM_AT + o + 100u + i] - lr * grad;\n  }\n  for (var i = 0u; i < 4u; i = i + 1u) {\n    let grad = G_ACC.dg2[i] * inv;\n    state[GRAD_AT + o + 116u + i] = grad; state[PARAM_AT + o + 116u + i] = state[PARAM_AT + o + 116u + i] - lr * grad;\n  }\n  for (var i = 0u; i < o; i = i + 1u) {\n    let grad = G_ACC.dWout[i / 4u][i % 4u] * inv;\n    state[GRAD_AT + o + 120u + i] = grad; state[PARAM_AT + o + 120u + i] = state[PARAM_AT + o + 120u + i] - lr * grad;\n  }\n\n}\nfn put_checked(i : u32, x : u32) {\n  if (i < arrayLength(&out)) { out[i] = x; }\n}\nfn quant(x : f32) -> u32 {\n  return u32(clamp(round(x * W_SCALE + W_BIAS), 0.0, 16777215.0));\n}\nfn to_fixed_prob(x : f32) -> u32 {\n  return u32(round(clamp(x, 0.0, 1.0) * 65535.0));\n}\n@compute @workgroup_size(1)\nfn main() {\n  let reset = bitcast<u32>(state[0u]);\n  let v = vocab_n();\n  if (reset == 2u) {\n    let p01 = bitcast<u32>(state[1u]);\n    let p23 = bitcast<u32>(state[2u]);\n    var tok : array<u32, 4>;\n    tok[0] = p01 % 32u;\n    tok[1] = p01 / 32u;\n    tok[2] = p23 % 32u;\n    tok[3] = p23 / 32u;\n    forward(&tok);\n    put_checked(0u, u32(state[4u]));\n    put_checked(7u, 999999u);\n    for (var t = 0u; t < 4u; t = t + 1u) {\n      for (var k = 0u; k < v; k = k + 1u) { put_checked(PROB_AT + t * v + k, to_fixed_prob(A.p[t][k])); }\n      for (var k = 0u; k < 4u; k = k + 1u) {\n        put_checked(ALPHA_AT + t * 4u + k, to_fixed_prob(A.alpha[t][k]));\n        put_checked(SCORE_AT + t * 4u + k, quant(A.scores[t][k]));\n      }\n    }\n    return;\n  }\n  let seed = bitcast<u32>(state[1u]);\n  let lr = f32(bitcast<u32>(state[2u])) / 1000000.0;\n  if (reset == 1u) {\n    init_state(seed);\n  } else if (reset == 0u) {\n    update(lr);\n    state[4u] = state[4u] + 1.0;\n  }\n  var trLoss = 0.0;\n  var teLoss = 0.0;\n  var trCorrect = 0u;\n  var teCorrect = 0u;\n  var trCount = 0u;\n  var teCount = 0u;\n  let n = n_windows();\n  var probe = 0u;\n  for (var si = 0u; si < n; si = si + 1u) {\n    if (si == 0u || (data[si * 9u + 8u] == 1u && data[probe * 9u + 8u] != 1u)) { if (data[si * 9u + 8u] == 1u) { probe = si; } }\n    var tok : array<u32, 4>;\n    var tgt : array<u32, 4>;\n    read_tokens(si, &tok, &tgt);\n    forward(&tok);\n    for (var t = 0u; t < 4u; t = t + 1u) {\n      let q = A.p[t][tgt[t]];\n      let loss = -log(clamp(q, 0.0000001, 1.0));\n      let ok = argmaxv(t, v) == tgt[t];\n      if (data[si * 9u + 8u] == 0u) {\n        trCount = trCount + 1u; trLoss = trLoss + loss; if (ok) { trCorrect = trCorrect + 1u; }\n      } else {\n        teCount = teCount + 1u; teLoss = teLoss + loss; if (ok) { teCorrect = teCorrect + 1u; }\n      }\n    }\n  }\n  put_checked(0u, u32(state[4u]));\n  put_checked(1u, u32(round((trLoss / max(f32(trCount), 1.0)) * LOSS_SCALE)));\n  put_checked(2u, trCorrect);\n  put_checked(3u, u32(round((teLoss / max(f32(teCount), 1.0)) * LOSS_SCALE)));\n  put_checked(4u, teCorrect);\n  put_checked(5u, trCount);\n  put_checked(6u, teCount);\n  put_checked(7u, v);\n  let pc = param_count(v);\n  for (var i = 0u; i < pc; i = i + 1u) {\n    put_checked(PARAM_AT + i, quant(state[PARAM_AT + i]));\n    put_checked(GRAD_AT + i, quant(state[GRAD_AT + i]));\n  }\n  var tokp : array<u32, 4>;\n  var tgtp : array<u32, 4>;\n  read_tokens(probe, &tokp, &tgtp);\n  forward(&tokp);\n  for (var t = 0u; t < 4u; t = t + 1u) {\n    for (var k = 0u; k < v; k = k + 1u) {\n      put_checked(PROB_AT + t * v + k, to_fixed_prob(A.p[t][k]));\n    }\n    for (var k = 0u; k < 4u; k = k + 1u) {\n      put_checked(ALPHA_AT + t * 4u + k, to_fixed_prob(A.alpha[t][k]));\n      put_checked(SCORE_AT + t * 4u + k, quant(A.scores[t][k]));\n    }\n  }\n}\n",
+      workgroups: [1, 1, 1]
+      outBytes: 3712
+      inputUsage: ["storage", "copy-dst"]
+      readback: true
+    }
+    listens {
+      NeuralTransformerBlockSim.GPU_OPEN -> GPU_OPEN
+      NeuralTransformerBlockSim.GPU_RUN -> GPU_RUN
+      NeuralTransformerBlockSim.GPU_STEP -> GPU_STEP
+      NeuralTransformerBlockSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+}

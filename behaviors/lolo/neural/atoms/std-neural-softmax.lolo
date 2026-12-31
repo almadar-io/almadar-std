@@ -1,0 +1,155 @@
+app std-neural-softmax [
+  version: "1.0.0",
+  gpu: { "device:16777216": [open, compute, readback] },
+  description: "One GPU categorical head: a flat vector of scaled logits and an integer class label become softmax probabilities, cross-entropy loss and the gradient softmax minus the one-hot label. It owns no dataset, weights, training loop or UI, and reuses std-gpu-compute for the persistent job. Up to sixteen classes are supported; all logits are integers in millionths (for example 1500000 is 1.5), which keeps the .lolo boundary exact without a float byte codec."
+]
+
+orbital NeuralSoftmaxOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity NeuralSoftmaxScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasRun : boolean = false
+    lastLabel : int = 0
+    errorText : string = ""
+  }
+
+  trait NeuralSoftmaxSim -> @rebindable NeuralSoftmaxScene [client] {
+    initial: idle
+
+    state idle {
+      SOFTMAX_READY -> idle
+      SOFTMAX_DONE -> idle
+      SOFTMAX_ERROR -> idle
+
+      INIT -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      INIT -> idle
+      SOFTMAX_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
+        (set @entity.opening true)
+        (emit GPU_OPEN {})
+      SOFTMAX_OPEN -> idle
+      GPU_OPENED -> idle
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit SOFTMAX_READY {})
+      SOFTMAX_RUN -> idle when (and @entity.opened (not @entity.busy) (>= (array/len ?logits) 2) (<= (array/len ?logits) 16) (>= ?label 0) (< ?label (array/len ?logits)))
+        (set @entity.busy true)
+        (set @entity.lastLabel ?label)
+        (let (
+            (limit (default (bytes/write-uint 16 4 "le") (bytes/from-string "")))
+            (blob (bytes/concat [
+              (default (bytes/write-uint ?label 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint (array/len ?logits) 4 "le") (bytes/from-string ""))
+              (bytes/concat (array/map ?logits (fn v (default (bytes/write-uint (if (< @v 0) (+ @v 4294967296) @v) 4 "le") (bytes/from-string "")))))
+            ]))
+          )
+          (if @entity.hasRun
+            (emit GPU_STEP { params: [@blob] })
+            (do
+              (set @entity.hasRun true)
+              (emit GPU_RUN { a: @limit, b: @blob, sizeB: (as 72 int) })
+            )
+          )
+        )
+      SOFTMAX_RUN -> idle when (and @entity.opened (not @entity.busy))
+        (emit SOFTMAX_ERROR { error: "logits need 2 to 16 entries and a label inside them", kind: "invalid" })
+      SOFTMAX_RUN -> idle when (and @entity.opened @entity.busy)
+        (emit SOFTMAX_ERROR { error: "a softmax run is already in flight", kind: "busy" })
+      SOFTMAX_RUN -> idle
+        (emit SOFTMAX_ERROR { error: "the softmax device is not open", kind: "closed" })
+
+      GPU_RESULT -> idle when @entity.busy
+        (let (
+            (raw ?data)
+            (n (default (bytes/read-uint @raw 0 4 "le") 0))
+            (loss (/ (default (bytes/read-uint @raw 4 4 "le") 0) 1000000))
+            (probs (array/map (array/range 0 @n) (fn i (/ (default (bytes/read-uint @raw (+ 8 (* @i 4)) 4 "le") 0) 65535))))
+            (gradients (array/map (array/range 0 @n) (fn i (/ (- (default (bytes/read-uint @raw (+ 72 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+          )
+          (do
+            (set @entity.busy false)
+            (emit SOFTMAX_DONE { label: @entity.lastLabel, classes: @n, loss: @loss, probs: @probs, gradients: @gradients })
+          )
+        )
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (emit SOFTMAX_ERROR { error: ?error, kind: ?kind })
+
+      SOFTMAX_CLOSE -> idle when (not @entity.busy)
+        (emit GPU_CLOSE {})
+    }
+
+    emits {
+      SOFTMAX_READY { }
+      SOFTMAX_DONE {
+        label : int!
+        classes : int!
+        loss : number!
+        probs : [number]!
+        gradients : [number]!
+      }
+      SOFTMAX_ERROR {
+        error : string!
+        kind : string!
+      }
+      GPU_OPEN { }
+        @tier "internal"
+      GPU_RUN {
+        a : bytes!
+        b : bytes!
+        size : int?
+        sizeB : int?
+      }
+        @tier "internal"
+      GPU_STEP { params : [bytes]! }
+        @tier "internal"
+      GPU_CLOSE { }
+        @tier "internal"
+    }
+
+    listens {
+      NeuralSoftmaxGpu.GPU_OPENED -> GPU_OPENED
+      NeuralSoftmaxGpu.GPU_RESULT -> GPU_RESULT
+      NeuralSoftmaxGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      SOFTMAX_OPEN { }
+      SOFTMAX_RUN { logits : [int]!, label : int! }
+      SOFTMAX_CLOSE { }
+    }
+  }
+
+  trait NeuralSoftmaxGpu = Gpu.traits.GpuCompute [client] {
+    config {
+      wgsl: "// one categorical logits vector -> softmax probabilities, cross-entropy and d loss / d logits\n@group(0) @binding(0) var<storage, read> a : array<u32>;\n@group(0) @binding(1) var<storage, read_write> b : array<u32>;\n@group(0) @binding(2) var<storage, read_write> out : array<u32>;\n\nconst MAX_CLASSES : u32 = 16u;\nconst PROB_AT : u32 = 2u;\nconst GRAD_AT : u32 = 18u;\nconst LOSS_SCALE : f32 = 1000000.0;\nconst GRAD_SCALE : f32 = 131072.0;\nconst GRAD_BIAS : f32 = 8388608.0;\nconst EPS : f32 = 0.0000001;\n\n@compute @workgroup_size(1)\nfn main() {\n  let limit = a[0];\n  let label = b[0];\n  let n = b[1];\n  if (n < 2u || n > limit || n > MAX_CLASSES || label >= n) { return; }\n  var z : array<f32, 16>;\n  var m = -1.0e30;\n  for (var i = 0u; i < n; i = i + 1u) {\n    z[i] = f32(bitcast<i32>(b[2u + i])) / 1000000.0;\n    m = max(m, z[i]);\n  }\n  var s = 0.0;\n  for (var i = 0u; i < n; i = i + 1u) {\n    z[i] = exp(z[i] - m);\n    s = s + z[i];\n  }\n  for (var i = 0u; i < n; i = i + 1u) {\n    let q = z[i] / s;\n    out[PROB_AT + i] = u32(round(clamp(q, 0.0, 1.0) * 65535.0));\n    let g = q - select(0.0, 1.0, i == label);\n    out[GRAD_AT + i] = u32(clamp(round(g * GRAD_SCALE + GRAD_BIAS), 0.0, 16777215.0));\n  }\n  let ql = clamp(z[label] / s, EPS, 1.0);\n  out[0u] = n;\n  out[1u] = u32(round(-log(ql) * LOSS_SCALE));\n}\n"
+      workgroups: [1, 1, 1]
+      outBytes: 136
+      inputUsage: ["storage", "copy-dst"]
+      readback: true
+    }
+    listens {
+      NeuralSoftmaxSim.GPU_OPEN -> GPU_OPEN
+      NeuralSoftmaxSim.GPU_RUN -> GPU_RUN
+      NeuralSoftmaxSim.GPU_STEP -> GPU_STEP
+      NeuralSoftmaxSim.GPU_CLOSE -> GPU_CLOSE
+      GPU_DEVICE { value : { device : GpuDevice! }! }
+      GPU_BUFFER { value : { buffer : GpuBuffer! }! }
+      GPU_SHADER { value : { shader : GpuShader! }! }
+      GPU_PIPELINE { value : { pipeline : GpuPipeline! }! }
+      GPU_BINDGROUP { value : { bindGroup : GpuBindGroup! }! }
+      GPU_SUBMITTED { value : { reads : [bytes]! }! }
+      GPU_RELEASE_NEXT {}
+      GPU_RELEASED {}
+      GPU_DEVICE_CLOSED {}
+      GPU_FAILED { error : string!, kind : string! }
+    }
+  }
+}
