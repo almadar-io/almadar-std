@@ -759,6 +759,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: read, success: false, detail: ?error, content: (json/stringify { error: ?error }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
+      ;; the bridge may have given up an earlier call: its late answer belongs to no running call
+      DISPATCHED -> running when (and (!= ?key null) (!= ?key (str/concat "tool-call:" (default @entity.current.id ""))))
       DISPATCHED -> running when (and @payload.value.ok (= (array/len (default @payload.value.hostAsks [])) 0))
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (object/has ?value "reply") (json/stringify { ok: true, reply: ?value.reply }) (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?value emitted []) (fn e (and (= (object/get @e "external" false) true) (array/includes (default @entity.binding.reports []) (object/get @e "event" ""))))) }) (json/stringify { ok: true })))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
@@ -782,6 +784,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.guestAsks [])
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
+      GUEST_ANSWERED -> running when (and (!= ?key null) (!= ?key (str/concat "tool-call:" (default @entity.current.id ""))))
       GUEST_ANSWERED -> running when (and @payload.value.ok (!= (object/get ?value reply null) null) (= (array/len (default @payload.value.hostAsks [])) 0))
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (json/stringify @payload.value.reply.payload), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
@@ -806,6 +809,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify { ok: false, error: (default @payload.value.error "dispatch failed") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
+      DISPATCH_FAILED -> running when (and (!= ?key null) (!= ?key (str/concat "tool-call:" (default @entity.current.id ""))))
       DISPATCH_FAILED -> running
         (log (str/concat "tool call refused: " (json/stringify { tool: @entity.binding.label, reason: ?error })) "warn")
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: ?error, content: (json/stringify { ok: false, error: ?error }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
@@ -1002,12 +1006,15 @@ orbital AgentToolLoopOrbital {
       CALL_BEGIN
       CALL_REPEATED
       DISPATCHED {
+        key : string
         value : AgentDispatchAnswer!
       }
       GUEST_ANSWERED {
+        key : string
         value : AgentDispatchAnswer!
       }
       DISPATCH_FAILED {
+        key : string
         error : string!
         errors : [AgentPortIssue]
       }

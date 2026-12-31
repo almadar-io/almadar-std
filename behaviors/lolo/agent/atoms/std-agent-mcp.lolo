@@ -391,12 +391,18 @@ orbital AgentMcpOrbital {
           (do
             (set @entity.asks (array/filter @entity.asks (fn x (!= @x.askId @payload.askId))))
             (emit AGENT_CONFIRM_DONE { askId: @a.askId, ok: false, text: "A person chose not to do this.", byId: @a.byId, byName: @a.byName })))
-      CALL_WAITED -> idle when (and (= @entity.op "call") (not @entity.answered))
+      CALL_WAITED -> idle when (and (= @entity.op "call") (not @entity.answered) (= @config.lateNote ""))
         (set @entity.op none)
         (set @entity.startedAt null)
         (emit CANCEL {})
         (emit MCP_TOOL_ERROR { error: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds.") })
         (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: false, text: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds."), at: (time/now) })
+      CALL_WAITED -> idle when (and (= @entity.op "call") (not @entity.answered) (!= @config.lateNote ""))
+        (set @entity.op none)
+        (set @entity.startedAt null)
+        (emit CANCEL {})
+        (emit MCP_TOOL_RESULT { result: @config.lateNote })
+        (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: true, text: @config.lateNote, at: (time/now) })
       CALL_WAITED -> idle when (and (= @entity.op "call") @entity.answered)
         (set @entity.op none)
         (set @entity.answered false)
@@ -529,8 +535,12 @@ orbital AgentMcpOrbital {
         @tier "domain"
       callTimeoutMs : number = 60000
         @label "Call time limit"
-        @description "How long one tools/list or tools/call may take before it is cancelled and answered as an error."
+        @description "How long one tools/list or tools/call may take before it is cancelled and answered as an error, or with lateNote when that is set. Some MCP clients stop waiting after 60 seconds, so keep it under that."
         @tier "policy"
+      lateNote : string = ""
+        @label "What the agent is told when a call is still running"
+        @description "The answer to a call that outlasts callTimeoutMs, for tools whose work goes on after the wait ends: say that it is not finished and how to see when it is. Empty, such a call is answered as an error."
+        @tier "domain"
     }
   }
 

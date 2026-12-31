@@ -1,0 +1,250 @@
+{
+ "atom": "connect/atoms/std-fal-storage.lolo",
+ "trait": "FalStorage",
+ "cases": [
+  {
+   "id": "an-upload-asks-for-a-place",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "event": "FAL_UPLOAD",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "fileName": "a.jpg",
+      "contentType": "image/jpeg",
+      "data": "aGk="
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_PLACE_ASK"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-bytes-go-to-the-place-without-the-key",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s",
+    "tag": "t",
+    "contentType": "image/jpeg",
+    "data": "aGk="
+   },
+   "steps": [
+    {
+     "event": "FAL_PLACE_GIVEN",
+     "from": "asking",
+     "payload": {
+      "status": 200,
+      "body": "{\"upload_url\":\"https://v3b.fal.media/files/up/a?x=1&y=2\",\"file_url\":\"https://v3b.fal.media/files/a.jpg\"}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_BYTES_PUT",
+        "payload": {
+         "key": "t",
+         "host": "v3b.fal.media",
+         "method": "PUT",
+         "target": "/files/up/a?x=1&y=2",
+         "headers": [
+          {
+           "name": "content-type",
+           "value": "image/jpeg"
+          }
+         ],
+         "body": "aGk=",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-written-file-answers-its-address",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s",
+    "tag": "t",
+    "contentType": "image/jpeg",
+    "data": "aGk=",
+    "url": "https://v3b.fal.media/files/a.jpg"
+   },
+   "steps": [
+    {
+     "event": "FAL_BYTES_ANSWERED",
+     "from": "putting",
+     "payload": {
+      "status": 200,
+      "body": ""
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "FAL_UPLOADED",
+        "payload": {
+         "tag": "t",
+         "url": "https://v3b.fal.media/files/a.jpg"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-place-writes-nothing",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s",
+    "tag": "t",
+    "contentType": "image/jpeg",
+    "data": "aGk="
+   },
+   "steps": [
+    {
+     "event": "FAL_PLACE_GIVEN",
+     "from": "asking",
+     "payload": {
+      "status": 403,
+      "body": "locked"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "FAL_UPLOAD_FAILED",
+        "payload": {
+         "tag": "t",
+         "status": 403,
+         "message": "locked"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_BYTES_PUT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-write-is-a-failure",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s",
+    "tag": "t",
+    "contentType": "image/jpeg",
+    "data": "aGk=",
+    "url": "https://v3b.fal.media/files/a.jpg"
+   },
+   "steps": [
+    {
+     "event": "FAL_BYTES_ANSWERED",
+     "from": "putting",
+     "payload": {
+      "status": 500,
+      "body": "no"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "FAL_UPLOAD_FAILED",
+        "payload": {
+         "tag": "t",
+         "status": 500,
+         "message": "no"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_UPLOADED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-second-upload-is-refused-while-one-is-in-flight",
+   "config": {
+    "keepSeconds": 86400
+   },
+   "defaults": [
+    "FalStorageAsk",
+    "FalStoragePut"
+   ],
+   "entity": {
+    "id": "s",
+    "tag": "t",
+    "contentType": "image/jpeg",
+    "data": "aGk="
+   },
+   "steps": [
+    {
+     "event": "FAL_UPLOAD",
+     "from": "asking",
+     "payload": {
+      "tag": "u",
+      "fileName": "a.jpg",
+      "contentType": "image/jpeg",
+      "data": "aGk="
+     },
+     "expect": {
+      "state": "asking",
+      "emits": [
+       {
+        "event": "FAL_UPLOAD_FAILED",
+        "payload": {
+         "tag": "u",
+         "status": 0,
+         "message": "an upload is already in flight"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,145 @@
+app std-fal-storage [
+  version: "1.0.0",
+  description: "std-fal-storage - puts a file into fal.ai's own storage and answers its web address, for a model that takes a picture only as an http(s) url. FAL_UPLOAD { tag, fileName, contentType, data } asks fal for an upload address, writes the bytes there and answers FAL_UPLOADED { tag, url }; any refusal answers FAL_UPLOAD_FAILED { tag, status, message } and nothing is retried. Whoever holds the address can open the file until it expires (keepSeconds). The key goes only to the fal host, never with the bytes. One upload at a time.",
+  net: { "rest.fal.ai:443": [tcp], "*.fal.media:443": [tcp] }
+]
+;; @capabilities "upload a file to fal, host a picture for a fal model, temporary file address"
+
+uses Http from "std/behaviors/std-http-client"
+
+type FalUploadHeader = { name : string!, value : string! }
+type FalUploadPlace = { upload_url : string!, file_url : string! }
+
+orbital FalStorageOrbital {
+  entity FalUpload [runtime] {
+    id : string!
+    tag : string = ""
+    contentType : string = ""
+    data : bytes = ""
+    url : string = ""
+  }
+
+  trait FalStorageAsk = Http.traits.HttpClient {
+    config {
+      host: "rest.fal.ai"
+      port: 443
+      tls: true
+      serverName: "rest.fal.ai"
+      credential: "FAL_AI_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Key "
+    }
+    listens {
+      FalStorage.FAL_PLACE_ASK -> HTTP_SEND
+    }
+  }
+
+  trait FalStoragePut = Http.traits.HttpClient {
+    config {
+      host: "v3b.fal.media"
+      port: 443
+      tls: true
+      serverName: "v3b.fal.media"
+      dynamicHost: true
+    }
+    listens {
+      FalStorage.FAL_BYTES_PUT -> HTTP_SEND
+    }
+  }
+
+  trait FalStorage -> FalUpload {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FAL_UPLOAD -> asking
+        (set @entity.tag @payload.tag)
+        (set @entity.contentType @payload.contentType)
+        (set @entity.data @payload.data)
+        (emit FAL_PLACE_ASK {
+          key: @payload.tag,
+          method: "POST",
+          target: "/storage/upload/initiate?storage_type=fal-cdn-v3",
+          headers: [{ name: "accept", value: "application/json" }, { name: "content-type", value: "application/json" }, { name: "x-fal-object-lifecycle", value: (json/stringify { expiration_duration_seconds: @config.keepSeconds }) }],
+          body: (bytes/from-string (json/stringify { content_type: @payload.contentType, file_name: @payload.fileName })),
+          stream: "none"
+        })
+    }
+
+    state asking {
+      INIT -> asking
+      FAL_UPLOAD -> asking
+        (emit FAL_UPLOAD_FAILED { tag: @payload.tag, status: 0, message: "an upload is already in flight" })
+      FAL_PLACE_GIVEN -> putting when (and (= @payload.status 200) (!= (json/parse @payload.body FalUploadPlace) null))
+        (let ((p (default (json/parse @payload.body FalUploadPlace) { upload_url: "", file_url: "" })))
+          (do (set @entity.url @p.file_url)
+          (emit FAL_BYTES_PUT {
+            key: @entity.tag,
+            host: (default (array/nth (str/split @p.upload_url "/") 2) ""),
+            method: "PUT",
+            target: (str/concat "/" (str/join (array/drop (str/split @p.upload_url "/") 3) "/")),
+            headers: [{ name: "content-type", value: @entity.contentType }],
+            body: @entity.data,
+            stream: "none"
+          })))
+      FAL_PLACE_GIVEN -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit FAL_UPLOAD_FAILED { tag: @entity.tag, status: @payload.status, message: @payload.body })
+      FAL_SEND_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit FAL_UPLOAD_FAILED { tag: @entity.tag, status: 0, message: (str/concat "no upload address: " @payload.error) })
+    }
+
+    state putting {
+      INIT -> putting
+      FAL_UPLOAD -> putting
+        (emit FAL_UPLOAD_FAILED { tag: @payload.tag, status: 0, message: "an upload is already in flight" })
+      FAL_BYTES_ANSWERED -> idle when (and (>= @payload.status 200) (< @payload.status 300))
+        (set @entity.data (bytes/from-string ""))
+        (emit FAL_UPLOADED { tag: @entity.tag, url: @entity.url })
+      FAL_BYTES_ANSWERED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit FAL_UPLOAD_FAILED { tag: @entity.tag, status: @payload.status, message: @payload.body })
+      FAL_SEND_FAILED -> idle
+        (set @entity.data (bytes/from-string ""))
+        (emit FAL_UPLOAD_FAILED { tag: @entity.tag, status: 0, message: (str/concat "the file was not written: " @payload.error) })
+    }
+
+    emits {
+      FAL_UPLOADED -> external { tag : string!, url : string! }
+        @description "The file is in fal's storage at this address until it expires."
+        @tier "primary"
+      FAL_UPLOAD_FAILED -> external { tag : string!, status : number!, message : string! }
+        @description "The file is not stored: fal's reply with its status, or status 0 when no reply came or an upload was already in flight."
+        @tier "primary"
+      FAL_PLACE_ASK { key : string!, method : string!, target : string!, headers : [FalUploadHeader]!, body : bytes!, stream : string! }
+        @description "Internal: ask fal for an upload address."
+        @tier "internal"
+      FAL_BYTES_PUT { key : string!, host : string, method : string!, target : string!, headers : [FalUploadHeader]!, body : bytes!, stream : string! }
+        @description "Internal: write the bytes to the upload address, without the key."
+        @tier "internal"
+    }
+
+    listens {
+      FAL_UPLOAD -> input { tag : string!, fileName : string!, contentType : string!, data : bytes! }
+        @description "Store this file at fal and answer its web address."
+        @synonyms "host a picture for fal, upload to fal"
+      FAL_PLACE_GIVEN { status : number!, body : string! }
+      FAL_BYTES_ANSWERED { status : number!, body : string! }
+      FAL_SEND_FAILED { error : string! }
+      FalStorageAsk.HTTP_REPLIED -> FAL_PLACE_GIVEN with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      FalStorageAsk.HTTP_FAILED -> FAL_SEND_FAILED with { error: ?error }
+      FalStoragePut.HTTP_REPLIED -> FAL_BYTES_ANSWERED with { status: ?status, body: (default (bytes/to-string ?body) "") }
+      FalStoragePut.HTTP_FAILED -> FAL_SEND_FAILED with { error: ?error }
+    }
+
+    config {
+      keepSeconds : number = 86400
+        @label "Kept for (s)"
+        @description "How long fal keeps the file before it deletes it."
+        @tier "infra"
+    }
+  }
+
+  page boot as FalStoragePage -> FalStorage, FalStorageAsk, FalStoragePut
+}
