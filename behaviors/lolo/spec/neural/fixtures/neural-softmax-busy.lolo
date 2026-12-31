@@ -1,0 +1,57 @@
+app neural-softmax-busy [
+  version: "1.0.0",
+  description: "Golden fixture: requests delivered to a std-neural-softmax engine while a GPU job is in flight."
+]
+
+orbital Fixture {
+  uses Model from "std/behaviors/std-neural-softmax"
+
+  entity NeuralSoftmaxScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasRun : boolean = false
+    lastLabel : int = 0
+    errorText : string = ""
+  }
+
+  entity DriverData [runtime] {
+    id : string!
+  }
+
+  trait Sim = Model.traits.NeuralSoftmaxSim -> NeuralSoftmaxScene {
+    listens {
+      Driver.SOFTMAX_RUN -> SOFTMAX_RUN
+      Driver.SOFTMAX_CLOSE -> SOFTMAX_CLOSE
+      SimGpu.GPU_OPENED -> GPU_OPENED
+      SimGpu.GPU_RESULT -> GPU_RESULT
+      SimGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      SOFTMAX_OPEN { }
+      SOFTMAX_RUN { logits : [int]!, label : int! }
+      SOFTMAX_CLOSE { }
+    }
+  }
+
+  trait Driver -> DriverData [client] {
+    initial: idle
+
+    state idle {
+      CLOSE_DURING -> idle
+        (emit SOFTMAX_RUN { logits: [(as 0 int), (as 0 int)], label: (as 0 int) })
+        (emit SOFTMAX_CLOSE {})
+      SINGLE -> idle
+        (emit SOFTMAX_RUN { logits: [(as 0 int), (as 0 int)], label: (as 0 int) })
+    }
+
+    emits {
+      SOFTMAX_RUN { logits : [int]!, label : int! }
+      SOFTMAX_CLOSE { }
+    }
+  }
+
+  page boot as FixturePage -> Driver, Sim [access: public]
+}

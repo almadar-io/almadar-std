@@ -1,0 +1,130 @@
+{
+  "atom": "auth/organisms/std-oauth-resource.lolo",
+  "trait": "OAuthConsent",
+  "note": "std-oauth-resource: Allow asks the server for a code, and both the code and a refusal send the browser back to the agent's address on this computer, which is outside the app, so the navigate says external.",
+  "cases": [
+    {
+      "id": "allow-asks-the-server-for-a-code",
+      "steps": [
+        {
+          "trait": "OAuthConsent",
+          "event": "ALLOW",
+          "from": "asking",
+          "entity": {
+            "id": "e",
+            "idToken": "t",
+            "clientId": "c",
+            "redirectUri": "http://localhost:51252/callback",
+            "challenge": "x",
+            "state": "s1"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "working",
+            "emitCounts": {
+              "CODE_ASKED": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-given-code-sends-the-browser-back-to-the-agent-outside-the-app",
+      "steps": [
+        {
+          "trait": "OAuthConsent",
+          "event": "CODE_GIVEN",
+          "from": "working",
+          "entity": {
+            "id": "e",
+            "idToken": "t",
+            "clientId": "c",
+            "redirectUri": "http://localhost:51252/callback",
+            "challenge": "x",
+            "state": "s1"
+          },
+          "payload": {
+            "code": "abc"
+          },
+          "expect": {
+            "fired": true,
+            "state": "working",
+            "effects": [
+              {
+                "type": "navigate",
+                "arg2": {
+                  "external": true
+                }
+              },
+              {
+                "type": "render-ui"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "deny-sends-the-browser-back-to-the-agent-outside-the-app",
+      "steps": [
+        {
+          "trait": "OAuthConsent",
+          "event": "DENY",
+          "from": "asking",
+          "entity": {
+            "id": "e",
+            "idToken": "t",
+            "clientId": "c",
+            "redirectUri": "http://localhost:51252/callback",
+            "challenge": "x",
+            "state": "s1"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "effects": [
+              {
+                "type": "navigate",
+                "arg2": {
+                  "external": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-code-stays-on-the-page",
+      "steps": [
+        {
+          "trait": "OAuthConsent",
+          "event": "CODE_REFUSED",
+          "from": "working",
+          "entity": {
+            "id": "e",
+            "idToken": "t",
+            "clientId": "c",
+            "redirectUri": "http://localhost:51252/callback",
+            "challenge": "x",
+            "state": "s1"
+          },
+          "payload": {
+            "error": "expired"
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

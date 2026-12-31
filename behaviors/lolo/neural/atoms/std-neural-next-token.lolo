@@ -34,48 +34,56 @@ orbital NeuralNextTokenOrbital {
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       INIT -> idle
+
       NEXT_TOKEN_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       NEXT_TOKEN_OPEN -> idle
+
+      GPU_OPENED -> running when (and @entity.hasData (not @entity.busy))
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit NEXT_TOKEN_READY { modelId: @config.modelId, vocab: @config.vocab })
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
+          )
+        )
 
       GPU_OPENED -> idle
         (set @entity.opening false)
         (set @entity.opened true)
         (emit NEXT_TOKEN_READY { modelId: @config.modelId, vocab: @config.vocab })
-        (when (and @entity.hasData (not @entity.busy))
-          (let ((ctl (bytes/concat [
-                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
-              ])))
-            (do
-              (set @entity.busy true)
-              (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
-            )
+
+      NEXT_TOKEN_SET_DATA -> running when (and @entity.opened (not @entity.busy))
+        (set @entity.data @payload.data)
+        (set @entity.hasData true)
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
           )
         )
 
       NEXT_TOKEN_SET_DATA -> idle
         (set @entity.data @payload.data)
         (set @entity.hasData true)
-        (when (and @entity.opened (not @entity.busy))
-          (let ((ctl (bytes/concat [
-                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
-              ])))
-            (do
-              (set @entity.busy true)
-              (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
-            )
-          )
-        )
 
-      NEXT_TOKEN_STEP -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+      NEXT_TOKEN_STEP -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
               (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
@@ -88,7 +96,7 @@ orbital NeuralNextTokenOrbital {
           )
         )
 
-      NEXT_TOKEN_RESET -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+      NEXT_TOKEN_RESET -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
               (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
@@ -103,6 +111,16 @@ orbital NeuralNextTokenOrbital {
 
       NEXT_TOKEN_CLOSE -> idle when (not @entity.busy)
         (emit GPU_CLOSE {})
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (set @entity.errorText (str/concat ?error " (" ?kind ")"))
+        (emit NEXT_TOKEN_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+    }
+
+    state running {
+      INIT -> running
 
       GPU_RESULT -> idle when @entity.busy
         (let (

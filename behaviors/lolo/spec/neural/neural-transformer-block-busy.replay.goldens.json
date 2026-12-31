@@ -1,0 +1,211 @@
+{
+ "atom": "spec/neural/fixtures/neural-transformer-block-busy.lolo",
+ "trait": "Sim",
+ "cases": [
+  {
+   "id": "two STEPs sent back to back run two GPU jobs",
+   "steps": [
+    {
+     "trait": "Sim",
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true
+     },
+     "event": "TRANSFORMER_OPEN",
+     "payload": {}
+    },
+    {
+     "trait": "Driver",
+     "from": "idle",
+     "event": "DOUBLE",
+     "payload": {},
+     "expect": {
+      "emitCounts": {
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: one STEP runs one GPU job",
+   "steps": [
+    {
+     "trait": "Sim",
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true
+     },
+     "event": "TRANSFORMER_OPEN",
+     "payload": {}
+    },
+    {
+     "trait": "Driver",
+     "from": "idle",
+     "event": "SINGLE",
+     "payload": {},
+     "expect": {
+      "emitCounts": {
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a RESET sent during a STEP runs after it",
+   "steps": [
+    {
+     "trait": "Sim",
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true
+     },
+     "event": "TRANSFORMER_OPEN",
+     "payload": {}
+    },
+    {
+     "trait": "Driver",
+     "from": "idle",
+     "event": "RESET_AFTER",
+     "payload": {},
+     "expect": {
+      "emitCounts": {
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an INFER sent during a STEP gets its own GPU job",
+   "steps": [
+    {
+     "trait": "Sim",
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true
+     },
+     "event": "TRANSFORMER_OPEN",
+     "payload": {}
+    },
+    {
+     "trait": "Driver",
+     "from": "idle",
+     "event": "INFER_DURING",
+     "payload": {},
+     "expect": {
+      "emitCounts": {
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "TRANSFORMER_UPDATED": 1,
+       "GPU_STEP": 1
+      }
+     }
+    },
+    {
+     "trait": "Sim",
+     "event": "GPU_RESULT",
+     "payload": {
+      "data": ""
+     },
+     "expect": {
+      "fired": true,
+      "emitCounts": {
+       "GPU_STEP": 0
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

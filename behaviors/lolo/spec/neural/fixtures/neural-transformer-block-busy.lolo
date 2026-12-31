@@ -1,0 +1,81 @@
+app neural-transformer-block-busy [
+  version: "1.0.0",
+  description: "Golden fixture: requests delivered to a std-neural-transformer-block engine while a GPU job is in flight."
+]
+
+orbital Fixture {
+  uses Model from "std/behaviors/std-neural-transformer-block"
+
+  entity TransformerBlockScene [runtime, shared] {
+    id : string!
+    opened : boolean = false
+    opening : boolean = false
+    busy : boolean = false
+    hasData : boolean = false
+    data : bytes = ""
+    step : int = 0
+    trainLoss : number = 0
+    testLoss : number = 0
+    trainCorrect : int = 0
+    testCorrect : int = 0
+    trainCount : int = 0
+    testCount : int = 0
+    weights : [number] = []
+    gradients : [number] = []
+    probs : [number] = []
+    alpha : [number] = []
+    scores : [number] = []
+    errorText : string = ""
+  }
+
+  entity DriverData [runtime] {
+    id : string!
+  }
+
+  trait Sim = Model.traits.NeuralTransformerBlockSim -> TransformerBlockScene {
+    listens {
+      Driver.TRANSFORMER_STEP -> TRANSFORMER_STEP
+      Driver.TRANSFORMER_RESET -> TRANSFORMER_RESET
+      Driver.TRANSFORMER_INFER -> TRANSFORMER_INFER
+      SimGpu.GPU_OPENED -> GPU_OPENED
+      SimGpu.GPU_RESULT -> GPU_RESULT
+      SimGpu.GPU_ERROR -> GPU_ERROR
+      GPU_OPENED { }
+      GPU_RESULT { data : bytes! }
+      GPU_ERROR { error : string!, kind : string! }
+      TRANSFORMER_OPEN { }
+      TRANSFORMER_SET_DATA { data : bytes! }
+      TRANSFORMER_INFER { tokens : [int]! }
+      TRANSFORMER_LOAD { weights : [number]!  step : int! }
+      TRANSFORMER_STEP { }
+      TRANSFORMER_RESET { }
+      TRANSFORMER_CLOSE { }
+    }
+  }
+
+  trait Driver -> DriverData [client] {
+    initial: idle
+
+    state idle {
+      DOUBLE -> idle
+        (emit TRANSFORMER_STEP {})
+        (emit TRANSFORMER_STEP {})
+      SINGLE -> idle
+        (emit TRANSFORMER_STEP {})
+      RESET_AFTER -> idle
+        (emit TRANSFORMER_STEP {})
+        (emit TRANSFORMER_RESET {})
+      INFER_DURING -> idle
+        (emit TRANSFORMER_STEP {})
+        (emit TRANSFORMER_INFER { tokens: [(as 0 int), (as 1 int), (as 2 int), (as 3 int)] })
+    }
+
+    emits {
+      TRANSFORMER_STEP { }
+      TRANSFORMER_RESET { }
+      TRANSFORMER_INFER { tokens : [int]! }
+    }
+  }
+
+  page boot as FixturePage -> Driver, Sim [access: public]
+}

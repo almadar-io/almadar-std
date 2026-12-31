@@ -668,7 +668,18 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-951`
+- **G-STD-951** [mechanical] — `std-neural-transformer-block` still drops a request that arrives during a checkpoint load: `TRANSFORMER_LOAD` goes `idle -> idle` with `busy` set, so a STEP, INFER, RESET or SET_DATA sent before its GPU result is refused (SET_DATA stores the data but runs no job). Every other GPU job of the four `neural/atoms/std-neural-*` engines now waits in a `running` state where those events have no transition, so EXEC-QUEUE-14 holds them (goldens `spec/neural/*-busy.replay.goldens.json`, 2026-12-31). The load path was left as it is because another session holds uncommitted debug edits there (Phase 5.0 of `docs/proposals/lolo-native-neural-networks.md`). Owner: almadar-std. Way out: `TRANSFORMER_LOAD -> running`, then drop the `idle` `GPU_RESULT` arm and the `busy` guards, with a load case in `transformer-busy.replay.goldens.json`.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+- **G-STD-952** [architectural] — `std-learn-transport` ticks on its own interval and never waits for the instrument it drives: with a GPU engine (`neural/atoms/std-neural-*`) slower than the tick (32 ms at 4x), its STEPs pile up in the engine's mailbox; past the 64-message cap the oldest are refused with a `DELIVERY_REJECTED` nobody listens to, while the strip still reads "Step 120 of 120 · Done", and after Reset the views repaint from the backlog until the held RESET runs. Not seen yet: the nine neural lessons ran 120 of 120 on the owner's Mac today. Owner: almadar-std. Way out: an optional declared hand-shake (the transport steps again only on the instrument's `LEARN_UPDATED`, `paced: true` in config) so the step count is the engine's, plus the transport listening for `DELIVERY_REJECTED`.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+
+Next code: `G-STD-953`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.

@@ -66,7 +66,7 @@ orbital OAuthResourceOrbital {
         (emit CODE_ASKED { idToken: @entity.idToken, clientId: @entity.clientId, redirectUri: @entity.redirectUri, codeChallenge: @entity.challenge })
         (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: typography, color: muted, content: "Signing the agent in…" }] })
       DENY -> asking
-        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "error=access_denied&state=" (str/encode-uri-component @entity.state)))
+        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "error=access_denied&state=" (str/encode-uri-component @entity.state)) null { external: true })
     }
 
     state working {
@@ -74,7 +74,7 @@ orbital OAuthResourceOrbital {
         (set @entity.error "")
         (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: typography, color: muted, content: "Open the agent's sign-in link again to go on." }] })
       CODE_GIVEN -> working
-        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "code=" (str/encode-uri-component @payload.code) "&state=" (str/encode-uri-component @entity.state)))
+        (navigate (str/concat @entity.redirectUri (if (str/includes @entity.redirectUri "?") "&" "?") "code=" (str/encode-uri-component @payload.code) "&state=" (str/encode-uri-component @entity.state)) null { external: true })
         (render-ui main { type: box, padding: xl, className: "w-full max-w-lg mx-auto mt-24", children: [{ type: stack, direction: vertical, gap: md, children: [{ type: alert, variant: success, message: "The agent is signed in. You can close this tab." }, { type: button, variant: ghost, label: (str/concat "Back to " @config.appName), action: HOME }] }] })
       HOME -> working
         (navigate "/")

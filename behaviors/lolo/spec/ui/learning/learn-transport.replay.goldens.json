@@ -1,0 +1,34 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-transport.lolo",
+ "trait": "LearnTransportSim",
+ "cases": [
+  {
+   "id": "a clock of three steps stops on the third, refuses a fourth and starts again on RESET",
+   "config": { "totalSteps": 3, "autoRun": true },
+   "entity": { "id": "s", "active": true },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {} },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 1 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 2 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 3 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": false } },
+    { "from": "idle", "event": "TOGGLE_RUN", "payload": {}, "expect": { "fired": false } },
+    { "from": "idle", "event": "RESET", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_RESET", "payload": {} } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 1 } } ] } }
+   ]
+  },
+  {
+   "id": "control: an open-ended clock takes a fourth step and never finishes",
+   "config": { "totalSteps": 0, "autoRun": true },
+   "entity": { "id": "s", "active": true },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {} },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 1 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 2 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 3 } } ] } },
+    { "from": "idle", "event": "STEP", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_STEP", "payload": { "steps": 4 } } ] } },
+    { "from": "idle", "event": "TOGGLE_RUN", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "LEARN_UPDATED", "payload": { "running": false, "steps": 4 } } ] } }
+   ]
+  }
+ ]
+}

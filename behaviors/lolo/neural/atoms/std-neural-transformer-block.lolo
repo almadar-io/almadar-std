@@ -36,48 +36,56 @@ orbital NeuralTransformerBlockOrbital {
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       INIT -> idle
+
       TRANSFORMER_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       TRANSFORMER_OPEN -> idle
+
+      GPU_OPENED -> running when (and @entity.hasData (not @entity.busy))
+        (set @entity.opening false)
+        (set @entity.opened true)
+        (emit TRANSFORMER_READY { modelId: @config.modelId })
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
+          )
+        )
 
       GPU_OPENED -> idle
         (set @entity.opening false)
         (set @entity.opened true)
         (emit TRANSFORMER_READY { modelId: @config.modelId })
-        (when (and @entity.hasData (not @entity.busy))
-          (let ((ctl (bytes/concat [
-                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
-              ])))
-            (do
-              (set @entity.busy true)
-              (emit GPU_RUN { a: @entity.data, b: @ctl, sizeB: (as 4096 int) })
-            )
+
+      TRANSFORMER_SET_DATA -> running when (and @entity.opened (not @entity.busy))
+        (set @entity.data @payload.data)
+        (set @entity.hasData true)
+        (let ((ctl (bytes/concat [
+              (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
+              (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
+            ])))
+          (do
+            (set @entity.busy true)
+            (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
           )
         )
 
       TRANSFORMER_SET_DATA -> idle
         (set @entity.data @payload.data)
         (set @entity.hasData true)
-        (when (and @entity.opened (not @entity.busy))
-          (let ((ctl (bytes/concat [
-                (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.learningRateScaled 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint @config.vocab 4 "le") (bytes/from-string ""))
-                (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
-              ])))
-            (do
-              (set @entity.busy true)
-              (emit GPU_RUN { a: @payload.data, b: @ctl, sizeB: (as 4096 int) })
-            )
-          )
-        )
 
       TRANSFORMER_LOAD -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
         (let (
@@ -100,16 +108,16 @@ orbital NeuralTransformerBlockOrbital {
               (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
-              @wbytes
             ]))
           )
           (do
+            (emit TRANSFORMER_LOAD_ACK {})
             (set @entity.busy true)
             (emit GPU_STEP { params: [@ctl] })
           )
         )
 
-      TRANSFORMER_INFER -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+      TRANSFORMER_INFER -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let (
             (c0 (default (array/nth @payload.tokens 0) 0))
             (c1 (default (array/nth @payload.tokens 1) 0))
@@ -127,7 +135,7 @@ orbital NeuralTransformerBlockOrbital {
           )
         )
 
-      TRANSFORMER_STEP -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+      TRANSFORMER_STEP -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
               (default (bytes/write-uint 0 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
@@ -140,7 +148,7 @@ orbital NeuralTransformerBlockOrbital {
           )
         )
 
-      TRANSFORMER_RESET -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
+      TRANSFORMER_RESET -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
               (default (bytes/write-uint 1 4 "le") (bytes/from-string ""))
               (default (bytes/write-uint @config.seed 4 "le") (bytes/from-string ""))
@@ -156,6 +164,84 @@ orbital NeuralTransformerBlockOrbital {
 
       TRANSFORMER_CLOSE -> idle when (not @entity.busy)
         (emit GPU_CLOSE {})
+
+      GPU_RESULT -> idle when @entity.busy
+        (let (
+            (raw ?data)
+            (v @config.vocab)
+            (pc (+ (* 8 @v) 120))
+            (step (default (bytes/read-uint @raw 0 4 "le") 0))
+            (marker (default (bytes/read-uint @raw 28 4 "le") 0))
+            (trainLoss (/ (default (bytes/read-uint @raw 4 4 "le") 0) 1000000))
+            (trainCorrect (default (bytes/read-uint @raw 8 4 "le") 0))
+            (testLoss (/ (default (bytes/read-uint @raw 12 4 "le") 0) 1000000))
+            (testCorrect (default (bytes/read-uint @raw 16 4 "le") 0))
+            (trainCount (default (bytes/read-uint @raw 20 4 "le") 0))
+            (testCount (default (bytes/read-uint @raw 24 4 "le") 0))
+            (weights (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 64 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (gradients (array/map (array/range 0 @pc) (fn i (/ (- (default (bytes/read-uint @raw (+ 1568 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+            (probs (array/map (array/range 0 (* 4 @v)) (fn i (/ (default (bytes/read-uint @raw (+ 3072 (* @i 4)) 4 "le") 0) 65535))))
+            (alpha (array/map (array/range 0 16) (fn i (/ (default (bytes/read-uint @raw (+ 3584 (* @i 4)) 4 "le") 0) 65535))))
+            (scores (array/map (array/range 0 16) (fn i (/ (- (default (bytes/read-uint @raw (+ 3648 (* @i 4)) 4 "le") 8388608) 8388608) 131072))))
+          )
+          (do
+            (set @entity.busy false)
+            (if (== @marker 999999)
+              (do
+                (set @entity.probs @probs)
+                (set @entity.alpha @alpha)
+                (set @entity.scores @scores)
+                (emit TRANSFORMER_INFER_UPDATED {
+                  modelId: @config.modelId
+                  vocab: @config.vocab
+                  step: @step
+                  probs: @probs
+                  alpha: @alpha
+                  scores: @scores
+                })
+              )
+              (do
+                (set @entity.step @step)
+                (set @entity.trainLoss @trainLoss)
+                (set @entity.testLoss @testLoss)
+                (set @entity.trainCorrect @trainCorrect)
+                (set @entity.testCorrect @testCorrect)
+                (set @entity.trainCount @trainCount)
+                (set @entity.testCount @testCount)
+                (set @entity.weights @weights)
+                (set @entity.gradients @gradients)
+                (set @entity.probs @probs)
+                (set @entity.alpha @alpha)
+                (set @entity.scores @scores)
+                (emit TRANSFORMER_UPDATED {
+                  modelId: @config.modelId
+                  step: @step
+                  trainLoss: @trainLoss
+                  testLoss: @testLoss
+                  trainCorrect: @trainCorrect
+                  testCorrect: @testCorrect
+                  trainCount: @trainCount
+                  testCount: @testCount
+                  weights: @weights
+                  gradients: @gradients
+                  probs: @probs
+                  alpha: @alpha
+                  scores: @scores
+                })
+              )
+            )
+          )
+        )
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (set @entity.errorText (str/concat ?error " (" ?kind ")"))
+        (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+    }
+
+    state running {
+      INIT -> running
 
       GPU_RESULT -> idle when @entity.busy
         (let (
@@ -251,6 +337,7 @@ orbital NeuralTransformerBlockOrbital {
         alpha : [number]!
         scores : [number]!
       }
+      TRANSFORMER_LOAD_ACK -> external { }
       TRANSFORMER_ERROR -> external {
         modelId : string!
         error : string!

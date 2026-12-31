@@ -1,7 +1,7 @@
 app std-learn-transport [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "Generic 2D step-transport (clock) instrument — the substrate twin of std-learn-sim-3d for discrete-step instruments. Contract: the atom owns the Step/Run-Pause/Reset transport and the clock but NOT the subject computation — STEP advances one step manually, TOGGLE_RUN engages a 32ms tick that accumulates elapsed time and fires one step every stepIntervalMs, RESET zeroes the counters and restores autoRun. Every step (button or clock) broadcasts LEARN_STEP; a composed sibling trait transitions directly on the LEARN_STEP / LEARN_RESET / LEARN_UPDATED broadcasts (the same bare-event cascade the lab routers use), applies the domain computation, halts the clock by setting the shared entity's done flag (the sibling is done's ONLY writer — it must also clear it on LEARN_RESET), and owns the scene render — this atom renders only its control strip and step caption. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+  description: "Generic 2D step-transport (clock) instrument — the substrate twin of std-learn-sim-3d for discrete-step instruments. Contract: the atom owns the Step/Run-Pause/Reset transport and the clock but NOT the subject computation — STEP advances one step manually, TOGGLE_RUN engages a 32ms tick that accumulates elapsed time and fires one step every stepIntervalMs, RESET zeroes the counters and restores autoRun. Every step (button or clock) broadcasts LEARN_STEP; a composed sibling trait transitions directly on the LEARN_STEP / LEARN_RESET / LEARN_UPDATED broadcasts (the same bare-event cascade the lab routers use), applies the domain computation, halts the clock by setting the shared entity's done flag (the sibling is done's ONLY writer — it must also clear it on LEARN_RESET) and owns the scene render — this atom renders only its control strip and step caption. With totalSteps above 0 the atom also stops the clock after the last step and shows the done badge, derived from the step counter. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
 orbital LearnTransportOrbital {
   entity LearnTransportScene [runtime, shared] {
@@ -35,11 +35,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -70,11 +70,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -94,8 +94,9 @@ orbital LearnTransportOrbital {
         (set @entity.running false)
         (when @config.chrome (render-ui main null))
 
-      STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
+      STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)) (not (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))))
         (set @entity.steps (+ @entity.steps 1))
+        (when (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps)) (set @entity.running false))
         (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
@@ -106,11 +107,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -125,7 +126,7 @@ orbital LearnTransportOrbital {
         }] }))
         (emit LEARN_STEP { steps: @entity.steps })
 
-      TOGGLE_RUN -> idle when (== @entity.active true)
+      TOGGLE_RUN -> idle when (and (== @entity.active true) (or (== @entity.running true) (not (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps)))))
         (set @entity.running (not @entity.running))
         (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
@@ -137,11 +138,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -170,11 +171,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -201,11 +202,11 @@ orbital LearnTransportOrbital {
                         (if (== @entity.title "") null { type: typography, variant: h4, dir: auto, content: @entity.title }),
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, dir: auto, content: @config.summary })
                       ] },
-                    { className: (if @config.compact "hidden" ""), type: badge, label: (if @entity.done @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if @entity.done "success" (if @entity.running "primary" "neutral")) }
+                    { className: (if @config.compact "hidden" ""), type: badge, label: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) "success" (if @entity.running "primary" "neutral")) }
                   ] },
                 { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.done }),
-                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done) },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.playLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (or @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) }),
+                    { className: (if @config.compact "hidden" ""), type: button, action: STEP, label: @config.stepLabel, icon: "step-forward", variant: secondary, disabled: (or @entity.running @entity.done (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))) },
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { className: (if @config.compact "hidden" ""), type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: @config.speedLabel, children: [
                         { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
@@ -222,12 +223,13 @@ orbital LearnTransportOrbital {
 
     ticks {
       transportTick every 32ms
-        when (and (== @entity.active true) (and (== @entity.running true) (not (== @entity.done true))))
+        when (and (== @entity.active true) (== @entity.running true) (not (== @entity.done true)) (not (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps))))
         (set @entity.elapsedMs (+ @entity.elapsedMs 32))
         (when (>= (* @entity.elapsedMs @entity.speed) @config.stepIntervalMs)
           (do
             (set @entity.elapsedMs 0)
             (set @entity.steps (+ @entity.steps 1))
+            (when (and (> @config.totalSteps 0) (>= @entity.steps @config.totalSteps)) (set @entity.running false))
             (emit LEARN_STEP { steps: @entity.steps })
           ))
     }

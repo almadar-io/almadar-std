@@ -22,22 +22,29 @@ orbital NeuralSoftmaxOrbital {
 
     state idle {
       SOFTMAX_READY -> idle
+
       SOFTMAX_DONE -> idle
+
       SOFTMAX_ERROR -> idle
 
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       INIT -> idle
+
       SOFTMAX_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+
       SOFTMAX_OPEN -> idle
+
       GPU_OPENED -> idle
         (set @entity.opening false)
         (set @entity.opened true)
         (emit SOFTMAX_READY {})
-      SOFTMAX_RUN -> idle when (and @entity.opened (not @entity.busy) (>= (array/len ?logits) 2) (<= (array/len ?logits) 16) (>= ?label 0) (< ?label (array/len ?logits)))
+
+      SOFTMAX_RUN -> running when (and @entity.opened (not @entity.busy) (>= (array/len ?logits) 2) (<= (array/len ?logits) 16) (>= ?label 0) (< ?label (array/len ?logits)))
         (set @entity.busy true)
         (set @entity.lastLabel ?label)
         (let (
@@ -56,12 +63,29 @@ orbital NeuralSoftmaxOrbital {
             )
           )
         )
+
       SOFTMAX_RUN -> idle when (and @entity.opened (not @entity.busy))
         (emit SOFTMAX_ERROR { error: "logits need 2 to 16 entries and a label inside them", kind: "invalid" })
-      SOFTMAX_RUN -> idle when (and @entity.opened @entity.busy)
-        (emit SOFTMAX_ERROR { error: "a softmax run is already in flight", kind: "busy" })
+
       SOFTMAX_RUN -> idle
         (emit SOFTMAX_ERROR { error: "the softmax device is not open", kind: "closed" })
+
+      GPU_ERROR -> idle
+        (set @entity.busy false)
+        (set @entity.opening false)
+        (emit SOFTMAX_ERROR { error: ?error, kind: ?kind })
+
+      SOFTMAX_CLOSE -> idle when (not @entity.busy)
+        (emit GPU_CLOSE {})
+    }
+
+    state running {
+      INIT -> running
+
+      SOFTMAX_ERROR -> running
+
+      SOFTMAX_RUN -> running
+        (emit SOFTMAX_ERROR { error: "a softmax run is already in flight", kind: "busy" })
 
       GPU_RESULT -> idle when @entity.busy
         (let (
@@ -81,9 +105,6 @@ orbital NeuralSoftmaxOrbital {
         (set @entity.busy false)
         (set @entity.opening false)
         (emit SOFTMAX_ERROR { error: ?error, kind: ?kind })
-
-      SOFTMAX_CLOSE -> idle when (not @entity.busy)
-        (emit GPU_CLOSE {})
     }
 
     emits {
