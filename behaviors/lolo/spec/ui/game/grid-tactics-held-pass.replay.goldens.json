@@ -1,0 +1,733 @@
+{
+ "atom": "../ui/game/rules/atoms/std-grid-tactics.lolo",
+ "trait": "GridTactics",
+ "orbital": "GridTacticsOrbital",
+ "cases": [
+  {
+   "id": "unit-damage-a-shield-takes-whole-is-held-not-hurt",
+   "config": {},
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 6,
+    "gridH": 6,
+    "gridBlocks": [],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "b",
+      "position": {
+       "x": 3,
+       "y": 1
+      },
+      "x": 3,
+      "y": 1,
+      "z": 0,
+      "team": "enemy",
+      "health": 20,
+      "maxHealth": 20,
+      "shield": 5,
+      "shieldRounds": 2
+     }
+    ],
+    "order": [
+     "b"
+    ],
+    "activeId": ""
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "UNIT_DAMAGE",
+     "payload": {
+      "unitId": "b",
+      "amount": 4
+     },
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "UNIT_HURT",
+       "BURST",
+       "UNIT_FELL"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "b",
+         "position": {
+          "x": 3,
+          "y": 1
+         },
+         "x": 3,
+         "y": 1,
+         "z": 0,
+         "team": "enemy",
+         "health": 20,
+         "maxHealth": 20,
+         "shield": 1,
+         "shieldRounds": 2
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-unit-damage-past-the-shield-still-hurts",
+   "config": {},
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 6,
+    "gridH": 6,
+    "gridBlocks": [],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "b",
+      "position": {
+       "x": 3,
+       "y": 1
+      },
+      "x": 3,
+      "y": 1,
+      "z": 0,
+      "team": "enemy",
+      "health": 20,
+      "maxHealth": 20,
+      "shield": 5,
+      "shieldRounds": 2
+     }
+    ],
+    "order": [
+     "b"
+    ],
+    "activeId": ""
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "UNIT_DAMAGE",
+     "payload": {
+      "unitId": "b",
+      "amount": 8
+     },
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "UNIT_HELD"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "b",
+         "position": {
+          "x": 3,
+          "y": 1
+         },
+         "x": 3,
+         "y": 1,
+         "z": 0,
+         "team": "enemy",
+         "health": 17,
+         "maxHealth": 20,
+         "shield": 0,
+         "shieldRounds": 2
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "hurt-a-shield-takes-whole-is-held-and-bursts-no-number",
+   "config": {},
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 6,
+    "gridH": 6,
+    "gridBlocks": [],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "b",
+      "position": {
+       "x": 3,
+       "y": 1
+      },
+      "x": 3,
+      "y": 1,
+      "z": 0,
+      "team": "enemy",
+      "health": 20,
+      "maxHealth": 20,
+      "shield": 5,
+      "shieldRounds": 2
+     }
+    ],
+    "order": [
+     "b"
+    ],
+    "activeId": ""
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "HURT",
+     "payload": {
+      "unitId": "b",
+      "amount": 4,
+      "attackerId": "a",
+      "cause": "bump"
+     },
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "BURST",
+       "ATTACK_RESOLVED",
+       "UNIT_FELL"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "b",
+         "position": {
+          "x": 3,
+          "y": 1
+         },
+         "x": 3,
+         "y": 1,
+         "z": 0,
+         "team": "enemy",
+         "health": 20,
+         "maxHealth": 20,
+         "shield": 1,
+         "shieldRounds": 2
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pass-stat-a-buffed-unit-walks-through-a-low-block",
+   "config": {
+    "pathMoves": true,
+    "passStat": "cross-low"
+   },
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 3,
+    "gridH": 1,
+    "gridBlocks": [
+     {
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "low": true
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 0
+      },
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10,
+      "speed": 3,
+      "buffs": [
+       {
+        "stat": "cross-low",
+        "amount": 1,
+        "rounds": 1
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MOVE",
+     "payload": {
+      "unitId": "a",
+      "x": 2,
+      "y": 0
+     },
+     "expect": {
+      "state": "active",
+      "neverEmits": [
+       "UNIT_ACTION_REFUSED"
+      ],
+      "emits": [
+       {
+        "event": "UNIT_MOVED",
+        "payload": {
+         "unitId": "a",
+         "steps": 2,
+         "from": {
+          "x": 0,
+          "y": 0
+         },
+         "to": {
+          "x": 2,
+          "y": 0
+         },
+         "cost": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-pass-stat-without-the-buff-the-low-block-bars-the-way",
+   "config": {
+    "pathMoves": true,
+    "passStat": "cross-low"
+   },
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 3,
+    "gridH": 1,
+    "gridBlocks": [
+     {
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "low": true
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 0
+      },
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10,
+      "speed": 3
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MOVE",
+     "payload": {
+      "unitId": "a",
+      "x": 2,
+      "y": 0
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "UNIT_ACTION_REFUSED",
+        "payload": {
+         "unitId": "a",
+         "action": "move"
+        }
+       }
+      ],
+      "neverEmits": [
+       "UNIT_MOVED"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "a",
+         "position": {
+          "x": 0,
+          "y": 0
+         },
+         "x": 0,
+         "y": 0,
+         "z": 0,
+         "team": "player",
+         "health": 10,
+         "maxHealth": 10,
+         "speed": 3
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pass-stat-a-buffed-unit-cannot-end-on-the-low-block",
+   "config": {
+    "pathMoves": true,
+    "passStat": "cross-low"
+   },
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 3,
+    "gridH": 1,
+    "gridBlocks": [
+     {
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "low": true
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 0
+      },
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10,
+      "speed": 3,
+      "buffs": [
+       {
+        "stat": "cross-low",
+        "amount": 1,
+        "rounds": 1
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MOVE",
+     "payload": {
+      "unitId": "a",
+      "x": 1,
+      "y": 0
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "UNIT_ACTION_REFUSED",
+        "payload": {
+         "unitId": "a",
+         "action": "move"
+        }
+       }
+      ],
+      "neverEmits": [
+       "UNIT_MOVED"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "a",
+         "position": {
+          "x": 0,
+          "y": 0
+         },
+         "x": 0,
+         "y": 0,
+         "z": 0,
+         "team": "player",
+         "health": 10,
+         "maxHealth": 10,
+         "speed": 3,
+         "buffs": [
+          {
+           "stat": "cross-low",
+           "amount": 1,
+           "rounds": 1
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "pass-stat-a-block-that-is-not-low-stays-closed",
+   "config": {
+    "pathMoves": true,
+    "passStat": "cross-low"
+   },
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 3,
+    "gridH": 1,
+    "gridBlocks": [
+     {
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "low": false
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 0
+      },
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10,
+      "speed": 3,
+      "buffs": [
+       {
+        "stat": "cross-low",
+        "amount": 1,
+        "rounds": 1
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MOVE",
+     "payload": {
+      "unitId": "a",
+      "x": 2,
+      "y": 0
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "UNIT_ACTION_REFUSED",
+        "payload": {
+         "unitId": "a",
+         "action": "move"
+        }
+       }
+      ],
+      "neverEmits": [
+       "UNIT_MOVED"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "a",
+         "position": {
+          "x": 0,
+          "y": 0
+         },
+         "x": 0,
+         "y": 0,
+         "z": 0,
+         "team": "player",
+         "health": 10,
+         "maxHealth": 10,
+         "speed": 3,
+         "buffs": [
+          {
+           "stat": "cross-low",
+           "amount": 1,
+           "rounds": 1
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-without-pass-stat-config-no-buff-opens-a-block",
+   "config": {
+    "pathMoves": true
+   },
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 3,
+    "gridH": 1,
+    "gridBlocks": [
+     {
+      "x": 1,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "low": true
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 0
+      },
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10,
+      "speed": 3,
+      "buffs": [
+       {
+        "stat": "cross-low",
+        "amount": 1,
+        "rounds": 1
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MOVE",
+     "payload": {
+      "unitId": "a",
+      "x": 2,
+      "y": 0
+     },
+     "expect": {
+      "state": "active",
+      "emits": [
+       {
+        "event": "UNIT_ACTION_REFUSED",
+        "payload": {
+         "unitId": "a",
+         "action": "move"
+        }
+       }
+      ],
+      "neverEmits": [
+       "UNIT_MOVED"
+      ],
+      "entity": {
+       "units": [
+        {
+         "id": "a",
+         "position": {
+          "x": 0,
+          "y": 0
+         },
+         "x": 0,
+         "y": 0,
+         "z": 0,
+         "team": "player",
+         "health": 10,
+         "maxHealth": 10,
+         "speed": 3,
+         "buffs": [
+          {
+           "stat": "cross-low",
+           "amount": 1,
+           "rounds": 1
+          }
+         ]
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "terrain-set-keeps-the-low-flag-on-the-pieces-of-a-cut-block",
+   "config": {},
+   "entity": {
+    "gridLoaded": true,
+    "gridW": 6,
+    "gridH": 6,
+    "gridBlocks": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 1,
+      "low": true
+     }
+    ],
+    "gridSight": -1,
+    "units": [
+     {
+      "id": "a",
+      "position": {
+       "x": 0,
+       "y": 1
+      },
+      "x": 0,
+      "y": 1,
+      "z": 0,
+      "team": "player",
+      "health": 10,
+      "maxHealth": 10
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "TERRAIN_SET",
+     "payload": {
+      "cells": [
+       {
+        "x": 1,
+        "y": 0,
+        "blocked": false
+       }
+      ]
+     },
+     "expect": {
+      "state": "active",
+      "entity": {
+       "gridBlocks": [
+        {
+         "x": 0,
+         "y": 0,
+         "w": 1,
+         "h": 1,
+         "low": true
+        },
+        {
+         "x": 2,
+         "y": 0,
+         "w": 1,
+         "h": 1,
+         "low": true
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

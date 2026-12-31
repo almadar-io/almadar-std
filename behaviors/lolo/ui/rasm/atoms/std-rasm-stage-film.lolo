@@ -97,26 +97,29 @@ orbital RasmStageFilmOrbital {
 
     state playing {
       INIT -> playing
+        (set @entity.hidden @config.startHidden)
       RASM_RESIZE -> playing
-        (when (= @entity.w 0) (emit STAGE_CLOCK { reel: @entity.reel, startMs: (time/epoch-ms @now) }))
+        (when (and (= @entity.w 0) (not @entity.hidden)) (emit STAGE_CLOCK { reel: @entity.reel, startMs: (time/epoch-ms @now) }))
         (set @entity.startMs (if (= @entity.w 0) (time/epoch-ms @now) @entity.startMs))
         (set @entity.w ?width)
         (set @entity.h ?height)
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
-      RASM_POINTER -> playing when (and (= ?kind "down") (= @config.leaves true) (< ?x (+ (/ (- @entity.w (* @config.width (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 320 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))) (< ?y (+ (/ (- @entity.h (* @config.height (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 50 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))))
+      RASM_POINTER -> playing when (and (= ?kind "down") (not @entity.hidden) (= @config.leaves true) (< ?x (+ (/ (- @entity.w (* @config.width (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 320 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))) (< ?y (+ (/ (- @entity.h (* @config.height (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))) 2) (* 50 (math/min (/ @entity.w @config.width) (/ @entity.h @config.height))))))
+        (when (= @entity.left false) (emit STAGE_ENDED { id: @config.id, scene: @config.only, skipped: true }))
         (set @entity.left true)
-        (navigate @config.home)
-      RASM_POINTER -> playing when (= ?kind "down")
+        (when (not @config.staysOnPage) (navigate @config.home))
+      RASM_POINTER -> playing when (and (= ?kind "down") (not @entity.hidden))
         (emit STAGE_STEP { by: 1 })
-      RASM_POINTER -> playing when (!= ?kind "down")
-      RASM_HOTKEY -> playing when (= ?code "ArrowRight")
+      RASM_POINTER -> playing when (or (!= ?kind "down") @entity.hidden)
+      RASM_HOTKEY -> playing when (and (= ?code "ArrowRight") (not @entity.hidden))
         (emit STAGE_STEP { by: 1 })
-      RASM_HOTKEY -> playing when (= ?code "ArrowLeft")
+      RASM_HOTKEY -> playing when (and (= ?code "ArrowLeft") (not @entity.hidden))
         (emit STAGE_STEP { by: -1 })
-      RASM_HOTKEY -> playing when (and (= ?code "Escape") (= @config.leaves true))
+      RASM_HOTKEY -> playing when (and (= ?code "Escape") (not @entity.hidden) (= @config.leaves true))
+        (when (= @entity.left false) (emit STAGE_ENDED { id: @config.id, scene: @config.only, skipped: true }))
         (set @entity.left true)
-        (navigate @config.home)
+        (when (not @config.staysOnPage) (navigate @config.home))
       RASM_HOTKEY -> playing
       STAGE_STEP -> playing when (> ?by 0)
         (let ((t (- (time/epoch-ms @now) @entity.startMs)) (reels : [StageReel] (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only))))) (reel : StageReel? (array/nth @reels @entity.reel)) (lines : [FilmLine] (if (= @reel null) [] @reel.lines)) (next : FilmLine? (array/find @lines (fn l (> @l.at @t)))))
@@ -163,11 +166,13 @@ orbital RasmStageFilmOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
       STAGE_TICK -> playing when (and (= @config.leaves true) (= @entity.left false))
+        (when (= @entity.left false) (emit STAGE_ENDED { id: @config.id, scene: @config.only, skipped: false }))
         (set @entity.left true)
-        (navigate @config.home)
+        (when (not @config.staysOnPage) (navigate @config.home))
       STAGE_TICK -> playing
       STAGE_SEEK -> playing when (>= (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))) 0)
         (set @entity.stays ?stay)
+        (set @entity.left false)
         (set @entity.bones [])
         (set @entity.reel (array/findIndex (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) (fn o (= @o.id ?scene))))
         (set @entity.startMs (time/epoch-ms @now))
@@ -387,6 +392,9 @@ fn shade(px: Pixel) -> vec4<f32> {
     }
 
     emits {
+      STAGE_ENDED -> external { id : string!  scene : string!  skipped : boolean! }
+        @description "The film left: skipped by Escape or the way home, or over. Told once until a STAGE_SEEK plays it again."
+        @tier "domain"
       STAGE_TICK -> internal
         @description "One beat of the film's clock passed."
         @tier "internal"
@@ -580,6 +588,14 @@ fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<
       home : string = "/"
         @label "Home"
         @description "The page the film goes back to when it leaves."
+        @tier "domain"
+      staysOnPage : boolean = false
+        @label "Stays on this page"
+        @description "Whether leaving only tells STAGE_ENDED and goes nowhere, for a film that plays over another page."
+        @tier "domain"
+      startHidden : boolean = false
+        @label "Starts put away"
+        @description "Whether the film starts hidden, until a STAGE_HIDE brings it up: it paints nothing and loads no model."
         @tier "domain"
       homeLabel : string = "‹"
         @label "Way home"
