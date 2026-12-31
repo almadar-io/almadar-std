@@ -7,7 +7,7 @@ app std-rasm-board-cast [
 type RasmFacing = { face : number!, turn : number! }
 type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
 type RasmCompactSheet = { sheet : string!, cellW : number!, cellH : number! }
-type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]?, wrap : number?, compact : RasmCompactSheet? }
+type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]?, wrap : number?, compact : RasmCompactSheet?, small : RasmCompactSheet? }
 
 orbital RasmBoardCastOrbital {
   entity RasmBoardCastRun [runtime] {
@@ -23,23 +23,23 @@ orbital RasmBoardCastOrbital {
 
     state ready {
       INIT -> ready
-      RASM_BOOT -> ready when (or (= (array/len @config.compactOn) 0) (!= @entity.screen ""))
+      RASM_BOOT -> ready when (or (= (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (!= @entity.screen ""))
         (set @entity.booted true)
         (set @entity.sent (+ @entity.sent 1))
-        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (if (array/includes @config.compactOn @entity.screen) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
-      RASM_BOOT -> ready when (not (or (= (array/len @config.compactOn) 0) (!= @entity.screen "")))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (array/map @config.cast (fn k (if (and (array/includes @config.smallOn @entity.screen) (!= @k.small null)) (object/merge @k { sheet: @k.small.sheet, cellW: @k.small.cellW, cellH: @k.small.cellH }) (if (and (array/includes @config.compactOn @entity.screen) (!= @k.compact null)) (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH }) @k)))) })
+      RASM_BOOT -> ready when (not (or (= (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (!= @entity.screen "")))
         (set @entity.booted true)
-      RASM_BREAKPOINT -> ready when (and @entity.booted (and (> (array/len @config.compactOn) 0) (or (= @entity.screen "") (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name)))))
+      RASM_BREAKPOINT -> ready when (and @entity.booted (and (> (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (or (= @entity.screen "") (or (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name)) (!= (array/includes @config.smallOn @entity.screen) (array/includes @config.smallOn ?name))))))
         (set @entity.screen ?name)
         (set @entity.sent (+ @entity.sent 1))
-        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (if (array/includes @config.compactOn ?name) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
-      RASM_BREAKPOINT -> ready when (not (and @entity.booted (and (> (array/len @config.compactOn) 0) (or (= @entity.screen "") (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name))))))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: (if (= @entity.terrain "") @config.terrain @entity.terrain), cast: (array/map @config.cast (fn k (if (and (array/includes @config.smallOn ?name) (!= @k.small null)) (object/merge @k { sheet: @k.small.sheet, cellW: @k.small.cellW, cellH: @k.small.cellH }) (if (and (array/includes @config.compactOn ?name) (!= @k.compact null)) (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH }) @k)))) })
+      RASM_BREAKPOINT -> ready when (not (and @entity.booted (and (> (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (or (= @entity.screen "") (or (!= (array/includes @config.compactOn @entity.screen) (array/includes @config.compactOn ?name)) (!= (array/includes @config.smallOn @entity.screen) (array/includes @config.smallOn ?name)))))))
         (set @entity.screen ?name)
-      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (or (= (array/len @config.compactOn) 0) (!= @entity.screen "")))
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (or (= (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (!= @entity.screen "")))
         (set @entity.terrain ?terrain)
         (set @entity.sent (+ @entity.sent 1))
-        (emit RASM_BOARD_CAST { id: @config.id, terrain: ?terrain, cast: (if (array/includes @config.compactOn @entity.screen) (array/map @config.cast (fn k (if (= @k.compact null) @k (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH })))) @config.cast) })
-      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (not (or (= (array/len @config.compactOn) 0) (!= @entity.screen ""))))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: ?terrain, cast: (array/map @config.cast (fn k (if (and (array/includes @config.smallOn @entity.screen) (!= @k.small null)) (object/merge @k { sheet: @k.small.sheet, cellW: @k.small.cellW, cellH: @k.small.cellH }) (if (and (array/includes @config.compactOn @entity.screen) (!= @k.compact null)) (object/merge @k { sheet: @k.compact.sheet, cellW: @k.compact.cellW, cellH: @k.compact.cellH }) @k)))) })
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (not (or (= (+ (array/len @config.compactOn) (array/len @config.smallOn)) 0) (!= @entity.screen ""))))
         (set @entity.terrain ?terrain)
       RASM_BOARD_TERRAIN -> ready when (!= ?id @config.id)
     }
@@ -71,6 +71,10 @@ orbital RasmBoardCastOrbital {
       compactOn : [string] = []
         @label "Compact screens"
         @description "The screen sizes (phone, tablet, desktop, wide) on which a kind with a `compact` sheet is drawn from that one. Empty: every screen gets the full sheet, sent on boot."
+        @tier "presentation"
+      smallOn : [string] = []
+        @label "Small screens"
+        @description "The screen sizes on which a kind with a `small` sheet is drawn from that one; it wins over `compactOn`."
         @tier "presentation"
       cast : [RasmArtKind] = []
         @label "Cast"
