@@ -78,6 +78,8 @@ orbital RasmStageFilmOrbital {
     h : number @description "The canvas height." = 0
     stays : boolean @description "Whether the reel playing starts over when its time is over, as the last STAGE_SEEK asked." = false
     left : boolean @description "Whether the film has already gone home." = false
+    hidden : boolean @description "Whether the picture is put away, as the last STAGE_HIDE said." = false
+    repainted : Map string StageMatter @description "The matters that stand in place of the set's own, as the last STAGE_MATTER said." = {}
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     bones : [StageBones] @description "The actors and carried things drawn from a physics buffer instead of their clips and hands. A row without a thing is the actor's own body." = []
     casting : Map string StageRole @description "Who plays a role instead of the one the film declares, as the last STAGE_CAST said." = {}
@@ -208,7 +210,24 @@ orbital RasmStageFilmOrbital {
         (emit STAGE_LOADED { id: @config.id, scene: (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") ""), failed: 1 })
         (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
       STAGE_ALONE -> playing when (not (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)))
-      STAGE_PAINT -> playing when (> @entity.w 0)
+      STAGE_MATTER -> playing
+        (let ((reels : [StageReel] (array/take (array/drop (array/filter @config.reels (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
+          (let ((sets : [StageSet] (array/filter @config.sets (fn s (array/some @reels (fn r (= @r.set @s.name)))))))
+            (let ((bad : string? (array/find (object/keys ?matter) (fn n (not (array/some @sets (fn s (!= (object/get @s.matter @n null) null))))))))
+              (if (= @bad null)
+                (do
+                  (set @entity.repainted ?matter)
+                  (set @entity.laidFor -1)
+                  (set @entity.paints (+ @entity.paints 1))
+                  (emit STAGE_PAINT { n: @entity.paints }))
+                (emit STAGE_MATTER_REFUSED { id: @config.id, name: (default @bad "") })))))
+      STAGE_HIDE -> playing
+        (set @entity.hidden ?hidden)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STAGE_PAINT { n: @entity.paints })
+      STAGE_PAINT -> playing when @entity.hidden
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      STAGE_PAINT -> playing when (and (not @entity.hidden) (> @entity.w 0))
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
               (left (/ (- @entity.w (* @config.width @k)) 2))
               (top (/ (- @entity.h (* @config.height @k)) 2))
@@ -222,7 +241,7 @@ orbital RasmStageFilmOrbital {
               (stands : [StageStand] (array/flatten (array/map @reels (fn r (array/map @r.cast (fn c (let ((m : StageMark (array/reduce (array/filter @c.marks (fn q (<= @q.at @t))) (as (default (array/nth @c.marks 0) { at: 0, ms: 0, x: 0, y: 0, z: 0, yaw: 0 }) StageMark) (fn (a k) (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @t @k.at) @k.ms) 1)))) (e (if (= @k.steady true) @u (* (* @u @u) (- 3 (* 2 @u)))))) (as { at: @k.at, ms: @k.ms, x: (+ @a.x (* (- @k.x @a.x) @e)), y: (+ @a.y (* (- @k.y @a.y) @e)), z: (+ @a.z (* (- @k.z @a.z) @e)), yaw: (+ @a.yaw (* (- @k.yaw @a.yaw) @e)) } StageMark)))))) (as { id: @c.id, x: @m.x, y: @m.y, z: @m.z, yaw: @m.yaw } StageStand))))))))
               (placed : Map string [StageStand] (array/groupBy @stands "id"))
               (rigs : Map string [StageBones] (array/groupBy @entity.bones "of"))
-              (stock : Map string StageMatter (array/reduce @sets {} (fn (a s) (object/mapValues @s.matter (fn mt (if (= @mt.program null) @mt (object/merge @mt { wgsl: (object/get @config.programs (default @mt.program "") null) })))))))
+              (stock : Map string StageMatter (array/reduce @sets {} (fn (a s) (object/mapValues (object/merge @s.matter @entity.repainted) (fn mt (if (= @mt.program null) @mt (object/merge @mt { wgsl: (object/get @config.programs (default @mt.program "") null) })))))))
               (fresh (!= @entity.laidFor @entity.reel))
               (all : [StagePart] (if @fresh (array/flatten (array/map @sets (fn s (array/concat (array/filter @s.parts (fn w (not (array/some (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))) (fn o (= @o.id @w.id)))))) (array/flatten (array/map (array/filter @reels (fn r (= @r.set @s.name))) (fn r (default @r.parts [])))))))) []))
               (solid : [StagePart] (array/filter @all (fn p (let ((mt : StageMatter? (object/get @stock @p.role null))) (and (and (!= @p.driven true) (= @p.seen null)) (and (= (array/len (default @p.marks [])) 0) (or (!= @p.strew null) (or (= @mt null) (= @mt.wgsl null)))))))))
@@ -359,11 +378,11 @@ fn shade(px: Pixel) -> vec4<f32> {
                     (if (= @c.nickKey null) [] [{ id: (str/concat @id ":nickKey"), key: @c.nickKey, x: @x, y: (+ @y (* @k 156)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), width: @w }]))))))))))))
               @out)
           })))
-      STAGE_PAINT -> playing when (= @entity.w 0)
+      STAGE_PAINT -> playing when (and (not @entity.hidden) (= @entity.w 0))
     }
 
     ticks {
-      stageTick every 50ms in playing when (> @entity.w 0)
+      stageTick every 50ms in playing when (and (> @entity.w 0) (not @entity.hidden))
         (emit STAGE_TICK { })
     }
 
@@ -395,6 +414,9 @@ fn shade(px: Pixel) -> vec4<f32> {
       STAGE_SEEK_REFUSED -> external { id : string!  scene : string! }
         @description "STAGE_SEEK named a reel this film does not have; the film plays on."
         @tier "primary"
+      STAGE_MATTER_REFUSED -> external { id : string!  name : string! }
+        @description "STAGE_MATTER named a matter the set of the reel playing does not declare; nothing changes."
+        @tier "primary"
       STAGE_PARTS -> external { parts : [StagePart]!  cast : [StageActor]!  holds : [StageSpan]!  moments : [StageMoment]!  lifts : [StageLift]!  drivers : [StageDriver]!  cars : [StageCar]! }
         @description "A reel starts in which some part is solid: everything on the stage as declared, and the deeds of the reel (when somebody lets go of a clip or is struck, when lifts run, where cars drive), for std-physics-scenery, so that the physics never needs it told again."
         @tier "primary"
@@ -404,6 +426,10 @@ fn shade(px: Pixel) -> vec4<f32> {
     }
 
     listens {
+      STAGE_MATTER { matter : Map string StageMatter! }
+        @description "These matters stand in place of the ones of the same name in the set of the reel playing; an empty map gives the set its own back. A name the set does not declare refuses the whole map."
+      STAGE_HIDE { hidden : boolean! }
+        @description "Put the picture away, or bring it back. Put away, it paints nothing and its clock beats rest."
       STAGE_SEEK { scene : string!  stay : boolean! }
         @description "Play the reel with this id from its start. With stay it starts over each time it ends, until the next STAGE_SEEK; without, the film goes on from there."
       STAGE_CAST { roles : Map string StageRole! }
