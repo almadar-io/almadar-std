@@ -35,12 +35,14 @@ orbital NeuralClassifierOrbital {
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       INIT -> idle
 
       NEURAL_CLASSIFIER_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEURAL_CLASSIFIER_OPEN -> idle
 
@@ -65,6 +67,7 @@ orbital NeuralClassifierOrbital {
         (set @entity.opening false)
         (set @entity.opened true)
         (emit NEURAL_CLASSIFIER_READY { modelId: @config.modelId, hidden: @config.hidden })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEURAL_CLASSIFIER_CLOSE -> idle when (not @entity.busy)
         (emit GPU_CLOSE {})
@@ -88,6 +91,7 @@ orbital NeuralClassifierOrbital {
       NEURAL_CLASSIFIER_SET_DATA -> idle
         (set @entity.data @payload.data)
         (set @entity.hasData true)
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEURAL_CLASSIFIER_STEP -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
@@ -122,6 +126,18 @@ orbital NeuralClassifierOrbital {
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit NEURAL_CLASSIFIER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
+
+      TRAIN_CONTEXT -> idle when (!= @config.contextSource "")
+        (let (
+            (hiddenWords (if (== @config.hidden 0) "" (str/concat "" @config.hidden " tanh hidden units, ")))
+            (outputWords (if (== @config.classes 1) "1 sigmoid output" (str/concat "" @config.classes " softmax outputs")))
+            (trainAccuracy (if (== @entity.trainCount 0) "not measured yet" (str/concat "" (math/round (/ @entity.trainCorrect @entity.trainCount) 4) " (" @entity.trainCorrect " of " @entity.trainCount " correct)")))
+            (testAccuracy (if (== @entity.testCount 0) "not measured yet" (str/concat "" (math/round (/ @entity.testCorrect @entity.testCount) 4) " (" @entity.testCorrect " of " @entity.testCount " correct)")))
+            (runWords (if @entity.busy "computing" (if @entity.opening "opening the GPU" (if (not @entity.opened) "not open" (if (not @entity.hasData) "waiting for data" "ready")))))
+            (errorWords (if (== @entity.errorText "") "" (str/concat " Last error: " @entity.errorText ".")))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat "Layers: 2 inputs, " @hiddenWords @outputWords ". Epoch " @entity.step ". Training loss " (math/round @entity.trainLoss 4) ", test loss " (math/round @entity.testLoss 4) ". Training accuracy " @trainAccuracy ", test accuracy " @testAccuracy ". Learning rate " (math/round (/ @config.learningRateScaled 1000000) 4) ". Run state: " @runWords "." @errorWords) }))
     }
 
     state running {
@@ -175,15 +191,24 @@ orbital NeuralClassifierOrbital {
             })
           )
         )
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       GPU_ERROR -> idle
         (set @entity.busy false)
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit NEURAL_CLASSIFIER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
     }
 
     emits {
+      TRAIN_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this model currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       NEURAL_CLASSIFIER_READY -> external {
         modelId : string!
         hidden : int!
@@ -243,6 +268,10 @@ orbital NeuralClassifierOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after a change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
       modelId : string = ""
       hidden : int = 0
       classes : int = 1

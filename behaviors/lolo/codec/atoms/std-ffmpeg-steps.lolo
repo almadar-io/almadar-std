@@ -1,0 +1,118 @@
+app std-ffmpeg-steps [
+  version: "1.0.0",
+  exec: ["ffmpeg"],
+  fs: { cwd: "output": [create], cwd: "output/**": [create] },
+  stdio: [out],
+  sys: [self-signal],
+  description: "std-ffmpeg-steps - a program that runs the declared ffmpeg steps and ends: joining pictures, converting a frame, laying clips side by side, cutting a sheet of stills. std-step-runner runs them in order and stops at the first that fails; this program makes the declared output folder, hands the steps over, says what happened and ends itself, with 0 only when every step did. Needs the ffmpeg exec grant."
+]
+;; @capabilities "join pictures, convert a frame, lay clips side by side, contact sheet of a film, run ffmpeg steps in order"
+
+uses Cli from "std/behaviors/std-cli"
+uses Runner from "std/behaviors/std-step-runner"
+
+type FfmpegStep = { id : string!, args : [string]! }
+type FfmpegRunStep = { scope : "root" | "repo", args : [string], stdin : string, feed : boolean, tolerate : boolean, raw : boolean }
+
+orbital FfmpegStepsOrbital {
+  entity FfmpegStepsRun [runtime] {
+    id : string!
+    stopped : string = ""
+  }
+
+  trait FfmpegCli = Cli.traits.CliRunner {
+    listens {
+      FfmpegRunner.STEP_CLI_RUN -> CLI_RUN
+    }
+    config {
+      commands: ["ffmpeg"]
+      binaryOutput: true
+    }
+  }
+
+  trait FfmpegRunner = Runner.traits.StepRunner {
+    listens {
+      FfmpegSteps.FFMPEG_STEPS_RUN -> STEPS_RUN
+      FfmpegCli.CLI_DONE -> STEP_RAN
+      FfmpegCli.CLI_FAILED -> STEP_CLI_FAILED
+    }
+  }
+
+  trait FfmpegSteps -> FfmpegStepsRun {
+    initial: idle
+
+    state idle {
+      INIT -> running
+        (os/mkdir { anchor: "cwd" path: @config.folder } true { emit: { success: FFMPEG_FOLDER, failure: FFMPEG_LOST } })
+    }
+
+    state running {
+      INIT -> running
+      FFMPEG_FOLDER -> running
+        (emit FFMPEG_STEPS_RUN { requestId: "ffmpeg", steps: (array/map @config.steps (fn s { scope: "root", args: @s.args, stdin: "", feed: false, tolerate: false, raw: false })), prefix: ["-hide_banner", "-nostdin", "-v", "error", "-y"], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] })
+      FFMPEG_LOST -> done
+        (emit FFMPEG_STOP { reason: @payload.error })
+      FFMPEG_DONE -> done
+        (emit FFMPEG_STOP { reason: "" })
+      FFMPEG_FAILED -> done
+        (emit FFMPEG_STOP { reason: (str/concat (object/get (default (array/nth @config.steps @payload.index) { id: "ffmpeg", args: [] }) "id" "ffmpeg") " " @payload.code ": " @payload.stderr) })
+    }
+
+    state done {
+      INIT -> done
+      FFMPEG_STOP -> done
+        (set @entity.stopped @payload.reason)
+        (os/stdout-write (bytes/from-string (if (= @payload.reason "") (str/concat "ffmpeg finished, " (array/len @config.steps) " steps\n") (str/concat "ffmpeg stopped: " @payload.reason "\n"))))
+        (emit FFMPEG_ENDED { reason: @payload.reason })
+        (os/pid { key: "self", emit: { success: FFMPEG_PID, failure: FFMPEG_UNENDED } })
+      FFMPEG_PID -> done
+        (os/kill ?value.pid (if (= @entity.stopped "") "TERM" "HUP") { key: "self", emit: { success: FFMPEG_CLOSED, failure: FFMPEG_UNENDED } })
+      FFMPEG_CLOSED -> done
+      FFMPEG_UNENDED -> done
+    }
+
+    emits {
+      FFMPEG_STOP -> internal { reason : string! }
+      FFMPEG_STEPS_RUN -> internal {
+        requestId : string!
+        steps : [FfmpegRunStep]!
+        prefix : [string]!
+        env : Map string string!
+        rootDir : string!
+        repoDir : string!
+        dirFlag : string!
+        rawInputs : [bytes]!
+      }
+        @description "The declared steps, to std-step-runner."
+        @tier "internal"
+      FFMPEG_ENDED -> external { reason : string! }
+        @description "The steps are over; reason is blank when every step ran."
+        @tier "primary"
+    }
+
+    listens {
+      FfmpegRunner.STEPS_DONE -> FFMPEG_DONE
+      FfmpegRunner.STEPS_FAILED -> FFMPEG_FAILED
+      FFMPEG_DONE { requestId : string!, outputs : [string]!, rawOuts : [bytes]!, codes : [number]!, failures : [string]! }
+      FFMPEG_FAILED { requestId : string!, index : number!, code : string!, stderr : string!, stdout : string! }
+      FFMPEG_FOLDER { }
+      FFMPEG_LOST { error : string!, kind : string! }
+      FFMPEG_PID { value : { pid : number! }!, key : string }
+      FFMPEG_CLOSED { key : string }
+      FFMPEG_UNENDED { error : string!, kind : string!, key : string }
+    }
+
+    config {
+      steps : [FfmpegStep] = []
+        @label "Steps"
+        @description "In order: id; args, the ffmpeg arguments with paths from the folder the program is run in, the written file last."
+        @tier "domain"
+      folder : string = "output"
+        @label "Output folder"
+        @description "The folder to make before the first step, output or one below it."
+        @tier "domain"
+    }
+  }
+
+  page boot as FfmpegStepsPage -> FfmpegSteps, FfmpegRunner, FfmpegCli
+}

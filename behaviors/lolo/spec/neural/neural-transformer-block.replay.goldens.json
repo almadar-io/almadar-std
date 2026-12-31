@@ -1,0 +1,110 @@
+{
+ "atom": "neural/atoms/std-neural-transformer-block.lolo",
+ "trait": "NeuralTransformerBlockSim",
+ "cases": [
+  {
+   "id": "context: with contextSource the model says what it shows, in words",
+   "config": {
+    "vocab": 6,
+    "contextSource": "lesson"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s"
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Vocabulary size 6. Epoch 0. Training loss 0, test loss 0. Learning rate 0.5. Run state: opening the GPU."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true,
+      "busy": true,
+      "step": 120,
+      "trainLoss": 0.123456,
+      "testLoss": 0.234567
+     },
+     "event": "GPU_ERROR",
+     "payload": {
+      "error": "device lost",
+      "kind": "lost"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Vocabulary size 6. Epoch 120. Training loss 0.1235, test loss 0.2346. Learning rate 0.5. Run state: ready. Last error: device lost (lost)."
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "context control: empty contextSource says nothing",
+   "config": {
+    "vocab": 6,
+    "contextSource": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s"
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true,
+      "busy": true,
+      "step": 120,
+      "trainLoss": 0.123456,
+      "testLoss": 0.234567
+     },
+     "event": "GPU_ERROR",
+     "payload": {
+      "error": "device lost",
+      "kind": "lost"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

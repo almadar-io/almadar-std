@@ -2393,6 +2393,157 @@
      }
     }
    ]
+  },
+  {
+   "id": "context: with contextSource the instrument describes itself after INIT and after one epoch",
+   "config": {
+    "points": [
+     {
+      "x": 0,
+      "y": 1,
+      "split": "train"
+     },
+     {
+      "x": 1,
+      "y": 3,
+      "split": "train"
+     },
+     {
+      "x": 2,
+      "y": 5,
+      "split": "train"
+     }
+    ],
+    "modelKind": "linear",
+    "learningRate": 0.1,
+    "targetValLoss": 0.05,
+    "contextSource": "lesson"
+   },
+   "entity": {
+    "id": "s",
+    "active": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Training Loop. Model: linear. Epoch 0 of 200. train loss 11.6667, validation loss 0. Weights (bias first): 0, 0. Learning rate 0.1. Run state: idle."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "event": "LEARN_STEP",
+     "payload": {
+      "steps": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TRAIN_EPOCH",
+        "payload": {
+         "epoch": 1,
+         "trainLoss": 3.2074074074074073,
+         "valLoss": 0,
+         "weights": [
+          0.6000000000000001,
+          0.8666666666666667
+         ]
+        }
+       },
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Training Loop. Model: linear. Epoch 1 of 200. train loss 3.2074, validation loss 0. Weights (bias first): 0.6, 0.8667. Learning rate 0.1. Run state: training."
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "context control: empty contextSource says nothing",
+   "config": {
+    "points": [
+     {
+      "x": 0,
+      "y": 1,
+      "split": "train"
+     },
+     {
+      "x": 1,
+      "y": 3,
+      "split": "train"
+     },
+     {
+      "x": 2,
+      "y": 5,
+      "split": "train"
+     }
+    ],
+    "modelKind": "linear",
+    "learningRate": 0.1,
+    "targetValLoss": 0.05,
+    "contextSource": ""
+   },
+   "entity": {
+    "id": "s",
+    "active": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [],
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "event": "LEARN_STEP",
+     "payload": {
+      "steps": 1
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "TRAIN_EPOCH",
+        "payload": {
+         "epoch": 1,
+         "trainLoss": 3.2074074074074073,
+         "valLoss": 0,
+         "weights": [
+          0.6000000000000001,
+          0.8666666666666667
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

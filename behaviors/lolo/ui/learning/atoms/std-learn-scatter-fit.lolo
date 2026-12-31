@@ -127,11 +127,26 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
         (render-ui main null)
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat @config.title " — not shown right now."))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.initialPoints @config.initialPoints)
@@ -213,6 +228,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (== ?mode @config.matchMode))
         (set @entity.initialPoints ?initialPoints)
@@ -294,11 +319,26 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
         (render-ui main null)
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat @config.title " — not shown right now."))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       ADD_POINT -> idle when (and @entity.active (not @entity.done))
         (let (
@@ -383,6 +423,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       DRAG_POINT -> idle when (== @entity.active true)
         (let (
@@ -462,6 +512,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       GUESS_LINE -> idle when (and (== @entity.active true) (!= ?value null))
         (let (
@@ -535,6 +595,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       REVEAL_FIT -> idle when (== @entity.active true)
         (set @entity.revealed true)
@@ -594,6 +664,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       TOGGLE_RUN -> idle when (== @entity.active true)
         (set @entity.running (not @entity.running))
@@ -634,6 +714,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       RESET -> idle when (== @entity.active true)
         (set @entity.points @entity.initialPoints)
@@ -712,6 +802,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
     }
 
     ticks {
@@ -799,6 +899,16 @@ orbital LearnScatterFitOrbital {
           ]
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                (default @entity.title @config.title) " — Points: " (array/len @entity.points)
+                (if @config.guessMode (if @entity.revealed ". Guess mode: the best-fit line is revealed. " ". Guess mode: the best-fit line is not revealed yet. ") ". Guess mode is off: the best-fit line is shown. ")
+                @config.guessLabel ": slope " (math/round @entity.guessSlope 2) ", intercept " (math/round @entity.guessIntercept 1) "."
+                (if (and @config.guessMode (not @entity.revealed)) "" (str/concat " " @config.fitLabel ": slope " (math/round @entity.slope 3) ", intercept " (math/round @entity.intercept 3) ", r = " (math/round @entity.r 3) ", R² = " (math/round @entity.rSquared 3) "."))
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
     }
 
     listens {
@@ -820,15 +930,26 @@ orbital LearnScatterFitOrbital {
       }
         @description "A scatter point was dragged — id names the point, x/y its new coordinates (clamped to the axis ranges); the fit recomputes live."
         @tier "domain"
-      GUESS_LINE {
-        param : string
-        value : number?
-      }
-        @description "Learner dragged a guess-the-line slider — param is slope or intercept; the guess is scored against the least-squares fit."
+      GUESS_LINE -> input { param : string?, value : number? }
+        @description "Move one of the learner's guess-the-line sliders. param is slope or intercept; value is its new number (slope from guessSlopeMin to guessSlopeMax, -3 to 3 by default; intercept from guessInterceptMin to guessInterceptMax, 0 to 100 by default, in y-axis units). The guess is scored against the best-fit line."
         @tier "domain"
+      ADD_POINT -> input { }
+        @description "Press Add Point: add one point at a random place on the plot and recompute the best-fit line. Does nothing once maxPoints (20 by default) is reached."
+      REVEAL_FIT -> input { }
+        @description "Press Reveal: show the best-fit line with its correlation r and R squared, and the score of the learner's guess. Use it after the learner has made a guess."
+      TOGGLE_RUN -> input { }
+        @description "Start or stop adding points automatically (one new random point about every 0.6 seconds until maxPoints)."
+      RESET -> input { }
+        @description "Press Reset: restore the starting points, put the guess sliders back and hide the best-fit line."
     }
 
     emits {
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What the instrument shows right now, in words, under the configured contextSource; sent only when contextSource is non-empty."
+        @tier "domain"
       LEARN_SCATTER_FIT_UPDATED -> external {
         slope : number
         intercept : number
@@ -850,6 +971,10 @@ orbital LearnScatterFitOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Assistant Context Source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "presentation"
       matchMode : string = ""
         @label "Match Mode"
         @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT, or on ROSTER_LOADED when rosterSource is event."

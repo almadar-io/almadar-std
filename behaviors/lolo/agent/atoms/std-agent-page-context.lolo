@@ -1,0 +1,69 @@
+app std-agent-page-context [
+  version: "1.0.0",
+  description: "std-agent-page-context — collects what the traits of a page say about their own state (ASSISTANT_CONTEXT_PART) into one text and states it to the in-app assistant (ASSISTANT_PAGE_CONTEXT)."
+]
+
+type PageContextPart = { source : string!, text : string! }
+
+orbital AgentPageContextOrbital {
+  entity AgentPageContextView [runtime] {
+    id : string!
+    parts : [PageContextPart] @description "The latest text of each source, in arrival order." = []
+  }
+
+  trait AgentPageContext -> AgentPageContextView [client] {
+    @description "Keeps the latest text each part of the page states about itself and tells the assistant the whole page after every change."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (emit ASSISTANT_PAGE_CONTEXT { context: @config.intro, label: @config.label })
+      PART -> idle when (not (array/some @entity.parts (fn p (and (= @p.source ?source) (= @p.text ?text)))))
+        (set @entity.parts (if (array/some @entity.parts (fn p (= @p.source ?source))) (array/map @entity.parts (fn p (if (= @p.source ?source) { source: ?source, text: ?text } @p))) (array/append @entity.parts { source: ?source, text: ?text })))
+        (emit ASSISTANT_PAGE_CONTEXT { context: (str/join (array/filter [@config.intro, (str/join (array/map (array/concat (array/flatten (array/map @config.order (fn s (array/filter @entity.parts (fn p (= @p.source @s)))))) (array/filter @entity.parts (fn p (not (array/includes @config.order @p.source))))) (fn p (if @config.heading (str/concat @p.source ": " @p.text) @p.text))) "\n")] (fn t (!= @t ""))) "\n\n"), label: @config.label })
+      CLEAR_PARTS -> idle
+        (set @entity.parts [])
+        (emit ASSISTANT_PAGE_CONTEXT { context: @config.intro, label: @config.label })
+    }
+
+    listens {
+      PART -> input { source : string!, text : string! }
+        @description "One part of the page states itself in words: its source name and its whole current text, which replaces what that source said before."
+        @synonyms "page part, state description, context part"
+      CLEAR_PARTS -> input { }
+        @description "Forget every part, leaving only the page's opening text."
+        @synonyms "reset context, forget parts"
+      *.ASSISTANT_CONTEXT_PART -> PART
+    }
+
+    emits {
+      ASSISTANT_PAGE_CONTEXT -> external {
+        context : string!
+        label : string!
+      }
+        @description "The whole page in words: the opening text and each source's latest text, with the page's label."
+        @tier "domain"
+    }
+
+    config {
+      label : string = ""
+        @label "Page label"
+        @description "What the assistant calls this page, such as its path."
+        @tier "domain"
+      intro : string = ""
+        @label "Opening text"
+        @description "Fixed text that opens the context: what the page is."
+        @tier "domain"
+      order : [string] = []
+        @label "Source order"
+        @description "Sources in the order their parts appear; parts from sources not listed come after, in arrival order."
+        @tier "domain"
+      heading : boolean = true
+        @label "Name each part?"
+        @description "Prefix each part with its source name and a colon."
+        @tier "presentation"
+    }
+  }
+
+  page boot as AgentPageContextStart -> AgentPageContext
+}

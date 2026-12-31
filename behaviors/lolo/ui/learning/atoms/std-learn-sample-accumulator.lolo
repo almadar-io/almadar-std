@@ -123,6 +123,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
@@ -181,6 +182,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       DRAW -> idle when (== @entity.active true)
         (let (
@@ -307,6 +309,7 @@ orbital SampleAccumulatorOrbital {
           ]
         })
         (emit SAMPLES_DRAWN { count: @entity.sampleCount, mean: @entity.mean })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       SET_BATCH_SIZE -> idle when (== @entity.active true)
         (set @entity.batchSize (math/round ?value))
@@ -341,6 +344,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       SET_TEMPERATURE -> idle when (== @entity.active true)
         (set @entity.temperature ?value)
@@ -387,6 +391,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       SET_DRIFT -> idle when (== @entity.active true)
         (set @entity.drift ?value)
@@ -433,6 +438,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       SET_THRESHOLD -> idle when (== @entity.active true)
         (set @entity.threshold ?value)
@@ -479,6 +485,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       SET_NOISE -> idle when (== @entity.active true)
         (set @entity.noise ?value)
@@ -525,6 +532,7 @@ orbital SampleAccumulatorOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
 
       RESET -> idle when (== @entity.active true)
         (set @entity.upperCount 0)
@@ -571,6 +579,31 @@ orbital SampleAccumulatorOrbital {
           ]
         })
         (emit ACCUMULATOR_RESET {})
+        (when (!= @config.contextSource "") (emit SAMPLES_CONTEXT { }))
+
+      SAMPLES_CONTEXT -> idle when (!= @config.contextSource "")
+        (let (
+            (srcKind @entity.sourceKind)
+            (faceTotal (math/max 1 (math/round @config.faces)))
+            (catNames (array/map (array/range (array/len @config.logits)) (fn i (if (> (array/len @config.categoryLabels) @i) (default (array/nth @config.categoryLabels @i) "") (str/concat "#" @i)))))
+            (shareNums (array/map @entity.counts (fn c (math/round (default (/ @c (math/max 1 @entity.counted)) 0) 4))))
+            (shareWords (str/join (array/map (array/range (array/len @shareNums)) (fn i (str/concat (if (== @srcKind "dice") (str/concat @config.diceFaceLabel " " (+ @i 1)) (default (array/nth @catNames @i) "")) " " (default (array/nth @shareNums @i) 0)))) ", "))
+            (sourceWords (if (== @srcKind "coin") (str/concat "coin with bias " @config.bias)
+              (if (== @srcKind "dice") (str/concat "fair die, faces " @faceTotal)
+                (if (== @srcKind "normal") (str/concat "normal with mean " @config.mean " and spread " @config.spread)
+                  (if (== @srcKind "softmax") (str/concat "softmax over " (str/join @catNames ", ") ", " @config.temperatureLabel " " @entity.temperature)
+                    (if (== @srcKind "ddm") (str/concat "drift-diffusion, " @config.ddmDriftLabel " " @entity.drift ", " @config.ddmThresholdLabel " " @entity.threshold ", " @config.ddmNoiseLabel " " @entity.noise)
+                      (if (== @srcKind "uniform") "uniform between 0 and 1" @srcKind)))))))
+            (statWords (if (== @entity.sampleCount 0) ""
+              (if (== @srcKind "ddm") (str/concat " " @config.ddmUpperLabel " " @entity.upperCount ", " @config.ddmLowerLabel " " @entity.lowerCount ", " @config.ddmUndecidedLabel " " @entity.undecidedCount ". " @config.ddmMeanLabel " " (math/round (* @entity.mean (math/max 1 @config.ddmMaxSteps)) 2) ", " @config.ddmLastLabel " " @entity.lastSteps ".")
+                (str/concat
+                  (if (== @srcKind "softmax") "" (str/concat " Running mean: " (math/round @entity.mean 4) "."))
+                  (if (or (== @srcKind "uniform") (== @srcKind "normal")) (str/concat " " @config.sdLabel ": " (math/round @entity.sd 4) ".") "")
+                  (if (== @srcKind "coin") (str/concat " Share of ones: " (math/round @entity.proportion 4) ".") "")
+                  (if (== @srcKind "dice") (str/concat " Observed shares: " @shareWords "; " @config.expectedLabel " " (math/round (default (/ 1 @faceTotal) 0) 4) ".") "")
+                  (if (== @srcKind "softmax") (str/concat " Observed shares: " @shareWords ".") "")))))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat (default @entity.title @config.title) ". Source: " @sourceWords ". Samples drawn: " @entity.sampleCount "." @statWords " Batch size: " @entity.batchSize ".") }))
     }
 
     listens {
@@ -579,10 +612,8 @@ orbital SampleAccumulatorOrbital {
       }
         @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
         @tier "domain"
-      SET_BATCH_SIZE {
-        value : number!
-      }
-        @description "Learner dragged the batch-size slider — value is the new number of samples each Draw adds."
+      SET_BATCH_SIZE -> input { value : number! }
+        @description "Move the batch-size slider: how many samples each Draw adds. value is a whole number of samples from 1 to 200 (25 by default). It does not draw by itself."
         @tier "domain"
       SET_TEMPERATURE {
         value : number!
@@ -604,9 +635,20 @@ orbital SampleAccumulatorOrbital {
       }
         @description "Learner dragged the noise slider (ddm source) — half-width of the uniform noise added to each step; 0 is noise-free; the tally and histogram restart."
         @tier "domain"
+      DRAW -> input { }
+        @description "Press Draw: take one batch of new random samples (the current batch size, 25 by default) and add them to the histogram and running mean. Use it to show that more samples give a picture closer to the true chances."
+      RESET -> input { }
+        @description "Press Reset: clear every drawn sample, back to zero, with an empty histogram. Use it to start the experiment again."
     }
 
     emits {
+      SAMPLES_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this instrument currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       SAMPLES_DRAWN -> external {
         count : number
         mean : number
@@ -828,6 +870,10 @@ orbital SampleAccumulatorOrbital {
       height : number = 400
         @label "Height"
         @tier "presentation"
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
     }
   }
 

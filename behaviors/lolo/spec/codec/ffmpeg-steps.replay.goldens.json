@@ -1,0 +1,353 @@
+{
+ "atom": "codec/atoms/std-ffmpeg-steps.lolo",
+ "trait": "FfmpegSteps",
+ "cases": [
+  {
+   "id": "the-declared-steps-go-to-the-runner-and-the-program-ends",
+   "config": {
+    "folder": "output/x",
+    "steps": [
+     {
+      "id": "a",
+      "args": [
+       "-i",
+       "x.png",
+       "a.jpg"
+      ]
+     },
+     {
+      "id": "b",
+      "args": [
+       "-i",
+       "y.png",
+       "b.jpg"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "FfmpegRunner",
+    "FfmpegCli"
+   ],
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "answers": [
+      {
+       "operator": "os/mkdir",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "emits": [
+       {
+        "event": "FFMPEG_STEPS_RUN",
+        "payload": {
+         "requestId": "ffmpeg",
+         "steps": [
+          {
+           "scope": "root",
+           "args": [
+            "-i",
+            "x.png",
+            "a.jpg"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          },
+          {
+           "scope": "root",
+           "args": [
+            "-i",
+            "y.png",
+            "b.jpg"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          }
+         ],
+         "prefix": [
+          "-hide_banner",
+          "-nostdin",
+          "-v",
+          "error",
+          "-y"
+         ],
+         "env": {},
+         "rootDir": "",
+         "repoDir": "",
+         "dirFlag": "",
+         "rawInputs": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "running",
+     "event": "FFMPEG_DONE",
+     "payload": {
+      "requestId": "ffmpeg",
+      "outputs": [
+       "",
+       ""
+      ],
+      "rawOuts": [
+       "",
+       ""
+      ],
+      "codes": [
+       0,
+       0
+      ],
+      "failures": [
+       "",
+       ""
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/stdout-write",
+       "ok": {
+        "bytes": 1
+       }
+      },
+      {
+       "operator": "os/pid",
+       "ok": {
+        "pid": 7
+       }
+      },
+      {
+       "operator": "os/kill",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "emits": [
+       {
+        "event": "FFMPEG_ENDED",
+        "payload": {
+         "reason": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-step-is-named",
+   "config": {
+    "folder": "output/x",
+    "steps": [
+     {
+      "id": "a",
+      "args": [
+       "-i",
+       "x.png",
+       "a.jpg"
+      ]
+     },
+     {
+      "id": "b",
+      "args": [
+       "-i",
+       "y.png",
+       "b.jpg"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "FfmpegRunner",
+    "FfmpegCli"
+   ],
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "answers": [
+      {
+       "operator": "os/mkdir",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "emits": [
+       {
+        "event": "FFMPEG_STEPS_RUN",
+        "payload": {
+         "requestId": "ffmpeg",
+         "steps": [
+          {
+           "scope": "root",
+           "args": [
+            "-i",
+            "x.png",
+            "a.jpg"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          },
+          {
+           "scope": "root",
+           "args": [
+            "-i",
+            "y.png",
+            "b.jpg"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          }
+         ],
+         "prefix": [
+          "-hide_banner",
+          "-nostdin",
+          "-v",
+          "error",
+          "-y"
+         ],
+         "env": {},
+         "rootDir": "",
+         "repoDir": "",
+         "dirFlag": "",
+         "rawInputs": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "running",
+     "event": "FFMPEG_FAILED",
+     "payload": {
+      "requestId": "ffmpeg",
+      "index": 1,
+      "code": "step_failed",
+      "stderr": "no such file",
+      "stdout": ""
+     },
+     "answers": [
+      {
+       "operator": "os/stdout-write",
+       "ok": {
+        "bytes": 1
+       }
+      },
+      {
+       "operator": "os/pid",
+       "ok": {
+        "pid": 7
+       }
+      },
+      {
+       "operator": "os/kill",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "emits": [
+       {
+        "event": "FFMPEG_ENDED",
+        "payload": {
+         "reason": "b step_failed: no such file"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-folder-runs-nothing",
+   "config": {
+    "folder": "output/x",
+    "steps": [
+     {
+      "id": "a",
+      "args": [
+       "-i",
+       "x.png",
+       "a.jpg"
+      ]
+     },
+     {
+      "id": "b",
+      "args": [
+       "-i",
+       "y.png",
+       "b.jpg"
+      ]
+     }
+    ]
+   },
+   "defaults": [
+    "FfmpegRunner",
+    "FfmpegCli"
+   ],
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "answers": [
+      {
+       "operator": "os/mkdir",
+       "error": {
+        "kind": "not-found",
+        "message": "denied"
+       }
+      },
+      {
+       "operator": "os/stdout-write",
+       "ok": {
+        "bytes": 1
+       }
+      },
+      {
+       "operator": "os/pid",
+       "ok": {
+        "pid": 7
+       }
+      },
+      {
+       "operator": "os/kill",
+       "ok": {}
+      }
+     ],
+     "expect": {
+      "emits": [
+       {
+        "event": "FFMPEG_ENDED"
+       }
+      ],
+      "neverEmits": [
+       "FFMPEG_STEPS_RUN"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

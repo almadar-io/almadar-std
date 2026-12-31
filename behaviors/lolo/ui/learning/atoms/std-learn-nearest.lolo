@@ -227,33 +227,48 @@ orbital LearnNearestOrbital {
               })))
         )
         (emit NEAREST_UPDATED { predicted: @entity.predicted, votes: @entity.votes, neighbours: @entity.neighbours })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                @config.title " — k = " @entity.k ". Distance: " @config.distance
+                ". Query point: x = " (math/round @entity.queryX 3) ", y = " (math/round @entity.queryY 3)
+                ". " @config.predictedLabel ": " (default (array/nth @config.classNames @entity.predicted) "")
+                ". " @config.votesLabel ": "
+                (str/join (array/map (array/range 0 (array/len @config.classNames)) (fn c
+                  (str/concat (default (array/nth @config.classNames @c) "") ": " (default (array/nth @entity.votes @c) 0)))) ", ")
+                ". " @config.kthLabel ": " (math/round @entity.kthDistance 3)
+                ". Map shown: " (if @entity.showMap "yes" "no")
+                ". Examples: "
+                (str/join (array/map (array/range 0 (array/len @config.classNames)) (fn c
+                  (str/concat (default (array/nth @config.classNames @c) "") ": " (array/count @config.points (fn p (== (object/get @p label) @c)))))) ", ")
+                "."
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
     }
 
     listens {
-      NEAREST_QUERY {
-        payload : { id : string, index : number!, type : string }?
-        x : number?
-        y : number?
-      }
-        @description "Place the query point: x and y in axis coordinates, or the tapped canvas cell as the canvas sends it (the query moves to the cell centre)."
+      NEAREST_QUERY -> input { payload : { id : string, index : number!, type : string }?, x : number?, y : number? }
+        @description "Move the new point that is being classified. x and y are positions on the plot's axes (xMin to xMax and yMin to yMax, 0 to 10 by default; outside values are pulled to the edge). Leave out payload, which is only what a tap on the plot sends. The nearest examples then vote again."
         @tier "domain"
-      NEAREST_K {
-        k : int?
-        value : number?
-      }
-        @description "Set how many neighbours vote; k names it directly, value is what the slider sends."
+      NEAREST_K -> input { k : int?, value : number? }
+        @description "Choose k, how many of the nearest examples vote on the class. Send k as a whole number from 1 to kMax (7 by default, never more than the number of examples; starts at 3). value is the slider's form of the same number."
         @tier "domain"
-      NEAREST_MAP {
-        on : boolean!
-      }
-        @description "Show or hide the shaded decision map."
+      NEAREST_MAP -> input { on : boolean! }
+        @description "Show (on true) or hide (on false) the shaded decision map, which colours every part of the plot by the class a point there would get."
         @tier "domain"
-      NEAREST_RESET
-        @description "Put the query, k and the map back to their configured start."
+      NEAREST_RESET -> input { }
+        @description "Press Reset: put the new point, k and the decision map back to how the lesson started."
         @tier "domain"
     }
 
     emits {
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What the instrument shows right now, in words, under the configured contextSource; sent only when contextSource is non-empty."
+        @tier "domain"
       NEAREST_COMPUTE -> internal { }
       NEAREST_UPDATED -> external {
         predicted : int
@@ -266,6 +281,10 @@ orbital LearnNearestOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Assistant Context Source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "presentation"
       title : string = "Nearest Neighbours"
         @label "Title"
         @description "Title shown above the canvas."

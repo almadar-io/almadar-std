@@ -127,9 +127,25 @@ orbital LearnBeliefOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "")
+          (let (
+              (ctxText (str/concat
+                @config.title " — " @config.headsLabel ": " @entity.heads ". " @config.tailsLabel ": " @entity.tails
+                ". " @config.guessLabel ": " (math/round (* 100 @entity.mean) 1) "%. " @config.intervalLabel ": "
+                (if (== @entity.intervalLow null) @config.noIntervalLabel (if (== @entity.observations 0) @config.noIntervalLabel (str/concat (math/round (* 100 (default @entity.intervalLow 0)) 0) "% – " (math/round (* 100 (default @entity.intervalHigh 1)) 0) "%")))
+                ". " (if @entity.revealed (str/concat @config.truthLabel ": " (math/round (* 100 @config.trueChance) 1) "%.") "The true chance is hidden.")
+              ))
+            )
+            (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
     }
 
     emits {
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What the instrument shows right now, in words, under the configured contextSource; sent only when contextSource is non-empty."
+        @tier "domain"
       OBSERVE -> external { outcome : boolean! }
         @description "One trial's outcome, folded into the belief by the composed posterior."
         @tier "internal"
@@ -151,16 +167,12 @@ orbital LearnBeliefOrbital {
       BeliefPosterior.MASTERY_REACHED -> MASTERY_REACHED
       BeliefPosterior.REMEDIATION_NEEDED -> REMEDIATION_NEEDED
       BeliefPosterior.EVIDENCE_INSUFFICIENT -> EVIDENCE_INSUFFICIENT
-      BELIEF_FLIP {
-        count : int!
-      }
-        @description "Run this many trials, one observation each."
-      BELIEF_RESET {}
-        @description "Forget all evidence and return to the prior."
-      BELIEF_REVEAL {
-        on : boolean!
-      }
-        @description "Show or hide the hidden true chance."
+      BELIEF_FLIP -> input { count : int! }
+        @description "Run trials and update the belief: count is how many trials to run, each one observed as success or failure (the page's buttons use 1 and 10). Use it to show the belief curve narrowing as evidence piles up."
+      BELIEF_RESET -> input { }
+        @description "Press Reset: forget every trial seen and go back to the starting belief (the prior)."
+      BELIEF_REVEAL -> input { on : boolean! }
+        @description "Show (on true) or hide (on false) the hidden true chance, so the learner can compare their current best guess with it."
       BELIEF_PAINT {
         alpha : float!
         beta : float!
@@ -168,6 +180,10 @@ orbital LearnBeliefOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Assistant Context Source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "presentation"
       priorAlpha : float = 1
         @label "Prior successes"
         @tier "domain"

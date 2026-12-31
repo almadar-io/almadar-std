@@ -36,12 +36,14 @@ orbital NeuralTransformerBlockOrbital {
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       INIT -> idle
 
       TRANSFORMER_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       TRANSFORMER_OPEN -> idle
 
@@ -66,6 +68,7 @@ orbital NeuralTransformerBlockOrbital {
         (set @entity.opening false)
         (set @entity.opened true)
         (emit TRANSFORMER_READY { modelId: @config.modelId })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       TRANSFORMER_SET_DATA -> running when (and @entity.opened (not @entity.busy))
         (set @entity.data @payload.data)
@@ -86,6 +89,7 @@ orbital NeuralTransformerBlockOrbital {
       TRANSFORMER_SET_DATA -> idle
         (set @entity.data @payload.data)
         (set @entity.hasData true)
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       TRANSFORMER_LOAD -> idle when (and @entity.opened @entity.hasData (not @entity.busy))
         (let (
@@ -116,6 +120,7 @@ orbital NeuralTransformerBlockOrbital {
             (emit GPU_STEP { params: [@ctl] })
           )
         )
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       TRANSFORMER_INFER -> idle when (and (not @entity.opened) (not @entity.opening))
         (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: "the GPU is not open", kind: "not-open" })
@@ -235,12 +240,21 @@ orbital NeuralTransformerBlockOrbital {
             )
           )
         )
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       GPU_ERROR -> idle
         (set @entity.busy false)
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
+
+      TRAIN_CONTEXT -> idle when (!= @config.contextSource "")
+        (let (
+            (runWords (if @entity.busy "computing" (if @entity.opening "opening the GPU" (if (not @entity.opened) "not open" (if (not @entity.hasData) "waiting for data" "ready")))))
+            (errorWords (if (== @entity.errorText "") "" (str/concat " Last error: " @entity.errorText ".")))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat "Vocabulary size " @config.vocab ". Epoch " @entity.step ". Training loss " (math/round @entity.trainLoss 4) ", test loss " (math/round @entity.testLoss 4) ". Learning rate " (math/round (/ @config.learningRateScaled 1000000) 4) ". Run state: " @runWords "." @errorWords) }))
     }
 
     state running {
@@ -313,15 +327,24 @@ orbital NeuralTransformerBlockOrbital {
             )
           )
         )
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       GPU_ERROR -> idle
         (set @entity.busy false)
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit TRANSFORMER_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
     }
 
     emits {
+      TRAIN_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this model currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       TRANSFORMER_READY -> external {
         modelId : string!
       }
@@ -387,6 +410,10 @@ orbital NeuralTransformerBlockOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after a change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
       modelId : string = ""
       seed : int = 13
       learningRateScaled : int = 500000

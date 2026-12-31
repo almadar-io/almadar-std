@@ -34,12 +34,14 @@ orbital NeuralNextTokenOrbital {
       INIT -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       INIT -> idle
 
       NEXT_TOKEN_OPEN -> idle when (and (not @entity.opened) (not @entity.opening))
         (set @entity.opening true)
         (emit GPU_OPEN {})
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEXT_TOKEN_OPEN -> idle
 
@@ -63,6 +65,7 @@ orbital NeuralNextTokenOrbital {
         (set @entity.opening false)
         (set @entity.opened true)
         (emit NEXT_TOKEN_READY { modelId: @config.modelId, vocab: @config.vocab })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEXT_TOKEN_SET_DATA -> running when (and @entity.opened (not @entity.busy))
         (set @entity.data @payload.data)
@@ -82,6 +85,7 @@ orbital NeuralNextTokenOrbital {
       NEXT_TOKEN_SET_DATA -> idle
         (set @entity.data @payload.data)
         (set @entity.hasData true)
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       NEXT_TOKEN_STEP -> running when (and @entity.opened @entity.hasData (not @entity.busy))
         (let ((ctl (bytes/concat [
@@ -117,6 +121,14 @@ orbital NeuralNextTokenOrbital {
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit NEXT_TOKEN_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
+
+      TRAIN_CONTEXT -> idle when (!= @config.contextSource "")
+        (let (
+            (runWords (if @entity.busy "computing" (if @entity.opening "opening the GPU" (if (not @entity.opened) "not open" (if (not @entity.hasData) "waiting for data" "ready")))))
+            (errorWords (if (== @entity.errorText "") "" (str/concat " Last error: " @entity.errorText ".")))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat "Vocabulary size " @config.vocab ". Epoch " @entity.step ". Training loss " (math/round @entity.trainLoss 4) ", test loss " (math/round @entity.testLoss 4) ". Learning rate " (math/round (/ @config.learningRateScaled 1000000) 4) ". Run state: " @runWords "." @errorWords) }))
     }
 
     state running {
@@ -166,15 +178,24 @@ orbital NeuralNextTokenOrbital {
             })
           )
         )
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       GPU_ERROR -> idle
         (set @entity.busy false)
         (set @entity.opening false)
         (set @entity.errorText (str/concat ?error " (" ?kind ")"))
         (emit NEXT_TOKEN_ERROR { modelId: @config.modelId, error: ?error, kind: ?kind })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
     }
 
     emits {
+      TRAIN_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this model currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       NEXT_TOKEN_READY -> external {
         modelId : string!
         vocab : int!
@@ -228,6 +249,10 @@ orbital NeuralNextTokenOrbital {
     }
 
     config {
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after a change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
       modelId : string = ""
       vocab : int = 4
       seed : int = 13

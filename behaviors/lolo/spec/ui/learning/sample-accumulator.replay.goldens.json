@@ -628,6 +628,195 @@
           }
         }
       ]
+    },
+    {
+      "id": "context: a one-faced die, before and after a draw",
+      "config": {
+        "sourceKind": "dice",
+        "faces": 1,
+        "batchSize": 3,
+        "contextSource": "lesson"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "lesson",
+                  "text": "Sample Accumulator. Source: fair die, faces 1. Samples drawn: 0. Batch size: 3."
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SAMPLES_DRAWN",
+                "payload": {
+                  "count": 3,
+                  "mean": 1
+                }
+              },
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "lesson",
+                  "text": "Sample Accumulator. Source: fair die, faces 1. Samples drawn: 3. Running mean: 1. Observed shares: face 1 1; expected each 1. Batch size: 3."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context: a normal source with spread 0 states mean and standard deviation",
+      "config": {
+        "sourceKind": "normal",
+        "mean": 2,
+        "spread": 0,
+        "batchSize": 5,
+        "contextSource": "lesson"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": []
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SAMPLES_DRAWN",
+                "payload": {
+                  "count": 5,
+                  "mean": 2
+                }
+              },
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "lesson",
+                  "text": "Sample Accumulator. Source: normal with mean 2 and spread 0. Samples drawn: 5. Running mean: 2. standard deviation: 0. Batch size: 5."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context: a one-category softmax names its label and share",
+      "config": {
+        "sourceKind": "softmax",
+        "logits": [
+          0
+        ],
+        "categoryLabels": [
+          "cat"
+        ],
+        "batchSize": 4,
+        "contextSource": "lesson"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": []
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SAMPLES_DRAWN",
+                "payload": {
+                  "count": 4,
+                  "mean": 0.5
+                }
+              },
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "lesson",
+                  "text": "Sample Accumulator. Source: softmax over cat, Temperature 1. Samples drawn: 4. Observed shares: cat 1. Batch size: 4."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context control: empty contextSource says nothing",
+      "config": {
+        "sourceKind": "dice",
+        "faces": 1,
+        "batchSize": 3,
+        "contextSource": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [],
+            "neverEmits": [
+              "ASSISTANT_CONTEXT_PART"
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "SAMPLES_DRAWN",
+                "payload": {
+                  "count": 3,
+                  "mean": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "ASSISTANT_CONTEXT_PART"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

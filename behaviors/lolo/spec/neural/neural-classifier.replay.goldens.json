@@ -1,0 +1,120 @@
+{
+ "atom": "neural/atoms/std-neural-classifier.lolo",
+ "trait": "NeuralClassifierSim",
+ "cases": [
+  {
+   "id": "context: with contextSource the model says what it shows, in words",
+   "config": {
+    "hidden": 4,
+    "classes": 3,
+    "contextSource": "lesson"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s"
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Layers: 2 inputs, 4 tanh hidden units, 3 softmax outputs. Epoch 0. Training loss 0, test loss 0. Training accuracy not measured yet, test accuracy not measured yet. Learning rate 0.5. Run state: opening the GPU."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true,
+      "busy": true,
+      "step": 120,
+      "trainLoss": 0.123456,
+      "testLoss": 0.234567,
+      "trainCorrect": 7,
+      "trainCount": 9,
+      "testCorrect": 3,
+      "testCount": 4
+     },
+     "event": "GPU_ERROR",
+     "payload": {
+      "error": "device lost",
+      "kind": "lost"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT_PART",
+        "payload": {
+         "source": "lesson",
+         "text": "Layers: 2 inputs, 4 tanh hidden units, 3 softmax outputs. Epoch 120. Training loss 0.1235, test loss 0.2346. Training accuracy 0.7778 (7 of 9 correct), test accuracy 0.75 (3 of 4 correct). Learning rate 0.5. Run state: ready. Last error: device lost (lost)."
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "context control: empty contextSource says nothing",
+   "config": {
+    "hidden": 4,
+    "classes": 3,
+    "contextSource": ""
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s"
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "entity": {
+      "id": "s",
+      "opened": true,
+      "hasData": true,
+      "busy": true,
+      "step": 120,
+      "trainLoss": 0.123456,
+      "testLoss": 0.234567,
+      "trainCorrect": 7,
+      "trainCount": 9,
+      "testCorrect": 3,
+      "testCount": 4
+     },
+     "event": "GPU_ERROR",
+     "payload": {
+      "error": "device lost",
+      "kind": "lost"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "ASSISTANT_CONTEXT_PART"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

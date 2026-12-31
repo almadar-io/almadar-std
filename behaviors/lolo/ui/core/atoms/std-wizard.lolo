@@ -62,11 +62,13 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       INIT -> finished when (and (not @config.awaitPosition) (== (array/len @config.steps) 0))
         (set @entity.done true)
         (when @config.showCompleted (render-ui @config.slot @config.completedContent))
         (when (not @config.showCompleted) (render-ui @config.slot null))
         (emit WIZARD_EMPTY { })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       INIT -> loading
         (render-ui @config.slot @config.loadingContent)
       WIZARD_POSITION -> stepping when (and (> (array/len @config.steps) 0) (not ?finished))
@@ -81,12 +83,14 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_POSITION -> finished
         (set @entity.answers (default ?answers {}))
         (set @entity.done true)
         (when @config.showCompleted (render-ui @config.slot @config.completedContent))
         (when (not @config.showCompleted) (render-ui @config.slot null))
         (when (== (array/len @config.steps) 0) (emit WIZARD_EMPTY { }))
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_SLOT_ANSWER -> loading
       WIZARD_SLOT_READY -> loading
       WIZARD_RESTART -> loading
@@ -97,6 +101,7 @@ orbital WizardOrbital {
 
     state stepping {
       INIT -> stepping
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_TOGGLE -> stepping when (== (object/get @entity.step kind) "multi")
         (set @entity.prevIndex @entity.stepIndex)
         (set @entity.prevAnswers @entity.answers)
@@ -139,6 +144,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: false, didAnswer: @entity.didAnswer, answeredStep: @entity.answeredStep, answeredValue: @entity.answeredValue })
         (when @entity.didAnswer (emit WIZARD_ANSWERED { stepId: @entity.answeredStep, value: @entity.answeredValue, answers: @entity.answers }))
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_ADVANCE -> finished when (or (!= (if (and (== (object/get @entity.step kind) "text") (default ?useDraft false)) @entity.draft (default ?value "")) "") (== (object/get @entity.step kind) "info") (== (object/get @entity.step kind) "form") (object/get @entity.step optional false))
         (set @entity.prevIndex @entity.stepIndex)
         (set @entity.prevAnswers @entity.answers)
@@ -152,6 +158,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: true, didAnswer: @entity.didAnswer, answeredStep: @entity.answeredStep, answeredValue: @entity.answeredValue })
         (when @entity.didAnswer (emit WIZARD_ANSWERED { stepId: @entity.answeredStep, value: @entity.answeredValue, answers: @entity.answers }))
         (emit WIZARD_DONE { answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_ADVANCE -> stepping
         (set @entity.problem @config.requiredText)
         (render-ui @config.slot @config.stepContent)
@@ -178,6 +185,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: false, didAnswer: true, answeredStep: @entity.answeredStep, answeredValue: @entity.answeredValue })
         (emit WIZARD_ANSWERED { stepId: @entity.answeredStep, value: @entity.answeredValue, answers: @entity.answers })
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_SLOT_ANSWER -> finished when (and (== ?stepId @entity.stepId) (== (object/get @entity.step kind) "slot"))
         (set @entity.prevIndex @entity.stepIndex)
         (set @entity.prevAnswers @entity.answers)
@@ -191,6 +199,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: true, didAnswer: true, answeredStep: @entity.answeredStep, answeredValue: @entity.answeredValue })
         (emit WIZARD_ANSWERED { stepId: @entity.answeredStep, value: @entity.answeredValue, answers: @entity.answers })
         (emit WIZARD_DONE { answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_SLOT_ANSWER -> stepping
       WIZARD_BACK_PRESS -> stepping when (> @entity.stepIndex 0)
         (set @entity.prevIndex @entity.stepIndex)
@@ -207,6 +216,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: false, didAnswer: false, answeredStep: "", answeredValue: "" })
         (emit WIZARD_BACK { stepId: @entity.stepId })
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_BACK_PRESS -> stepping
       WIZARD_RESTART -> stepping when (> (array/len @config.steps) 0)
         (set @entity.prevIndex @entity.stepIndex)
@@ -223,11 +233,13 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: false, didAnswer: false, answeredStep: "", answeredValue: "" })
         (emit WIZARD_RESTARTED { stepId: @entity.stepId })
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_RESTART -> stepping
       WIZARD_CANCEL -> finished
         (set @entity.cancelReason (default ?reason ""))
         (render-ui @config.slot @config.cancelledContent)
         (emit WIZARD_CANCELLED { reason: @entity.cancelReason })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_OPTIONS -> stepping
         (set @entity.overrides (array/append (array/filter @entity.overrides (fn o (!= @o.stepId ?stepId))) { stepId: ?stepId, options: ?options }))
         (when (== ?stepId @entity.stepId)
@@ -246,12 +258,14 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_POSITION -> finished
         (set @entity.answers (default ?answers {}))
         (set @entity.done true)
         (when @config.showCompleted (render-ui @config.slot @config.completedContent))
         (when (not @config.showCompleted) (render-ui @config.slot null))
         (when (== (array/len @config.steps) 0) (emit WIZARD_EMPTY { }))
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_REJECT -> stepping
         (set @entity.answers @entity.prevAnswers)
         (set @entity.stepIndex @entity.prevIndex)
@@ -264,10 +278,20 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
+
+      WIZARD_CONTEXT -> stepping when (!= @config.contextSource "")
+        (let (
+            (shownTitles (array/map (array/range (array/len @config.steps)) (fn k (if (> (array/len @config.stepLabels) @k) (default (array/nth @config.stepLabels @k) "") (object/get (default (array/nth @config.steps @k) @config.emptyStep) title "")))))
+            (shownText (if (> (array/len @config.stepDescriptions) @entity.stepIndex) (default (array/nth @config.stepDescriptions @entity.stepIndex) "") (object/get @entity.step description "")))
+            (orderWords (str/concat "Steps in order: " (str/join @shownTitles ", ") "."))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat @config.title ". Step " (+ @entity.stepIndex 1) " of " (array/len @config.steps) ": " (default (array/nth @shownTitles @entity.stepIndex) "") "." (if (== @shownText "") "" (str/concat " " @shownText)) "\n" @orderWords) }))
     }
 
     state finished {
       INIT -> finished
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_RESTART -> stepping when (> (array/len @config.steps) 0)
         (set @entity.prevIndex @entity.stepIndex)
         (set @entity.prevAnswers @entity.answers)
@@ -285,6 +309,7 @@ orbital WizardOrbital {
         (emit WIZARD_COMMIT { stepId: @entity.stepId, answers: @entity.answers, done: false, didAnswer: false, answeredStep: "", answeredValue: "" })
         (emit WIZARD_RESTARTED { stepId: @entity.stepId })
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_RESTART -> finished
       WIZARD_OPTIONS -> finished
         (set @entity.overrides (array/append (array/filter @entity.overrides (fn o (!= @o.stepId ?stepId))) { stepId: ?stepId, options: ?options }))
@@ -302,12 +327,14 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_POSITION -> finished
         (set @entity.answers (default ?answers {}))
         (set @entity.done true)
         (when @config.showCompleted (render-ui @config.slot @config.completedContent))
         (when (not @config.showCompleted) (render-ui @config.slot null))
         (when (== (array/len @config.steps) 0) (emit WIZARD_EMPTY { }))
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
       WIZARD_REJECT -> stepping
         (set @entity.answers @entity.prevAnswers)
         (set @entity.stepIndex @entity.prevIndex)
@@ -320,9 +347,25 @@ orbital WizardOrbital {
         (set @entity.slotReady true)
         (render-ui @config.slot @config.stepContent)
         (emit WIZARD_STEP { stepId: @entity.stepId, answers: @entity.answers })
+        (when (!= @config.contextSource "") (emit WIZARD_CONTEXT { }))
+
+      WIZARD_CONTEXT -> finished when (!= @config.contextSource "")
+        (let (
+            (shownTitles (array/map (array/range (array/len @config.steps)) (fn k (if (> (array/len @config.stepLabels) @k) (default (array/nth @config.stepLabels @k) "") (object/get (default (array/nth @config.steps @k) @config.emptyStep) title "")))))
+            (shownText (if (> (array/len @config.stepDescriptions) @entity.stepIndex) (default (array/nth @config.stepDescriptions @entity.stepIndex) "") (object/get @entity.step description "")))
+            (orderWords (str/concat "Steps in order: " (str/join @shownTitles ", ") "."))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat @config.title ". " (if @entity.done (str/concat @config.completedTitle ": " @config.completedText) (str/concat @config.cancelledTitle ": " @config.cancelledText)) "\n" @orderWords) }))
     }
 
     emits {
+      WIZARD_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this instrument currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       WIZARD_STEP -> external { stepId : string!, answers : Map string string! }
         @description "A step is shown; answer a slot step with WIZARD_SLOT_ANSWER, or supply options with WIZARD_OPTIONS."
         @tier "domain"
@@ -386,7 +429,7 @@ orbital WizardOrbital {
         @description "Supply or replace the options of a choice or multi step at run time."
         @synonyms "set the choices, offer these options"
       WIZARD_RESTART -> input { }
-        @description "Start over at the first step; the answers are kept."
+        @description "Start over at the first step; the answers already given are kept. Use it when the learner wants to go through the steps again."
         @synonyms "start again, redo"
       WIZARD_POSITION -> input {
         stepId : string @description "The step to show; an id not in the steps shows the first"
@@ -665,6 +708,10 @@ orbital WizardOrbital {
       }
         @label "Step body"
         @tier "internal"
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
     }
   }
 

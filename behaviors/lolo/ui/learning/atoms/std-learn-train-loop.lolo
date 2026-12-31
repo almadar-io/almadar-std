@@ -155,6 +155,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (render-ui main null)
@@ -229,6 +230,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (== ?mode @config.matchMode))
         (let (
@@ -300,6 +302,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (render-ui main null)
@@ -382,6 +385,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       LEARN_RESET -> idle when (== @entity.active true)
         (let (
@@ -453,6 +457,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       SET_LEARNING_RATE -> idle when (== @entity.active true)
         (set @entity.learningRate (math/clamp ?value @config.lrMin @config.lrMax))
@@ -489,6 +494,7 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+        (when (!= @config.contextSource "") (emit TRAIN_CONTEXT { }))
 
       LEARN_UPDATED -> idle when (== @entity.active true)
         (render-ui main {
@@ -524,6 +530,14 @@ orbital LearnTrainLoopOrbital {
               ] }
           ]
         })
+
+      TRAIN_CONTEXT -> idle when (!= @config.contextSource "")
+        (let (
+            (weightWords (str/join (array/map @entity.weights (fn w (str/concat "" (math/round @w 4)))) ", "))
+            (modelWords (if (== @config.modelKind "polynomial") (str/concat "polynomial of degree " (- (array/len @entity.weights) 1)) @config.modelKind))
+            (runWords (if (== @entity.status "done") "out of steps" @entity.status))
+          )
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat @config.title ". Model: " @modelWords ". " @config.epochLabel " " @entity.epoch " " @config.ofWord " " @config.maxEpochs ". " @config.trainLossLabel " " (math/round @entity.trainLoss 4) ", " @config.valLossLabel " " (math/round @entity.valLoss 4) ". Weights (bias first): " @weightWords ". Learning rate " (math/round @entity.learningRate 4) ". Run state: " @runWords ".") }))
     }
 
     listens {
@@ -541,19 +555,14 @@ orbital LearnTrainLoopOrbital {
       }
         @description "Runtime content feed, honoured only when rosterSource is event — mode names the instrument it is for (the matchMode it carries, blank when standalone) and points is the dataset, each point carrying its own split; a matching instrument re-initialises from it."
         @tier "domain"
-      SET_LEARNING_RATE {
-        value : number!
-      }
-        @description "Learner moved the learning-rate slider — value is the new rate (clamped to the slider range); training continues from the current weights with it."
+      SET_LEARNING_RATE -> input { value : number! }
+        @description "Move the learning-rate slider: how big a correction the model makes on each training step. value is the new rate, kept between lrMin and lrMax (0 to 1 by default; the starting rate is 0.1). Small values learn slowly, too large values make the loss grow. Training continues from the current weights."
         @tier "domain"
-      LEARN_STEP {
-        steps : int
-      }
-        @description "One epoch of the transport clock or Step button (from the composed std-learn-transport trait); runs one full-batch gradient-descent update on the training set and re-scores both sets."
+      LEARN_STEP -> input { steps : int? }
+        @description "Run one training epoch: one gradient-descent update on the training points, then re-score training and validation loss. steps is the clock's step counter and can be left out. The page's Step button and Play normally send this, so prefer STEP; calling it directly trains without moving the step counter."
         @tier "domain"
-      LEARN_RESET {
-      }
-        @description "Transport Reset broadcast (from the composed std-learn-transport trait); reloads the dataset, restores the initial weights and learning rate, and clears both loss histories."
+      LEARN_RESET -> input { }
+        @description "Restart training: reload the data, restore the starting weights and learning rate, and clear both loss curves. The Reset button normally causes this, so prefer RESET, which also rewinds the step counter."
         @tier "domain"
       LEARN_UPDATED {
         running : boolean
@@ -564,6 +573,13 @@ orbital LearnTrainLoopOrbital {
     }
 
     emits {
+      TRAIN_CONTEXT -> internal { }
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "What this instrument currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
       TRAIN_EPOCH -> external {
         epoch : number
         trainLoss : number
@@ -841,6 +857,10 @@ orbital LearnTrainLoopOrbital {
         @label "Done Narration"
         @description "Narration when maxEpochs ran out."
         @tier "presentation"
+      contextSource : string = ""
+        @label "Context source"
+        @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
+        @tier "domain"
     }
   }
 

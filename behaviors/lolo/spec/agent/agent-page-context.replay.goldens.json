@@ -1,0 +1,30 @@
+{
+ "atom": "agent/atoms/std-agent-page-context.lolo",
+ "trait": "AgentPageContext",
+ "cases": [
+  {
+   "id": "parts from two sources are listed in the declared order, a new text replaces, the same text is silent, CLEAR_PARTS returns to the intro",
+   "config": { "label": "/lesson", "intro": "A lesson page.", "order": ["weights", "chart"] },
+   "entity": { "id": "s", "parts": [] },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "chart", "text": "The loss is 4." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nchart: The loss is 4.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "weights", "text": "The weight is 2." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nweights: The weight is 2.\nchart: The loss is 4.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "chart", "text": "The loss is 1." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nweights: The weight is 2.\nchart: The loss is 1.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "chart", "text": "The loss is 1." }, "expect": { "fired": false } },
+    { "from": "idle", "event": "CLEAR_PARTS", "payload": {}, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "chart", "text": "The loss is 1." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nchart: The loss is 1.", "label": "/lesson" } } ] } }
+   ]
+  },
+  {
+   "id": "sources not in order come last in arrival order; without headings only the texts are joined",
+   "config": { "label": "/lesson", "intro": "A lesson page.", "order": ["weights"], "heading": false },
+   "entity": { "id": "s", "parts": [] },
+   "steps": [
+    { "from": "idle", "event": "PART", "payload": { "source": "zeta", "text": "Z." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nZ.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "alpha", "text": "A." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nZ.\nA.", "label": "/lesson" } } ] } },
+    { "from": "idle", "event": "PART", "payload": { "source": "weights", "text": "W." }, "expect": { "fired": true, "emits": [ { "event": "ASSISTANT_PAGE_CONTEXT", "payload": { "context": "A lesson page.\n\nW.\nZ.\nA.", "label": "/lesson" } } ] } }
+   ]
+  }
+ ]
+}
