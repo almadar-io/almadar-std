@@ -144,7 +144,7 @@ orbital RetargetOrbital {
         @tier "domain"
       drift : [RtDrift] = []
         @label "Drift"
-        @description "Per entry, the hips of the listed output clips, layers included, move further by offset (x, y, z of the target skeleton, as a share of its hips height at rest), none at the start of the clip and all of it at its end: a fall that ends centred over the spot it began. Empty changes nothing."
+        @description "Per entry, the hips of the listed output clips, layers included, move further by offset (x, y, z of the target skeleton, as a share of its hips height at rest), none at the start of the clip and all of it at its end, most of it early (2t - t*t of the time t): a fall that ends centred over the spot it began. Empty changes nothing."
         @tier "domain"
       hipsBone : string = "DEF-hips"
         @label "Hips bone"
@@ -285,7 +285,7 @@ orbital RetargetOrbital {
           { name: @a.name, channels: (array/map @a.channels (fn ch (if (or (!= @ch.path "translation") (!= @ch.node @entity.hipsDst)) @ch
             (let ((end : number (default (array/last @ch.times) 0)) (high : number (default (array/nth @entity.heights 1) 1)) (off : [number] (default (object/get (default @d { clips: [], offset: [] }) "offset") [])))
               { node: @ch.node, path: @ch.path, times: @ch.times, values: (array/flatten (array/map (array/range 0 (array/len @ch.times)) (fn k (let ((f : number (if (> @end 0) (default (/ (default (array/nth @ch.times @k) 0) @end) 0) 1)))
-                (array/map (array/range 0 3) (fn i (+ (default (array/nth @ch.values (+ (* 3 @k) @i)) 0) (* @f @high (default (array/nth @off @i) 0))))))))) })))) }))))))
+                (array/map (array/range 0 3) (fn i (+ (default (array/nth @ch.values (+ (* 3 @k) @i)) 0) (* (- (* 2 @f) (* @f @f)) @high (default (array/nth @off @i) 0))))))))) })))) }))))))
         (emit RETARGET_DONE { tag: @entity.tag, animations: @entity.out, bones: (array/len @entity.bones), channels: (array/sum (array/map @entity.out (fn a (array/len @a.channels)))), keys: (array/len @entity.products), layers: (if (> (array/len @config.layers) 0) (array/map @config.layers (fn l (let ((ba : RetargetAnim (default (array/find @entity.out (fn a (= @a.name @l.base))) { name: "", channels: [] })) (oa : RetargetAnim (default (array/find @entity.out (fn a (= @a.name @l.over))) { name: "", channels: [] }))) (let ((dB : number (array/reduce @ba.channels 0 (fn m ch (math/max @m (default (array/last @ch.times) 0))))) (dO0 : number (array/reduce @oa.channels 0 (fn m ch (math/max @m (default (array/last @ch.times) 0)))))) (let ((fl : number (math/floor (default (/ @dO0 @dB) 1)))) (let ((nm : number (math/max 1 (if (<= (* (default (/ @dO0 @dB) 1) (default (/ @dO0 @dB) 1)) (* @fl (+ @fl 1))) @fl (+ @fl 1))))) (let ((fac : number (if (and (= (default @l.fit "none") "base-multiple") (> @dB 0) (> @dO0 0)) (default (/ (* @nm @dB) @dO0) 1) 1))) (let ((dO : number (* @dO0 @fac))) { name: @l.name, over: (if (= (default @l.length "base") "base") (if (< @dO @dB) "looped" (if (> @dO @dB) "trimmed" "full")) (if (< @dO (if (= (default @l.length "base") "over") @dO (math/max @dO @dB))) "looped" "full")), base: (if (< @dB (if (= (default @l.length "base") "over") @dO (if (= (default @l.length "base") "max") (math/max @dO @dB) @dB))) "looped" "full") }))))) ))) null) })
     }
 
