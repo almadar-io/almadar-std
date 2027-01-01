@@ -7,7 +7,7 @@ type StrikeRule = { id : string!, fact : StrikeFact!, percent : number!, mine : 
 type StrikeFighter = { id : string!, team : string!, x : number!, y : number!, count : number!, power : number!, reach : number!, tags : [string]!, health : number!, maxHealth : number!, level : number!, facing : StrikeSpot }
 type StrikeCell = { x : number!, y : number!, height : number!, tags : [string]! }
 type StrikeSpot = { x : number!, y : number! }
-type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, theirs : [string], targetAt : StrikeSpot, times : number }
+type StrikeAsk = { attackerId : string!, targetId : string!, x : number!, y : number!, walked : boolean, mine : [string], theirs : [string], targetAt : StrikeSpot, times : number }
 type StrikeLine = { id : string!, percent : number! }
 type StrikeCount = { attackerId : string!, targetId : string!, x : number!, y : number!, base : number!, percent : number!, amount : number!, least : number!, most : number!, crit : boolean!, lines : [StrikeLine]! }
 
@@ -47,6 +47,7 @@ orbital StrikeRulesOrbital {
                       (at (array/filter ?ground (fn g (and (= @g.x @foe.x) (= @g.y @foe.y)))))
                       (gap (grid/manhattan-distance { x: @q.x, y: @q.y } { x: @foe.x, y: @foe.y }))
                       (others (array/filter @living (fn f (and (!= @f.id @me.id) (!= @f.id @foe.id)))))
+                      (myTags (default @q.mine @me.tags))
                       (foeTags (default @q.theirs @foe.tags))
                       (facing : StrikeSpot (default @foe.facing { x: 0, y: 0 }))
                       (dx (- @q.x @foe.x))
@@ -56,7 +57,7 @@ orbital StrikeRulesOrbital {
                         (tall (> (math/abs @dy) (math/abs @dx))))
                   (let ((rise (- (array/sum (array/map @from (fn g @g.height))) (array/sum (array/map @at (fn g @g.height))))))
                     (let ((lines : [StrikeLine] (array/map (array/filter @entity.rules (fn r (and
-                          (or (= (default @r.mine "") "") (array/includes @me.tags (default @r.mine "")))
+                          (or (= (default @r.mine "") "") (array/includes @myTags (default @r.mine "")))
                           (or (= (default @r.theirs "") "") (array/includes @foeTags (default @r.theirs "")))
                           (or (= (default @r.ground "") "") (array/some @from (fn g (array/includes @g.tags (default @r.ground "")))))
                           (or (= (default @r.under "") "") (array/some @at (fn g (array/includes @g.tags (default @r.under "")))))

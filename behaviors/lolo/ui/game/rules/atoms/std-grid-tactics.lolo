@@ -20,6 +20,7 @@ type TacticsSoak = { unitId : string!, lane : string!, soak : number!, landed : 
 orbital GridTacticsOrbital {
   type Unit = {
     id : string!
+    name : string
     position : { x : number!  y : number! }!
     x : number
     y : number
@@ -275,7 +276,7 @@ orbital GridTacticsOrbital {
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId) (if (= ?goal null) (object/merge (object/omit @u ["goal"]) { prey: ?preyId, halt: ?halt }) (object/merge @u { prey: ?preyId, halt: ?halt, goal: ?goal })) @u))))
 
       SPAWN -> active when @config.running
-        (set @entity.units (if (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0)) (array/append @entity.units (if (= (default ?barrier false) true) (object/merge { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType } { barrier: true, barrierRounds: (default ?rounds 0) }) { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType })) @entity.units))
+        (set @entity.units (if (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0)) (array/append @entity.units (if (= (default ?barrier false) true) (object/merge { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType } { barrier: true, barrierRounds: (default ?rounds 0) }) (object/merge { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType } (if (= ?count null) {} { count: ?count }) (if (= ?unitHp null) {} { unitHp: ?unitHp }) (if (= ?damage null) {} { damage: ?damage }) (if (= ?speed null) {} { speed: ?speed }) (if (= ?rng null) {} { rng: ?rng }) (if (= ?name null) {} { name: ?name })))) @entity.units))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       HEAL -> active when @config.running
@@ -741,8 +742,8 @@ orbital GridTacticsOrbital {
         @description "Takes back the last player move if no unit changed since (undo knob)."
       UNDO_LOCK { }
         @description "Forfeits the pending undo, for example when something was revealed."
-      SPAWN { id : string, x : number!, y : number!, team : string, health : number!, maxHealth : number, unitType : string, barrier : boolean, rounds : number }
-        @description "Puts a new unit on a free cell. barrier makes it an obstacle that never takes a turn; rounds above 0 then removes it on that ROUND_ENDED."
+      SPAWN { id : string, x : number!, y : number!, team : string, health : number!, maxHealth : number, unitType : string, barrier : boolean, rounds : number, count : number, unitHp : number, damage : number, speed : number, rng : number, name : string }
+        @description "Puts a new unit on a free cell. count, unitHp, damage, speed, rng and name go onto the unit when given. barrier makes it an obstacle that never takes a turn; rounds above 0 then removes it on that ROUND_ENDED."
       HEAL { team : string, amount : number! }
         @description "Heals every living unit of the team by amount, capped at maxHealth; a unit with no maxHealth declared has no cap."
       WAIT { unitId : string }

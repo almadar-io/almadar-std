@@ -73,7 +73,7 @@ orbital GridPoseOrbital {
         (let ((there : instant (array/reduce (array/filter @entity.walks (fn w (= @w.id @payload.unitId))) (time/now) (fn at w @w.until))))
           (do
             (set @entity.due (array/concat @entity.due [{ id: @payload.unitId, does: "attack", until: @there, targetX: (default @payload.targetX (default (object/get @entity.xs (default @payload.targetId @payload.unitId) null) (default (object/get @entity.xs @payload.unitId null) 0))), targetY: (default @payload.targetY (default (object/get @entity.ys (default @payload.targetId @payload.unitId) null) (default (object/get @entity.ys @payload.unitId null) 0))) }]))
-            (set @entity.impactAt (time/add @there @config.impactMs "ms"))))
+            (set @entity.impactAt (time/add @there (default @payload.impactMs @config.impactMs) "ms"))))
 
       UNIT_ATTACKED -> active when (not (array/includes @entity.over @payload.unitId))
         (let ((was (default (object/get @entity.poses @payload.unitId null) { state: @config.idle, face: @config.face })))
@@ -83,7 +83,7 @@ orbital GridPoseOrbital {
               (do (when (or (!= @tx @x) (!= @ty @y)) (set @entity.heads (object/merge @entity.heads (object/fromEntries [[@payload.unitId, { x: (- @tx @x), y: (- @ty @y) }]]))))
               (set @entity.poses (object/merge @entity.poses (object/fromEntries [[@payload.unitId, { state: @config.attack, face: (if (> @tx @x) 1 (if (< @tx @x) -1 @was.face)) }]]))))))))
         (set @entity.timed (array/concat (array/filter @entity.timed (fn t (!= @t.id @payload.unitId))) [{ id: @payload.unitId, until: (time/add (time/now) @config.attackMs "ms") }]))
-        (set @entity.impactAt (time/add (time/now) @config.impactMs "ms"))
+        (set @entity.impactAt (time/add (time/now) (default @payload.impactMs @config.impactMs) "ms"))
         (emit POSES_CHANGED { poses: @entity.poses, heads: @entity.heads })
 
       UNIT_HIT -> active when (and (not (array/includes @entity.over @payload.unitId)) (and (!= @entity.impactAt null) (> (time/diff (default @entity.impactAt (time/now)) (time/now) "ms") 0)))
@@ -162,7 +162,7 @@ orbital GridPoseOrbital {
         @description "The units on the board: new ids start idle, ids that left are forgotten."
       UNIT_MOVED { unitId : string!, from : { x : number!, y : number! }!, to : { x : number!, y : number! }! }
         @description "A unit moved; it faces the way it went."
-      UNIT_ATTACKED { unitId : string!, targetId : string, targetX : number, targetY : number }
+      UNIT_ATTACKED { unitId : string!, targetId : string, targetX : number, targetY : number, impactMs : number }
         @description "A unit attacked; with targetId, or targetX and targetY, it faces the target."
       UNIT_HIT { unitId : string! }
         @description "A unit was hurt."

@@ -2697,6 +2697,71 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-blow-with-its-own-contact-time-lands-then",
+      "config": {
+        "walkMs": 600,
+        "impactMs": 300,
+        "attackMs": 800,
+        "hitMs": 400
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_ATTACKED",
+          "payload": {
+            "unitId": "a",
+            "targetX": 4,
+            "impactMs": 120
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active"
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNIT_HIT",
+          "payload": {
+            "unitId": "b"
+          },
+          "now": 1800000000000,
+          "expect": {
+            "state": "active",
+            "neverEmits": [
+              "POSES_CHANGED"
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "tick": "poseDue",
+          "now": 1800000000120,
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "poses": {
+                "a": {
+                  "state": "attack",
+                  "face": 1
+                },
+                "b": {
+                  "state": "hit",
+                  "face": 1
+                }
+              },
+              "due": []
+            },
+            "emits": [
+              {
+                "event": "POSES_CHANGED"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
