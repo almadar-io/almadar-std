@@ -245,7 +245,7 @@ orbital RasmBoardOrbital {
           (let ((vx (if (!= @entity.cells null) (- (/ @config.width 2) (* @zz @held.x)) (if @free ?x (- (/ @config.width 2) (* @zz (let ((lo : number (+ @b.minX (/ @entity.window.x (* 2 @zz)))) (hi : number (- @b.maxX (/ @entity.window.x (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minX @b.maxX) 2) (math/clamp (/ (- (/ @config.width 2) ?x) @zz) @lo @hi)))))))) (vy (if (!= @entity.cells null) (- (/ @config.height 2) (* @zz @held.y)) (if @free ?y (- (/ @config.height 2) (* @zz (let ((lo : number (+ @b.minY (/ @entity.window.y (* 2 @zz)))) (hi : number (- @b.maxY (/ @entity.window.y (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minY @b.maxY) 2) (math/clamp (/ (- (/ @config.height 2) ?y) @zz) @lo @hi)))))))))
             (do
               (set @entity.view { x: @vx, y: @vy })
-              (emit RASM_BOARD_VIEWED { id: @config.id, x: @vx, y: @vy, zoom: (default ?zoom 1) })))))
+              (emit RASM_BOARD_VIEWED { id: @config.id, x: @vx, y: @vy, zoom: (default ?zoom 1), hand: (= ?hand true) })))))
         (when (and @config.tagFixed (!= @entity.viewZoom (default ?zoom 1)))
           (do
             (set @entity.paints (+ @entity.paints 1))
@@ -341,7 +341,7 @@ orbital RasmBoardOrbital {
         (set @entity.followHold true)
         (set @entity.viewVel { x: 0, y: 0 })
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
-          (emit BOARD_VIEW_MOVE { x: (+ @entity.panFrom.x (/ (- ?x @entity.press.x) (math/max 0.0001 @ux))), y: (- @entity.panFrom.y (/ (- ?y @entity.press.y) (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
+          (emit BOARD_VIEW_MOVE { hand: true, x: (+ @entity.panFrom.x (/ (- ?x @entity.press.x) (math/max 0.0001 @ux))), y: (- @entity.panFrom.y (/ (- ?y @entity.press.y) (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
       RASM_POINTER -> ready when (and @config.dragPan (= ?kind "leave") (= ?id (str/concat @config.id ":hit")))
         (set @entity.pressing false)
         (set @entity.dragged false)
@@ -358,17 +358,17 @@ orbital RasmBoardOrbital {
       RASM_BOARD_PINCH -> ready when (and @config.pinchZoom @config.camera (= ?id (str/concat @config.id ":hit")) (= ?phase "move") @entity.pinching)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
           (let ((z0 : number (math/max 0.0001 @entity.pinchZoom)) (z1 : number (math/clamp (* (math/max 0.0001 @entity.pinchZoom) ?scale) @config.zoomMin @config.zoomMax)) (u0 : number (/ (- @entity.pinchAt.x @bx) (math/max 0.0001 @ux))) (v0 : number (/ (- @bh (- @entity.pinchAt.y @by)) (math/max 0.0001 @uy))) (u : number (/ (- ?centerX @bx) (math/max 0.0001 @ux))) (v : number (/ (- @bh (- ?centerY @by)) (math/max 0.0001 @uy))))
-            (emit BOARD_VIEW_MOVE { x: (- @u (* (/ @z1 @z0) (- @u0 @entity.pinchView.x))), y: (- @v (* (/ @z1 @z0) (- @v0 @entity.pinchView.y))), zoom: @z1 })))
+            (emit BOARD_VIEW_MOVE { hand: true, x: (- @u (* (/ @z1 @z0) (- @u0 @entity.pinchView.x))), y: (- @v (* (/ @z1 @z0) (- @v0 @entity.pinchView.y))), zoom: @z1 })))
       RASM_BOARD_PINCH -> ready when (and @config.pinchZoom @config.camera (= ?id (str/concat @config.id ":hit")) (= ?phase "end"))
         (set @entity.pinching false)
       RASM_BOARD_PINCH -> ready
       RASM_WHEEL -> ready when (and (!= @config.wheelZoom "off") @config.camera (= ?target (str/concat @config.id ":hit")) (or (= @config.wheelZoom "always") (default ?zoom false)))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
           (let ((z0 : number (math/max 0.0001 @entity.viewZoom)) (z1 : number (math/clamp (* (math/max 0.0001 @entity.viewZoom) (- 1 (* ?dy @config.wheelSpeed))) @config.zoomMin @config.zoomMax)) (u : number (/ (- ?x @bx) (math/max 0.0001 @ux))) (v : number (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy))))
-            (emit BOARD_VIEW_MOVE { x: (- @u (* (/ @z1 @z0) (- @u @entity.view.x))), y: (- @v (* (/ @z1 @z0) (- @v @entity.view.y))), zoom: @z1 })))
+            (emit BOARD_VIEW_MOVE { hand: true, x: (- @u (* (/ @z1 @z0) (- @u @entity.view.x))), y: (- @v (* (/ @z1 @z0) (- @v @entity.view.y))), zoom: @z1 })))
       RASM_WHEEL -> ready when (and @config.wheelPan @config.camera (= ?target (str/concat @config.id ":hit")) (not (and (!= @config.wheelZoom "off") (or (= @config.wheelZoom "always") (default ?zoom false)))))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
-          (emit BOARD_VIEW_MOVE { x: (- @entity.view.x (/ ?dx (math/max 0.0001 @ux))), y: (+ @entity.view.y (/ ?dy (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
+          (emit BOARD_VIEW_MOVE { hand: true, x: (- @entity.view.x (/ ?dx (math/max 0.0001 @ux))), y: (+ @entity.view.y (/ ?dy (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
       BOARD_SETTLE -> ready when (and (not @entity.settling) (> (array/len (object/keys @config.idleVariants)) 0) (< (time/epoch-ms @now) @entity.nextFidget))
       BOARD_SETTLE -> ready
         (set @entity.nextFidget (if (> (array/len (object/keys @config.idleVariants)) 0) (let ((t : number (time/epoch-ms @now)) (init : number 1000000000000000)) (array/reduce @entity.actors @init (fn m a (let ((iv (object/get @config.idleVariants (default @a.art "") null))) (if (= @iv null) @m (let ((lo : number (default (array/nth @iv.everyMs 0) 0)) (hi : number (math/max @lo (default (array/nth @iv.everyMs 1) @lo))) (cy : number (math/max 1 (+ @hi @iv.holdMs))) (sl : number (math/floor (/ @t @cy))) (g0 : number (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" @sl) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0))) (s0 : number (* @sl @cy))) (math/min @m (if (< @t (+ @s0 @g0)) (+ @s0 @g0) (if (< @t (+ (+ @s0 @g0) @iv.holdMs)) (+ (+ @s0 @g0) @iv.holdMs) (+ (* (+ @sl 1) @cy) (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" (+ @sl 1)) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0)))))))))))) 0))
@@ -450,7 +450,7 @@ orbital RasmBoardOrbital {
         @description "Place the carried child over its spot, in view coordinates."
         @tier "internal"
       BOARD_VIEW_PLACE -> internal { }
-      BOARD_VIEW_MOVE -> internal { x : number!  y : number!  zoom : number! }
+      BOARD_VIEW_MOVE -> internal { x : number!  y : number!  zoom : number!  hand : boolean }
         @description "Move the view to (x, y) at zoom: the one place the view changes, whether RASM_BOARD_VIEW, a wheel, a drag or the follow spring asked."
         @tier "internal"
       BOARD_SETTLE -> internal { }
@@ -462,7 +462,7 @@ orbital RasmBoardOrbital {
       BOARD_FRAME -> internal { }
         @description "Announce the view origin the actors are drawn in, at the view offset and clipped to the board's rect."
         @tier "internal"
-      RASM_BOARD_VIEWED -> external { id : string!  x : number!  y : number!  zoom : number! }
+      RASM_BOARD_VIEWED -> external { id : string!  x : number!  y : number!  zoom : number!  hand : boolean! }
         @description "The view moved to (x, y) at zoom, whether RASM_BOARD_VIEW, a wheel, a drag or the follow spring moved it: a composer listens to cull what it sends to the visible window."
         @tier "domain"
       RASM_BOARD_CELL_POINTED -> external { id : string!  tag : string!  x : number!  y : number! }
