@@ -94,7 +94,7 @@ orbital RasmCellPinOrbital {
               (let ((right (- (+ @o.clip.x @o.clip.width) (+ @w @m)))
                     (low (- (+ @o.clip.y @o.clip.height) (+ @h @mb))))
                 (let ((bx : number (math/max @left (math/min @right (- @ux (/ @w 2)))))
-                      (by : number (math/max @top (math/min @low (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap))))))
+                      (by : number (math/max @top (math/min @low (if (and @config.flipBelow (< (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap)) (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))))) (+ (+ @o.y (* @p.y @o.scale)) (+ (* @config.keepDown @o.scale) @config.gap)) (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap)))))))
                   (let ((figures : [RasmRect] (array/map @entity.keepPts (fn k { x: (- (+ @o.x (* @k.x @o.scale)) (/ @kw 2)), y: (+ @o.y (* (- @k.y @config.keepUp) @o.scale)), w: @kw, h: (* (+ @config.keepUp @config.keepDown) @o.scale) })))
                         (pinned : [RasmRect] (array/map (array/concat @entity.blocks (if (> (let ((b : RasmRect @entity.block)) @b.w) 0) [{ id: @config.avoid, rect: @entity.block }] [])) (fn b @b.rect))))
                     (let ((near : boolean (default (if (= @sh null) null @sh.near) @config.near)))
@@ -105,7 +105,7 @@ orbital RasmCellPinOrbital {
                                 { x: (+ @r.x @r.w @m), y: (- @r.y (+ @h @m)), t: 4 }, { x: (- @r.x (+ @w @m)), y: (- @r.y (+ @h @m)), t: 4 }, { x: @bx, y: (+ @r.y @r.h @m), t: 4 }, { x: (+ @r.x @r.w @m), y: (+ @r.y @r.h @m), t: 4 }, { x: (- @r.x (+ @w @m)), y: (+ @r.y @r.h @m), t: 4 }]))))))
                         (let ((scored : [RasmPinTry] (array/map @tries (fn c (let ((x (math/max @left (math/min @right @c.x))) (y (math/max @top (math/min @low @c.y))))
                                 (let ((covered (array/reduce @stay 0 (fn sum r (+ @sum (* (math/max 0 (- (math/min (+ @x @w) (+ @r.x @r.w)) (math/max @x @r.x))) (math/max 0 (- (math/min (+ @y @h) (+ @r.y @r.h)) (math/max @y @r.y)))))))))
-                                  { x: @x, y: @y, t: (if (> @covered 0) (+ 1000000000 @covered) (if @near (let ((dx : number (- (+ @x (/ @w 2)) @ux)) (dy : number (- (+ @y (/ @h 2)) (- @uy (* (/ @config.keepUp 2) @o.scale))))) (+ (math/sqrt (+ (* @dx @dx) (* @dy @dy))) (* @config.sideCost (if (<= (+ @y @h) (- @uy (* @config.keepUp @o.scale))) (if (< (math/abs @dx) 1) 0 1) (if (< @y @uy) 2 3))))) (+ (* 100000 @c.t) (math/abs (- @x @bx)) (math/abs (- @y @by))))) }))))))
+                                  { x: @x, y: @y, t: (if (> @covered 0) (+ 1000000000 @covered) (if @near (let ((dx : number (- (+ @x (/ @w 2)) @ux)) (dy : number (- (+ @y (/ @h 2)) (- @uy (* (/ @config.keepUp 2) @o.scale))))) (+ (math/sqrt (+ (* @dx @dx) (* @dy @dy))) (* @config.sideCost (if (and @config.flipBelow (< (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap)) (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))))) (if (>= @y @uy) (if (< (math/abs @dx) 1) 0 1) 2) (if (<= (+ @y @h) (- @uy (* @config.keepUp @o.scale))) (if (< (math/abs @dx) 1) 0 1) (if (< @y @uy) 2 3)))))) (+ (* 100000 @c.t) (math/abs (- @x @bx)) (math/abs (- @y @by))))) }))))))
                           (let ((to : RasmPinTry (array/reduce @scored (default (array/first @scored) { x: @bx, y: @by, t: 0 }) (fn a c (if (< @c.t @a.t) @c @a)))))
                             (do
                               (set @entity.n (+ @entity.n 1))
@@ -118,7 +118,7 @@ orbital RasmCellPinOrbital {
               (let ((mb (default (if (= @sh null) null @sh.marginBottom) (default @config.marginBottom @m)))
                     (top (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m)))))
                 (let ((bx : number (math/max (+ @o.clip.x @m) (math/min (- (+ @o.clip.x @o.clip.width) (+ @w @m)) (- (+ @o.x (* @p.x @o.scale)) (/ @w 2)))))
-                      (by : number (math/max (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))) (math/min (- (+ @o.clip.y @o.clip.height) (+ @h @mb)) (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap)))))
+                      (by : number (math/max (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))) (math/min (- (+ @o.clip.y @o.clip.height) (+ @h @mb)) (if (and @config.flipBelow (< (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap)) (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))))) (+ (+ @o.y (* @p.y @o.scale)) (+ (* @config.keepDown @o.scale) @config.gap)) (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap))))))
                       (b : RasmRect @entity.block))
                   (let ((hit (and (> @b.w 0) (> @b.h 0) (< @bx (+ @b.x @b.w)) (> (+ @bx @w) @b.x) (< @by (+ @b.y @b.h)) (> (+ @by @h) @b.y))))
                     (let ((free : [RasmPinPoint] (array/filter [{ x: (+ @b.x @b.w @m), y: @by }, { x: (- @b.x (+ @w @m)), y: @by }, { x: @bx, y: (+ @b.y @b.h @m) }, { x: @bx, y: (- @b.y (+ @h @m)) }]
@@ -232,6 +232,10 @@ orbital RasmCellPinOrbital {
       near : boolean = false
         @label "Nearest free place"
         @description "Take the free place closest to the pinned figure, also keeping that figure clear: above it, then shifted, beside and below at `sideCost` px each."
+        @tier "presentation"
+      flipBelow : boolean = false
+        @label "Flip below"
+        @description "When the child would cross the top edge above its cell, it goes below the figure instead of being pushed down over it."
         @tier "presentation"
       sideCost : number = 40
         @label "Side cost"
