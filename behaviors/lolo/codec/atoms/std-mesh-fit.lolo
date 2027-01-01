@@ -1,0 +1,416 @@
+app std-mesh-fit [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-fit — fits a mesh to soft targets in rounds, stiff first and then looser, keeping its own smoothness, in .lolo with the solve on the GPU through the composed std-gpu-compute. MESH_FIT { tag, points, triangles, marks, lines, surfaces, rounds, limits, sweeps } takes the mesh as points [x, y, z] and triangles (three point numbers after each other). marks pull places to places: a place is points with shares (one point with share 1, or a place inside a triangle), to is where it belongs, weight is per axis. lines pull the mesh to an outline drawn from one side: yaw in degrees turns the view (0 looks from +z, the drawing's across is x; -90 looks from the model's left, across is +z; up is y), line is [across, up, outward across, outward up] per drawn point, points are the points allowed to answer; mode nearest pulls every such point to the closest drawn point that faces its way within reach, mode outermost pulls, for every drawn point, the outermost point of a strip along its outward direction onto it. surfaces pull points along their own normal onto the outermost hit of a second mesh within reach, faces turned away by more than facing left out. Every target names a group; a round names, for every group in use, the factor its weights take, so a round says what counts in it and 0 switches a group off. Each round takes the targets from the shape as it then is and solves (W + stiff L'L) d = W t, where L is every point against the mean of its neighbours, by sweeps steps of conjugate gradients. limits names the most triangles that may have turned over and the largest mean distance the marks of one group may keep; over either the fit fails. Answers MESH_FITTED { tag, points, turned, residual, rounds } or MESH_FIT_FAILED { tag, message }. It knows no body and no creature."
+]
+;; @capabilities "fit a mesh to landmarks and outlines, wrap a base mesh onto drawings, retopology fit, shrinkwrap with smoothness, laplacian deformation"
+
+type FitMark = { at : [number]!, shares : [number]!, to : [number]!, weight : [number]!, group : string! }
+type FitLine = { yaw : number!, line : [[number]]!, points : [number]!, mode : string!, reach : number!, facing : number!, strip : number!, weight : number!, group : string! }
+type FitSurface = { points : [[number]]!, triangles : [number]!, of : [number]!, reach : number!, facing : number!, weight : number!, group : string! }
+type FitRound = { times : number!, stiff : number!, factors : Map string number! }
+type FitLimits = { turned : number!, residual : number!, group : string! }
+type FitPull = { k : string!, p : number!, x : number!, y : number!, z : number!, wx : number!, wy : number!, wz : number! }
+
+orbital MeshFitOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+  uses F32 from "std/behaviors/std-f32"
+
+  entity MeshFitRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] = []
+    rest : [[number]] = []
+    triangles : [number] = []
+    near : [[number]] @description "Per point its neighbours." = []
+    marks : [FitMark] = []
+    lines : [FitLine] = []
+    surfaces : [FitSurface] = []
+    plan : [FitRound] @description "One row per solve." = []
+    limits : FitLimits?
+    sweeps : number = 0
+    round : number = 0
+    fresh : boolean @description "Whether the device has not run yet." = true
+    targets : bytes @description "The encoded targets of the round in hand." = ""
+    left : [number] @description "Per round the mean distance the limit group's marks kept." = []
+    turned : number = 0
+    err : string = ""
+  }
+
+  trait MeshFit -> @rebindable MeshFitRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      MESH_FIT -> fitting
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.rest ?points)
+        (set @entity.triangles ?triangles)
+        (set @entity.marks (default ?marks []))
+        (set @entity.lines (default ?lines []))
+        (set @entity.surfaces (default ?surfaces []))
+        (set @entity.limits ?limits)
+        (set @entity.sweeps ?sweeps)
+        (set @entity.round 0)
+        (set @entity.fresh true)
+        (set @entity.left [])
+        (set @entity.turned 0)
+        (set @entity.plan (array/flatten (array/map ?rounds (fn r (array/map (array/range 0 @r.times) (fn i @r))))))
+        (set @entity.err (let ((n (array/len ?points))
+            (groups : [string] (array/unique (array/concat (array/map (default ?marks []) (fn m @m.group)) (array/concat (array/map (default ?lines []) (fn l @l.group)) (array/map (default ?surfaces []) (fn s @s.group)))))))
+          (if (= @n 0) "fit: no points"
+          (if (> @n 65536) "fit: at most 65536 points"
+          (if (array/some ?points (fn p (!= (array/len @p) 3))) "fit: a point is three numbers"
+          (if (or (= (array/len ?triangles) 0) (or (!= (math/mod (array/len ?triangles) 3) 0) (array/some ?triangles (fn i (or (< @i 0) (>= @i @n)))))) "fit: triangles are three point numbers each"
+          (if (= (array/len ?rounds) 0) "fit: no rounds"
+          (if (array/some ?rounds (fn r (or (< @r.times 1) (<= @r.stiff 0)))) "fit: a round runs at least once and has a stiffness above 0"
+          (if (array/some ?rounds (fn r (array/some @groups (fn g (= (object/get @r.factors @g) null))))) "fit: a round does not name every group"
+          (if (array/some (default ?marks []) (fn m (or (!= (array/len @m.at) (array/len @m.shares)) (or (!= (array/len @m.to) 3) (or (!= (array/len @m.weight) 3) (array/some @m.at (fn i (or (< @i 0) (>= @i @n))))))))) "fit: a mark is points with shares, a place and a weight per axis"
+          (if (array/some (default ?lines []) (fn l (and (!= @l.mode "nearest") (!= @l.mode "outermost")))) "fit: a line is nearest or outermost"
+          (if (array/some (default ?lines []) (fn l (array/some @l.line (fn q (!= (array/len @q) 4))))) "fit: a drawn point is across, up and its outward direction"
+          (if (> (array/len (default ?surfaces [])) 1) "fit: one surface at most"
+          (if (< ?sweeps 1) "fit: sweeps is at least 1" ""))))))))))))))
+        (emit FIT_CHECKED { })
+    }
+
+    state fitting {
+      INIT -> fitting
+
+      MESH_FIT -> fitting
+        (emit MESH_FIT_FAILED { tag: ?tag, message: "fit: another fit is running" })
+
+      FIT_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_FIT_FAILED { tag: @entity.tag, message: @entity.err })
+
+      FIT_CHECKED -> fitting when (= @entity.err "")
+        (let ((sides : Map string [FitPull] (array/groupBy (array/flatten (array/map (array/range 0 (/ (array/len @entity.triangles) 3)) (fn f
+              (let ((a (default (array/nth @entity.triangles (* 3 @f)) 0)) (b (default (array/nth @entity.triangles (+ 1 (* 3 @f))) 0)) (c (default (array/nth @entity.triangles (+ 2 (* 3 @f))) 0)))
+                (array/map [[@a, @b], [@b, @a], [@b, @c], [@c, @b], [@c, @a], [@a, @c]] (fn e { k: (str/concat "" (default (array/nth @e 0) 0)), p: (default (array/nth @e 0) 0), x: (default (array/nth @e 1) 0), y: 0, z: 0, wx: 0, wy: 0, wz: 0 })))))) "k")))
+          (set @entity.near (array/map (array/range 0 (array/len @entity.points)) (fn i (array/unique (array/map (default (object/get @sides (str/concat "" @i)) []) (fn s @s.x)))))))
+        (emit FIT_OPEN { })
+
+      FIT_OPENED -> fitting when (> (array/len @entity.surfaces) 0)
+        (emit FIT_ENCODE { tag: "surface", values: (array/flatten (array/flatten (array/map @entity.surfaces (fn s @s.points)))) })
+
+      FIT_OPENED -> fitting when (= (array/len @entity.surfaces) 0)
+        (set @entity.targets (bytes/from-string ""))
+        (emit FIT_ROUND { })
+
+      FIT_ENCODED -> fitting when (= ?tag "surface")
+        (let ((s : FitSurface? (array/first @entity.surfaces)))
+          (set @entity.targets (bytes/concat (array/map (array/concat (if (= @s null) [] @s.triangles) ?bits) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))))
+        (emit FIT_ROUND { })
+
+      FIT_ROUND -> fitting
+        (let ((X : [[number]] @entity.points)
+              (r : FitRound (default (array/nth @entity.plan @entity.round) { times: 1, stiff: 1, factors: {} }))
+              (surface : FitSurface? (array/first @entity.surfaces)))
+          (let ((faces : Map string [FitPull] (array/groupBy (array/flatten (array/map (array/range 0 (/ (array/len @entity.triangles) 3)) (fn f
+                (let ((i (default (array/nth @entity.triangles (* 3 @f)) 0)) (j (default (array/nth @entity.triangles (+ 1 (* 3 @f))) 0)) (k (default (array/nth @entity.triangles (+ 2 (* 3 @f))) 0)))
+                  (let ((a : [number] (default (array/nth @X @i) [0, 0, 0])) (b : [number] (default (array/nth @X @j) [0, 0, 0])) (c : [number] (default (array/nth @X @k) [0, 0, 0])))
+                    (let ((u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @b @e) 0) (default (array/nth @a @e) 0))))) (v : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @c @e) 0) (default (array/nth @a @e) 0))))))
+                      (let ((x (- (* (default (array/nth @u 1) 0) (default (array/nth @v 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @v 1) 0))))
+                            (y (- (* (default (array/nth @u 2) 0) (default (array/nth @v 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @v 2) 0))))
+                            (z (- (* (default (array/nth @u 0) 0) (default (array/nth @v 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @v 0) 0)))))
+                        (array/map [@i, @j, @k] (fn p { k: (str/concat "" @p), p: @p, x: @x, y: @y, z: @z, wx: 0, wy: 0, wz: 0 }))))))))) "k")))
+            (let ((N : [[number]] (array/map (array/range 0 (array/len @X)) (fn i
+                    (let ((mine : [FitPull] (default (object/get @faces (str/concat "" @i)) [])))
+                      (let ((x (array/sum (array/map @mine (fn q @q.x)))) (y (array/sum (array/map @mine (fn q @q.y)))) (z (array/sum (array/map @mine (fn q @q.z)))))
+                        (let ((long (math/sqrt (+ (* @x @x) (+ (* @y @y) (* @z @z))))))
+                          (if (> @long 0) [(/ @x @long), (/ @y @long), (/ @z @long)] [0, 0, 0]))))))))
+              (let ((fromMarks : [FitPull] (array/flatten (array/map @entity.marks (fn m
+                      (let ((k (default (object/get @r.factors @m.group) 0)))
+                        (let ((miss : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @m.to @e) 0)
+                                (array/sum (array/map @m.at (fn (v c) (* (default (array/nth @m.shares @c) 0) (default (array/nth (default (array/nth @X @v) []) @e) 0))))))))))
+                          (array/map @m.at (fn (v c) (let ((share (* @k (default (array/nth @m.shares @c) 0))))
+                            { k: (str/concat "" @v), p: @v, x: (default (array/nth @miss 0) 0), y: (default (array/nth @miss 1) 0), z: (default (array/nth @miss 2) 0),
+                              wx: (* @share (default (array/nth @m.weight 0) 0)), wy: (* @share (default (array/nth @m.weight 1) 0)), wz: (* @share (default (array/nth @m.weight 2) 0)) }))))))))))
+                (let ((fromLines : [FitPull] (array/flatten (array/map @entity.lines (fn l
+                        (let ((k (* @l.weight (default (object/get @r.factors @l.group) 0)))
+                              (c (math/cos (* @l.yaw 0.017453292519943295))) (s (math/sin (* @l.yaw 0.017453292519943295))))
+                          (let ((seen : [[number]] (array/map @l.points (fn i
+                                  (let ((q : [number] (default (array/nth @X @i) [0, 0, 0])) (m : [number] (default (array/nth @N @i) [0, 0, 0])))
+                                    (let ((nh (- (* @c (default (array/nth @m 0) 0)) (* @s (default (array/nth @m 2) 0)))) (nv (default (array/nth @m 1) 0)))
+                                      (let ((long (math/sqrt (+ (* @nh @nh) (* @nv @nv)))))
+                                        [@i, (- (* @c (default (array/nth @q 0) 0)) (* @s (default (array/nth @q 2) 0))), (default (array/nth @q 1) 0), (if (> @long 0) (/ @nh @long) 0), (if (> @long 0) (/ @nv @long) 0)])))))))
+                            (if (= @l.mode "nearest")
+                              (array/flatten (array/map @seen (fn p
+                                (let ((h (default (array/nth @p 1) 0)) (v (default (array/nth @p 2) 0)) (nh (default (array/nth @p 3) 0)) (nv (default (array/nth @p 4) 0)))
+                                  (let ((best : [number] (array/reduce @l.line [] (fn (best q)
+                                          (if (< (+ (* @nh (default (array/nth @q 2) 0)) (* @nv (default (array/nth @q 3) 0))) @l.facing) @best
+                                            (let ((dh (- (default (array/nth @q 0) 0) @h)) (dv (- (default (array/nth @q 1) 0) @v)))
+                                              (let ((far (+ (* @dh @dh) (* @dv @dv))))
+                                                (if (or (= (array/len @best) 0) (< @far (default (array/nth @best 2) 0))) [@dh, @dv, @far] @best))))))))
+                                    (if (or (= (array/len @best) 0) (> (math/sqrt (default (array/nth @best 2) 0)) @l.reach)) []
+                                      (let ((dh (default (array/nth @best 0) 0)) (dv (default (array/nth @best 1) 0)))
+                                        [{ k: (str/concat "" (default (array/nth @p 0) 0)), p: (default (array/nth @p 0) 0), x: (* @dh @c), y: @dv, z: (- 0 (* @dh @s)), wx: (* @k (math/abs @c)), wy: @k, wz: (* @k (math/abs @s)) }])))))))
+                              (array/flatten (array/map @l.line (fn q
+                                (let ((h (default (array/nth @q 0) 0)) (v (default (array/nth @q 1) 0)) (oh (default (array/nth @q 2) 0)) (ov (default (array/nth @q 3) 0)))
+                                  (let ((best : [number] (array/reduce @seen [] (fn (best p)
+                                          (let ((a (- (default (array/nth @p 1) 0) @h)) (b (- (default (array/nth @p 2) 0) @v)))
+                                            (let ((along (+ (* @a @oh) (* @b @ov))) (aside (math/abs (- (* @b @oh) (* @a @ov)))))
+                                              (if (or (> @aside @l.strip) (< (+ (* (default (array/nth @p 3) 0) @oh) (* (default (array/nth @p 4) 0) @ov)) @l.facing)) @best
+                                                (if (or (= (array/len @best) 0) (> @along (default (array/nth @best 1) 0))) [(default (array/nth @p 0) 0), @along] @best))))))))
+                                    (if (or (= (array/len @best) 0) (> (math/abs (default (array/nth @best 1) 0)) @l.reach)) []
+                                      (let ((move (- 0 (default (array/nth @best 1) 0))))
+                                        [{ k: (str/concat "" (default (array/nth @best 0) 0)), p: (default (array/nth @best 0) 0), x: (* @move (* @oh @c)), y: (* @move @ov), z: (- 0 (* @move (* @oh @s))), wx: (* @k (math/abs @c)), wy: @k, wz: (* @k (math/abs @s)) }])))))))))))))))
+                  (let ((by : Map string [FitPull] (array/groupBy (array/filter (array/concat @fromMarks @fromLines) (fn q (> (+ @q.wx (+ @q.wy @q.wz)) 0))) "k"))
+                        (on : Map string number (object/fromEntries (array/map (if (= @surface null) [] @surface.of) (fn i [(str/concat "" @i), (if (= @surface null) 0 (* @surface.weight (default (object/get @r.factors @surface.group) 0)))])))))
+                    (emit FIT_ENCODE { tag: "round", values: (array/concat
+                      [(array/len @X), @r.stiff, (if (= @surface null) 0 @surface.reach), (if (= @surface null) 0 @surface.facing)]
+                      (array/flatten (array/map (array/range 0 (array/len @X)) (fn i
+                        (let ((mine : [FitPull] (default (object/get @by (str/concat "" @i)) [])))
+                          (let ((wx (array/sum (array/map @mine (fn q @q.wx)))) (wy (array/sum (array/map @mine (fn q @q.wy)))) (wz (array/sum (array/map @mine (fn q @q.wz))))
+                                (tx (array/sum (array/map @mine (fn q (* @q.wx @q.x))))) (ty (array/sum (array/map @mine (fn q (* @q.wy @q.y))))) (tz (array/sum (array/map @mine (fn q (* @q.wz @q.z))))))
+                            (array/concat [@wx, @wy, @wz, (default (object/get @on (str/concat "" @i)) 0), @tx, @ty, @tz, 0]
+                              (array/concat (default (array/nth @N @i) [0, 0, 0]) (array/concat [0] (array/concat (default (array/nth @X @i) [0, 0, 0]) [0]))))))))))  })))))))
+
+      FIT_ENCODED -> fitting when (and (= ?tag "round") @entity.fresh)
+        (let ((n (array/len @entity.points)) (b : bytes (bytes/concat (array/map ?bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))
+              (surface : FitSurface? (array/first @entity.surfaces)))
+          (let ((ends : [number] (array/reduce @entity.near [0] (fn (at m) (array/append @at (+ (default (array/last @at) 0) (array/len @m)))))))
+            (let ((head : [number] (array/concat [@n, (if (= @surface null) 0 (/ (array/len @surface.triangles) 3)), (if (= @surface null) 0 (array/len @surface.points)), (default (array/last @ends) 0)]
+                    (array/concat @ends (array/flatten @entity.near)))))
+              (let ((a : bytes (bytes/concat [(bytes/concat (array/map @head (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))), @entity.targets])))
+                (let ((size (+ (* 112 @n) 64)))
+                  (emit FIT_RUN { a: (if (< (bytes/length @a) @size) (bytes/concat [@a, (bytes/concat (array/map (array/range 0 (math/floor (default (/ (- (+ @size 3) (bytes/length @a)) 4) 0))) (fn i (default (bytes/write-uint 0 4 "le") (bytes/from-string "")))))]) @a), b: @b }))))))
+        (set @entity.targets (bytes/from-string ""))
+        (set @entity.fresh false)
+
+      FIT_ENCODED -> fitting when (and (= ?tag "round") (not @entity.fresh))
+        (emit FIT_PLAY { data: (bytes/concat (array/map ?bits (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))), order: (array/concat [0, 1] (array/flatten (array/map (array/range 0 @entity.sweeps) (fn i [2, 3, 4, 5, 6, 7])))) })
+
+      ;; the first run only lays the buffers out: it answers with the start of the first round, which is then played whole
+      FIT_RESULT -> fitting when (= (array/len @entity.left) 0)
+        (set @entity.left [-1])
+        (emit FIT_PLAY { data: (bytes/from-string ""), order: (array/concat [0, 1] (array/flatten (array/map (array/range 0 @entity.sweeps) (fn i [2, 3, 4, 5, 6, 7])))) })
+
+      FIT_RESULT -> fitting when (> (array/len @entity.left) 0)
+        (emit FIT_DECODE { data: (bytes/slice ?data 0 (* 16 (array/len @entity.points))) })
+
+      FIT_DECODED -> fitting
+        (set @entity.points (array/map @entity.points (fn (p i) (array/map @p (fn (v e) (+ @v (default (array/nth ?values (+ (* 4 @i) @e)) 0)))))))
+        (set @entity.left (array/concat (array/filter @entity.left (fn v (>= @v 0)))
+          [(let ((limit : FitLimits? @entity.limits))
+            (let ((mine : [FitMark] (array/filter @entity.marks (fn m (and (!= @limit null) (= @m.group (default @limit.group "")))))))
+              (if (= (array/len @mine) 0) 0
+                (default (/ (array/sum (array/map @mine (fn m (math/sqrt (array/sum (array/map [0, 1, 2] (fn e
+                    (let ((miss (- (default (array/nth @m.to @e) 0) (array/sum (array/map @m.at (fn (v c) (* (default (array/nth @m.shares @c) 0) (default (array/nth (default (array/nth @entity.points @v) []) @e) 0))))))))
+                      (if (> (default (array/nth @m.weight @e) 0) 0) (* @miss @miss) 0))))))))) (array/len @mine)) 0))))]))
+        (set @entity.round (+ @entity.round 1))
+        (emit FIT_SOLVED { })
+
+      FIT_SOLVED -> fitting when (< @entity.round (array/len @entity.plan))
+        (emit FIT_ROUND { })
+
+      FIT_SOLVED -> fitting when (>= @entity.round (array/len @entity.plan))
+        (set @entity.turned (array/count (array/range 0 (/ (array/len @entity.triangles) 3)) (fn f
+          (let ((i (default (array/nth @entity.triangles (* 3 @f)) 0)) (j (default (array/nth @entity.triangles (+ 1 (* 3 @f))) 0)) (k (default (array/nth @entity.triangles (+ 2 (* 3 @f))) 0)))
+            (let ((sides : [[number]] (array/map [@entity.rest, @entity.points] (fn at
+                    (let ((a : [number] (default (array/nth @at @i) [0, 0, 0])) (b : [number] (default (array/nth @at @j) [0, 0, 0])) (c : [number] (default (array/nth @at @k) [0, 0, 0])))
+                      (let ((u : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @b @e) 0) (default (array/nth @a @e) 0))))) (v : [number] (array/map [0, 1, 2] (fn e (- (default (array/nth @c @e) 0) (default (array/nth @a @e) 0))))))
+                        [(- (* (default (array/nth @u 1) 0) (default (array/nth @v 2) 0)) (* (default (array/nth @u 2) 0) (default (array/nth @v 1) 0))),
+                         (- (* (default (array/nth @u 2) 0) (default (array/nth @v 0) 0)) (* (default (array/nth @u 0) 0) (default (array/nth @v 2) 0))),
+                         (- (* (default (array/nth @u 0) 0) (default (array/nth @v 1) 0)) (* (default (array/nth @u 1) 0) (default (array/nth @v 0) 0)))]))))))
+              (< (array/sum (array/map [0, 1, 2] (fn e (* (default (array/nth (default (array/first @sides) []) @e) 0) (default (array/nth (default (array/last @sides) []) @e) 0))))) 0))))))
+        (emit FIT_JUDGE { })
+
+      FIT_JUDGE -> idle
+        (let ((limit : FitLimits? @entity.limits) (kept (default (array/last @entity.left) 0)))
+          (if (and (!= @limit null) (> @entity.turned (default @limit.turned 0)))
+            (emit MESH_FIT_FAILED { tag: @entity.tag, message: (str/concat "fit: " @entity.turned " triangles turned over") })
+            (if (and (!= @limit null) (> @kept (default @limit.residual 0)))
+              (emit MESH_FIT_FAILED { tag: @entity.tag, message: (str/concat "fit: the marks are still off by " @kept) })
+              (emit MESH_FITTED { tag: @entity.tag, points: @entity.points, turned: @entity.turned, residual: @kept, rounds: @entity.left }))))
+        (emit FIT_CLOSE { })
+
+      FIT_FAULT -> idle
+        (emit MESH_FIT_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit FIT_CLOSE { })
+
+      FIT_REFUSED -> idle
+        (emit MESH_FIT_FAILED { tag: @entity.tag, message: (str/concat "fit: a number does not fit the graphics card, at " ?index) })
+        (emit FIT_CLOSE { })
+    }
+
+    emits {
+      MESH_FITTED -> external { tag : string!, points : [[number]]!, turned : number!, residual : number!, rounds : [number]! }
+        @description "The fitted points, the triangles that turned over, and the mean distance the limit group's marks kept after each round."
+        @tier "primary"
+      MESH_FIT_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed, the fit broke a limit, or the device failed."
+        @tier "primary"
+      FIT_CHECKED -> internal { }
+      FIT_ROUND -> internal { }
+      FIT_SOLVED -> internal { }
+      FIT_JUDGE -> internal { }
+      FIT_OPEN -> internal { }
+      FIT_CLOSE -> internal { }
+      FIT_RUN -> internal { a : bytes!, b : bytes! }
+      FIT_PLAY -> internal { data : bytes!, order : [number]! }
+      FIT_ENCODE -> external { values : [number]!, tag : string }
+        @tier "internal"
+      FIT_DECODE -> external { data : bytes!, tag : string }
+        @tier "internal"
+    }
+
+    listens {
+      MESH_FIT { tag : string!, points : [[number]]!, triangles : [number]!, marks : [FitMark]?, lines : [FitLine]?, surfaces : [FitSurface]?, rounds : [FitRound]!, limits : FitLimits?, sweeps : number! }
+        @description "Fit this mesh to these targets."
+        @synonyms "wrap a mesh, fit to landmarks and silhouettes, shrinkwrap, deform keeping the shape smooth"
+      FIT_CHECKED { }
+      FIT_ROUND { }
+      FIT_SOLVED { }
+      FIT_JUDGE { }
+      F32.F32_ENCODED -> FIT_ENCODED
+      FIT_ENCODED { bits : [number]!, tag : string }
+      F32Back.F32_DECODED -> FIT_DECODED
+      FIT_DECODED { values : [number]! }
+      F32.F32_REFUSED -> FIT_REFUSED
+      F32Back.F32_UNREADABLE -> FIT_REFUSED
+      FIT_REFUSED { index : number! }
+      Gpu.GPU_OPENED -> FIT_OPENED
+      FIT_OPENED { }
+      Gpu.GPU_RESULT -> FIT_RESULT
+      FIT_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> FIT_FAULT
+      FIT_FAULT { error : string!, kind : string! }
+    }
+  }
+
+  trait F32 = F32.traits.F32Encode {
+    listens {
+      MeshFit.FIT_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait F32Back = F32.traits.F32Decode {
+    listens {
+      MeshFit.FIT_DECODE -> F32_DECODE
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [1024, 1, 1]
+      commands: [(default (bytes/from-base64 "AAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AQAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AgAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "AwAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BAAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BQAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BgAAAA==") (bytes/from-string "")), (default (bytes/from-base64 "BwAAAA==") (bytes/from-string ""))]
+      wgsl: "
+// mesh fit: one conjugate gradient step of (W + stiff L'L) d = W t, split into passes named by the uniform
+// A: n, surface triangles, surface points, neighbours; n+1 offsets; neighbours; surface triangles; surface points
+// B: n, stiff, ray reach, ray facing; per point W and ray weight, t, normal, place
+// O: d r p q u z w, each n points, then rz, rz at the start, alpha, beta
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read> B : array<f32>;
+@group(0) @binding(2) var<storage, read_write> O : array<vec4<f32>>;
+struct Cmd { pass_ : u32 };
+@group(0) @binding(3) var<uniform> C : Cmd;
+
+fn n_() -> u32 { return A[0]; }
+fn at(k : u32, i : u32) -> u32 { return k * n_() + i; }
+fn scalars() -> u32 { return 7u * n_(); }
+fn start(i : u32) -> u32 { return A[4u + i]; }
+fn near(k : u32) -> u32 { return A[5u + n_() + k]; }
+fn tris() -> u32 { return 5u + n_() + A[3]; }
+fn surf(v : u32) -> vec3<f32> { let b = tris() + 3u * A[1] + 3u * v; return vec3<f32>(bitcast<f32>(A[b]), bitcast<f32>(A[b + 1u]), bitcast<f32>(A[b + 2u])); }
+fn vec3B(o : u32) -> vec3<f32> { return vec3<f32>(B[o], B[o + 1u], B[o + 2u]); }
+
+// outermost hit along the normal within reach, on a face not turned away
+fn ray(p : vec3<f32>, m : vec3<f32>) -> vec2<f32> {
+  let reach = B[2]; let facing = B[3];
+  var best = -1e30; var hit = 0.0;
+  let t = tris();
+  for (var k = 0u; k < A[1]; k = k + 1u) {
+    let a = surf(A[t + 3u * k]); let e1 = surf(A[t + 3u * k + 1u]) - a; let e2 = surf(A[t + 3u * k + 2u]) - a;
+    let pv = cross(m, e2); let D = dot(e1, pv);
+    if (abs(D) < 1e-12) { continue; }
+    let s = p - a; let u = dot(s, pv) / D;
+    if (u < 0.0 || u > 1.0) { continue; }
+    let qv = cross(s, e1); let v = dot(m, qv) / D;
+    if (v < 0.0 || u + v > 1.0) { continue; }
+    let r = dot(e2, qv) / D;
+    let g = cross(e1, e2);
+    if (abs(dot(g, m)) < facing * length(g)) { continue; }
+    if (abs(r) <= reach && r > best) { best = r; hit = 1.0; }
+  }
+  return vec2<f32>(best, hit);
+}
+
+fn lap(k : u32, i : u32) -> vec3<f32> {
+  let a = start(i); let b = start(i + 1u);
+  var s = vec3<f32>(0.0);
+  for (var j = a; j < b; j = j + 1u) { s = s + O[at(k, near(j))].xyz; }
+  if (b > a) { s = s / f32(b - a); }
+  return O[at(k, i)].xyz - s;
+}
+fn lapT(k : u32, i : u32) -> vec3<f32> {
+  let a = start(i); let b = start(i + 1u);
+  var s = O[at(k, i)].xyz;
+  for (var j = a; j < b; j = j + 1u) { let o = near(j); s = s - O[at(k, o)].xyz / f32(start(o + 1u) - start(o)); }
+  return s;
+}
+fn total(x : u32, y : u32) -> vec3<f32> {
+  var s = vec3<f32>(0.0);
+  for (var i = 0u; i < n_(); i = i + 1u) { s = s + O[at(x, i)].xyz * O[at(y, i)].xyz; }
+  return s;
+}
+fn safe(a : vec3<f32>, b : vec3<f32>) -> vec3<f32> { return select(vec3<f32>(0.0), a / b, b > vec3<f32>(1e-30)); }
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>) {
+  let i = gid.x; let pass_ = C.pass_; let n = n_();
+  let sc = scalars();
+  // the sums over all points run in one place
+  if (pass_ == 1u || pass_ == 4u || pass_ == 6u) {
+    if (i != 0u) { return; }
+    if (pass_ == 1u) { let rz = total(1u, 5u); O[sc] = vec4<f32>(rz, 0.0); O[sc + 1u] = vec4<f32>(rz, 0.0); return; }
+    if (pass_ == 4u) {
+      let rz = O[sc].xyz;
+      let alpha = select(safe(rz, total(2u, 3u)), vec3<f32>(0.0), rz <= O[sc + 1u].xyz * 1e-12);
+      O[sc + 2u] = vec4<f32>(alpha, 0.0); return;
+    }
+    let next = total(1u, 5u);
+    O[sc + 3u] = vec4<f32>(safe(next, O[sc].xyz), 0.0); O[sc] = vec4<f32>(next, 0.0); return;
+  }
+  if (i >= n) { return; }
+  let stiff = B[1];
+  let base = 4u + 16u * i;
+  if (pass_ == 0u) {
+    var w = vec3B(base); var t = vec3B(base + 4u);
+    let k = B[base + 3u];
+    if (k > 0.0) {
+      let m = vec3B(base + 8u); let h = ray(vec3B(base + 12u), m);
+      if (h.y > 0.0) { w = w + vec3<f32>(k); t = t + k * h.x * m; }
+    }
+    // t comes weighted, which is the right hand side itself
+    let z = t / (vec3<f32>(stiff * 1.17) + w);
+    O[at(6u, i)] = vec4<f32>(w, 0.0); O[at(0u, i)] = vec4<f32>(0.0); O[at(1u, i)] = vec4<f32>(t, 0.0);
+    O[at(5u, i)] = vec4<f32>(z, 0.0); O[at(2u, i)] = vec4<f32>(z, 0.0);
+    return;
+  }
+  if (pass_ == 2u) { O[at(4u, i)] = vec4<f32>(lap(2u, i), 0.0); return; }
+  if (pass_ == 3u) { O[at(3u, i)] = vec4<f32>(stiff * lapT(4u, i) + O[at(6u, i)].xyz * O[at(2u, i)].xyz, 0.0); return; }
+  if (pass_ == 5u) {
+    let alpha = O[sc + 2u].xyz;
+    O[at(0u, i)] = vec4<f32>(O[at(0u, i)].xyz + alpha * O[at(2u, i)].xyz, 0.0);
+    let r = O[at(1u, i)].xyz - alpha * O[at(3u, i)].xyz;
+    O[at(1u, i)] = vec4<f32>(r, 0.0);
+    O[at(5u, i)] = vec4<f32>(r / (vec3<f32>(stiff * 1.17) + O[at(6u, i)].xyz), 0.0);
+    return;
+  }
+  O[at(2u, i)] = vec4<f32>(O[at(5u, i)].xyz + O[sc + 3u].xyz * O[at(2u, i)].xyz, 0.0);
+}
+"
+    }
+    listens {
+      MeshFit.FIT_OPEN -> GPU_OPEN
+      MeshFit.FIT_RUN -> GPU_RUN
+      MeshFit.FIT_PLAY -> GPU_PLAY
+      MeshFit.FIT_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshFitPage -> MeshFit, F32, F32Back, Gpu
+}

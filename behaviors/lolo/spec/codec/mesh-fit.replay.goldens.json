@@ -1,0 +1,1603 @@
+{
+ "atom": "codec/atoms/std-mesh-fit.lolo",
+ "trait": "MeshFit",
+ "source": "Counted by hand.",
+ "cases": [
+  {
+   "id": "a-round-that-does-not-name-a-group-is-refused",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MESH_FIT",
+     "payload": {
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "rounds": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 1
+        }
+       }
+      ],
+      "sweeps": 2
+     },
+     "entity": {
+      "id": "f"
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "err": "fit: a round does not name every group"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-triangle-naming-a-point-that-is-not-there-is-refused",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MESH_FIT",
+     "payload": {
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       3
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "rounds": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "sweeps": 2
+     },
+     "entity": {
+      "id": "f"
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "err": "fit: triangles are three point numbers each"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-request-answers-and-rests",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_CHECKED",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "err": "fit: no rounds"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MESH_FIT_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "fit: no rounds"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "each-point-knows-its-neighbours",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_CHECKED",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "near": [
+        [
+         1,
+         2
+        ],
+        [
+         0,
+         2
+        ],
+        [
+         1,
+         0
+        ]
+       ]
+      },
+      "emits": [
+       {
+        "event": "FIT_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-mark-pulls-its-point-a-nearest-line-pulls-a-point-and-an-outermost-line-picks-one",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_ROUND",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "fitting",
+      "emits": [
+       {
+        "event": "FIT_ENCODE",
+        "payload": {
+         "tag": "round",
+         "values": [
+          3,
+          4,
+          0,
+          0,
+          3,
+          3,
+          3,
+          0,
+          0,
+          0,
+          6,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          2,
+          2,
+          0,
+          0,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0,
+          0.5,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "what-the-card-answers-moves-the-points-and-measures-the-marks",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_DECODED",
+     "payload": {
+      "values": [
+       0,
+       0,
+       2,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     },
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "points": [
+        [
+         0,
+         0,
+         2
+        ],
+        [
+         1,
+         0,
+         0
+        ],
+        [
+         0,
+         1,
+         0
+        ]
+       ],
+       "round": 1,
+       "left": [
+        0
+       ]
+      },
+      "emits": [
+       {
+        "event": "FIT_SOLVED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-triangle-turned",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_SOLVED",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        2
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 1,
+      "fresh": true,
+      "left": [
+       0
+      ],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "turned": 0
+      },
+      "emits": [
+       {
+        "event": "FIT_JUDGE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-triangle-turned-over-is-counted",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_SOLVED",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        -1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 1,
+      "fresh": true,
+      "left": [
+       0
+      ],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "fitting",
+      "entity": {
+       "turned": 1
+      },
+      "emits": [
+       {
+        "event": "FIT_JUDGE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-fit-within-its-limits-answers-the-points",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_JUDGE",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [
+       0.25
+      ],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MESH_FITTED",
+        "payload": {
+         "tag": "t",
+         "points": [
+          [
+           0,
+           0,
+           0
+          ],
+          [
+           1,
+           0,
+           0
+          ],
+          [
+           0,
+           1,
+           0
+          ]
+         ],
+         "turned": 0,
+         "residual": 0.25,
+         "rounds": [
+          0.25
+         ]
+        }
+       },
+       {
+        "event": "FIT_CLOSE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-turned-triangle-over-the-limit-fails",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_JUDGE",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [
+       0
+      ],
+      "turned": 1,
+      "err": ""
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MESH_FIT_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "fit: 1 triangles turned over"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "marks-left-too-far-off-fail",
+   "steps": [
+    {
+     "from": "fitting",
+     "event": "FIT_JUDGE",
+     "payload": {},
+     "entity": {
+      "id": "f",
+      "tag": "t",
+      "points": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "rest": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        1,
+        0,
+        0
+       ],
+       [
+        0,
+        1,
+        0
+       ]
+      ],
+      "triangles": [
+       0,
+       1,
+       2
+      ],
+      "marks": [
+       {
+        "at": [
+         0
+        ],
+        "shares": [
+         1
+        ],
+        "to": [
+         0,
+         0,
+         2
+        ],
+        "weight": [
+         1,
+         1,
+         1
+        ],
+        "group": "m"
+       }
+      ],
+      "lines": [
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0.5,
+          0,
+          1,
+          0
+         ]
+        ],
+        "points": [
+         1
+        ],
+        "mode": "nearest",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0,
+        "weight": 2,
+        "group": "l"
+       },
+       {
+        "yaw": 0,
+        "line": [
+         [
+          0,
+          1.5,
+          0,
+          1
+         ]
+        ],
+        "points": [
+         2
+        ],
+        "mode": "outermost",
+        "reach": 1,
+        "facing": -1,
+        "strip": 0.1,
+        "weight": 1,
+        "group": "l"
+       }
+      ],
+      "surfaces": [],
+      "plan": [
+       {
+        "times": 1,
+        "stiff": 4,
+        "factors": {
+         "m": 3,
+         "l": 1
+        }
+       }
+      ],
+      "limits": {
+       "turned": 0,
+       "residual": 0.5,
+       "group": "m"
+      },
+      "sweeps": 2,
+      "round": 0,
+      "fresh": true,
+      "left": [
+       0.75
+      ],
+      "turned": 0,
+      "err": ""
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MESH_FIT_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "fit: the marks are still off by 0.75"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
