@@ -13,7 +13,7 @@ type TacticsHit = { attackerId : string!, targetId : string!, damage : number!, 
 type TacticsMark = { id : string!, health : number!, shield : number!, x : number!, y : number! }
 type TacticsUndo = { unitId : string!, x : number!, y : number!, yaw : number!, round : number!, activeId : string!, after : [TacticsMark]! }
 
-type TacticsBuff = { stat : string!, amount : number!, rounds : number! }
+type TacticsBuff = { stat : string!, amount : number!, rounds : number!, ownTurn : boolean }
 type TacticsAskHit = { unitId : string!, amount : number!, pierce : boolean!, lane : string }
 type TacticsSoak = { unitId : string!, lane : string!, soak : number!, landed : number! }
 
@@ -205,6 +205,11 @@ orbital GridTacticsOrbital {
       ADVANCE -> active when (and @config.running @config.initiative (> (array/len (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))) 0))
         (let ((rest (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))))
           (do
+          (if (array/some @entity.units (fn u (and (= @u.id @entity.activeId) (array/some (default @u.buffs []) (fn b (= @b.ownTurn true))))))
+            (do
+              (set @entity.units (array/map @entity.units (fn u (if (= @u.id @entity.activeId) (object/merge @u { buffs: (array/filter (default @u.buffs []) (fn b (not (= @b.ownTurn true)))), speed: (- (default @u.speed 0) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "movement") (+ @g @b.amount) @g)))), rng: (- (default @u.rng 1) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "ranged") (+ @g @b.amount) @g)))), firstStrike: (- (default @u.firstStrike 0) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "first-strike") (+ @g @b.amount) @g)))) }) @u))))
+              (emit UNITS_SYNC { units: @entity.units }))
+            null)
             (emit TURN_ENDED { unitId: @entity.activeId })
             (set @entity.order @rest)
             (set @entity.activeId (default (array/first @rest) ""))
@@ -213,8 +218,14 @@ orbital GridTacticsOrbital {
             (emit REACH_REFRESH { })))
 
       ADVANCE -> active when (and @config.running @config.initiative)
+        (do
+        (if (array/some @entity.units (fn u (and (= @u.id @entity.activeId) (array/some (default @u.buffs []) (fn b (= @b.ownTurn true))))))
+          (do
+            (set @entity.units (array/map @entity.units (fn u (if (= @u.id @entity.activeId) (object/merge @u { buffs: (array/filter (default @u.buffs []) (fn b (not (= @b.ownTurn true)))), speed: (- (default @u.speed 0) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "movement") (+ @g @b.amount) @g)))), rng: (- (default @u.rng 1) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "ranged") (+ @g @b.amount) @g)))), firstStrike: (- (default @u.firstStrike 0) (array/reduce (array/filter (default @u.buffs []) (fn b (= @b.ownTurn true))) 0 (fn g b (if (= @b.stat "first-strike") (+ @g @b.amount) @g)))) }) @u))))
+            (emit UNITS_SYNC { units: @entity.units }))
+          null)
         (emit TURN_ENDED { unitId: @entity.activeId })
-        (emit ROUND_START { })
+        (emit ROUND_START { }))
 
       ROUND_START -> active when @config.running
         (let ((live (array/filter @entity.units (fn u (and (> @u.health 0) (not (= (default @u.barrier false) true)))))))
@@ -356,7 +367,7 @@ orbital GridTacticsOrbital {
 
       UNIT_STATUS -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
-          (if (= ?kind "shield") (object/merge @u { shield: ?amount, shieldRounds: ?rounds }) (if (= ?kind "buff") (let ((st : string (default ?stat "attack"))) (let ((had : number (array/reduce (default @u.buffs []) 0 (fn hs b (if (= @b.stat @st) (+ @hs @b.amount) @hs))))) (object/merge @u { buffs: (array/append (array/filter (default @u.buffs []) (fn b (!= @b.stat @st))) { stat: @st, amount: ?amount, rounds: ?rounds }), speed: (+ (default @u.speed 0) (if (= @st "movement") (- ?amount @had) 0)), rng: (+ (default @u.rng 1) (if (= @st "ranged") (- ?amount @had) 0)), firstStrike: (+ (default @u.firstStrike 0) (if (= @st "first-strike") (- ?amount @had) 0)) }))) @u))
+          (if (= ?kind "shield") (object/merge @u { shield: ?amount, shieldRounds: ?rounds }) (if (= ?kind "buff") (let ((st : string (default ?stat "attack"))) (let ((had : number (array/reduce (default @u.buffs []) 0 (fn hs b (if (= @b.stat @st) (+ @hs @b.amount) @hs))))) (object/merge @u { buffs: (array/append (array/filter (default @u.buffs []) (fn b (!= @b.stat @st))) (if (= ?ownTurn true) { stat: @st, amount: ?amount, rounds: 0, ownTurn: true } { stat: @st, amount: ?amount, rounds: ?rounds })), speed: (+ (default @u.speed 0) (if (= @st "movement") (- ?amount @had) 0)), rng: (+ (default @u.rng 1) (if (= @st "ranged") (- ?amount @had) 0)), firstStrike: (+ (default @u.firstStrike 0) (if (= @st "first-strike") (- ?amount @had) 0)) }))) @u))
           @u))))
         (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
@@ -764,8 +775,8 @@ orbital GridTacticsOrbital {
         @description "Hurts one unit: a shield absorbs first unless pierce is set, and shatter removes the shield before the damage lands; with stacks the count follows the remaining health."
       UNIT_HEAL { unitId : string, amount : number! }
         @description "Heals one living unit up to its maxHealth (the team-wide HEAL stays)."
-      UNIT_STATUS { unitId : string, kind : string!, amount : number!, rounds : number!, stat : string }
-        @description "kind shield absorbs amount damage, kind buff adds amount to the stat (attack, the default, adds to damage; movement to speed; ranged to rng; first-strike to firstStrike) and a shield ignores stat; a unit keeps one buff per stat, and a new one on the same stat takes its place; both last rounds rounds and expire on ROUND_ENDED."
+      UNIT_STATUS { unitId : string, kind : string!, amount : number!, rounds : number!, stat : string, ownTurn : boolean }
+        @description "kind shield absorbs amount damage, kind buff adds amount to the stat (attack, the default, adds to damage; movement to speed; ranged to rng; first-strike to firstStrike) and a shield ignores stat; a unit keeps one buff per stat, and a new one on the same stat takes its place; both last rounds rounds and expire on ROUND_ENDED.. A buff sent with ownTurn true lasts until that unit's own turn next ends (initiative only), whatever rounds says."
       UNIT_REVIVE { unitId : string, count : number! }
         @description "Raises count units of a stack: health grows by count times unitHp up to maxHealth, a dead unit stands again."
       BARRIER_PLACE { x : number!, y : number!, hp : number!, radius : number, rounds : number }
