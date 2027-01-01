@@ -1,6 +1,6 @@
 app std-gltf-split [
   version: "1.0.0",
-  description: "std-gltf-split — splits named surfaces of a rigged binary glTF (.glb) by body part, so a renderer can light or tint one part alone, in .lolo. GLTF_SPLIT { tag, data, picks, parts, rest } takes every primitive whose material is named in picks. A vertex belongs to the joint that holds it most; a triangle goes to the part of its vertices (two of three decide, else the first), a part being the bones whose names begin with one of its prefixes, and every other bone belongs to rest. Each part gets a primitive of its own on the same vertices and a copy of the material named <name>-<part><suffix> of the pick, so it looks as before. Answers GLTF_SPLIT_DONE { tag, data, parts, triangles } or GLTF_SPLIT_FAILED { tag, message } when a named material is on no primitive or a picked primitive has no joints, weights or indices."
+  description: "std-gltf-split — splits named surfaces of a rigged binary glTF (.glb) by body part, so a renderer can light or tint one part alone, in .lolo. GLTF_SPLIT { tag, data, picks, parts, rest } takes every primitive whose material is named in picks. A vertex belongs to the joint that holds it most, named by the skin of the node that wears the mesh; a triangle goes to the part of its vertices (two of three decide, else the first), a part being the bones whose names begin with one of its prefixes, and every other bone belongs to rest. Each part gets a primitive of its own on the same vertices and a copy of the material named <name>-<part><suffix> of the pick, so it looks as before. Answers GLTF_SPLIT_DONE { tag, data, parts, triangles } or GLTF_SPLIT_FAILED { tag, message } when a named material is on no primitive or a picked primitive has no joints, weights or indices."
 ]
 ;; @capabilities "split a skinned surface by body part, one material per limb, light one part of a character"
 
@@ -9,7 +9,7 @@ type GsView = { buffer : number!, byteOffset : number?, byteLength : number!, by
 type GsPrim = { attributes : Map string number, indices : number?, material : number?, mode : number? }
 type GsMesh = { primitives : [GsPrim]! }
 type GsMaterial = { name : string? }
-type GsNode = { name : string? }
+type GsNode = { name : string?, mesh : number?, skin : number? }
 type GsSkin = { joints : [number]! }
 type GsDoc = { accessors : [GsAccessor]?, bufferViews : [GsView]?, meshes : [GsMesh]?, materials : [GsMaterial]?, nodes : [GsNode]?, skins : [GsSkin]? }
 type GsPick = { material : string!, name : string!, suffix : string! }
@@ -46,11 +46,11 @@ orbital GltfSplitOrbital {
                   (mats : [GsMaterial] (default (object/get (default @d { }) "materials") []))
                   (meshes : [GsMesh] (default (object/get (default @d { }) "meshes") []))
                   (nodes : [GsNode] (default (object/get (default @d { }) "nodes") []))
-                  (skin : GsSkin (default (array/first (default (object/get (default @d { }) "skins") [])) { joints: [] })))
-              (let ((owner : [string] (array/map @skin.joints (fn j
+                  (skins : [GsSkin] (default (object/get (default @d { }) "skins") [])))
+              (let ((owners : [[string]] (array/map @skins (fn s (array/map @s.joints (fn j
                       (let ((bone : string (default (object/get (default (array/nth @nodes @j) { }) "name") "")))
                         (let ((hit : GsPart? (array/find ?parts (fn p (array/some @p.prefixes (fn x (str/startsWith @bone @x)))))))
-                          (default (object/get (default @hit { part: ?rest, prefixes: [] }) "part") ?rest)))))))
+                          (default (object/get (default @hit { part: ?rest, prefixes: [] }) "part") ?rest)))))))))
                 (do
                   (set @entity.cuts (array/flatten (array/map (array/range 0 (array/len @meshes)) (fn m
                     (let ((mesh : GsMesh (default (array/nth @meshes @m) { primitives: [] })))
@@ -81,7 +81,7 @@ orbital GltfSplitOrbital {
                                       (let ((held : [string] (array/map (array/range 0 @ja.count) (fn v
                                               (let ((w : [number] (array/map (array/range 0 4) (fn c (default (bytes/read-uint @entity.data (+ @wat (+ (* @v @ws) (* @c @ww))) @ww "le") 0)))))
                                                 (let ((c : number (array/indexOf @w (default (array/max @w) 0))))
-                                                  (default (array/nth @owner (default (bytes/read-uint @entity.data (+ @jat (+ (* @v @js) (* @c @jw))) @jw "le") 0)) ?rest))))))
+                                                  (default (array/nth (default (array/nth @owners (default (object/get (default (array/find @nodes (fn n (= (default (object/get @n "mesh") -1) @m))) { }) "skin") 0)) []) (default (bytes/read-uint @entity.data (+ @jat (+ (* @v @js) (* @c @jw))) @jw "le") 0)) ?rest))))))
                                             (idx : [number] (array/map (array/range 0 @ia.count) (fn i (default (bytes/read-uint @entity.data (+ @iat (* @i @is)) @iw "le") 0)))))
                                         (let ((goes : [string] (array/map (array/range 0 (math/floor (/ @ia.count 3))) (fn t
                                                 (let ((a : string (default (array/nth @held (default (array/nth @idx (* 3 @t)) 0)) ?rest))
