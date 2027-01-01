@@ -6,7 +6,8 @@ app std-mesh-fit [
 ;; @capabilities "fit a mesh to landmarks and outlines, wrap a base mesh onto drawings, retopology fit, shrinkwrap with smoothness, laplacian deformation"
 
 type FitMark = { at : [number]!, shares : [number]!, to : [number]!, weight : [number]!, group : string! }
-type FitLine = { yaw : number!, line : [[number]]!, points : [number]!, mode : string!, reach : number!, facing : number!, strip : number!, weight : number!, group : string! }
+;; pick, pull (nearest lines only, both 1 when unsaid): how much a miss across and up counts when the drawn point is picked, and the share of the pull in each; 0 leaves that direction free
+type FitLine = { yaw : number!, line : [[number]]!, points : [number]!, mode : string!, reach : number!, facing : number!, strip : number!, weight : number!, group : string!, pick : [number], pull : [number] }
 type FitSurface = { points : [[number]]!, triangles : [number]!, of : [number]!, reach : number!, facing : number!, weight : number!, group : string! }
 type FitRound = { times : number!, stiff : number!, factors : Map string number! }
 type FitLimits = { turned : number!, residual : number!, group : string! }
@@ -70,8 +71,10 @@ orbital MeshFitOrbital {
           (if (array/some (default ?marks []) (fn m (or (!= (array/len @m.at) (array/len @m.shares)) (or (!= (array/len @m.to) 3) (or (!= (array/len @m.weight) 3) (array/some @m.at (fn i (or (< @i 0) (>= @i @n))))))))) "fit: a mark is points with shares, a place and a weight per axis"
           (if (array/some (default ?lines []) (fn l (and (!= @l.mode "nearest") (!= @l.mode "outermost")))) "fit: a line is nearest or outermost"
           (if (array/some (default ?lines []) (fn l (array/some @l.line (fn q (!= (array/len @q) 4))))) "fit: a drawn point is across, up and its outward direction"
+          (if (array/some (default ?lines []) (fn l (array/some [(default @l.pick [1, 1]), (default @l.pull [1, 1])] (fn w (or (!= (array/len @w) 2) (array/some @w (fn x (< @x 0)))))))) "fit: pick and pull are two weights, across and up, none below 0"
+          (if (array/some (default ?lines []) (fn l (and (= @l.mode "outermost") (or (!= (default @l.pick [1, 1]) [1, 1]) (!= (default @l.pull [1, 1]) [1, 1]))))) "fit: pick and pull belong to nearest lines"
           (if (> (array/len (default ?surfaces [])) 1) "fit: one surface at most"
-          (if (< ?sweeps 1) "fit: sweeps is at least 1" ""))))))))))))))
+          (if (< ?sweeps 1) "fit: sweeps is at least 1" ""))))))))))))))))
         (emit FIT_CHECKED { })
     }
 
@@ -141,11 +144,12 @@ orbital MeshFitOrbital {
                                   (let ((best : [number] (array/reduce @l.line [] (fn (best q)
                                           (if (< (+ (* @nh (default (array/nth @q 2) 0)) (* @nv (default (array/nth @q 3) 0))) @l.facing) @best
                                             (let ((dh (- (default (array/nth @q 0) 0) @h)) (dv (- (default (array/nth @q 1) 0) @v)))
-                                              (let ((far (+ (* @dh @dh) (* @dv @dv))))
+                                              (let ((far (+ (* (default (array/nth (default @l.pick [1, 1]) 0) 1) (* @dh @dh)) (* (default (array/nth (default @l.pick [1, 1]) 1) 1) (* @dv @dv)))))
                                                 (if (or (= (array/len @best) 0) (< @far (default (array/nth @best 2) 0))) [@dh, @dv, @far] @best))))))))
-                                    (if (or (= (array/len @best) 0) (> (math/sqrt (default (array/nth @best 2) 0)) @l.reach)) []
-                                      (let ((dh (default (array/nth @best 0) 0)) (dv (default (array/nth @best 1) 0)))
-                                        [{ k: (str/concat "" (default (array/nth @p 0) 0)), p: (default (array/nth @p 0) 0), x: (* @dh @c), y: @dv, z: (- 0 (* @dh @s)), wx: (* @k (math/abs @c)), wy: @k, wz: (* @k (math/abs @s)) }])))))))
+                                    (if (or (= (array/len @best) 0) (> (math/sqrt (+ (* (default (array/nth @best 0) 0) (default (array/nth @best 0) 0)) (* (default (array/nth @best 1) 0) (default (array/nth @best 1) 0)))) @l.reach)) []
+                                      (let ((dh (default (array/nth @best 0) 0)) (dv (default (array/nth @best 1) 0))
+                                            (across (* @k (default (array/nth (default @l.pull [1, 1]) 0) 1))) (upward (* @k (default (array/nth (default @l.pull [1, 1]) 1) 1))))
+                                        [{ k: (str/concat "" (default (array/nth @p 0) 0)), p: (default (array/nth @p 0) 0), x: (* @dh @c), y: @dv, z: (- 0 (* @dh @s)), wx: (* @across (math/abs @c)), wy: @upward, wz: (* @across (math/abs @s)) }])))))))
                               (array/flatten (array/map @l.line (fn q
                                 (let ((h (default (array/nth @q 0) 0)) (v (default (array/nth @q 1) 0)) (oh (default (array/nth @q 2) 0)) (ov (default (array/nth @q 3) 0)))
                                   (let ((best : [number] (array/reduce @seen [] (fn (best p)
