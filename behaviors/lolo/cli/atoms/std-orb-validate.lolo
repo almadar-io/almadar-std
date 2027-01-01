@@ -183,6 +183,7 @@ orbital OrbValidateOrbital {
         (set @entity.finalProgram @payload.finalProgram)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
         (emit LINT_RUN { file: @payload.file, orb: (default @payload.orb "") })
+        (program/validate null (object/merge @entity.options { prepare: true }) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
       VALIDATE_START -> validating when @payload.catalogs
         (set @entity.cwd @payload.cwd)
         (set @entity.orb (default @payload.orb ""))
@@ -201,7 +202,7 @@ orbital OrbValidateOrbital {
         (set @entity.finalProgram @payload.finalProgram)
         (set @entity.options (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})))
         (emit LINT_RUN_WORKERS { file: @payload.file })
-        (program/validate null (object/merge (object/merge { report: true path: @payload.path denyWarnings: @payload.denyWarnings prepare: true } (if @payload.hasPatterns { patterns: @payload.patterns } {})) (if @payload.hasServices { services: @payload.services } {})) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
+        (program/validate null (object/merge @entity.options { prepare: true }) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
       VALIDATE_PREPARED -> idle
       VALIDATE_PREPARE_REFUSED -> idle
       VALIDATE_START -> sinceReading when (and (not (or @payload.workers @payload.catalogs)) (default @payload.hasSince false))
@@ -241,6 +242,7 @@ orbital OrbValidateOrbital {
       VALIDATE_SINCE_FILE -> linting when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport) null) (= (array/len @entity.only) 0))
         (set @entity.sinceKeys (let ((rep (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport))) (array/map (array/concat (object/get @rep "errors" []) (object/get @rep "warnings" [])) (fn f (str/join [(object/get @f "code" ""), (str/replace-pattern (str/replace-pattern (object/get @f "path" "") "\\[\\d+ \\(" "[") "\\)\\]" "]"), (str/replace-pattern (object/get @f "message" "") " \\(\\d+ downstream findings? suppressed: [^)]*\\)$" ""), (object/get @f "entity" ""), (object/get @f "field" "")] "\n")))))
         (emit LINT_RUN { file: @entity.file, orb: @entity.orb })
+        (program/validate null (object/merge @entity.options { prepare: true }) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
       VALIDATE_SINCE_FILE -> idle when (= (json/parse (default (bytes/to-string @payload.value.data) "") SinceReport) null)
         (emit VALIDATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " @entity.since " is not an orb validate --json report") })
       VALIDATE_SINCE_UNREAD -> idle
@@ -257,6 +259,7 @@ orbital OrbValidateOrbital {
         (set @entity.notFound (array/filter @entity.only (fn n (not (array/includes (array/map (default (as (object/get (default (as @payload.value LowerRecord) {}) "orbitals" null) LowerRecords) []) (fn o (default (as (object/get @o "name" null) string) ""))) @n)))))
         (set @entity.notFoundNote (if (= (array/len @entity.notFound) 0) "" (str/concat "Note: not in " @entity.file ": " (str/join @entity.notFound ", ") " (left out of the check)")))
         (emit LINT_RUN { file: @entity.file, orb: @entity.orb })
+        (program/validate null (object/merge @entity.options { prepare: true }) { key: "prepare" emit: { success: VALIDATE_PREPARED, failure: VALIDATE_PREPARE_REFUSED } })
       VALIDATE_CUT_UNREAD -> idle
         (emit VALIDATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " @entity.file " could not be read or lowered" (if (= (default @payload.error "") "") "" (str/concat ": " @payload.error))) })
     }
