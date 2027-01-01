@@ -20,6 +20,8 @@ type GenericTypesEntityRef = GenericTypesEntity | string
 type GenericTypesOrbital = { name : string, entity : GenericTypesEntityRef, auxiliaryEntities : [GenericTypesEntity], types : Map string [FieldShape], traits : [GenericTypesTrait] }
 type GenericTypesProgram = { types : Map string [FieldShape], orbitals : [GenericTypesOrbital]! }
 
+type GenericTypesScope = { tys : Map string [FieldShape]!, pre : string! }
+
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintGenericTypesCodes = { lintNodeUnchecked : LintCodeDecl , tGenericTypeDeprecated : LintCodeDecl }
 
@@ -39,9 +41,10 @@ orbital OrbLintGenericTypesOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (let ((orbitals : [GenericTypesOrbital] (object/get @payload.program "orbitals" [])))
-          (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
-            (let ((orb (array/nth @orbitals @oi)))
+        (set @entity.findings (let ((orbitals : [GenericTypesOrbital] (object/get @payload.program "orbitals" []))
+                                   (ptys : Map string [FieldShape] (object/get @payload.program "types" {})))
+          (array/flatten (array/map @orbitals (fn (orb oi)
+            (let ((oname (object/get @orb "name" "")))
               (array/concat
                 (array/concat
                   (array/flatten (array/map (array/flatten (array/map (array/concat [(object/get @orb "entity" {})] (object/get @orb "auxiliaryEntities" [])) (fn xe (if (validate/object @xe) [@xe] [])))) (fn en
@@ -66,7 +69,7 @@ orbital OrbLintGenericTypesOrbital {
                             (array/map (object/get @k "items" []) (fn h { rel: (str/concat "[]" (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))) }))
                             [])))))
                       []))) FieldShape))) (if (= @fres null) (let ((up (str/concat "entities." (object/get @en "name" "") ".fields." (if (validate/object @f) (let ((fn0 (object/get @f "name" "<unnamed>"))) (if (validate/string @fn0) @fn0 "<unnamed>")) "<unnamed>")))) [(let ((fd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a FieldShape; this rule could not check it"), suggestion: "", severity: "error" })) @fd)]) (array/map @fres (fn h (let ((fd : OrbFinding { code: @config.codes.tGenericTypeDeprecated.code, path: (str/concat "entities." (object/get @en "name" "") ".fields." (if (validate/object @f) (let ((fn0 (object/get @f "name" "<unnamed>"))) (if (validate/string @fn0) @fn0 "<unnamed>")) "<unnamed>") (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))), message: (str/concat "Entity field declares the generic type '" "object (no declared properties — authored `object`/`json`)" "' — generic types (`json`, shapeless `object`, `any`, `scalar`) are not allowed in a declaration position."), suggestion: (quote "Replace the generic type: renderable content → `node`; structured data → an inline `{ k: T }` shape, a named `type` alias, or `Map K V`; a value of several kinds → a named tagged-union `type` alias (or the concrete primitive); the row of an entity a config knob names → `@entity @config.<knob>`; the row of the linked entity → `@entity @config.<knob>`; genuinely polymorphic atoms → a declared type parameter."), severity: "error" })) @fd)))))))))))
-                  (let ((scopes (array/concat (if (= @oi 0) [{ tys: (object/get @payload.program "types" {}), pre: "types" }] []) [{ tys: (object/get @orb "types" {}), pre: (str/concat "orbitals[" @oi "].types") }])))
+                  (let ((scopes : [GenericTypesScope] (array/concat (if (= @oi 0) [{ tys: @ptys, pre: "types" }] []) [{ tys: (object/get @orb "types" {}), pre: (str/concat "orbitals[" @oi "].types") }])))
                     (array/flatten (array/map (array/flatten (array/map @scopes (fn sc (let ((tys (object/get @sc "tys"))) (array/flatten (array/map (object/keys @tys) (fn al (array/map (object/get @tys @al) (fn pf { f: @pf, w: (str/concat (object/get @sc "pre") "." @al) }))))))))) (fn x (let ((fres (tree/fold (object/get @x "f") (fn (n k)
                   (if (validate/array @n)
                     (array/flatten (array/filter @k (fn r (validate/array @r))))
@@ -84,9 +87,9 @@ orbital OrbLintGenericTypesOrbital {
                                   [])))
                             (array/map (object/get @k "properties" []) (fn h { rel: (str/concat "." @nm (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))), ty: (let ((t0 (object/get @h "ty" ""))) (if (validate/string @t0) @t0 "")) }))))))
                       []))) FieldShape))) (if (= @fres null) (let ((up (object/get @x "w"))) [(let ((fd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a FieldShape; this rule could not check it"), suggestion: "", severity: "error" })) @fd)]) (array/map @fres (fn h (let ((fd : OrbFinding { code: @config.codes.tGenericTypeDeprecated.code, path: (str/concat (object/get @x "w") (let ((r0 (object/get @h "rel" ""))) (if (validate/string @r0) @r0 ""))), message: (str/concat "Payload field declares the generic type '" (let ((t0 (object/get @h "ty" ""))) (if (validate/string @t0) @t0 "")) "' — generic types (`json`, shapeless `object`, `any`, `scalar`) are not allowed in a declaration position."), suggestion: (quote "Replace the generic type: renderable content → `node`; structured data → an inline `{ k: T }` shape, a named `type` alias, or `Map K V`; a value of several kinds → a named tagged-union `type` alias (or the concrete primitive); the row of an entity a config knob names → `@entity @config.<knob>`; the row of the linked entity → `@entity @config.<knob>`; genuinely polymorphic atoms → a declared type parameter."), severity: "error" })) @fd))))))))))
-                (array/flatten (array/map (array/range 0 (array/len (object/get @orb "traits" []))) (fn ti
-                  (let ((td (array/nth (object/get @orb "traits" []) @ti)))
-                    (let ((tp (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @ti " (" (object/get @td "name" "") ")]"))
+                (array/flatten (array/map (object/get @orb "traits" []) (fn (td ti)
+                  (let ((tname (object/get @td "name" "")))
+                    (let ((tp (str/concat "orbitals[" @oi " (" @oname ")].traits[" @ti " (" @tname ")]"))
                           (cfg (object/get @td "config" {})))
                       (array/concat
                         (array/concat

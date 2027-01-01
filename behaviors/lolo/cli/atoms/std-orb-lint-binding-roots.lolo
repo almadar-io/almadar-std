@@ -28,7 +28,8 @@ type BrCall = { path : string!, node : BrShape! }
 type BrIdx = Map string [BrCall]
 type BrPair = { pfx : string!, before : [string]! }
 type BrScope = { q : string!, kind : string!, names : [string]!, pairs : [BrPair]! }
-type BrRH = { x : BrRoot, hs : [BrHit] }
+type BrRH = { x : BrRoot!, hs : [BrHit]! }
+type BrPart = { t : [BrRH], e : [BrRH], a : [BrRH] }
 
 type GtEntityFacts = { orbital : string!, auxiliary : boolean!, fields : [string]!, types : Map string string }
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -84,11 +85,9 @@ orbital OrbLintBindingRootsOrbital {
 (let ((nohits : [BrHit] []) (noroots : [BrRoot] []) (nostr : [string] []) (nof : [OrbFinding] []) (dRoots : [string] @entity.deliveryRoots) (sKeys : [string] @entity.sourceKeys) (collOps : [string] @entity.collOps) (collIdx (default (object/fromEntries (array/map @entity.collOps (fn c [@c, true]))) {  })) (orbitals : [BrOrbitalBR] (object/get @payload.program "orbitals" [])))
   (if @entity.shapesUnread
     [{ code: @config.codes.lintOperatorShapesUnread.code, path: "operators", message: "the installed @almadar/std operator table does not match the operator shape type, so the collection callback operators are unknown", suggestion: "Reinstall @almadar/std so its operator table declares the params of every operator", severity: "error" }]
-    (let ((known : [string] (array/concat (object/keys @entity.ents) (array/flatten (array/map @orbitals (fn o (array/flatten (array/map (object/get @o "expects" []) (fn ex (if (and (or (= (object/get @ex "kind" "") "entity") (= (object/get @ex "kind" "") "identity")) (object/has @ex "name")) [(object/get @ex "name" "")] @nostr))))))))) (roots : [BrRoot] (array/concat
-  (array/flatten
-    (array/map @orbitals
-      (fn (o index)
-        (let ((oi @index) (trts : [BrTraitBR] (object/get @o "traits" [])))
+    (let ((known : [string] (array/concat (object/keys @entity.ents) (array/flatten (array/map @orbitals (fn o (array/flatten (array/map (object/get @o "expects" []) (fn ex (if (and (or (= (object/get @ex "kind" "") "entity") (= (object/get @ex "kind" "") "identity")) (object/has @ex "name")) [(object/get @ex "name" "")] @nostr))))))))) (parts : [BrPart] (array/map @orbitals
+  (fn (o index)
+    (let ((tr : [BrRoot] (let ((oi @index) (trts : [BrTraitBR] (object/get @o "traits" [])))
           (array/flatten
             (array/map @trts
               (fn (t index)
@@ -116,28 +115,23 @@ orbital OrbLintBindingRootsOrbital {
                             (array/map @tks
                               (fn (tk index)
                                 (let ((ki @index) (teffs : [BrShape] (object/get @tk "effects" [])))
-                                  (array/map @teffs (fn (e index) { x: @e, w: (str/concat @tp ".ticks[" @ki "].effects[" @index "]"), c: "tick" }))))))))))))))))))
-  (array/concat
-    (array/flatten
-      (array/map @orbitals
-        (fn (o index)
-          (let ((oi @index) (ent (object/get @o "entity" null)))
+                                  (array/map @teffs (fn (e index) { x: @e, w: (str/concat @tp ".ticks[" @ki "].effects[" @index "]"), c: "tick" }))))))))))))))))
+      (en : [BrRoot] (let ((oi @index) (ent (object/get @o "entity" null)))
             (if (validate/object @ent)
               (let ((invs : [BrShape] (object/get @ent "invariants" [])))
                 (array/map @invs (fn (iv index) { x: @iv, w: (str/concat "orbitals[" @oi "].entity.invariants[" @index "]"), c: "guard" })))
-              @noroots)))))
-    (array/flatten
-      (array/map @orbitals
-        (fn (o index)
-          (let ((oi @index) (auxs : [BrEntity] (object/get @o "auxiliaryEntities" [])))
+              @noroots)))
+      (au : [BrRoot] (let ((oi @index) (auxs : [BrEntity] (object/get @o "auxiliaryEntities" [])))
             (array/flatten
               (array/map @auxs
                 (fn (a index)
                   (let ((ai @index) (invs : [BrShape] (object/get @a "invariants" [])))
                     (if (validate/object @a)
                       (array/map @invs (fn (iv index) { x: @iv, w: (str/concat "orbitals[" @oi "].auxiliaryEntities[" @ai "].invariants[" @index "]"), c: "guard" }))
-                      @noroots)))))))))))) (knownIdx (default (object/fromEntries (array/map @known (fn z [@z, true]))) {  }))
-      (rh (let ((nroot : BrRoot { x: null, w: "", c: "" }) (ux (array/unique (array/map @roots (fn kx (object/get @kx "x" null))))))  (let ((hsU (array/pmap @ux (fn xv (let ((raw (tree/index @xv (array/concat ["fn" "let"] @collOps) { prefixes: [(quote "@")] })))
+                      @noroots)))))))
+      (all : [BrRoot] (array/concat @tr (array/concat @en @au)))
+      (ux (array/unique (array/map @all (fn kx (object/get @kx "x" null)))))
+      (hsU (array/pmap @ux (fn xv (let ((raw (tree/index @xv (array/concat ["fn" "let"] @collOps) { prefixes: [(quote "@")] })))
 (let ((ix (default (as (object/omit @raw [(quote "@")]) BrIdx) {})) (ats : [BrAt] (array/flatten (object/values (default (as (object/omit @raw (array/concat ["fn" "let"] @collOps)) BrAtIdx) {})))))
 (let ((ss : [BrScope] (array/flatten (array/map (array/flatten (object/values @ix)) (fn c
         (let ((cn (object/get @c "node" null)) (q (object/get @c "path" "")))
@@ -172,7 +166,10 @@ orbital OrbLintBindingRootsOrbital {
                     { ok: true, drop: (array/concat (object/get @acc "drop") @flt) })))))))
         (if (and (object/get @res "ok") (not (array/includes (object/get @res "drop") @rt)))
           [{ rel: (if (or (= @hp "") (str/startsWith @hp "[")) @hp (str/concat "." @hp)), r: @rt, s: @hn }]
-          @nohits)))))))) @out)))))))) (array/map @roots (fn kx (let ((xv (object/get @kx "x" null))) { x: (default @kx @nroot), hs: (default (array/nth @hsU (array/indexOf @ux @xv)) @nohits) })))))) 
+          @nohits)))))))) @out)))))))
+      (rows : [BrRH] (array/map @all (fn kx (let ((xv (object/get @kx "x" null))) { x: { x: null, w: (object/get @kx "w"), c: (object/get @kx "c") }, hs: (default (array/nth @hsU (array/indexOf @ux @xv)) @nohits) }))))
+      (nt (array/len @tr)) (ne (array/len @en))) { t: (array/filter (array/slice @rows 0 @nt) (fn r (> (array/len (object/get @r "hs" [])) 0))), e: (array/filter (array/slice @rows @nt (+ @nt @ne)) (fn r (> (array/len (object/get @r "hs" [])) 0))), a: (array/filter (array/slice @rows (+ @nt @ne) (array/len @rows)) (fn r (> (array/len (object/get @r "hs" [])) 0))) })))) (knownIdx (default (object/fromEntries (array/map @known (fn z [@z, true]))) {  }))
+      (rh : [BrRH] (array/concat (array/flatten (array/map @parts (fn p (object/get @p "t" [])))) (array/concat (array/flatten (array/map @parts (fn p (object/get @p "e" [])))) (array/flatten (array/map @parts (fn p (object/get @p "a" []))))))) 
       (allS : [string] (array/map (array/flatten (array/map @rh (fn p (object/get @p "hs" [])))) (fn h (object/get @h "s" ""))))
       (joined (str/join @allS "\n"))
       (fmtAll (and (> (array/len @allS) 0) (= (array/len (str/split @joined "\n")) (array/len @allS)) (validate/pattern @joined "^@[\\p{L}_][\\p{L}0-9_]*(?:\\.[\\p{L}0-9_]+|\\[\\d+\\])*(?:\\n@[\\p{L}_][\\p{L}0-9_]*(?:\\.[\\p{L}0-9_]+|\\[\\d+\\])*)*$"))))

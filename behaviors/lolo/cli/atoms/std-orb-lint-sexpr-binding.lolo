@@ -32,6 +32,7 @@ type SbAtIdx = Map string [SbAt]
 type SbPair = { pfx : string!, before : [string]! }
 type SbScope = { q : string!, kind : string!, names : [string]!, pairs : [SbPair]! }
 type SbLevel = { front : [SbFront], acc : [SbRoot] }
+type SbPart = { t : [OrbFinding], f : [OrbFinding] }
 
 type GtEntityFacts = { orbital : string!, auxiliary : boolean!, fields : [string]!, types : Map string string! }
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -65,11 +66,9 @@ orbital OrbLintSexprBindingOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.findings (if (and @entity.entitiesHeard (= @entity.entitiesScope @payload.scope))
 (let ((nohits : [SbHit] []) (noroots : [SbRoot] []) (nostr : [string] []) (nof : [OrbFinding] []) (nofr : [SbFront] []) (orbitals : [SbOrbital] (object/get @payload.program "orbitals" [])))
-  (let ((known : [string] (array/concat (object/keys @entity.ents) (array/flatten (array/map @orbitals (fn o (array/flatten (array/map (object/get @o "expects" []) (fn ex (if (and (or (= (object/get @ex "kind" "") "entity") (= (object/get @ex "kind" "") "identity")) (object/has @ex "name")) [(object/get @ex "name" "")] @nostr))))))))) (knownIdx (default (object/fromEntries (array/map @known (fn z [@z, true]))) {  })) (tRoots : [SbRoot] (array/flatten
-  (array/map (array/range 0 (array/len @orbitals))
-    (fn oi
-      (let ((o (default (array/nth @orbitals @oi) {})))
-        (let ((trts : [SbTrait] (object/get @o "traits" [])))
+  (let ((known : [string] (array/concat (object/keys @entity.ents) (array/flatten (array/map @orbitals (fn o (array/flatten (array/map (object/get @o "expects" []) (fn ex (if (and (or (= (object/get @ex "kind" "") "entity") (= (object/get @ex "kind" "") "identity")) (object/has @ex "name")) [(object/get @ex "name" "")] @nostr))))))))) (knownIdx (default (object/fromEntries (array/map @known (fn z [@z, true]))) {  })) (parts : [SbPart] (array/map @orbitals
+  (fn (o oi)
+    (let ((tr : [SbRoot] (let ((trts : [SbTrait] (object/get @o "traits" [])))
           (array/flatten
             (array/map (array/range 0 (array/len @trts))
               (fn ti
@@ -98,10 +97,8 @@ orbital OrbLintSexprBindingOrbital {
                             (array/map (array/range 0 (array/len @tks))
                               (fn ki
                                 (let ((teffs : [SbShape] (object/get (default (array/nth @tks @ki) {}) "effects" [])))
-                                  (array/map (array/range 0 (array/len @teffs)) (fn ei { x: (array/nth @teffs @ei), w: (str/concat @tp ".ticks[" @ki "].effects[" @ei "]") })))))))))))))))))))) (fieldRoots : [SbRoot] (array/flatten
-  (array/map (array/range 0 (array/len @orbitals))
-    (fn oi
-      (let ((ent (object/get (default (array/nth @orbitals @oi) {}) "entity" null)))
+                                  (array/map (array/range 0 (array/len @teffs)) (fn ei { x: (array/nth @teffs @ei), w: (str/concat @tp ".ticks[" @ki "].effects[" @ei "]") }))))))))))))))))
+      (fr : [SbRoot] (let ((ent (object/get @o "entity" null)))
         (if (not (validate/object @ent)) @noroots
           (let ((fl : [SbField] (object/get @ent "fields" [])) (bound (+ 2 (object/get (tree/fold (object/get @ent "fields" []) (fn (n k) { d: (+ 1 (array/reduce (if (validate/array @n) (array/map @k (fn r (let ((rd (as @r SbDepth))) (if (= @rd null) 1 (object/get @rd "d"))))) (if (validate/object @n) (array/map (object/keys @k) (fn q (let ((qd (as (object/get @k @q) SbDepth))) (if (= @qd null) 1 (object/get @qd "d"))))) [0])) 0 (fn (m v) (if (> @v @m) @v @m)))) }) "SbShape") "d" 0))))
             (object/get (array/reduce (array/range 0 @bound)
@@ -111,9 +108,8 @@ orbital OrbLintSexprBindingOrbital {
                     (array/concat
                       (let ((it (object/get (object/get @fr "f") "items" null))) (if (validate/object @it) [{ f: @it, w: (str/concat (object/get @fr "w") ".items") }] @nofr))
                       (let ((pr (object/get (object/get @fr "f") "properties" null))) (if (validate/object @pr) (array/map (object/keys @pr) (fn pk { f: (object/get @pr @pk), w: (str/concat (object/get @fr "w") ".properties." @pk) })) @nofr)))))),
-                  acc: (array/concat (object/get @st "acc") (array/flatten (array/map (object/get @st "front") (fn fr (let ((df (object/get (object/get @fr "f") "default" null))) (if (!= @df null) [{ x: @df, w: (str/concat (object/get @fr "w") ".default") }] @noroots)))))) })) "acc")))))))))
-    (array/flatten
-      (array/pmap (array/concat @tRoots @fieldRoots)
+                  acc: (array/concat (object/get @st "acc") (array/flatten (array/map (object/get @st "front") (fn fr (let ((df (object/get (object/get @fr "f") "default" null))) (if (!= @df null) [{ x: @df, w: (str/concat (object/get @fr "w") ".default") }] @noroots)))))) })) "acc")))))
+      (found : [[OrbFinding]] (array/pmap (array/concat @tr @fr)
         (fn x
           (let ((hs : [SbHitOut] (let ((raw (tree/index (object/get @x "x" null) ["fn" "let"] { prefixes: [(quote "@")] })) (ats : [SbAt] (array/flatten (object/values (default (as (object/omit @raw ["fn" "let"]) SbAtIdx) {})))) (ix (if (= (array/len (array/filter @ats (fn hit (let ((hs0 (object/get @hit "node" ""))) (let ((parts (str/split (str/slice @hs0 1) "."))) (let ((root (array/first @parts))) (if (or (= @root null) (= @root "")) true (or (let ((c0 (str/slice @root 0 1))) (and (!= (str/lower @c0) @c0) (> (array/len @known) 0) (not (object/has @knownIdx @root)))) (and (or (= @root "state") (= @root "now")) (> (array/len @parts) 1)))))))))) 0) (default (as {} SbIdx) {}) (default (as (object/omit @raw [(quote "@")]) SbIdx) {}))))
             (let ((ss : [SbScope] (array/flatten (array/map (array/concat (object/get @ix "fn" []) (object/get @ix "let" [])) (fn c
@@ -158,7 +154,10 @@ orbital OrbLintSexprBindingOrbital {
                                   @nof))
                               (if (and (or (= @root "state") (= @root "now")) (> (array/len @parts) 1))
                                 [(let ((fd : OrbFinding { code: @config.codes.bindingStateNoPath.code, path: @p, message: (str/concat (quote "@") @root " should not have a path"), suggestion: (str/concat "Use " (quote "@") @root " without path"), severity: "error" })) @fd)]
-                                @nof)))))))))))))))
+                                @nof)))))))))))))
+      (nt (array/len @tr)))
+      { t: (array/flatten (array/slice @found 0 @nt)), f: (array/flatten (array/slice @found @nt (array/len @found))) })))))
+    (array/concat (array/flatten (array/map @parts (fn p (object/get @p "t" [])))) (array/flatten (array/map @parts (fn p (object/get @p "f" [])))))))
 [(let ((fd : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_ENTITIES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_ENTITIES before LINT_INPUT; this rule did not hear it", severity: "error" })) @fd)]))
         (set @entity.entitiesHeard false)
         (emit LINT_FINISH { })

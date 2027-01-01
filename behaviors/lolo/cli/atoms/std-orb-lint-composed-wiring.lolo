@@ -35,6 +35,9 @@ type CwStrs = Map string [string]
 type CwKy = { p : boolean!, k : boolean! }
 type CwEm = { e : string!, n : string! }
 type CwPr = { s : string!, x : CwTr! }
+type CwOt = { o : string!, t : string! }
+type CwRq = { n : string!, eff : [string]!, ts : [CwTrait]! }
+type CwJob = { h : CwTrait!, heff : [string]!, rs : [CwRq]! }
 type CwWl = { seen : [string]!, fr : [string]! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -112,12 +115,13 @@ orbital OrbLintComposedWiringOrbital {
                 (allT : [CwTrait] (array/flatten (array/map @orbitals (fn o (object/get @o "traits" @notd)))))
                 (nameSet (default (object/fromEntries (array/map @allT (fn a [(object/get @a "name" ""), true]))) {}))
                 (byName : Map string [CwTrait] (array/groupBy @allT (fn a (default (object/get @a "name" "") ""))))
-                (noorb : [CwOrbital] [])
-                (orbByName : Map string [CwOrbital] (array/groupBy @orbitals (fn ob (default (object/get @ob "name" "") ""))))
+                (nopairs : [CwOt] [])
+                (orbTraits : Map string [CwOt] (array/groupBy (array/flatten (array/map @orbitals (fn ob (let ((obn (default (object/get @ob "name" "") ""))) (array/map (object/get @ob "traits" @notd) (fn x CwOt { o: @obn, t: (object/get @x "name" "") })))))) "o"))
+                (nojobs : [CwJob] [])
                 (emitIx : Map string [CwEm] (array/groupBy (array/flatten (array/map (array/filter (object/keys @entity.byEffect) (fn n (object/has @nameSet @n))) (fn n (array/map (object/get @entity.byEffect @n @nos) (fn e CwEm { e: @e, n: @n }))))) "e"))
-                (shared : [OrbFinding] (array/flatten (array/map @allT (fn h
+                (jobs : [CwJob] (array/reduce @allT @nojobs (fn (acc h)
                   (let ((hn (object/get @h "name" "")) (hl (object/get @h "listens" @nolis)))
-                    (if (not (object/has @h "sourceBehavior")) @nof
+                    (if (not (object/has @h "sourceBehavior")) @acc
                       (let ((reqs : [string] (array/sort (array/unique (array/flatten (array/map @hl (fn l
                               (if (= (object/get @l "source.kind" "any") "trait")
                                 (let ((st (object/get @l "source.trait" "")))
@@ -125,7 +129,11 @@ orbital OrbLintComposedWiringOrbital {
                                 (array/flatten (array/map (object/get @emitIx (object/get @l "event" "") []) (fn r
                                   (let ((an (object/get @r "n")))
                                     (if (!= @an @hn) [@an] @nos)))))))))))))
-                        (if (<(array/len @reqs) 2) @nof
+                        (if (<(array/len @reqs) 2) @acc
+                          (array/append @acc { h: @h,heff: (object/get @entity.byEffect @hn @nos), rs: (array/map @reqs (fn q CwRq { n: @q, eff: (object/get @entity.byEffect @q @nos), ts: (object/get @byName @q @notd) })) }))))))))
+                (shared : [OrbFinding] (array/flatten (array/map @jobs (fn j
+                  (let ((h : CwTrait (object/get @j "h")) (rs : [CwRq] (object/get @j "rs")))
+                    (let ((hn (object/get @h "name" "")) (hl (object/get @h "listens" @nolis)) (reqs : [string] (array/map @rs (fn q (object/get @q "n")))))
                           (let ((htr : [CwHt] (array/map (object/get @h "stateMachine.transitions" @notr) (fn tr
                                     (let ((q (tree/fold (object/get @tr "effects" []) (fn (n k)
                                               (if (validate/array @n)
@@ -137,17 +145,18 @@ orbital OrbLintComposedWiringOrbital {
                                                     @np)))) "CwNode")))
                                       (let ((p (if (= @q null) @np @q)))
                                         { e: (object/get @tr "event" ""), s: (object/get @p "s"), r: (object/get @p "r") })))))
-                                  (chains : [CwCh] (array/map @reqs (fn rn
+                                  (chains : [CwCh] (array/map @rs (fn rq
+                                    (let ((rn (object/get @rq "n")) (re : [string] (object/get @rq "eff")))
                                     { n: @rn,
-                                      c: (let ((c0 : [string] (array/unique (array/map (array/filter @hl (fn l (and (array/includes (object/get @entity.byEffect @rn @nos) (object/get @l "event" "")) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @rn))))) (fn l (object/get @l "triggers" ""))))))
+                                      c: (let ((c0 : [string] (array/unique (array/map (array/filter @hl (fn l (and (array/includes @re (object/get @l "event" "")) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @rn))))) (fn l (object/get @l "triggers" ""))))))
                                         (array/reduce (array/range 0 (array/len @htr)) @c0 (fn (acc i)
-                                          (array/unique (array/concat @acc (array/flatten (array/map (array/filter @htr (fn x (array/includes @acc (object/get @x "e")))) (fn x (array/concat (object/get @x "s") (object/get @x "r")))))))))) }))))
-                              (array/flatten (array/map (array/sort (array/unique (object/get @entity.byEffect @hn @nos))) (fn ev
+                                          (array/unique (array/concat @acc (array/flatten (array/map (array/filter @htr (fn x (array/includes @acc (object/get @x "e")))) (fn x (array/concat (object/get @x "s") (object/get @x "r")))))))))) })))))
+                              (array/flatten (array/map (array/sort (array/unique (object/get @j "heff" @nos))) (fn ev
                               (let ((reqsE (array/filter @reqs (fn rn
                                   (let ((cn (object/get (default (array/find @chains (fn x (= (object/get @x "n") @rn))) {}) "c" @nos)))
                                     (array/some @htr (fn x (and (array/includes @cn (object/get @x "e")) (array/includes (object/get @x "s") @ev))))))))
                                   (lis (array/filter @reqsE (fn rn
-                                  (array/some (object/get @byName @rn @notd) (fn x
+                                  (array/some (object/get (default (array/find @rs (fn rq (= (object/get @rq "n") @rn))) {}) "ts" @notd) (fn x
                                     (array/some (object/get @x "listens" @nolis) (fn l
                                       (and (= (object/get @l "event" "") @ev)
                                            (not (and (!= (object/get @l "guard" null) null) (object/get (default (tree/fold (object/get @l "guard" null) (fn (n k) (if (validate/string @n) { p: (str/startsWith @n (quote "@payload.")), k: false } (if (validate/array @n) (let ((kr : [CwKy] (array/map @k (fn q (if (= @q null) @nky @q)))) (len (array/len @n)) (hd (if (> (array/len @n) 0) (array/nth @n 0) null))) { p: (array/some @kr (fn q (object/get @q "p"))), k: (or (array/some @kr (fn q (object/get @q "k"))) (and (= @len 3) (validate/string @hd) (or (= @hd "=") (= @hd "==")) (!= (object/get (default (array/nth @kr 1) @nky) "p") (object/get (default (array/nth @kr 2) @nky) "p")))) }) @nky))) "CwNode") @nky) "k")))
@@ -159,8 +168,9 @@ orbital OrbLintComposedWiringOrbital {
                                                     (let ((fr (object/get @tr "from" "")))
                                                       (if (validate/string @fr) (or (= @fr "*") (= @fr (object/get @st "name" ""))) (or (array/includes @fr "*") (array/includes @fr (object/get @st "name" ""))))))))))))))))))))
                               (if (or (< (array/len @lis) 2) (array/some (object/get @h "emits" @noem) (fn em (and (= (object/get @em "event" "") @ev) (> (array/len (object/get @em "payloadSchema" @nofld)) 0) (not (array/some (object/get @em "payloadSchema" @nofld) (fn f (= (object/get @f "type" "") "CallKey")))))))) @nof
-                                [{ code: @config.codes.composedSharedAnswer.code, path: (str/concat @hn "." @ev), message: (str/concat "'" @hn "' answers " (str/join (array/map @reqsE (fn r (str/concat "'" @r "'"))) ", ") " and its answer " @ev " is listened to by " (str/join (array/map @lis (fn r (str/concat "'" @r "'"))) ", ") " with no guard that matches the answer to its own request: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)"), suggestion: (str/concat "compose one " @hn " per requester (each answer has exactly one listener, the one that asked), or guard each listener on a payload field equal to a value that is not the payload (a field of its own entity set when it asked, its own call key, or the user id)"), severity: "warning" }])))))))))))))))
+                                [{ code: @config.codes.composedSharedAnswer.code, path: (str/concat @hn "." @ev), message: (str/concat "'" @hn "' answers " (str/join (array/map @reqsE (fn r (str/concat "'" @r "'"))) ", ") " and its answer " @ev " is listened to by " (str/join (array/map @lis (fn r (str/concat "'" @r "'"))) ", ") " with no guard that matches the answer to its own request: an answer reaches a requester that did not ask, and an idle requester keeps it and reads it as the answer to its next request (EXEC-QUEUE-14)"), suggestion: (str/concat "compose one " @hn " per requester (each answer has exactly one listener, the one that asked), or guard each listener on a payload field equal to a value that is not the payload (a field of its own entity set when it asked, its own call key, or the user id)"), severity: "warning" }])))))))))))))
             (array/concat (array/flatten (array/map @orbitals (fn (o oi)
+              (let ((sibs : [string] (array/map (object/get @o "traits" @notd) (fn x (object/get @x "name" "")))))
               (array/flatten (array/map (object/get @o "traits" @notd) (fn (t ti)
                 (if (not (object/has @t "stateMachine")) @nof
                   (let ((composed (object/has @t "sourceBehavior")) (tn (object/get @t "name" ""))
@@ -178,7 +188,7 @@ orbital OrbLintComposedWiringOrbital {
                                     to: (object/get @x "to" ""),
                                     live: (if (= @g null) true (not (array/includes (object/get @entity.guardOff (object/get @t "name" "") @nos) (str/concat "t" (array/indexOf @trs @x))))) }))))
                               (shell (array/some @trs (fn x (object/get (let ((q (tree/fold (object/get @x "effects" []) (fn (n k) (if (validate/array @n) (let ((kr (array/map @k (fn q (if (= @q null) @ns @q)))) (h0 (if (> (array/len @n) 0) (array/nth @n 0) null)) (h1 (if (> (array/len @n) 1) (array/nth @n 1) null))) (if (and (>= (array/len @n) 3) (validate/string @h0) (= @h0 "render-ui") (validate/string @h1) (array/includes @config.overlaySlots @h1)) (let ((p (array/nth @n 2))) { s: @nos, b: (and (!= @p null) (not (validate/string @p)) (not (and (validate/object @p) (let ((tv (object/get @p "type" null))) (if (validate/string @tv) (array/includes @config.selfOverlayPatterns @tv) false))))) }) { s: @nos, b: (array/some @kr (fn q (object/get @q "b"))) })) { s: @nos, b: false })) "CwNode"))) (if (= @q null) @ns @q)) "b")))))
-                          (let ((dropAll (array/map (array/filter (object/get @t "droppedListens" @nodrop) (fn d (let ((sk (object/get @d "source.kind" "")) (st (object/get @d "source.trait" "")) (so (object/get @d "source.orbital" ""))) (if (= @sk "trait") (array/some (object/get @o "traits" @notd) (fn x (= (object/get @x "name" "") @st))) (if (= @sk "orbital") (array/some (object/get @orbByName @so @noorb) (fn ob (array/some (object/get @ob "traits" @notd) (fn x (= (object/get @x "name" "") @st))))) false))))) (fn d (object/get @d "triggers" (object/get @d "event" "")))))) (let ((locIn (array/concat (array/concat (array/concat @entity.busExcluded (array/map (object/get @t "listens" @nolis) (fn l (object/get @l "triggers" (object/get @l "event" ""))))) (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "input" false) true) (not (array/includes @dropAll (object/get @e "key" "")))))) (fn e (object/get @e "key" "")))) (if @shell @config.shellDismissEvents @nos)))
+                          (let ((dropAll (array/map (array/filter (object/get @t "droppedListens" @nodrop) (fn d (let ((sk (object/get @d "source.kind" "")) (st (object/get @d "source.trait" "")) (so (object/get @d "source.orbital" ""))) (if (= @sk "trait") (array/includes @sibs @st) (if (= @sk "orbital") (array/some (object/get @orbTraits @so @nopairs) (fn p (= (object/get @p "t") @st))) false))))) (fn d (object/get @d "triggers" (object/get @d "event" "")))))) (let ((locIn (array/concat (array/concat (array/concat @entity.busExcluded (array/map (object/get @t "listens" @nolis) (fn l (object/get @l "triggers" (object/get @l "event" ""))))) (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "input" false) true) (not (array/includes @dropAll (object/get @e "key" "")))))) (fn e (object/get @e "key" "")))) (if @shell @config.shellDismissEvents @nos)))
                                 (declared (let ((dropTrig @dropAll))
                                   (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "listened" false) true) (not (array/includes @dropTrig (object/get @e "key" "")))))) (fn e (object/get @e "key" ""))))))
                             (let ((live (array/filter @tl (fn x (object/get @x "live")))))
@@ -213,7 +223,7 @@ orbital OrbLintComposedWiringOrbital {
                                                     (and @composed (array/some @ex (fn x (and (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e"))) (not (array/includes @declared (object/get @x "e"))))))))
                                               @nof
                                               (let ((evs (array/sort (array/unique (array/map (array/filter @ex (fn x (not (array/includes @entity.busExcluded (object/get @x "e"))))) (fn x (object/get @x "e")))))))
-                                                [{ code: @config.codes.stateTrapped.code, path: (str/concat @tp ".stateMachine.states[" @si "]"), message: (str/concat "'" @tn "' can never leave state '" @sn "' once it is there: " "every exit waits on " (str/join @evs ", ") ", which nothing in the program sends (a lifecycle arm such as INIT fires on a mount and is an exit only from the initial state)"), suggestion: (str/concat "fire " (let ((e0 (array/first @evs))) (if (= @e0 null) "an event that leaves the state" @e0)) " from a control the state paints or from an effect, or route it in: `listens { <Trait>.<EVENT> -> " (let ((e0 (array/first @evs))) (if (= @e0 null) "<EVENT>" @e0)) " }` on '" @tn "'"), severity: "error" }]))))))))))))))))))))))))))) @shared)))
+                                                [{ code: @config.codes.stateTrapped.code, path: (str/concat @tp ".stateMachine.states[" @si "]"), message: (str/concat "'" @tn "' can never leave state '" @sn "' once it is there: " "every exit waits on " (str/join @evs ", ") ", which nothing in the program sends (a lifecycle arm such as INIT fires on a mount and is an exit only from the initial state)"), suggestion: (str/concat "fire " (let ((e0 (array/first @evs))) (if (= @e0 null) "an event that leaves the state" @e0)) " from a control the state paints or from an effect, or route it in: `listens { <Trait>.<EVENT> -> " (let ((e0 (array/first @evs))) (if (= @e0 null) "<EVENT>" @e0)) " }` on '" @tn "'"), severity: "error" }])))))))))))))))))))))))))))) @shared)))
         (emit LINT_FINISH { })
       LINT_TRY -> ready when (not (and (= @entity.progScope @entity.firedScope) @entity.haveBus))
       LINT_FINISH -> ready

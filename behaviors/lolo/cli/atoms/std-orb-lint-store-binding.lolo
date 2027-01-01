@@ -75,8 +75,7 @@ orbital OrbLintStoreBindingOrbital {
                             (fn d (array/includes @names @d)))))
               (if (= (array/len @drivers) 0)
                 []
-                (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
-                  (let ((orb (array/nth @orbitals @oi)))
+                (array/flatten (array/map @orbitals (fn (orb oi)
                     (if (array/includes @drivers (object/get @orb "name" ""))
                       []
                       (array/flatten (array/map (object/get @orb "traits" []) (fn td
@@ -84,33 +83,29 @@ orbital OrbLintStoreBindingOrbital {
                           (array/flatten (array/map (object/get @tr "effects" []) (fn ef
                             (let ((fres (if (= (as @ef StoreShape) null) null (array/flatten (array/map (array/filter (object/get (default (as (tree/index (if (validate/array @ef) @ef []) ["emit"]) StIndex) {}) "emit" []) (fn c (not (str/includes (object/get @c "path" "") ".")))) (fn c (let ((n (object/get @c "node"))) (if (validate/array @n) (let ((a0 (array/nth @n 1))) (if (and (validate/string @a0) (array/includes ["ROW_READ", "ROW_LIST", "ROWS_QUERY", "ROWS_WRITE"] @a0)) [@a0] [])) [])))))))) (if (= @fres null) (let ((up (str/concat "orbitals[" @oi "].traits." (object/get @td "name" "")))) [(let ((fd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a StoreShape; this rule could not check it"), suggestion: "", severity: "error" })) @fd)]) (array/map
                               @fres
-                              (fn verb (let ((fd : OrbFinding { code: @config.codes.storeVerbOutsideSeam.code, path: (str/concat "orbitals[" @oi "].traits." (object/get @td "name" "")), message: (str/concat "trait " (object/get @td "name" "") " emits the row verb " @verb "; a store driver is asked only by the store seam, one frame per ask (EXEC-STORE-4)"), suggestion: "Read and write the rows through persist/fetch on an entity bound to the driver", severity: "error" })) @fd)))))))))))))))))))))
+                              (fn verb (let ((fd : OrbFinding { code: @config.codes.storeVerbOutsideSeam.code, path: (str/concat "orbitals[" @oi "].traits." (object/get @td "name" "")), message: (str/concat "trait " (object/get @td "name" "") " emits the row verb " @verb "; a store driver is asked only by the store seam, one frame per ask (EXEC-STORE-4)"), suggestion: "Read and write the rows through persist/fetch on an entity bound to the driver", severity: "error" })) @fd))))))))))))))))))))
             (let ((bnd (array/flatten (array/map @orbitals (fn o
                      (array/flatten (array/map (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn xe (validate/object @xe))) (fn e
                        (if (and (!= (object/get @e "persistence" "") "runtime") (not (object/get @e "browser" false)))
                          (let ((dv (if (object/has @e "store") (object/get @e "store") (if (object/has @payload.program "store") (object/get @payload.program "store") ""))))
                            (if (= @dv "") [] [{ name: (object/get @e "name" ""), driver: @dv }]))
-                         [])))))))) (bndBy (array/groupBy (array/filter @bnd (fn x (validate/string (object/get @x "name")))) (fn g (default (object/get @g "name" "") "")))))
+                         [])))))))) (bndBy (array/groupBy (array/filter @bnd (fn x (validate/string (object/get @x "name")))) (fn g (default (object/get @g "name" "") ""))))
+                  (refusedBy (array/groupBy (array/flatten (array/map (object/keys @bndBy) (fn en (let ((lh (array/last (object/get @bndBy @en [])))) (if (= @lh null) [] (let ((dv (object/get @lh "driver"))) (let ((dr (if (validate/string @dv) (array/first (object/get @orbByName @dv [])) (array/first (array/filter @orbitals (fn o (= (object/get @o "name") @dv))))))) (if (and (!= @dr null) (= (object/get (object/get (object/get (object/get @dr "config" {}) "writeCapabilities" {}) "default" {}) "conditional" null) false)) [{ name: @en, driver: @dv }] [])))))))) (fn g (default (object/get @g "name" "") "")))))
               (if (= (array/len @bnd) 0)
                 []
-                (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
-                  (let ((orb (array/nth @orbitals @oi)))
-                    (array/flatten (array/map (array/range 0 (array/len (object/get @orb "traits" []))) (fn ti
-                      (let ((td (array/nth (object/get @orb "traits" []) @ti)))
+                (array/flatten (array/map @orbitals (fn (orb oi)
+                  (let ((orbName (object/get @orb "name" ""))) 
+                    (array/flatten (array/map (object/get @orb "traits" []) (fn (td ti)
                         (array/flatten (array/map (object/get (object/get @td "stateMachine" {}) "transitions" []) (fn tr
                           (array/flatten (array/map (object/get @tr "effects" []) (fn ef
-                            (let ((fres (if (= (as @ef StoreShape) null) null (array/flatten (array/map (array/filter (object/get (default (as (tree/index (if (validate/array @ef) @ef []) ["persist"]) StIndex) {}) "persist" []) (fn c (not (str/includes (object/get @c "path" "") ".")))) (fn c (let ((n (object/get @c "node"))) (if (validate/array @n) (let ((v0 (array/nth @n 1)) (e0 (array/nth @n 2))) (if (and (validate/string @v0) (or (= @v0 "delete") (= @v0 "update")) (validate/string @e0)) [@e0] [])) [])))))))) (if (= @fres null) (let ((up (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @ti " (" (object/get @td "name" "") ")]"))) [(let ((fd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a StoreShape; this rule could not check it"), suggestion: "", severity: "error" })) @fd)]) (array/flatten (array/map
+                            (let ((fres (if (= (as @ef StoreShape) null) null (array/flatten (array/map (array/filter (object/get (default (as (tree/index (if (validate/array @ef) @ef []) ["persist"]) StIndex) {}) "persist" []) (fn c (not (str/includes (object/get @c "path" "") ".")))) (fn c (let ((n (object/get @c "node"))) (if (validate/array @n) (let ((v0 (array/nth @n 1)) (e0 (array/nth @n 2))) (if (and (validate/string @v0) (or (= @v0 "delete") (= @v0 "update")) (validate/string @e0)) [@e0] [])) [])))))))) (if (= @fres null) (let ((up (str/concat "orbitals[" @oi " (" @orbName ")].traits[" @ti " (" (object/get @td "name" "") ")]"))) [(let ((fd : OrbFinding { code: @config.codes.lintNodeUnchecked.code, path: @up, message: (str/concat @payload.file ": schema node at " @up " is not a StoreShape; this rule could not check it"), suggestion: "", severity: "error" })) @fd)]) (array/flatten (array/map
                               @fres
                               (fn en
-                                (let ((hits (object/get @bndBy @en [])))
-                                  (let ((lh (array/last @hits)))
-                                   (if (= @lh null)
+                                (let ((lh (array/last (object/get @refusedBy @en [])))) 
+                                  (if (= @lh null)
                                     []
-                                    (let ((dv (object/get @lh "driver")))
-                                      (let ((dr (if (validate/string @dv) (array/first (object/get @orbByName @dv [])) (array/first (array/filter @orbitals (fn o (= (object/get @o "name") @dv)))))))
-                                        (if (and (!= @dr null) (= (object/get (object/get (object/get (object/get @dr "config" {}) "writeCapabilities" {}) "default" {}) "conditional" null) false))
-                                          [(let ((fd : OrbFinding { code: @config.codes.storeDriverNotConditional.code, path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @ti " (" (object/get @td "name" "") ")]"), message: (str/concat "persist on " @en " is one conditional op (EXEC-STEP-8), and its store driver " @dv " declares writeCapabilities.conditional false"), suggestion: "Bind the entity to a driver that writes conditionally, or take rows through a persist batch", severity: "error" })) @fd)]
-                                          [])))))))))))))))))))))))))))))))
+                                    (let ((dv (object/get @lh "driver"))) 
+                                      [(let ((fd : OrbFinding { code: @config.codes.storeDriverNotConditional.code, path: (str/concat "orbitals[" @oi " (" @orbName ")].traits[" @ti " (" (object/get @td "name" "") ")]"), message: (str/concat "persist on " @en " is one conditional op (EXEC-STEP-8), and its store driver " @dv " declares writeCapabilities.conditional false"), suggestion: "Bind the entity to a driver that writes conditionally, or take rows through a persist batch", severity: "error" })) @fd)])))))))))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "store-binding", scope: @entity.scope, findings: @entity.findings })

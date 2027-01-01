@@ -47,13 +47,11 @@ orbital OrbLintDerivedFieldWriteOrbital {
        (anyDerived (array/some (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn o (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" []))))) (fn e (array/some (object/get @e "fields" []) (fn f (object/has @f "derived")))))))
   (if (not @anyDerived) []
   (let ((derivedOf (object/fromEntries (array/map @ents (fn e [(object/get @e "name"), (array/map (array/filter (object/get @e "fields" []) (fn f (object/has @f "derived"))) (fn f (object/get @f "name" "")))])))))
-   (array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
-    (let ((o (default (array/nth @orbs @oi) {})))
-     (let ((trs (object/get @o "traits" [])))
-      (array/flatten (array/map (array/range 0 (array/len @trs)) (fn ti
-       (let ((t (default (array/nth @trs @ti) {})))
+   (array/flatten (array/map @orbs (fn (o oi)
+     (let ((trs (object/get @o "traits" [])) (orbName (object/get @o "name" ""))) 
+      (array/flatten (array/map @trs (fn (t ti)
         (let ((trans (object/get (object/get @t "stateMachine" {}) "transitions" []))
-              (lname (object/get @t "linkedEntity" "")))
+              (lname (object/get @t "linkedEntity" ""))) 
          (array/flatten (array/map (array/range 0 (array/len @trans)) (fn ni
           (let ((hits (default (as (default (tree/fold (object/get (default (array/nth @trans @ni) {}) "effects" []) (fn (n k)
                  (if (validate/array @n)
@@ -71,7 +69,7 @@ orbital OrbLintDerivedFieldWriteOrbital {
                       [])
                      (array/flatten (array/filter @k (fn c (!= @c null)))))))
                   [])) IxVal) []) IxHits) [])))
-           (array/map @hits (fn x { code: @config.codes.derivedFieldWritten.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @t "name" "") ")].stateMachine.transitions[" @ni "].effects"), message: (str/concat "`" (object/get @x "f" "") "` of entity " (object/get @x "e" "") " is `@derived`: the kernel computes it on every write, so a " (if (= (object/get @x "k" "") "set") "`set`" "`persist`") " may not write it"), suggestion: "Remove the write; change the fields it is derived from", severity: "error" })))))))))))))))))))))
+           (array/map @hits (fn x { code: @config.codes.derivedFieldWritten.code, path: (str/concat "orbitals[" @oi " (" @orbName ")].traits[" @ti " (" (object/get @t "name" "") ")].stateMachine.transitions[" @ni "].effects"), message: (str/concat "`" (object/get @x "f" "") "` of entity " (object/get @x "e" "") " is `@derived`: the kernel computes it on every write, so a " (if (= (object/get @x "k" "") "set") "`set`" "`persist`") " may not write it"), suggestion: "Remove the write; change the fields it is derived from", severity: "error" })))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "derived-field-write", scope: @entity.scope, findings: @entity.findings })

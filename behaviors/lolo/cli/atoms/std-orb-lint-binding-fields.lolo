@@ -28,6 +28,9 @@ type BfHits = Map string [BfCH]
 type BfHit = { rel : string!, s : string! }
 type BfRoot = { x : BfShape?, w : string!, c : string!, ev : string!, pk : string!, lk : string! }
 type BfAcc = { lv : [BfField], miss : string, stop : boolean }
+type BfRow = { x : BfRoot!, hs : [BfHit]! }
+type BfPart = { t : [BfRow], e : [BfRow], a : [BfRow] }
+type BfMasked = { o : BfOrbital!, has : [boolean]! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintBindingFieldsCodes = { lintIndexMissing : LintCodeDecl , bindingPayloadFieldUndeclared : LintCodeDecl , bindingEntityFieldNotFound : LintCodeDecl }
@@ -71,16 +74,17 @@ orbital OrbLintBindingFieldsOrbital {
           (if (object/has @e "payloadSchema")
             [[(str/concat @oi "/" @ti "/" (object/get @e "key" "")), (object/get @e "payloadSchema")]]
             []))))))))))))
-  {})) (roots : [BfRoot] (array/concat (array/flatten
-  (array/map (array/range 0 (array/len @orbitals))
-    (fn oi
-      (let ((o (default (array/nth @orbitals @oi) {})))
-        (let ((trts : [BfTrait] (object/get @o "traits" [])))
+  {})) (masked : [BfMasked] (array/map @orbitals (fn (o oi) { o: @o, has: (array/map (object/get @o "traits" []) (fn (t ti) (> (array/len (object/get @entity.roots (str/concat @oi "-" @ti) [])) 0))) })))
+  (parts : [BfPart] (array/map @masked
+    (fn (pt oi)
+      (let ((o : BfOrbital (object/get @pt "o"))
+        (has : [boolean] (object/get @pt "has" []))
+        (tr : [BfRoot] (let ((trts : [BfTrait] (object/get @o "traits" [])))
           (array/flatten
             (array/map (array/range 0 (array/len @trts))
               (fn ti
                 (let ((t (default (array/nth @trts @ti) {})))
-                  (if (or (not (object/has @t "stateMachine")) (= (array/len (object/get @entity.roots (str/concat @oi "-" @ti) [])) 0))
+                  (if (or (not (object/has @t "stateMachine")) (not (default (array/nth @has @ti) false)))
                     @noroots
                     (let ((tp (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @t "name" "") ")]")) (lk (object/get @t "linkedEntity" "")) (trs : [BfTransition] (object/get (object/get @t "stateMachine" { transitions: [] }) "transitions" [])) (sts : [BfState] (object/get (object/get @t "stateMachine" { states: [] }) "states" [])) (tks : [BfTick] (object/get @t "ticks" [])))
                       (array/concat
@@ -104,31 +108,27 @@ orbital OrbLintBindingFieldsOrbital {
                             (array/map (array/range 0 (array/len @tks))
                               (fn ki
                                 (let ((teffs : [BfShape] (object/get (default (array/nth @tks @ki) {}) "effects" [])))
-                                  (array/map (array/range 0 (array/len @teffs)) (fn ei { x: (array/nth @teffs @ei), w: (str/concat @tp ".ticks[" @ki "].effects[" @ei "]"), c: "t", ev: "", pk: "", lk: @lk }))))))))))))))))))) (array/concat
-  (array/flatten
-    (array/map (array/range 0 (array/len @orbitals))
-      (fn oi
-        (let ((ent (object/get (default (array/nth @orbitals @oi) {}) "entity" null)))
+                                  (array/map (array/range 0 (array/len @teffs)) (fn ei { x: (array/nth @teffs @ei), w: (str/concat @tp ".ticks[" @ki "].effects[" @ei "]"), c: "t", ev: "", pk: "", lk: @lk }))))))))))))))))
+        (en : [BfRoot] (let ((ent (object/get @o "entity" null)))
           (if (validate/object @ent)
             (let ((invs : [BfShape] (object/get @ent "invariants" [])) (en (object/get @ent "name" "")))
               (array/map (array/range 0 (array/len @invs)) (fn ni { x: (array/nth @invs @ni), w: (str/concat "orbitals[" @oi "].entity.invariants[" @ni "]"), c: "i", ev: "", pk: "", lk: @en })))
-            @noroots)))))
-  (array/flatten
-    (array/map (array/range 0 (array/len @orbitals))
-      (fn oi
-        (let ((auxs : [BfEntity] (object/get (default (array/nth @orbitals @oi) {}) "auxiliaryEntities" [])))
+            @noroots)))
+        (au : [BfRoot] (let ((auxs : [BfEntity] (object/get @o "auxiliaryEntities" [])))
           (array/flatten
             (array/map (array/range 0 (array/len @auxs))
               (fn ai
                 (let ((invs : [BfShape] (object/get (default (array/nth @auxs @ai) {}) "invariants" [])) (en (object/get (default (array/nth @auxs @ai) {}) "name" "")))
                   (if (validate/object (array/nth @auxs @ai))
                     (array/map (array/range 0 (array/len @invs)) (fn ni { x: (array/nth @invs @ni), w: (str/concat "orbitals[" @oi "].auxiliaryEntities[" @ai "].invariants[" @ni "]"), c: "i", ev: "", pk: "", lk: @en }))
-                    @noroots)))))))))))))
-    (let ((nroot : BfRoot { x: null, w: "", c: "", ev: "", pk: "", lk: "" })) 
-            (array/flatten
-              (array/map (array/range 0 (array/len @roots))
-                (fn xi
-                  (let ((x (default (array/nth @roots @xi) @nroot)) (hs (array/map (array/flatten (object/values (default (as (tree/index (object/get @x "x" null) [] { prefixes: [(quote "@")] }) BfHits) {}))) (fn c { rel: (let ((p (object/get @c "path" ""))) (if (= @p "") "" (if (str/startsWith @p "[") @p (str/concat "." @p)))), s: (default (as (object/get @c "node" null) BfS) "") }))))
+                    @noroots)))))))
+        (rows : [BfRow] (array/map (array/concat @tr (array/concat @en @au)) (fn x { x: { x: null, w: (object/get @x "w"), c: (object/get @x "c"), ev: (object/get @x "ev"), pk: (object/get @x "pk"), lk: (object/get @x "lk") }, hs: (array/map (array/flatten (object/values (default (as (tree/index (object/get @x "x" null) [] { prefixes: [(quote "@")] }) BfHits) {}))) (fn c { rel: (let ((p (object/get @c "path" ""))) (if (= @p "") "" (if (str/startsWith @p "[") @p (str/concat "." @p)))), s: (default (as (object/get @c "node" null) BfS) "") })) })))
+        (nt (array/len @tr)) (ne (array/len @en))) { t: (array/filter (array/slice @rows 0 @nt) (fn r (> (array/len (object/get @r "hs" [])) 0))), e: (array/filter (array/slice @rows @nt (+ @nt @ne)) (fn r (> (array/len (object/get @r "hs" [])) 0))), a: (array/filter (array/slice @rows (+ @nt @ne) (array/len @rows)) (fn r (> (array/len (object/get @r "hs" [])) 0))) }))))
+  (rows : [BfRow] (array/concat (array/flatten (array/map @parts (fn p (object/get @p "t" [])))) (array/concat (array/flatten (array/map @parts (fn p (object/get @p "e" [])))) (array/flatten (array/map @parts (fn p (object/get @p "a" []))))))))
+    (array/flatten
+              (array/map @rows
+                (fn r
+                  (let ((x : BfRoot (object/get @r "x")) (hs : [BfHit] (object/get @r "hs" [])))
             (array/flatten
               (array/map @hs
                 (fn h
@@ -171,7 +171,7 @@ orbital OrbLintBindingFieldsOrbital {
           (let ((pent (object/get @rootIdx @root null)))
             (if (or (= @pent null) (array/includes ["id", "createdAt", "updatedAt"] @fld) (array/includes (object/get @pent "fields" []) @fld))
               @nof
-              [{ code: @config.codes.bindingEntityFieldNotFound.code, path: @p, message: (str/concat (quote "@") @root "." @fld " — field '" @fld "' not found on entity '" @root "'"), suggestion: (str/concat "Add field '" @fld "' to entity '" @root "' or fix the binding path"), severity: "error" }]))))))))))))))))))))
+              [{ code: @config.codes.bindingEntityFieldNotFound.code, path: @p, message: (str/concat (quote "@") @root "." @fld " — field '" @fld "' not found on entity '" @root "'"), suggestion: (str/concat "Add field '" @fld "' to entity '" @root "' or fix the binding path"), severity: "error" }])))))))))))))))))))
 [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the structural index (LINT_INDEX), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX before LINT_INPUT; this rule did not hear it", severity: "error" }]))
         (set @entity.indexed false)
         (emit LINT_FINISH { })
