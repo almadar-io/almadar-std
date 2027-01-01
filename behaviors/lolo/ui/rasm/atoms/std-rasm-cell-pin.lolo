@@ -9,6 +9,10 @@ type RasmPinShape = { width : number?, height : number?, margin : number?, inset
 type RasmPinClip = { x : number!, y : number!, width : number!, height : number! }
 type RasmPinOrigin = { x : number!, y : number!, scale : number!, origin : string!, clip : RasmPinClip! }
 type RasmPinPoint = { x : number!, y : number! }
+type RasmPinCell = { cx : number!, cy : number!, level : number? }
+type RasmPinMark = { i : number!, x : number!, y : number! }
+type RasmPinBlock = { id : string!, rect : RasmRect! }
+type RasmPinTry = { x : number!, y : number!, t : number! }
 
 orbital RasmCellPinOrbital {
   entity RasmCellPinRun [runtime] {
@@ -17,6 +21,9 @@ orbital RasmCellPinOrbital {
     point : RasmPinPoint? @description "The pinned cell's point in that origin, null while the child is hidden." = null
     variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured size." = ""
     n : number @description "How many placements were sent." = 0
+    keep : [RasmPinCell] @description "The cells whose figures the child must not cover, from CELL_PIN_SET." = []
+    keepPts : [RasmPinMark] @description "The board's answers for those cells." = []
+    blocks : [RasmPinBlock] @description "The rects of the pins named by avoidAlso." = []
     block : RasmRect @description "The rect the child stays out of, as last placed; zero-sized while there is none." = { x: 0, y: 0, w: 0, h: 0 }
   }
 
@@ -34,12 +41,28 @@ orbital RasmCellPinOrbital {
         (emit CELL_PIN_PLACE { })
       RASM_ORIGIN -> ready
       CELL_PIN_SET -> ready when (and (= ?id @config.child) ?shown)
+        (set @entity.keep (default ?keep []))
+        (set @entity.keepPts [])
+        (when (> (array/len (default ?keep [])) 0) (emit CELL_PIN_KEEP { i: 0 }))
         (emit RASM_BOARD_CELL_POINT { id: @config.board, tag: (str/concat "pin:" @config.child), cx: (default ?cx 0), cy: (default ?cy 0), level: (default ?level 0) })
       CELL_PIN_SET -> ready when (= ?id @config.child)
         (set @entity.point null)
         (set @entity.n (+ @entity.n 1))
         (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: "", rect: { x: -9999, y: -9999, w: 0, h: 0 } }] })
       CELL_PIN_SET -> ready
+      CELL_PIN_KEEP -> ready when (< ?i (array/len @entity.keep))
+        (let ((cells : [RasmPinCell] @entity.keep))
+          (let ((c : RasmPinCell (default (array/nth @cells ?i) { cx: 0, cy: 0 })))
+            (do
+              (emit RASM_BOARD_CELL_POINT { id: @config.board, tag: (str/concat "pin:" @config.child ":keep:" ?i), cx: @c.cx, cy: @c.cy, level: (default @c.level 0) })
+              (emit CELL_PIN_KEEP { i: (+ ?i 1) }))))
+      CELL_PIN_KEEP -> ready
+
+      RASM_BOARD_CELL_POINTED -> ready when (and (= ?id @config.board) (str/startsWith ?tag (str/concat "pin:" @config.child ":keep:")))
+        (let ((at : number (default (array/find (array/range 0 (array/len @entity.keep)) (fn k (= ?tag (str/concat "pin:" @config.child ":keep:" @k)))) -1)))
+          (do
+            (set @entity.keepPts (array/append (array/filter @entity.keepPts (fn q (!= @q.i @at))) { i: @at, x: ?x, y: ?y }))
+            (emit CELL_PIN_PLACE { })))
       RASM_BOARD_CELL_POINTED -> ready when (and (= ?id @config.board) (= ?tag (str/concat "pin:" @config.child)))
         (set @entity.point { x: ?x, y: ?y })
         (emit CELL_PIN_PLACE { })
@@ -47,7 +70,39 @@ orbital RasmCellPinOrbital {
       RASM_AVOID -> ready when (array/some ?placed (fn p (= @p.id @config.avoid)))
         (set @entity.block (let ((b (array/find ?placed (fn p (= @p.id @config.avoid))))) @b.rect))
         (emit CELL_PIN_PLACE { })
+      RASM_AVOID -> ready when (array/some ?placed (fn p (array/includes @config.avoidAlso @p.id)))
+        (let ((seen : [RasmPlaced] (array/filter ?placed (fn p (array/includes @config.avoidAlso @p.id)))))
+          (set @entity.blocks (array/concat (array/filter @entity.blocks (fn b (not (array/some @seen (fn p (= @p.id @b.id)))))) (array/map @seen (fn p { id: @p.id, rect: @p.rect })))))
+        (emit CELL_PIN_PLACE { })
       RASM_AVOID -> ready
+      CELL_PIN_PLACE -> ready when (and (!= @entity.point null) (!= @entity.space null) (> (array/len @entity.keep) 0) (< (array/len @entity.keepPts) (array/len @entity.keep)))
+      CELL_PIN_PLACE -> ready when (and (!= @entity.point null) (!= @entity.space null) (> (array/len @entity.keep) 0))
+        (let ((sh (object/get @config.variants @entity.variant null)) (o : RasmPinOrigin (default @entity.space { x: 0, y: 0, scale: 1, origin: "", clip: { x: 0, y: 0, width: 0, height: 0 } })) (p : RasmPinPoint (default @entity.point { x: 0, y: 0 })))
+          (let ((w (default (if (= @sh null) null @sh.width) @config.width)) (h (default (if (= @sh null) null @sh.height) @config.height)) (m (default (if (= @sh null) null @sh.margin) @config.margin)))
+            (let ((mb (default (if (= @sh null) null @sh.marginBottom) (default @config.marginBottom @m)))
+                  (top (+ @o.clip.y (default (if (= @sh null) null @sh.marginTop) (default @config.marginTop @m))))
+                  (left (+ @o.clip.x @m))
+                  (kw (* @config.keepWide @o.scale))
+                  (ux (+ @o.x (* @p.x @o.scale)))
+                  (uy (+ @o.y (* @p.y @o.scale))))
+              (let ((right (- (+ @o.clip.x @o.clip.width) (+ @w @m)))
+                    (low (- (+ @o.clip.y @o.clip.height) (+ @h @mb))))
+                (let ((bx : number (math/max @left (math/min @right (- @ux (/ @w 2)))))
+                      (by : number (math/max @top (math/min @low (- (+ @o.y (* (- @p.y (default (if (= @sh null) null @sh.rise) @config.rise)) @o.scale)) (+ @h @config.gap))))))
+                  (let ((figures : [RasmRect] (array/map @entity.keepPts (fn k { x: (- (+ @o.x (* @k.x @o.scale)) (/ @kw 2)), y: (+ @o.y (* (- @k.y @config.keepUp) @o.scale)), w: @kw, h: (* (+ @config.keepUp @config.keepDown) @o.scale) })))
+                        (pinned : [RasmRect] (array/map (array/concat @entity.blocks (if (> (let ((b : RasmRect @entity.block)) @b.w) 0) [{ id: @config.avoid, rect: @entity.block }] [])) (fn b @b.rect))))
+                    (let ((stay : [RasmRect] (array/concat @figures @pinned)))
+                      (let ((tries : [RasmPinTry] (array/concat [{ x: @bx, y: @by, t: 0 }]
+                              (array/flatten (array/map @stay (fn r [{ x: @bx, y: (- @r.y (+ @h @m)), t: 1 }, { x: (+ @r.x @r.w @m), y: @by, t: 2 }, { x: (- @r.x (+ @w @m)), y: @by, t: 2 },
+                                { x: (+ @ux (/ @kw 2) @m), y: (- @uy @h), t: 3 }, { x: (- @ux (+ (/ @kw 2) @m @w)), y: (- @uy @h), t: 3 },
+                                { x: (+ @r.x @r.w @m), y: (- @r.y (+ @h @m)), t: 4 }, { x: (- @r.x (+ @w @m)), y: (- @r.y (+ @h @m)), t: 4 }, { x: @bx, y: (+ @r.y @r.h @m), t: 4 }, { x: (+ @r.x @r.w @m), y: (+ @r.y @r.h @m), t: 4 }, { x: (- @r.x (+ @w @m)), y: (+ @r.y @r.h @m), t: 4 }]))))))
+                        (let ((scored : [RasmPinTry] (array/map @tries (fn c (let ((x (math/max @left (math/min @right @c.x))) (y (math/max @top (math/min @low @c.y))))
+                                (let ((covered (array/reduce @stay 0 (fn sum r (+ @sum (* (math/max 0 (- (math/min (+ @x @w) (+ @r.x @r.w)) (math/max @x @r.x))) (math/max 0 (- (math/min (+ @y @h) (+ @r.y @r.h)) (math/max @y @r.y)))))))))
+                                  { x: @x, y: @y, t: (if (> @covered 0) (+ 1000000000 @covered) (+ (* 100000 @c.t) (math/abs (- @x @bx)) (math/abs (- @y @by)))) }))))))
+                          (let ((to : RasmPinTry (array/reduce @scored (default (array/first @scored) { x: @bx, y: @by, t: 0 }) (fn a c (if (< @c.t @a.t) @c @a)))))
+                            (do
+                              (set @entity.n (+ @entity.n 1))
+                              (emit RASM_PLACE { n: @entity.n, placed: [{ id: @config.child, origin: @o.origin, rect: { x: @to.x, y: @to.y, w: @w, h: @h } }] }))))))))))))
       CELL_PIN_PLACE -> ready when (and (!= @entity.point null) (!= @entity.space null))
         (let ((sh (object/get @config.variants @entity.variant null)) (o : RasmPinOrigin (default @entity.space { x: 0, y: 0, scale: 1, origin: "", clip: { x: 0, y: 0, width: 0, height: 0 } })) (p : RasmPinPoint (default @entity.point { x: 0, y: 0 })))
           (let ((w (default (if (= @sh null) null @sh.width) @config.width)) (h (default (if (= @sh null) null @sh.height) @config.height)) (m (default (if (= @sh null) null @sh.margin) @config.margin)))
@@ -74,6 +129,8 @@ orbital RasmCellPinOrbital {
       RASM_BOARD_CELL_POINT -> external { id : string!  tag : string!  cx : number!  cy : number!  level : number }
         @description "Ask the board for the point of the pinned cell."
         @tier "domain"
+      CELL_PIN_KEEP -> internal { i : number! }
+        @tier "internal"
       CELL_PIN_PLACE -> internal { }
         @tier "internal"
     }
@@ -81,7 +138,7 @@ orbital RasmCellPinOrbital {
     listens {
       RASM_AVOID { placed : [RasmPlaced]!  n : number! }
         @description "Another pin's placements: the child stays out of the one named by `avoid`."
-      CELL_PIN_SET { id : string!, shown : boolean!, cx : number, cy : number, level : number }
+      CELL_PIN_SET { id : string!, shown : boolean!, cx : number, cy : number, level : number, keep : [RasmPinCell]? }
         @description "Pin the child of that id over the cell, or hide it with shown false."
       RASM_BOARD_CELL_POINTED { id : string!  tag : string!  x : number!  y : number! }
         @description "The board's answer: the cell's point."
@@ -131,6 +188,21 @@ orbital RasmCellPinOrbital {
       avoid : string = ""
         @label "Stay out of"
         @description "The id of a placed child this one must not overlap: it moves beside, below or above it, whichever is nearest and inside the board."
+        @tier "presentation"
+      avoidAlso : [string] = []
+        @label "Also stay out of"
+        @description "Ids of further placed children the child must not overlap while it keeps figures clear."
+        @tier "presentation"
+      keepWide : number = 0.9
+        @label "Figure width"
+        @description "The width of a kept figure, in board units around its cell point."
+        @tier "presentation"
+      keepUp : number = 1.3
+        @label "Figure height"
+        @tier "presentation"
+      keepDown : number = 0.3
+        @label "Figure foot"
+        @description "How far below the cell point a figure's bar reaches."
         @tier "presentation"
       variantBy : "" | "breakpoint" = ""
         @label "Vary by"
