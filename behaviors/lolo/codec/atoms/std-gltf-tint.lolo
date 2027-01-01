@@ -1,0 +1,63 @@
+app std-gltf-tint [
+  version: "1.0.0",
+  description: "std-gltf-tint — darkens or warms named materials of a binary glTF (.glb) by setting their base colour factor, which multiplies their colour picture, in .lolo. GLTF_TINT { tag, data, tints } gives every material of a tint's name that factor (red, green, blue, alpha, linear) and leaves the rest of the file as it is. Answers GLTF_TINT_DONE { tag, data } or GLTF_TINT_FAILED { tag, message } for a file that is no .glb or a name no material has."
+]
+;; @capabilities "tint a material, darken hands, warm up plates, change the colour of one part of a model"
+
+type GtPbr = { baseColorFactor : [number]? }
+type GtMaterial = { name : string?, pbrMetallicRoughness : GtPbr? }
+type GtDoc = { materials : [GtMaterial]? }
+type GtTint = { material : string!, factor : [number]! }
+
+orbital GltfTintOrbital {
+  entity GltfTintRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+  }
+
+  trait GltfTint -> @rebindable GltfTintRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_TINT -> idle when (or (< (bytes/length ?data) 28) (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895))
+        (emit GLTF_TINT_FAILED { tag: ?tag, message: "tint: not a .glb file" })
+      GLTF_TINT -> idle
+        (emit GT_APPLY { tag: ?tag, data: ?data, tints: ?tints })
+      GT_APPLY -> idle
+        (let ((jl : number (default (bytes/read-uint ?data 12 4 "le") 0)))
+          (let ((d : GtDoc? (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @jl))) "") GtDoc)))
+            (let ((mats : [GtMaterial] (default (object/get (default @d { }) "materials") [])))
+              (let ((lost : GtTint? (array/find ?tints (fn t (not (array/some @mats (fn m (= @m.name @t.material))))))))
+                (if (!= @lost null)
+                  (emit GLTF_TINT_FAILED { tag: ?tag, message: (str/concat "tint: no material is named " (default (object/get (default @lost { material: "", factor: [] }) "material") "")) })
+                  (let ((made : [GtMaterial] (array/map @mats (fn m
+                          (let ((hit : GtTint? (array/find ?tints (fn t (= @t.material @m.name)))))
+                            (if (= @hit null) @m
+                              (object/set @m "pbrMetallicRoughness" (object/set (default @m.pbrMetallicRoughness { }) "baseColorFactor" (default (object/get (default @hit { material: "", factor: [] }) "factor") [])))))))))
+                    (let ((text : bytes (bytes/from-string (json/stringify (object/set (default @d { }) "materials" @made))))
+                          (rest : bytes (bytes/slice ?data (+ 20 @jl) (bytes/length ?data)))
+                          (none : bytes (bytes/from-string "")))
+                      (let ((head : bytes (bytes/concat [@text, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @text) 4)) 4)))])))
+                        (emit GLTF_TINT_DONE { tag: ?tag, data: (bytes/concat (array/concat (array/map [1179937895, 2, (+ 20 (bytes/length @head) (bytes/length @rest)), (bytes/length @head), 1313821514] (fn w (default (bytes/write-uint @w 4 "le") @none))) [@head, @rest])) })))))))))
+    }
+
+    emits {
+      GLTF_TINT_DONE -> external { tag : string!, data : bytes! }
+        @description "The model with those materials tinted."
+        @tier "primary"
+      GLTF_TINT_FAILED -> external { tag : string!, message : string! }
+        @description "The file could not be read or a name is missing."
+        @tier "primary"
+      GT_APPLY -> internal { tag : string!, data : bytes!, tints : [GtTint]! }
+    }
+
+    listens {
+      GLTF_TINT { tag : string!, data : bytes!, tints : [GtTint]! }
+        @description "Set the base colour factor of these materials."
+        @synonyms "tint material, recolour, darken part"
+    }
+  }
+
+  page boot as GltfTintStart -> GltfTint
+}
