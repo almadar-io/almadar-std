@@ -1,0 +1,88 @@
+app std-mesh-smooth [
+  version: "1.0.0",
+  description: "std-mesh-smooth — takes a ripple out of chosen places of a mesh without shrinking it, in .lolo. MESH_SMOOTH { tag, points, triangles, weights, rounds, pull, push } takes the mesh as points [x, y, z] and triangles (three point numbers after each other) and one weight per point from 0 to 1. A round moves every point with a weight towards the mean of its neighbours by pull times its weight and then away from it by push times its weight, so the surface is not drawn in (push a little above pull). A point of weight 0 never moves, and 0 rounds answers the points as they came. Answers MESH_SMOOTHED { tag, points } or MESH_SMOOTH_FAILED { tag, message }. Lengths are the mesh's own units. It knows no body and no creature."
+]
+;; @capabilities "smooth part of a mesh, remove a ripple after a fit, weighted mesh smoothing, relax vertices without shrinking"
+
+type SmoothPoint = { at : number!, by : number!, near : [number]! }
+
+orbital MeshSmoothOrbital {
+  entity MeshSmoothRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    points : [[number]] = []
+    triangles : [number] = []
+    weights : [number] = []
+    rounds : number = 0
+    pull : number = 0
+    push : number = 0
+    err : string = ""
+  }
+
+  trait MeshSmooth -> @rebindable MeshSmoothRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_SMOOTH -> idle
+        (set @entity.tag ?tag)
+        (set @entity.points ?points)
+        (set @entity.triangles ?triangles)
+        (set @entity.weights ?weights)
+        (set @entity.rounds ?rounds)
+        (set @entity.pull ?pull)
+        (set @entity.push ?push)
+        (emit SMOOTH_OPEN { })
+      SMOOTH_OPEN -> idle
+        (set @entity.err
+          (if (array/some @entity.points (fn p (!= (array/len @p) 3))) "smooth: every point needs three numbers"
+          (if (!= (math/mod (array/len @entity.triangles) 3) 0) "smooth: triangles come in threes"
+          (if (array/some @entity.triangles (fn i (or (< @i 0) (or (>= @i (array/len @entity.points)) (!= (math/floor @i) @i))))) "smooth: a corner names no point"
+          (if (!= (array/len @entity.weights) (array/len @entity.points)) "smooth: one weight per point"
+          (if (array/some @entity.weights (fn w (or (< @w 0) (> @w 1)))) "smooth: a weight lies from 0 to 1"
+          (if (or (< @entity.rounds 0) (!= (math/floor @entity.rounds) @entity.rounds)) "smooth: rounds is a whole number" "")))))))
+        (emit SMOOTH_CHECKED { })
+      SMOOTH_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_SMOOTH_FAILED { tag: @entity.tag, message: @entity.err })
+      SMOOTH_CHECKED -> idle
+        (let ((corners (array/groupBy (array/range 0 (array/len @entity.triangles)) (fn c (str/concat "" (default (array/nth @entity.triangles @c) 0))))))
+          (let ((moving : [SmoothPoint] (array/map
+                  (array/filter (array/range 0 (array/len @entity.points)) (fn i (and (> (default (array/nth @entity.weights @i) 0) 0) (> (array/len (default (object/get @corners (str/concat "" @i)) [])) 0))))
+                  (fn i { at: @i, by: (default (array/nth @entity.weights @i) 0),
+                    near: (array/unique (array/filter (array/flatten (array/map (default (object/get @corners (str/concat "" @i)) []) (fn c
+                      (let ((first (* 3 (math/floor (default (/ @c 3) 0)))))
+                        (array/map [0, 1, 2] (fn k (default (array/nth @entity.triangles (+ @first @k)) 0))))))) (fn j (!= @j @i)))) }))))
+            (emit MESH_SMOOTHED { tag: @entity.tag, points: (array/reduce (array/range 0 (* 2 @entity.rounds)) @entity.points (fn (X t)
+              (let ((g (if (= (math/mod @t 2) 0) @entity.pull (- 0 @entity.push))))
+                (let ((to : Map string [number] (object/fromEntries (array/map @moving (fn m
+                        (let ((p : [number] (default (array/nth @X @m.at) [0, 0, 0])))
+                          [(str/concat "" @m.at),
+                           (array/map [0, 1, 2] (fn e
+                             (+ (default (array/nth @p @e) 0)
+                                (* (* @g @m.by) (- (default (/ (array/sum (array/map @m.near (fn j (default (array/nth (default (array/nth @X @j) []) @e) 0)))) (array/len @m.near)) 0)
+                                                   (default (array/nth @p @e) 0))))))]))))))
+                  (array/map @X (fn (p i) (default (object/get @to (str/concat "" @i)) @p))))))) })))
+    }
+
+    emits {
+      MESH_SMOOTHED -> external { tag : string!, points : [[number]]! }
+        @description "All points, the weighted ones moved."
+        @tier "primary"
+      MESH_SMOOTH_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed."
+        @tier "primary"
+      SMOOTH_OPEN -> internal { }
+      SMOOTH_CHECKED -> internal { }
+    }
+
+    listens {
+      MESH_SMOOTH { tag : string!, points : [[number]]!, triangles : [number]!, weights : [number]!, rounds : number!, pull : number!, push : number! }
+        @description "Smooth the weighted places of this mesh."
+        @synonyms "smooth these vertices, take the ripple out, relax part of a mesh"
+      SMOOTH_OPEN { }
+      SMOOTH_CHECKED { }
+    }
+  }
+
+  page boot as MeshSmoothPage -> MeshSmooth
+}

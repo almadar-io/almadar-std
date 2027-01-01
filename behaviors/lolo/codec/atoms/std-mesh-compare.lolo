@@ -1,0 +1,269 @@
+app std-mesh-compare [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-compare — says how far one model is from another, in numbers and in one picture, in .lolo with every loop on the GPU through the composed std-gpu-compute. MESH_COMPARE { tag, mesh, other, side, worst } takes two .glb files standing in the same place, each one mesh of one indexed triangle primitive with POSITION as tight floats, no node transforms, every point within 8 units of the origin; side is the width and height of one view in pixels, 64 to 512; worst is how many of the farthest points to name. Every point of mesh is measured to the surface of other (swap the two for the other direction). Answers MESH_COMPARED { tag, mean, largest, worst, front, across, picture, width, height }: mean and largest distance in the models' unit; worst the farthest points { point, far, at }, farthest first; front and across the share in percent of other's outline by which the two outlines differ, seen from the front (+z) and from the model's right (-x, its front to the picture's right); picture raw RGBA, four views side by side in flat grey: mesh front, other front, mesh across, other across, all at one scale. MESH_COMPARE_FAILED { tag, message } names what is wrong. It knows no body and no creature."
+]
+;; @capabilities "compare two 3d models, distance between meshes, silhouette difference, side by side render of two meshes, how close is a remade model to the old one"
+
+type McAsset = { version : string! }
+type McAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type McBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type McPrimitive = { attributes : Map string number, indices : number? }
+type McMesh = { primitives : [McPrimitive]! }
+type McDoc = { asset : McAsset!, accessors : [McAccessor]?, bufferViews : [McBufferView]?, meshes : [McMesh]? }
+type McPart = { bin : bytes!, points : number!, step : number!, corners : number!, wide : number!, triangles : number!, count : number!, err : string! }
+type McPoint = { point : number!, far : number!, at : [number]! }
+
+orbital MeshCompareOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity McRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    parts : [McPart] @description "The mesh, then the other." = []
+    side : number = 0
+    worst : number = 0
+    stepped : boolean @description "Whether the later passes are asked for." = false
+    err : string = ""
+  }
+
+  trait MeshCompare -> @rebindable McRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_COMPARE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.side ?side)
+        (set @entity.worst ?worst)
+        (set @entity.stepped false)
+        (set @entity.parts (array/map [?mesh, ?other] (fn f
+          (let ((long (default (bytes/read-uint @f 12 4 "le") 0)))
+            (let ((d : McDoc (default (json/parse (default (bytes/to-string (bytes/slice @f 20 (+ 20 @long))) "") McDoc) { asset: { version: "" } })))
+              (let ((ms : [McMesh] (default @d.meshes [])) (as : [McAccessor] (default @d.accessors [])) (vs : [McBufferView] (default @d.bufferViews [])))
+                (let ((p : McPrimitive (default (array/first (default (object/get (default (array/first @ms) { primitives: [] }) "primitives") [])) { attributes: {} })))
+                  (let ((a : McAccessor (default (array/nth @as (default (object/get (default @p.attributes {}) "POSITION") (array/len @as))) { componentType: 0, count: 0, type: "" }))
+                        (i : McAccessor (default (array/nth @as (default @p.indices (array/len @as))) { componentType: 0, count: 0, type: "" })))
+                    (let ((av : McBufferView (default (array/nth @vs (default @a.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 }))
+                          (iv : McBufferView (default (array/nth @vs (default @i.bufferView (array/len @vs))) { buffer: 0, byteLength: 0 }))
+                          (raw : bytes (bytes/slice @f (+ 28 @long) (+ 28 @long (default (bytes/read-uint @f (+ 20 @long) 4 "le") 0)))))
+                      { bin: (bytes/concat [@raw, (bytes/from-string (str/repeat " " (math/mod (- 4 (math/mod (bytes/length @raw) 4)) 4)))]),
+                        points: (+ (default @av.byteOffset 0) (default @a.byteOffset 0)), step: (default @av.byteStride 12),
+                        corners: (+ (default @iv.byteOffset 0) (default @i.byteOffset 0)), wide: (if (= @i.componentType 5123) 2 4),
+                        triangles: (math/floor (default (/ @i.count 3) 0)), count: @a.count,
+                        err: (if (or (!= (array/len @ms) 1) (!= @a.componentType 5126) (!= @a.type "VEC3") (= @i.bufferView null) (not (array/includes [5123, 5125] @i.componentType)))
+                               "compare: a file is not a .glb with one mesh of indexed triangles, positions as floats and corners 16 or 32 bits wide" "") })))))))))
+        (set @entity.err (if (or (< ?side 64) (or (> ?side 512) (!= (math/floor ?side) ?side))) "compare: side is a whole number from 64 to 512"
+          (if (or (< ?worst 0) (!= (math/floor ?worst) ?worst)) "compare: worst is a whole number"
+          (default (array/first (array/filter (array/map @entity.parts (fn q @q.err)) (fn e (!= @e "")))) ""))))
+        (emit MC_CHECKED { })
+      MC_CHECKED -> idle when (!= @entity.err "")
+        (set @entity.parts [])
+        (emit MESH_COMPARE_FAILED { tag: @entity.tag, message: @entity.err })
+      MC_CHECKED -> idle
+        (emit MC_OPEN { })
+      MC_OPENED -> idle
+        (let ((none : McPart { bin: (bytes/from-string ""), points: 0, step: 0, corners: 0, wide: 0, triangles: 0, count: 0, err: "" }))
+          (let ((a : McPart (default (array/nth @entity.parts 0) @none)) (b : McPart (default (array/nth @entity.parts 1) @none)))
+            (let ((data : bytes (bytes/concat [@a.bin, @b.bin])) (shift (bytes/length @a.bin)))
+              (let ((head : [number] [1, @entity.side, @a.count, 0, 0, 0, 0, 0,
+                                      @a.points, @a.step, @a.corners, @a.wide, @a.triangles, @a.count, 0, 0,
+                                      (+ @shift @b.points), @b.step, (+ @shift @b.corners), @b.wide, @b.triangles, @b.count, 0, 0]))
+                (emit MC_RUN { a: @data,
+                  size: (math/round (math/max (bytes/length @data) (* 4 (+ 4 (* 4 @a.count) (* 4 @entity.side @entity.side))))),
+                  sizeB: (math/round (* 4 (+ 64 (* 4 @entity.side @entity.side)))),
+                  b: (bytes/concat (array/map @head (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })))))
+      MC_RESULT -> idle when (not @entity.stepped)
+        (set @entity.stepped true)
+        (emit MC_STEP { params: (array/map [2, 3, 4, 5] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))) })
+      MC_RESULT -> idle
+        (let ((side @entity.side) (count (object/get (default (array/first @entity.parts) { bin: (bytes/from-string ""), points: 0, step: 0, corners: 0, wide: 0, triangles: 0, count: 0, err: "" }) "count")))
+          (let ((word (fn k (default (bytes/read-uint ?data (* 4 @k) 4 "le") 0))))
+            (let ((far : [number] (array/map (array/range 0 @count) (fn i (default (bytes/read-uint ?data (* 4 (+ 4 (* 4 @i))) 4 "le") 0))))
+                  (part (fn (at of) (default (/ (math/round (default (/ (* 10000 (default (bytes/read-uint ?data (* 4 @at) 4 "le") 0)) (default (bytes/read-uint ?data (* 4 @of) 4 "le") 0)) 0)) 100) 0))))
+              (emit MESH_COMPARED { tag: @entity.tag,
+                mean: (default (/ (array/sum @far) (* 1000000 @count)) 0),
+                largest: (default (/ (default (array/max @far) 0) 1000000) 0),
+                worst: (array/map (array/take (array/sort (array/map (array/range 0 @count) (fn i { i: @i, d: (default (array/nth @far @i) 0) })) "d" "desc") @entity.worst) (fn r
+                  { point: @r.i, far: (default (/ @r.d 1000000) 0),
+                    at: (array/map [1, 2, 3] (fn e (default (/ (- (default (bytes/read-uint ?data (* 4 (+ 4 (* 4 @r.i) @e)) 4 "le") 0) 8000000) 1000000) 0))) })),
+                front: (default (/ (math/round (default (/ (* 10000 (default (bytes/read-uint ?data 0 4 "le") 0)) (default (bytes/read-uint ?data 4 4 "le") 0)) 0)) 100) 0),
+                across: (default (/ (math/round (default (/ (* 10000 (default (bytes/read-uint ?data 8 4 "le") 0)) (default (bytes/read-uint ?data 12 4 "le") 0)) 0)) 100) 0),
+                picture: (bytes/slice ?data (* 4 (+ 4 (* 4 @count))) (* 4 (+ 4 (* 4 @count) (* 4 @side @side)))),
+                width: (* 4 @side), height: @side }))))
+        (set @entity.parts [])
+        (emit MC_CLOSE { })
+      MC_FAILED -> idle
+        (set @entity.parts [])
+        (emit MESH_COMPARE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MC_CLOSE { })
+    }
+
+    emits {
+      MESH_COMPARED -> external { tag : string!, mean : number!, largest : number!, worst : [McPoint]!, front : number!, across : number!, picture : bytes!, width : number!, height : number! }
+        @description "How far the mesh is from the other, its farthest points, how much the outlines differ and one picture of both."
+        @tier "primary"
+      MESH_COMPARE_FAILED -> external { tag : string!, message : string! }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      MC_CHECKED -> internal { }
+      MC_OPEN -> internal { }
+      MC_RUN -> internal { a : bytes!, b : bytes!, size : int!, sizeB : int! }
+      MC_STEP -> internal { params : [bytes]! }
+      MC_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_COMPARE { tag : string!, mesh : bytes!, other : bytes!, side : number!, worst : number! }
+        @description "Measure one model against another and draw both."
+        @synonyms "compare two models, how far apart are these meshes, check a remade model against the old one"
+      Gpu.GPU_OPENED -> MC_OPENED
+      MC_OPENED { }
+      Gpu.GPU_RESULT -> MC_RESULT
+      MC_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MC_FAILED
+      MC_FAILED { error : string!, kind : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh compare: word 0 of buffer b names the pass
+// A: the two binary parts;  B: 8 parameters, 8 words a part, from 32 the bounds, from 40 the outline counts, from 64 four views of side by side
+// O: four outline counts, per point of the mesh its distance in millionths and its place in millionths above -8, then the picture
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<u32>;
+
+const TOP = 4000000000u;
+const GROUND = 0xff3c3c3cu;
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn side() -> u32 { return P(1u); }
+fn part(k : u32) -> u32 { return 8u + 8u * k; }
+fn cornerOf(k : u32, t : u32, c : u32) -> u32 {
+  let h = part(k); let at = P(h + 2u) + (3u * t + c) * P(h + 3u);
+  if (P(h + 3u) == 4u) { return A[at >> 2u]; }
+  return (A[at >> 2u] >> ((at & 2u) * 8u)) & 0xffffu;
+}
+fn point(k : u32, i : u32) -> vec3<f32> {
+  let o = (P(part(k)) + i * P(part(k) + 1u)) >> 2u;
+  return vec3<f32>(bitcast<f32>(A[o]), bitcast<f32>(A[o + 1u]), bitcast<f32>(A[o + 2u]));
+}
+fn at3(k : u32, t : u32, c : u32) -> vec3<f32> { return point(k, cornerOf(k, t, c)); }
+fn wide(x : f32) -> u32 { return u32(clamp(x + 8.0, 0.0, 16.0) * 100000000.0); }
+fn low() -> vec3<f32> { return vec3<f32>(f32(TOP - P(32u)), f32(TOP - P(34u)), f32(TOP - P(36u))) / 100000000.0 - vec3<f32>(8.0); }
+fn high() -> vec3<f32> { return vec3<f32>(f32(P(33u)), f32(P(35u)), f32(P(37u))) / 100000000.0 - vec3<f32>(8.0); }
+
+// 1: the bounds of both
+fn passBounds(k : u32, i : u32) {
+  let p = point(k, i);
+  for (var a = 0u; a < 3u; a = a + 1u) { let q = wide(p[a]); atomicMax(&B[32u + 2u * a], TOP - q); atomicMax(&B[33u + 2u * a], q); }
+}
+
+fn nearest(p : vec3<f32>, a : vec3<f32>, b : vec3<f32>, c : vec3<f32>) -> f32 {
+  let ab = b - a; let ac = c - a; let ap = p - a;
+  let d1 = dot(ab, ap); let d2 = dot(ac, ap);
+  if (d1 <= 0.0 && d2 <= 0.0) { return dot(ap, ap); }
+  let bp = p - b; let d3 = dot(ab, bp); let d4 = dot(ac, bp);
+  if (d3 >= 0.0 && d4 <= d3) { return dot(bp, bp); }
+  let vc = d1 * d4 - d3 * d2;
+  if (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) { let q = ap - ab * (d1 / max(d1 - d3, 1.0e-20)); return dot(q, q); }
+  let cp = p - c; let d5 = dot(ab, cp); let d6 = dot(ac, cp);
+  if (d6 >= 0.0 && d5 <= d6) { return dot(cp, cp); }
+  let vb = d5 * d2 - d1 * d6;
+  if (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) { let q = ap - ac * (d2 / max(d2 - d6, 1.0e-20)); return dot(q, q); }
+  let va = d3 * d6 - d5 * d4;
+  if (va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0) { let q = bp - (c - b) * ((d4 - d3) / max((d4 - d3) + (d5 - d6), 1.0e-20)); return dot(q, q); }
+  let denom = va + vb + vc;
+  if (abs(denom) < 1.0e-20) { return min(dot(ap, ap), min(dot(bp, bp), dot(cp, cp))); }
+  let q = ap - ab * (vb / denom) - ac * (vc / denom);
+  return dot(q, q);
+}
+// 2: every point of the mesh against every triangle of the other
+fn passFar(i : u32) {
+  let p = point(0u, i); var best = 1.0e20;
+  for (var t = 0u; t < P(part(1u) + 4u); t = t + 1u) { best = min(best, nearest(p, at3(1u, t, 0u), at3(1u, t, 1u), at3(1u, t, 2u))); }
+  O[4u + 4u * i] = u32(sqrt(best) * 1000000.0 + 0.5);
+  for (var a = 0u; a < 3u; a = a + 1u) { O[5u + 4u * i + a] = u32(clamp(p[a] + 8.0, 0.0, 16.0) * 1000000.0 + 0.5); }
+}
+
+// one scale for all four views; view 0 looks from the front, view 1 from -x
+fn span() -> f32 { let d = high() - low(); return max(max(d.x, max(d.y, d.z)), 1.0e-6) * 1.08; }
+fn seen(p : vec3<f32>, view : u32) -> vec3<f32> {
+  let mid = (low() + high()) * 0.5; let s = f32(side()); let q = (p - mid) / span();
+  var across = q.x; var ahead = q.z;
+  if (view == 1u) { across = q.z; ahead = -q.x; }
+  return vec3<f32>(across * s + s * 0.5, s * 0.5 - q.y * s, ahead + 1.0);
+}
+// 3: every triangle of both into its two views; the nearest wins
+fn passDraw(k : u32, t : u32) {
+  let a = at3(k, t, 0u); let b = at3(k, t, 1u); let c = at3(k, t, 2u);
+  let n = cross(b - a, c - a); let long = length(n);
+  if (long <= 0.0) { return; }
+  let s = side();
+  for (var view = 0u; view < 2u; view = view + 1u) {
+    var light = vec3<f32>(-0.35, 0.55, 0.76);
+    if (view == 1u) { light = vec3<f32>(-0.76, 0.55, -0.35); }
+    let shade = u32(40.0 + 215.0 * abs(dot(n / long, normalize(light))));
+    let pa = seen(a, view); let pb = seen(b, view); let pc = seen(c, view);
+    let area = (pb.x - pa.x) * (pc.y - pa.y) - (pc.x - pa.x) * (pb.y - pa.y);
+    if (abs(area) < 1.0e-9) { continue; }
+    let lo = vec2<i32>(floor(min(pa.xy, min(pb.xy, pc.xy)))); let hi = vec2<i32>(ceil(max(pa.xy, max(pb.xy, pc.xy))));
+    let base = 64u + (2u * view + k) * s * s;
+    for (var y = max(lo.y, 0); y < min(hi.y + 1, i32(s)); y = y + 1) {
+      for (var x = max(lo.x, 0); x < min(hi.x + 1, i32(s)); x = x + 1) {
+        let at = vec2<f32>(f32(x) + 0.5, f32(y) + 0.5);
+        let u = ((pb.x - at.x) * (pc.y - at.y) - (pc.x - at.x) * (pb.y - at.y)) / area;
+        let v = ((pc.x - at.x) * (pa.y - at.y) - (pa.x - at.x) * (pc.y - at.y)) / area;
+        let w = 1.0 - u - v;
+        if (u < -1.0e-5 || v < -1.0e-5 || w < -1.0e-5) { continue; }
+        let deep = u * pa.z + v * pb.z + w * pc.z;
+        atomicMax(&B[base + u32(y) * s + u32(x)], (u32(clamp(deep, 0.0, 2.0) * 8000000.0) << 8u) | shade);
+      }
+    }
+  }
+}
+// 4: the four views side by side, and where the outlines of the two differ
+fn passPicture(i : u32) {
+  let s = side(); let tile = i / (s * s); let rest = i % (s * s); let x = rest % s; let y = rest / s;
+  let key = P(64u + i);
+  var colour = GROUND;
+  if (key != 0u) { let g = key & 255u; colour = 0xff000000u | g * 0x10101u; }
+  O[4u + 4u * P(2u) + y * 4u * s + tile * s + x] = colour;
+  if (tile == 0u || tile == 2u) {
+    let there = P(64u + i + s * s) != 0u; let here = key != 0u;
+    if (here != there) { atomicAdd(&B[40u + tile], 1u); }
+    if (there) { atomicAdd(&B[41u + tile], 1u); }
+  }
+}
+
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let st = nw.x * 256u; let pass_ = P(0u);
+  if (pass_ == 5u) { if (gid.x == 0u) { for (var c = 0u; c < 4u; c = c + 1u) { O[c] = P(40u + c); } } return; }
+  if (pass_ == 1u || pass_ == 3u) {
+    for (var k = 0u; k < 2u; k = k + 1u) {
+      let n = P(part(k) + select(5u, 4u, pass_ == 3u));
+      for (var i = gid.x; i < n; i = i + st) { if (pass_ == 1u) { passBounds(k, i); } else { passDraw(k, i); } }
+    }
+    return;
+  }
+  if (pass_ == 2u) { for (var i = gid.x; i < P(2u); i = i + st) { passFar(i); } return; }
+  if (pass_ == 4u) { for (var i = gid.x; i < 4u * side() * side(); i = i + st) { passPicture(i); } }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshCompare.MC_OPEN -> GPU_OPEN
+      MeshCompare.MC_RUN -> GPU_RUN
+      MeshCompare.MC_STEP -> GPU_STEP
+      MeshCompare.MC_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshComparePage -> MeshCompare, Gpu
+}
