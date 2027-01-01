@@ -337,7 +337,7 @@ orbital RasmMachineOrbital {
           (set @entity.arcs (array/map @fin (fn f { id: @f.id, cx: (/ (math/round (* @f.c.x 1000)) 1000), cy: (/ (math/round (* @f.c.y 1000)) 1000), self: @f.self })))
           (set @entity.ringOrder @full)
           (set @entity.captionH (if (and @fmR (!= @config.captionId "")) (+ 6 (* @config.captionRowH (+ 1 (math/min @config.captionMaxRows (default (array/max (array/map @entity.states (fn st (array/len (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @st.name))) (fn g @g.segs))))))) 0))))) 0))
-          (set @entity.ringDiam (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (/ (math/round (* @m @config.lockedRingScale 1.12 1000)) 1000) (+ (* 2 @rOut) @m))))
+          (set @entity.ringDiam (math/max (if (> @config.dialRadius 0) (+ (* 2 @config.dialRadius @entity.geoFit) @m) 0) (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (/ (math/round (* @m @config.lockedRingScale 1.12 1000)) 1000) (+ (* 2 @rOut) @m)))))
           (set @entity.layoutW (/ (math/round (* (math/max (* 2 (+ @hx 12)) (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (+ (* @m @config.lockedRingScale 1.12) 24) 0))) 1000)) 1000))
           (set @entity.layoutH (/ (math/round (* (math/max (* 2 (+ @hy 12)) (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (+ (* @m @config.lockedRingScale 1.12) 24) 0))) 1000)) 1000))
           (set @entity.openedMs (if (= @entity.openedMs 0) (time/epoch-ms @now) @entity.openedMs))
@@ -1313,6 +1313,10 @@ orbital RasmMachineOrbital {
       minRadius : number = 120
         @label "Smallest ring"
         @description "Ring shape: the smallest radius of the outer ring."
+        @tier "presentation"
+      dialRadius : number = 0
+        @label "Dial floor"
+        @description "Ring shape with fill above 0: the dial is fitted as if its ring were at least this wide, so a machine of one or two states draws its keys at the size of a four-state one. 0 fits the states alone."
         @tier "presentation"
       bow : number = 0.35
         @label "Arc bow"
