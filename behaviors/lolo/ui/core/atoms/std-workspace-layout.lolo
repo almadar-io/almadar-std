@@ -44,6 +44,12 @@ orbital WorkspaceLayoutOrbital {
       SECONDARY_TOGGLED -> composing
         (set @entity.secondaryCollapsed ?collapsed)
         (emit LAYOUT_CHANGED {})
+      SECONDARY_FOR_STEP -> composing when (> (array/len @config.secondaryOnSteps) 0)
+        (set @entity.secondaryCollapsed (and (!= ?stepId "") (not (array/includes @config.secondaryOnSteps ?stepId))))
+        (emit LAYOUT_CHANGED {})
+      SECONDARY_SHOW -> composing when (> (array/len @config.secondaryOnSteps) 0)
+        (set @entity.secondaryCollapsed false)
+        (emit LAYOUT_CHANGED {})
       LAYOUT_CHANGED -> composing
         (render-ui main {
           type: stack
@@ -111,6 +117,14 @@ orbital WorkspaceLayoutOrbital {
       }
         @description "The right sidebar was closed or opened from its edge toggle."
         @tier "interaction"
+      SECONDARY_FOR_STEP {
+        stepId : string!
+      }
+        @description "A guided tour moved to step stepId (wire *.TOUR_MOVED -> SECONDARY_FOR_STEP): the right sidebar opens when secondaryOnSteps lists the step and closes otherwise; an empty step id (the tour finished) opens it."
+        @tier "domain"
+      SECONDARY_SHOW { }
+        @description "The guided tour was left (wire *.TOUR_ENDED -> SECONDARY_SHOW): the right sidebar opens so everything is there to use."
+        @tier "domain"
     }
 
     config {
@@ -212,6 +226,10 @@ orbital WorkspaceLayoutOrbital {
         @label "Start with the right sidebar closed?"
         @description "The right sidebar starts closed; its edge toggle opens it."
         @synonyms "collapsed inspector, hidden right panel, closed right dock"
+        @tier "presentation"
+      secondaryOnSteps : [string] = []
+        @label "Right sidebar on tour steps"
+        @description "The guided-tour steps that need the right sidebar: on SECONDARY_FOR_STEP it opens for these and closes for the others, so only what the step explains is on screen. Empty: the tour never moves it."
         @tier "presentation"
       showFloating : boolean = false
         @label "Show a floating strip over the main area?"

@@ -9,23 +9,41 @@ orbital LearnBeliefOrbital {
     y : number!
   }
   type BeliefCurve = {
-    label : string!
+    id : string!
+    label : string
     color : string!
     samples : [BeliefSample]!
+    dash : "dashed"
+    lineWidth : number!
+    opacity : number!
   }
   type BeliefRegion = {
+    id : string!
     samples : [BeliefSample]!
     baseline : number!
     color : string!
     opacity : number!
   }
-  type BeliefGuide = {
-    kind : "vline"!
-    at : number!
+  type BeliefPoint = {
+    id : string!
+    x : number!
+    y : number!
     color : string!
-    dash : "dashed"!
-    label : string!
+    radius : number!
+    opacity : number!
   }
+  type BeliefLegend = {
+    type : "text"!
+    id : string!
+    x : number!
+    y : number!
+    text : string!
+    align : "left"!
+    textSize : "xs"!
+    color : string!
+    opacity : number!
+  }
+  type PartNote = { id : string!, title : string!, text : string! }
 
   entity LearnBeliefScene [runtime, shared] {
     alpha : float = 1
@@ -41,7 +59,9 @@ orbital LearnBeliefOrbital {
     peakIndex : int = 0
     curves : [BeliefCurve] = []
     regions : [BeliefRegion] = []
-    guides : [BeliefGuide] = []
+    points : [BeliefPoint] = []
+    shapes : [BeliefLegend] = []
+    focus : string = ""
   }
 
   uses MlPosterior from "std/behaviors/std-ml-posterior"
@@ -82,6 +102,15 @@ orbital LearnBeliefOrbital {
       EVIDENCE_INSUFFICIENT -> idle
         (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
         (emit BELIEF_UPDATED { heads: (math/round (- @entity.alpha @config.priorAlpha)), tails: (math/round (- @entity.beta @config.priorBeta)), mean: @entity.mean })
+      PART_HOVER -> idle
+        (set @entity.focus (if (== (array/find @config.notes (fn n (== @n.id (default ?payload.id "")))) null) "" (default ?payload.id "")))
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+      PART_FOCUS -> idle
+        (set @entity.focus ?part)
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
+      PART_CLEAR -> idle
+        (set @entity.focus "")
+        (emit BELIEF_PAINT { alpha: @entity.alpha, beta: @entity.beta })
       BELIEF_PAINT -> idle
         (let ((logs (array/map (array/range 101) (fn i
                 (let ((px (math/clamp (/ @i 100) 0.000001 0.999999)))
@@ -94,12 +123,55 @@ orbital LearnBeliefOrbital {
             (set @entity.heads (math/round (- ?alpha @config.priorAlpha)))
             (set @entity.tails (math/round (- ?beta @config.priorBeta)))
             (set @entity.peakIndex (array/findIndex @logs (fn l (== @l @top))))
-            (set @entity.curves [ { label: @config.curveLabel, color: @config.curveColor, samples: @density } ])
-            (set @entity.regions (if (or (== @entity.intervalLow null) (== @entity.observations 0)) []
-              [ { samples: (array/filter @density (fn p (and (>= (object/get @p x) (default @entity.intervalLow 0)) (<= (object/get @p x) (default @entity.intervalHigh 1))))), baseline: 0, color: @config.intervalColor, opacity: 0.25 } ]))
-            (set @entity.guides (if @entity.revealed
-              [ { kind: "vline", at: @config.trueChance, color: @config.truthColor, dash: "dashed", label: @config.truthLabel } ]
-              []))))
+            (let ((inside (array/filter @density (fn p (and (>= @p.x (default @entity.intervalLow 0)) (<= @p.x (default @entity.intervalHigh 1))))))
+                  (banded (and (!= @entity.intervalLow null) (and (> @entity.observations 0) (> (array/len @inside) 0))))
+                  (lit (or (== @entity.focus "curve") (or (== @entity.focus "guess") (or (and @banded (== @entity.focus "band")) (and @entity.revealed (== @entity.focus "truth"))))))
+                  (guess (default (/ ?alpha (+ ?alpha ?beta)) 0.5)))
+              (do
+                (set @entity.curves (array/concat
+                  [ { id: "curve", color: @config.curveColor, samples: @density,
+                      lineWidth: (if (== @entity.focus "curve") 4 2),
+                      opacity: (if (and @lit (!= @entity.focus "curve")) 0.3 1) } ]
+                  (if @entity.revealed
+                    [ { id: "truth", label: @config.truthLabel, color: @config.truthColor, dash: "dashed",
+                        samples: [ { x: @config.trueChance, y: 0 }, { x: @config.trueChance, y: 1.1 } ],
+                        lineWidth: (if (== @entity.focus "truth") 4 2),
+                        opacity: (if (and @lit (!= @entity.focus "truth")) 0.3 1) } ]
+                    [])))
+                (set @entity.regions (if @banded
+                  [ { id: "band", samples: @inside, baseline: 0, color: @config.intervalColor, opacity: 0.25 } ]
+                  []))
+                (set @entity.points [ { id: "guess", x: @guess,
+                  y: (object/get (default (array/nth @density (math/round (* @guess 100))) { x: @guess, y: 0 }) y),
+                  color: @config.curveColor,
+                  radius: (if (== @entity.focus "guess") 7 6),
+                  opacity: (if (and @lit (!= @entity.focus "guess")) 0.3 1) } ])
+                (set @entity.shapes [ { type: "text", id: "curve", x: 32, y: 34, text: @config.curveLabel, align: "left", textSize: "xs", color: @config.curveColor,
+                  opacity: (if (and @lit (!= @entity.focus "curve")) 0.3 1) } ])))))
+        (let (
+              (focused (array/find @config.notes (fn n (== @n.id @entity.focus))))
+              (controlsNode { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 1 }, label: @config.flipOneLabel, icon: "plus", variant: primary },
+                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 10 }, label: @config.flipTenLabel, icon: "chevrons-right", variant: secondary },
+                    { type: button, action: BELIEF_REVEAL, actionPayload: { on: (not @entity.revealed) }, label: (if @entity.revealed @config.hideLabel @config.revealLabel), icon: "eye", variant: ghost },
+                    { type: button, action: BELIEF_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                  ] })
+              (controlsNote (array/find @config.notes (fn n (== @n.id "controls"))))
+              (chartNode { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), direction: vertical, gap: sm, children: [
+                    { type: math-canvas, width: @config.width, height: @config.height, xMin: 0, xMax: 1, yMin: 0, yMax: 1.1, showAxes: true, showGrid: false, gridStep: 0.1, showTickLabels: true, showCurveLabels: true, curves: @entity.curves, regions: @entity.regions, points: @entity.points, shapes: @entity.shapes, interactive: true, animate: false, onShapeHover: "PART_HOVER" },
+                    (if (== @focused null) null { type: page-hint, title: (default (object/get @focused title) ""), message: (default (object/get @focused text) "") })
+                  ] })
+              (chartNote (array/find @config.notes (fn n (== @n.id "chart"))))
+              (captionNode { type: typography, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-caption")), variant: caption, color: muted, content: @config.axisCaption })
+              (captionNote (array/find @config.notes (fn n (== @n.id "caption"))))
+              (readoutNode { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), direction: horizontal, gap: sm, wrap: true, children: [
+                    { type: stat-card, label: @config.headsLabel, value: (str/concat @entity.heads) },
+                    { type: stat-card, label: @config.tailsLabel, value: (str/concat @entity.tails) },
+                    { type: stat-card, label: @config.guessLabel, value: (str/concat (math/round (* 100 @entity.mean) 1) "%") },
+                    { type: stat-card, label: @config.intervalLabel, value: (if (== @entity.intervalLow null) @config.noIntervalLabel (if (== @entity.observations 0) @config.noIntervalLabel (str/concat (math/round (* 100 (default @entity.intervalLow 0)) 0) "% – " (math/round (* 100 (default @entity.intervalHigh 1)) 0) "%"))) }
+                  ] })
+              (readoutNote (array/find @config.notes (fn n (== @n.id "readout"))))
+            )
         (render-ui main {
           type: box
           padding: md
@@ -110,23 +182,13 @@ orbital LearnBeliefOrbital {
                     { type: typography, variant: h4, content: @config.title },
                     { type: typography, variant: body2, color: muted, content: @config.summary }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 1 }, label: @config.flipOneLabel, icon: "plus", variant: primary },
-                    { type: button, action: BELIEF_FLIP, actionPayload: { count: 10 }, label: @config.flipTenLabel, icon: "chevrons-right", variant: secondary },
-                    { type: button, action: BELIEF_REVEAL, actionPayload: { on: (not @entity.revealed) }, label: (if @entity.revealed @config.hideLabel @config.revealLabel), icon: "eye", variant: ghost },
-                    { type: button, action: BELIEF_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
-                  ] },
-                { type: math-canvas, width: @config.width, height: @config.height, xMin: 0, xMax: 1, yMin: 0, yMax: 1.1, showAxes: true, showGrid: false, gridStep: 0.1, showTickLabels: true, curves: @entity.curves, regions: @entity.regions, guides: @entity.guides, points: [], vectors: [], shapes: [], interactive: false, animate: false },
-                { type: typography, variant: caption, color: muted, content: @config.axisCaption },
-                { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
-                    { type: stat-card, label: @config.headsLabel, value: (str/concat @entity.heads) },
-                    { type: stat-card, label: @config.tailsLabel, value: (str/concat @entity.tails) },
-                    { type: stat-card, label: @config.guessLabel, value: (str/concat (math/round (* 100 @entity.mean) 1) "%") },
-                    { type: stat-card, label: @config.intervalLabel, value: (if (== @entity.intervalLow null) @config.noIntervalLabel (if (== @entity.observations 0) @config.noIntervalLabel (str/concat (math/round (* 100 (default @entity.intervalLow 0)) 0) "% – " (math/round (* 100 (default @entity.intervalHigh 1)) 0) "%"))) }
-                  ] }
+                (if (== @controlsNote null) @controlsNode { type: tooltip, content: (default (object/get @controlsNote text) ""), position: "page", children: [ @controlsNode ] }),
+                (if (== @chartNote null) @chartNode { type: tooltip, content: (default (object/get @chartNote text) ""), position: "page", children: [ @chartNode ] }),
+                (if (== @captionNote null) @captionNode { type: tooltip, content: (default (object/get @captionNote text) ""), position: "page", children: [ @captionNode ] }),
+                (if (== @readoutNote null) @readoutNode { type: tooltip, content: (default (object/get @readoutNote text) ""), position: "page", children: [ @readoutNode ] })
               ] }
           ]
-        })
+        }))
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -173,6 +235,12 @@ orbital LearnBeliefOrbital {
         @description "Press Reset: forget every trial seen and go back to the starting belief (the prior)."
       BELIEF_REVEAL -> input { on : boolean! }
         @description "Show (on true) or hide (on false) the hidden true chance, so the learner can compare their current best guess with it."
+      PART_HOVER -> input { payload : { id : string?, type : string?, index : number? }? }
+        @description "The pointer is over a drawn part."
+      PART_FOCUS -> input { part : string! }
+        @description "Light one part and show its note, such as a tour step's mark (wire *.TOUR_MARK -> PART_FOCUS)."
+      PART_CLEAR -> input { }
+        @description "Clear the lit part and its note."
       BELIEF_PAINT {
         alpha : float!
         beta : float!
@@ -184,6 +252,10 @@ orbital LearnBeliefOrbital {
         @label "Assistant Context Source"
         @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
         @tier "presentation"
+      notes : [PartNote] = []
+        @label "Part explanations"
+        @description "What each part means, by part id: hovering a part, or a tour step marking it, shows its title and text and lights that part. Ids: curve (the belief curve), band (the 95% interval under the curve), truth (the true-chance line, once revealed), guess (the dot at the best guess), axis-x (the possible chance, 0 to 1) and axis-y (how believable), which a tour step can show but the pointer cannot hover, controls (flip, reveal and reset buttons), chart (the whole chart), caption (the axis caption), readout (the count, guess and interval cards)."
+        @tier "domain"
       priorAlpha : float = 1
         @label "Prior successes"
         @tier "domain"
@@ -249,6 +321,10 @@ orbital LearnBeliefOrbital {
         @tier "presentation"
       truthColor : string = "series-2"
         @label "True chance color"
+        @tier "presentation"
+      partIdPrefix : string = ""
+        @label "Part id prefix"
+        @description "When non-empty, the parts carry page ids so a guided tour (std-tour-stop) can point at one exactly: <prefix>-controls (the flip, reveal and reset buttons), <prefix>-chart (the belief curve with its 95% band), <prefix>-caption (what the axes mean), <prefix>-readout (successes, failures, best guess and interval cards). Use a prefix no other part of the page uses."
         @tier "presentation"
       width : number = 640
         @label "Canvas width"

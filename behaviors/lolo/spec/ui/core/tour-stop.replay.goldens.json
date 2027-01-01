@@ -1,0 +1,1766 @@
+{
+  "atom": "../ui/core/atoms/std-tour-stop.lolo",
+  "trait": "TourStop",
+  "note": "one region of a guided tour: it keeps its place in the shared order, lights and bubbles its own steps, shows the finished bubble after the last step, and dims otherwise.",
+  "cases": [
+    {
+      "id": "Next on its own step moves the whole tour forward",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_NEXT_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 1
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 1,
+                  "stepId": "b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: Next on another region's step does nothing here",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_NEXT_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "TOUR_MOVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a move announced elsewhere brings this region to the same step",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_GOTO",
+          "payload": {
+            "index": 2
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 2,
+              "running": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "Back goes one step back",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 2,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_BACK_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 1
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 1,
+                  "stepId": "b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Finish on the last step ends on the finished bubble; Start again goes back to step 1",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 2,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_NEXT_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 3
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOUR_AGAIN_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 0
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 0,
+                  "stepId": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Skip tour ends it for every region",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_SKIP_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": false
+            },
+            "emits": [
+              {
+                "event": "TOUR_ENDED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart after the tour begins at step 1 again",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 3,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_RESTART",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 0,
+              "running": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the region showing the step tells the assistant about it",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_CONTEXT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "guide",
+                  "text": "Step 1 of 3: A. first"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a region not showing the step stays quiet",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "contextSource": "guide"
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_CONTEXT",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "ASSISTANT_CONTEXT_PART"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart announces the first step so the page can show what it needs",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 3,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_RESTART",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 0,
+              "running": true
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 0,
+                  "stepId": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hideOthers is a declared knob",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "first",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "last",
+            "placement": "bottom"
+          }
+        ],
+        "hideOthers": true
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_GOTO",
+          "payload": {
+            "index": 2
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "index": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a try-it step blocks Next until the reader does it",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": "step"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_NEXT_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "TOUR_MOVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "doing the action marks the step done, then Next moves on",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": "step"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_DID",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOUR_NEXT_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 1,
+                  "stepId": "b"
+                }
+              }
+            ],
+            "entity": {
+              "done": false,
+              "waitingFor": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an action on a read-only step does nothing",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_DID",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "waiting counts seconds and repaints once when the hint is due",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": "step"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_WAIT_TICK",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "waited": 1
+            },
+            "neverEmits": [
+              "TOUR_PAINT"
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOUR_WAIT_TICK",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "waited": 2
+            },
+            "emits": [
+              {
+                "event": "TOUR_PAINT"
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOUR_WAIT_TICK",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: no waiting once the step is done",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "done": true,
+        "waited": 0,
+        "waitingFor": "step"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_WAIT_TICK",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "moving to a try-it step arms it",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "The Step button is under the chart",
+            "praise": "It moved"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true,
+        "done": true,
+        "waited": 5,
+        "waitingFor": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_GOTO",
+          "payload": {
+            "index": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": false,
+              "waited": 0,
+              "waitingFor": "step"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the bar's forward move skips a waiting task",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "try",
+            "placement": "bottom",
+            "task": "Press Step",
+            "doneOn": "step",
+            "hint": "h",
+            "praise": "p"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "read",
+            "placement": "bottom"
+          }
+        ],
+        "hintAfterSeconds": 2
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": "step"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_FORWARD",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 1,
+                  "stepId": "b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: forward on another region's step does nothing here",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true,
+        "done": false,
+        "waited": 0,
+        "waitingFor": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_FORWARD",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "TOUR_MOVED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the region holding the step announces its marked part",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom",
+            "mark": "fit-line"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_ANNOUNCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOUR_MARK",
+                "payload": {
+                  "part": "fit-line"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a region without the current step announces nothing",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_ANNOUNCE",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "TOUR_MARK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "skipping the tour clears the mark",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom",
+            "mark": "fit-line"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_SKIP_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOUR_MARK",
+                "payload": {
+                  "part": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "outside the tour a view button picks the region to show",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_VIEW",
+          "payload": {
+            "key": "view:r2"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "shownView": "view:r2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a key that is not a view changes nothing",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_VIEW",
+          "payload": {
+            "key": "next"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "ending the tour goes back to the first view",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "shownView": "view:r2"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_END",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "shownView": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "skipping the tour goes back to the first view",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": true,
+        "shownView": "view:r2"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_SKIP_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "shownView": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the tour button picks up at the step the reader left",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_RESUME",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "index": 1
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 1,
+                  "stepId": "b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the last step the tour button starts again",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 3,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_RESUME",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "index": 0
+            },
+            "emits": [
+              {
+                "event": "TOUR_MOVED",
+                "payload": {
+                  "index": 0,
+                  "stepId": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: while the tour runs the tour button moves nothing",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_RESUME",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "during the tour a view button pauses it at its step and shows that region",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_VIEW",
+          "payload": {
+            "key": "view:r2"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": false,
+              "index": 1,
+              "shownView": "view:r2"
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOUR_RESUME",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "index": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL during the tour a non-view button leaves it running",
+      "config": {
+        "order": [
+          "a",
+          "b"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_VIEW",
+          "payload": {
+            "key": "tour"
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "running": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "after closing the tour at a task, Next picks it up at the following step",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom",
+            "task": "Do it",
+            "doneOn": "did"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 1,
+        "running": false,
+        "shownView": "view:r2"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_FORWARD",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "index": 2,
+              "shownView": "",
+              "done": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "after closing the tour, Back picks it up at the step before",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom",
+            "task": "Do it",
+            "doneOn": "did"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 2,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_BACK_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "index": 1,
+              "waitingFor": "did"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a closed tour already past its last step is not moved on by Next",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom",
+            "task": "Do it",
+            "doneOn": "did"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 3,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_FORWARD",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "entity": {
+              "running": false,
+              "index": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a closed tour at its first step is not moved by Back",
+      "config": {
+        "order": [
+          "a",
+          "b",
+          "c"
+        ],
+        "regionId": "r1",
+        "hideOthers": true,
+        "stops": [
+          {
+            "stepId": "a",
+            "title": "A",
+            "text": "x",
+            "placement": "bottom"
+          },
+          {
+            "stepId": "b",
+            "title": "B",
+            "text": "y",
+            "placement": "bottom",
+            "task": "Do it",
+            "doneOn": "did"
+          },
+          {
+            "stepId": "c",
+            "title": "C",
+            "text": "z",
+            "placement": "bottom"
+          }
+        ]
+      },
+      "entity": {
+        "id": "t",
+        "index": 0,
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOUR_BACK_PRESS",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "entity": {
+              "running": false,
+              "index": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,387 @@
+app std-tour-stop [
+  version: "1.0.0",
+  description: "std-tour-stop — one region of a page in a guided tour, the way sites walk people through a screen. It wraps any trait (the `content` knob) and lists the tour steps that explain that region (`stops`). Every region of one tour carries the same `order` of step ids and keeps its own place in it; a move in any region is announced as TOUR_MOVED { index, stepId } and every region goes to that index (wire *.TOUR_MOVED -> TOUR_GOTO), so no separate step machine is needed. The current step is shown with a tour-spotlight: the exact element it explains (its `target` page id, or the whole region) is scrolled into view, ringed and left lit in a dimmed page, and the step's card beside it carries Step n of N, the text and Skip tour / Back / Next. With hideOthers a region is not shown unless its step is current. After the last step the region holding it shows the finished card with Start again and Explore. Leaving the tour is announced as TOUR_ENDED (wire *.TOUR_ENDED -> TOUR_END): everything shows. TOUR_RESTART starts the tour again."
+]
+
+type TourStopSpec = { stepId : string!, title : string!, text : string!, target : string, placement : "top" | "bottom" | "left" | "right", task : string, doneOn : string, hint : string, praise : string, mark : string }
+type TourContextItem = { kind : string!, id : string!, label : string!, ref : string }
+
+orbital TourStopOrbital {
+  entity TourStopView [runtime] {
+    id : string!
+    index : number = 0
+    running : boolean = true
+    done : boolean = false
+    waited : number = 0
+    waitingFor : string = ""
+    shownView : string = ""
+  }
+
+  trait TourStop -> @rebindable TourStopView [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_GOTO -> idle
+        (set @entity.index ?index)
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (set @entity.running true)
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_RESTART -> idle
+        (set @entity.index 0)
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (set @entity.running true)
+        (emit TOUR_MOVED { index: 0, stepId: (default (array/nth @config.order 0) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_RESUME -> idle when (not @entity.running)
+        (set @entity.index (if (>= @entity.index (array/len @config.order)) 0 @entity.index))
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (set @entity.running true)
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_END -> idle
+        (set @entity.running false)
+        (set @entity.shownView "")
+        (emit TOUR_MARK { part: "" })
+        (emit TOUR_PAINT {})
+      TOUR_NEXT_PRESS -> idle when (and @entity.running (< @entity.index (array/len @config.order)) (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) (or @entity.done (= (default (array/find (array/filter @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) (fn s (!= (default @s.task "") ""))) null) null)))
+        (set @entity.index (+ @entity.index 1))
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_FORWARD -> idle when (and @entity.running (< @entity.index (array/len @config.order)) (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (set @entity.index (+ @entity.index 1))
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_BACK_PRESS -> idle when (and @entity.running (> @entity.index 0) (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (set @entity.index (- @entity.index 1))
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_FORWARD -> idle when (and (not @entity.running) (< @entity.index (array/len @config.order)))
+        (set @entity.index (+ @entity.index 1))
+        (set @entity.running true)
+        (set @entity.shownView "")
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_BACK_PRESS -> idle when (and (not @entity.running) (> @entity.index 0))
+        (set @entity.index (- @entity.index 1))
+        (set @entity.running true)
+        (set @entity.shownView "")
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: @entity.index, stepId: (default (array/nth @config.order @entity.index) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_AGAIN_PRESS -> idle when (and @entity.running (>= @entity.index (array/len @config.order)))
+        (set @entity.index 0)
+        (set @entity.done false)
+        (set @entity.waited 0)
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (set @entity.waitingFor (default @st.doneOn "")))
+        (emit TOUR_MOVED { index: 0, stepId: (default (array/nth @config.order 0) "") })
+        (emit TOUR_PAINT {})
+        (emit TOUR_CONTEXT {})
+      TOUR_SKIP_PRESS -> idle when @entity.running
+        (set @entity.running false)
+        (set @entity.shownView "")
+        (emit TOUR_MARK { part: "" })
+        (emit TOUR_ENDED {})
+        (emit TOUR_PAINT {})
+      TOUR_DID -> idle when (and @entity.running (not @entity.done) (!= @entity.waitingFor "") (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (set @entity.done true)
+        (emit TOUR_PAINT {})
+      TOUR_WAIT_TICK -> idle when (and @entity.running (not @entity.done) (!= @entity.waitingFor "") (< (+ @entity.waited 1) @config.hintAfterSeconds) (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (set @entity.waited (+ @entity.waited 1))
+      TOUR_WAIT_TICK -> idle when (and @entity.running (not @entity.done) (!= @entity.waitingFor "") (= (+ @entity.waited 1) @config.hintAfterSeconds) (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (set @entity.waited (+ @entity.waited 1))
+        (emit TOUR_PAINT {})
+      TOUR_ASK_SELECTION -> idle when (and @config.askSelection (!= (str/trim ?selectedText) ""))
+        (let ((stop (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop)))
+          (do
+            (emit ASSISTANT_CONTEXT { items: [{ kind: "step", id: @stop.stepId, label: @stop.title, ref: "" }], prompt: ?selectedText })
+            (emit ASSISTANT_OPEN {})))
+      TOUR_CONTEXT -> idle when (and (!= @config.contextSource "") @entity.running (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (let ((stop (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop)))
+          (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat @config.stepWord " " (+ @entity.index 1) " " @config.ofWord " " (array/len @config.order) ": " @stop.title ". " @stop.text) }))
+      TOUR_ANNOUNCE -> idle when (and @entity.running (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))))
+        (let ((st (default (array/find @config.stops (fn s (= @s.stepId (default (array/nth @config.order @entity.index) "")))) @config.emptyStop))) (emit TOUR_MARK { part: (default @st.mark "") }))
+      TOUR_VIEW -> idle when (str/startsWith ?key "view:")
+        (set @entity.running false)
+        (set @entity.shownView ?key)
+        (emit TOUR_MARK { part: "" })
+        (emit TOUR_PAINT {})
+      TOUR_PAINT -> idle
+        (emit TOUR_ANNOUNCE {})
+        (let (
+            (total (array/len @config.order))
+            (curId (default (array/nth @config.order @entity.index) ""))
+            (stop (default (array/find @config.stops (fn s (= @s.stepId @curId))) @config.emptyStop))
+            (active (and @entity.running (!= @curId "") (array/some @config.stops (fn s (= @s.stepId @curId)))))
+            (allDone (and @entity.running (> @total 0) (>= @entity.index @total)))
+            (finished (and @allDone (array/some @config.stops (fn s (= @s.stepId (default (array/nth @config.order (- @total 1)) ""))))))
+            (hidden (and @config.hideOthers (if @entity.running (not (or @active @finished)) (if (= @entity.shownView "") (not @config.firstView) (!= @entity.shownView (str/concat "view:" @config.regionId))))))
+          )
+          (render-ui main { type: box, children: [
+            (if @hidden
+              { type: box, className: "hidden", children: [@config.content] }
+              { type: stack, id: (if (= @config.regionId "") null @config.regionId), children: [@config.content] }),
+            (if (and @active (!= (default @stop.task "") ""))
+              {
+                type: tour-spotlight
+                targetId: (if (= @stop.target "") @config.regionId @stop.target)
+                placement: @stop.placement
+                title: (if @entity.done @config.praiseWord @config.taskWord)
+                dim: false
+                docked: true
+                dismissEvent: TOUR_SKIP_PRESS
+                content: { type: stack, direction: vertical, gap: sm, children: [
+                    { type: typography, variant: caption, color: muted, content: (str/concat @config.stepWord " " (+ @entity.index 1) " " @config.ofWord " " @total " · " @stop.title) },
+                    (if @entity.done
+                      { type: alert, variant: success, message: (default @stop.praise "") }
+                      { type: typography, variant: body2, content: (default @stop.task "") }),
+                    (if (and (not @entity.done) (>= @entity.waited @config.hintAfterSeconds) (!= (default @stop.hint "") "")) { type: alert, variant: warning, title: @config.hintWord, message: (default @stop.hint "") } null),
+                    { type: stack, direction: horizontal, gap: sm, align: center, justify: between, children: [
+                        { type: button, label: @config.skipLabel, action: TOUR_SKIP_PRESS, variant: ghost, size: sm },
+                        { type: stack, direction: horizontal, gap: xs, align: center, children: [
+                            (if (= @entity.index 0) null { type: button, label: @config.backLabel, action: TOUR_BACK_PRESS, icon: chevron-left, variant: secondary, size: sm }),
+                            (if @entity.done
+                              { type: button, label: (if (= @entity.index (- @total 1)) @config.doneLabel @config.nextLabel), action: TOUR_NEXT_PRESS, icon: chevron-right, variant: primary, size: sm }
+                              { type: button, label: @config.skipStepLabel, action: TOUR_FORWARD, variant: secondary, size: sm })
+                          ] }
+                      ] }
+                  ] }
+              }
+            (if @active
+              {
+                type: tour-spotlight
+                targetId: (if (= @stop.target "") @config.regionId @stop.target)
+                placement: @stop.placement
+                title: @stop.title
+                dismissEvent: TOUR_SKIP_PRESS
+                content: { type: stack, direction: vertical, gap: sm, className: "max-w-sm", children: [
+                    { type: typography, variant: caption, color: muted, content: (str/concat @config.stepWord " " (+ @entity.index 1) " " @config.ofWord " " @total) },
+                    (if @config.askSelection { type: markdown-content, content: @stop.text, askEvent: TOUR_ASK_SELECTION, askLabel: @config.askLabel } { type: typography, variant: body2, content: @stop.text }),
+                    (if (or (= (default @stop.task "") "") (not @entity.done)) null
+                      { type: alert, variant: success, message: (str/concat @config.praiseWord " " (default @stop.praise "")) }),
+                    { type: stack, direction: horizontal, gap: sm, align: center, justify: between, children: [
+                        { type: button, label: @config.skipLabel, action: TOUR_SKIP_PRESS, variant: ghost, size: sm },
+                        { type: stack, direction: horizontal, gap: xs, align: center, children: [
+                            (if (= @entity.index 0) null { type: button, label: @config.backLabel, action: TOUR_BACK_PRESS, icon: chevron-left, variant: secondary, size: sm }),
+                            (if (and (!= (default @stop.task "") "") (not @entity.done)) null { type: button, label: (if (= @entity.index (- @total 1)) @config.doneLabel @config.nextLabel), action: TOUR_NEXT_PRESS, variant: primary, size: sm })
+                          ] }
+                      ] }
+                  ] }
+              }
+              (if @finished
+                {
+                  type: tour-spotlight
+                  targetId: @config.regionId
+                  placement: @config.placement
+                  title: @config.completedTitle
+                  dim: false
+                  dismissEvent: TOUR_SKIP_PRESS
+                  content: { type: stack, direction: vertical, gap: sm, className: "max-w-sm", children: [
+                      { type: typography, variant: body2, content: @config.completedText },
+                      { type: stack, direction: horizontal, gap: sm, align: center, justify: end, children: [
+                          { type: button, label: @config.againLabel, action: TOUR_AGAIN_PRESS, icon: rotate-ccw, variant: secondary, size: sm },
+                          { type: button, label: @config.exploreLabel, action: TOUR_SKIP_PRESS, variant: primary, size: sm }
+                        ] }
+                    ] }
+                }
+                null)))
+          ] })
+        )
+    }
+
+    emits {
+      TOUR_PAINT -> internal { }
+      TOUR_WAIT_TICK -> internal { }
+      TOUR_ANNOUNCE -> internal { }
+      TOUR_MARK -> external { part : string! }
+        @description "The current step names this part of the page's instruments to light up (the stop's mark; empty for none). An instrument listens (*.TOUR_MARK -> PART_FOCUS) and draws that part emphasized."
+        @tier "interaction"
+      TOUR_CONTEXT -> internal { }
+      TOUR_MOVED -> external { index : number!, stepId : string! }
+        @description "The tour moved to step number index (0-based; the length of order means finished) whose id is stepId (empty when finished). Every region of the same tour listens (*.TOUR_MOVED -> TOUR_GOTO); a frame can show only the panels the step needs (std-workspace-layout SECONDARY_FOR_STEP)."
+        @tier "domain"
+      TOUR_ENDED -> external { }
+        @description "The person left the tour. Every region of the same tour listens (*.TOUR_ENDED -> TOUR_END) and is lit and usable."
+        @tier "domain"
+      ASSISTANT_CONTEXT_PART -> external {
+        source : string
+        text : string
+      }
+        @description "The current tour step in words, under the source name in contextSource, sent by the region that shows it; an in-app assistant keeps the latest text of each source."
+        @tier "domain"
+      ASSISTANT_CONTEXT -> external {
+        items : [TourContextItem]!
+        prompt : string
+      }
+        @description "The reader asked about text they selected in the bubble: the step goes to an in-app assistant as context and the selection is put in its chat box."
+        @tier "domain"
+      ASSISTANT_OPEN -> external { }
+        @description "Opens the in-app assistant's panel after a selection was handed to it."
+        @tier "internal"
+    }
+
+    listens {
+      TOUR_GOTO -> input { index : number! }
+        @description "Go to step number index of the tour (wired from *.TOUR_MOVED)."
+        @tier "domain"
+      TOUR_END -> input { }
+        @description "The tour is over: light this region and let it be used (wired from *.TOUR_ENDED)."
+        @tier "domain"
+      TOUR_RESTART -> input { }
+        @description "Start the tour again from its first step."
+        @tier "domain"
+      TOUR_NEXT_PRESS -> input { }
+        @description "Press Next (or Finish on the last step) in the bubble."
+        @tier "interaction"
+      TOUR_BACK_PRESS -> input { }
+        @description "Press Back in the bubble."
+        @tier "interaction"
+      TOUR_AGAIN_PRESS -> input { }
+        @description "Press Start again in the finished bubble."
+        @tier "interaction"
+      TOUR_SKIP_PRESS -> input { }
+        @description "Press Skip tour, or Explore in the finished bubble."
+        @tier "interaction"
+      TOUR_ASK_SELECTION -> input { selectedText : string! }
+        @description "The reader picked Ask on text they selected in the bubble."
+        @tier "interaction"
+      TOUR_VIEW -> input { key : string! }
+        @description "Outside the tour, show this region alone when key is view:<its regionId>, such as a view button in a page's bottom bar: LessonNav.HEADER_BUTTON -> TOUR_VIEW. Keys not starting with view: are ignored."
+      TOUR_RESUME -> input { }
+        @description "Go back into the tour at the step the reader left, or from the start after the last step, such as a Tour button in a page's bottom bar: LessonNav.HEADER_BUTTON -> TOUR_RESUME when (= ?key \"tour\"). Does nothing while the tour runs."
+      TOUR_FORWARD -> input { }
+        @description "Move to the next step even if its try-it task is not done yet, such as a Next button in a page's bottom bar: LessonNav.HEADER_BUTTON -> TOUR_FORWARD when (= ?key \"next\")."
+        @tier "interaction"
+      TOUR_DID -> input { }
+        @description "The reader did something on the page. Wire the action events that finish a try-it step, guarded by the step's doneOn: Sim.TRAIN_CONVERGED -> TOUR_DID when (= @entity.waitingFor \"converged\")."
+        @tier "interaction"
+    }
+
+    config {
+      content : trait
+        @label "Region"
+        @description "The trait this tour stop wraps and explains."
+        @tier "domain"
+      order : [string] = []
+        @label "Tour order"
+        @description "Every step id of the whole tour, in order; the same list on every region of one tour."
+        @tier "domain"
+      stops : [TourStopSpec] = []
+        @label "Tour steps for this region"
+        @description "The steps of the tour that explain this region: the step id from order, the bubble's title and text, target (the page id of the exact element the step explains, such as a part id an atom publishes; empty points at the whole region) and the side the bubble sits on. A try-it step also has task (what the reader must do; Next waits until it is done), doneOn (the key its TOUR_DID wire is guarded by, read as @entity.waitingFor), hint (shown after hintAfterSeconds without the action) and praise (shown once it is done). While a try-it step waits, the card gives way to a light tooltip on the control and the page is not dimmed. mark names a part of an instrument to light up during the step (announced as TOUR_MARK). Leave task empty for a read-only step."
+        @tier "domain"
+      regionId : string = ""
+        @label "Region id"
+        @description "The page id this region carries: a step with an empty target points at it, and the finished bubble opens beside it. Use an id no other part of the page uses."
+        @tier "domain"
+      hideOthers : boolean = false
+        @label "Show only the current region"
+        @description "On: one region is on screen at a time. While the tour runs, this region shows only when the current step (or the finished bubble) is its own; outside the tour it shows only when a TOUR_VIEW chose it, or, before any choice, when firstView is on."
+        @tier "presentation"
+      firstView : boolean = false
+        @label "Shown first outside the tour"
+        @description "With hideOthers: the region shown outside the tour until a TOUR_VIEW picks another. Turn it on for exactly one region of a page."
+        @tier "presentation"
+      completedTitle : string = "Tour complete"
+        @label "Finished title"
+        @description "Shown in the bubble of the region that holds the last step, after it."
+        @tier "domain"
+      completedText : string = "Everything is yours to try now."
+        @label "Finished text"
+        @tier "domain"
+      contextSource : string = ""
+        @label "Assistant context source"
+        @description "When non-empty, the region showing the current step describes it in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } for an in-app assistant; empty sends nothing."
+        @tier "domain"
+      askSelection : boolean = false
+        @label "Ask about selected text"
+        @description "On: selecting text in the bubble offers Ask, which hands the step to an in-app assistant as ASSISTANT_CONTEXT with the selection in its chat box, then ASSISTANT_OPEN. Turn it on only where an assistant listens."
+        @tier "domain"
+      askLabel : string = "Ask the assistant"
+        @label "Ask label"
+        @tier "presentation"
+      placement : "top" | "bottom" | "left" | "right" = "bottom"
+        @label "Finished bubble side"
+        @tier "presentation"
+      stepWord : string = "Step"
+        @label "Step word"
+        @tier "presentation"
+      ofWord : string = "of"
+        @label "Of word"
+        @tier "presentation"
+      nextLabel : string = "Next"
+        @label "Next label"
+        @tier "presentation"
+      backLabel : string = "Back"
+        @label "Back label"
+        @tier "presentation"
+      doneLabel : string = "Finish"
+        @label "Finish label"
+        @tier "presentation"
+      skipLabel : string = "Skip tour"
+        @label "Skip label"
+        @tier "presentation"
+      againLabel : string = "Start again"
+        @label "Start again label"
+        @tier "presentation"
+      exploreLabel : string = "Explore"
+        @label "Explore label"
+        @tier "presentation"
+      emptyStop : TourStopSpec = { stepId: "", title: "", text: "", target: "", placement: "bottom", task: "", doneOn: "", hint: "", praise: "", mark: "" }
+        @label "No stop"
+        @tier "internal"
+      hintAfterSeconds : number = 12
+        @label "Hint after (seconds)"
+        @description "How long a try-it step waits for the reader before it shows the step's hint."
+        @tier "presentation"
+      skipStepLabel : string = "Skip this step"
+        @label "Skip-this-step label"
+        @description "The button on a try-it card that moves on without doing the task."
+        @tier "presentation"
+      taskWord : string = "Your turn"
+        @label "Try-it heading"
+        @tier "presentation"
+      hintWord : string = "Hint"
+        @label "Hint heading"
+        @tier "presentation"
+      praiseWord : string = "Nice!"
+        @label "Praise word"
+        @tier "presentation"
+    }
+
+    ticks {
+      wait every 1s
+        (emit TOUR_WAIT_TICK {})
+    }
+  }
+}

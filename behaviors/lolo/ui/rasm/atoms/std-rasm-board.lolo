@@ -81,6 +81,10 @@ orbital RasmBoardOrbital {
     shakeUntil : number @description "The epoch ms the running shake ends at; 0 when the board stands still." = 0
     shakeMs : number = 0
     shakePx : number = 0
+    followDue : instant? @description "When the next follow step is due: set whenever the view or an actor moves, so a view at rest asks for no step."
+    settleDue : instant? @description "When the next settle or fidget repaint is due."
+    groundDue : instant? @description "When the next queued ground chunk is due."
+    shakeDue : instant? @description "When the next shake step is due."
     followHold : boolean @description "A drag suspended the follow: it resumes when the followed actor moves or RASM_BOARD_VIEW sets the view; a wheel zoom keeps it." = false
     followAt : RasmPoint @description "Where the followed actor was at the last RASM_BOARD, to see it move." = { x: 0, y: 0 }
     pressing : boolean @description "Whether a drag-pan press is down." = false
@@ -126,6 +130,8 @@ orbital RasmBoardOrbital {
         (set @entity.places (+ @entity.places 1))
         (emit BOARD_CARRY_PLACE { n: @entity.places })
       RASM_BOARD -> ready when (= ?id @config.id)
+        (set @entity.followDue (time/add @now 16 "ms"))
+        (set @entity.settleDue @now)
         (set @entity.actors (let ((laid : [RasmBoardActor] (let ((placed : [RasmBoardActor] (array/map ?actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null)) (default (as (object/merge @a { x: (+ @config.originX (* (- @a.cx @a.cy) (/ @config.tileW 2))), y: (+ (+ (- @config.originY (* (+ @a.cx @a.cy) (/ @config.tileH 2))) (* @config.liftPerLevel (default @a.level (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) (default @a.lift 0)) }) RasmBoardActor) @a) @a))))) (array/map (if @config.depthSort (let ((deep (array/sort @placed "y" "desc"))) (array/flatten (array/map (array/sort (array/map (array/unique (array/map @deep (fn a (default @a.layer 0)))) (fn n { n: @n })) "n" "asc") (fn lv (array/filter @deep (fn a (= (default @a.layer 0) @lv.n))))))) @placed) (fn a (if (= (default @a.stand 0) 0) @a (default (as (object/merge @a { y: (+ @a.y (default @a.stand 0)) }) RasmBoardActor) @a))))))) (if (>= @config.coverOpacity 1) @laid (array/map @laid (fn (a i) (if (and (default @a.covers false) (array/some (array/take @laid @i) (fn s (and (default @s.shown false) (and (< (math/abs (- @s.x @a.x)) (/ @a.w 2)) (< (math/abs (- @s.y @a.y)) (/ @a.h 2))))))) (default (as (object/merge @a { opacity: @config.coverOpacity }) RasmBoardActor) @a) @a))))))
         (set @entity.poses (let ((none : Map string RasmBoardPose {})) (array/reduce @entity.actors @none (fn acc a (if (= (default @a.art "") "") @acc (let ((was (object/get @entity.poses @a.id null)) (st (default @a.state "idle"))) (object/merge @acc (object/fromEntries [[@a.id, (let ((celled (and (= @config.projection "iso") (and (!= @was null) (and (!= @a.cx null) (and (!= @a.cy null) (and (!= @was.cx null) (!= @was.cy null)))))))) (let ((dx : number (if (= @was null) 0 (if @celled (/ (* (- (- (default @a.cx 0) (default @was.cx 0)) (- (default @a.cy 0) (default @was.cy 0))) @config.tileW) 2) (- @a.x @was.x)))) (dy : number (if (= @was null) 0 (if @celled (/ (* (- (+ (default @was.cx 0) (default @was.cy 0)) (+ (default @a.cx 0) (default @a.cy 0))) @config.tileH) 2) (- @a.y @was.y)))) (ax (math/abs @dx)) (ry (if (= @config.projection "iso") (default (/ (* @dy @config.tileW) @config.tileH) 0) @dy)) (ay (math/abs @ry)) (eight (and (>= @config.headings 8) (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)))) (fc : number (if (and @eight (<= @ax (* 0.41421356 @ay))) 1 (if (> @dx 0.01) 1 (if (< @dx -0.01) -1 (if (= @was null) 1 @was.face))))) (tn : number (if @eight (if (<= @ay (* 0.41421356 @ax)) 0 (* (if (> @ry 0) -1 1) (if (<= @ax (* 0.41421356 @ay)) 1 0.5))) (if (> (math/abs @dx) 0.01) 0 (if (> @dy 0.01) -1 (if (< @dy -0.01) 1 (if (= @was null) 0 @was.turn))))))) { state: @st, at: (if (and (!= @was null) (= @was.state @st)) @was.at (time/epoch-ms @now)), x: @a.x, y: @a.y, face: @fc, turn: @tn, mv: (if (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)) (time/epoch-ms @now) (if (= @was null) 0 (default @was.mv 0))), cx: @a.cx, cy: @a.cy }))]]))))))))
         (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))))
@@ -146,6 +152,7 @@ orbital RasmBoardOrbital {
         (emit BOARD_PAINT { n: @entity.paints, part: "all" })
       RASM_BOARD_GROUND -> ready
       RASM_BOARD_HEIGHTS -> ready when (= ?id @config.id)
+        (set @entity.followDue (time/add @now 16 "ms"))
         (set @entity.actors (array/map @entity.actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null) (= @a.level null)) (default (as (object/merge @a { y: (+ @a.y (* @config.liftPerLevel (- (object/get ?heights (str/concat @a.cx ":" @a.cy) 0) (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) }) RasmBoardActor) @a) @a))))
         (set @entity.scenery (array/map @entity.scenery (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null) (= @a.level null)) (default (as (object/merge @a { y: (+ @a.y (* @config.liftPerLevel (- (object/get ?heights (str/concat @a.cx ":" @a.cy) 0) (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) }) RasmBoardActor) @a) @a))))
         (set @entity.heights ?heights)
@@ -235,6 +242,7 @@ orbital RasmBoardOrbital {
         (emit BOARD_VIEW_MOVE { x: @entity.view.x, y: @entity.view.y, zoom: @entity.viewZoom })
       RASM_BOARD_BOUNDS -> ready
       BOARD_VIEW_MOVE -> ready
+        (set @entity.followDue (time/add @now 16 "ms"))
         (let ((free : boolean (= (default @entity.bounds @config.viewBounds) null)) (b : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: 0, maxX: 0, minY: 0, maxY: 0 })) (zz : number (math/max 0.0001 (default ?zoom 1))))
           (let ((held : RasmPoint (let ((c : RasmCellRect (default @entity.cells { minCx: 0, maxCx: 0, minCy: 0, maxCy: 0 })) (bx : number (default (/ (- (/ @config.width 2) ?x) @zz) 0)) (by : number (default (/ (- (/ @config.height 2) ?y) @zz) 0)) (hw : number (default (/ @config.tileW 2) 1)) (hh : number (default (/ @config.tileH 2) 1)))
             (if (= @config.projection "iso")
@@ -276,12 +284,14 @@ orbital RasmBoardOrbital {
         (emit BOARD_CARRY_PLACE { n: @entity.places })
       RASM_BOARD_FIT -> ready
       BOARD_FRAME -> ready when (!= @entity.rect null)
+        (set @entity.followDue (time/add @now 16 "ms"))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))))
           (do
             (set @entity.window { x: (/ @r.w (math/max 0.0001 @ux)), y: (/ @r.h (math/max 0.0001 @uy)) })
             (emit @config.framed { id: @config.id, unit: @ux, w: (/ @r.w (math/max 0.0001 @ux)), h: (/ @r.h (math/max 0.0001 @uy)) })))
       BOARD_FRAME -> ready
       RASM_BOARD_SHAKE -> ready when (= ?id @config.id)
+        (set @entity.shakeDue (time/add @now 16 "ms"))
         (set @entity.shakeUntil (+ (time/epoch-ms @now) ?ms))
         (set @entity.shakeMs ?ms)
         (set @entity.shakePx ?px)
@@ -373,6 +383,7 @@ orbital RasmBoardOrbital {
       BOARD_SETTLE -> ready
         (set @entity.nextFidget (if (> (array/len (object/keys @config.idleVariants)) 0) (let ((t : number (time/epoch-ms @now)) (init : number 1000000000000000)) (array/reduce @entity.actors @init (fn m a (let ((iv (object/get @config.idleVariants (default @a.art "") null))) (if (= @iv null) @m (let ((lo : number (default (array/nth @iv.everyMs 0) 0)) (hi : number (math/max @lo (default (array/nth @iv.everyMs 1) @lo))) (cy : number (math/max 1 (+ @hi @iv.holdMs))) (sl : number (math/floor (/ @t @cy))) (g0 : number (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" @sl) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0))) (s0 : number (* @sl @cy))) (math/min @m (if (< @t (+ @s0 @g0)) (+ @s0 @g0) (if (< @t (+ (+ @s0 @g0) @iv.holdMs)) (+ (+ @s0 @g0) @iv.holdMs) (+ (* (+ @sl 1) @cy) (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" (+ @sl 1)) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0)))))))))))) 0))
         (set @entity.settling (and (!= @config.moveState "") (array/some (object/values @entity.poses) (fn p (< (- (time/epoch-ms @now) (default @p.mv 0)) @config.settleMs)))))
+        (set @entity.settleDue (if @entity.settling (time/add @now 50 "ms") (if (> @entity.nextFidget 0) (time/add (default (time/parse "1970-01-01T00:00:00.000Z") @now) @entity.nextFidget "ms") null)))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD_PAINT { n: @entity.paints, part: "actors" })
       BOARD_FOLLOW_STEP -> ready when (and (not @entity.followHold) (!= @config.follow "") (array/some @entity.actors (fn a (= @a.id @config.follow))))
@@ -393,6 +404,7 @@ orbital RasmBoardOrbital {
           (emit BOARD_CHILD_PLACED { n: ?n, placed: [{ id: @entity.carrying, rect: { x: (+ @o.x (+ @r.x (* (if @config.camera (+ @entity.view.x (* @entity.viewZoom (- @s.x (/ @s.w 2)))) (- @s.x (/ @s.w 2))) @ux))), y: (- (+ @o.y (+ @r.y (- @r.h (* (if @config.camera (+ @entity.view.y (* @entity.viewZoom (+ @s.y (/ @s.h 2)))) (+ @s.y (/ @s.h 2))) @uy)))) @entity.offset), w: (* (* @s.w (if @config.camera @entity.viewZoom 1)) @ux), h: (* (* @s.h (if @config.camera @entity.viewZoom 1)) @uy) }, origin: "" }] }))
       BOARD_CARRY_PLACE -> ready
       BOARD_PAINT -> ready when (!= @entity.rect null)
+        (set @entity.groundDue (time/add @now 16 "ms"))
         (when (and (= ?part "all") (> (array/len @entity.areaShapes) 0))
           (emit BOARD_AREAS_PAINT { n: ?n }))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 (if (> @config.turnWidth 0) @config.turnWidth @config.height))) (/ @r.h (math/max 1 (if (> @config.turnHeight 0) @config.turnHeight @config.width)))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
@@ -427,15 +439,16 @@ orbital RasmBoardOrbital {
     }
 
     ticks {
-      groundTick every 16ms when (> (array/len @entity.groundQueue) 0)
+      groundTick at (if (> (array/len @entity.groundQueue) 0) @entity.groundDue null)
         (emit BOARD_PAINT { n: @entity.paints, part: "chunk" })
-      shakeTick every 16ms when (> @entity.shakeUntil 0)
+      shakeTick at (if (> @entity.shakeUntil 0) @entity.shakeDue null)
         (do
+          (set @entity.shakeDue (time/add @now 16 "ms"))
           (when (<= @entity.shakeUntil (time/epoch-ms @now)) (set @entity.shakeUntil 0))
           (emit BOARD_VIEW_PLACE { }))
-      followTick every 16ms when (and @config.camera (!= @config.follow ""))
+      followTick at (if (and @config.camera (!= @config.follow "") (not @entity.followHold) (array/some @entity.actors (fn a (= @a.id @config.follow)))) @entity.followDue null)
         (emit BOARD_FOLLOW_STEP { })
-      settleTick every 50ms when (or @entity.settling (> (array/len (object/keys @config.idleVariants)) 0))
+      settleTick at (if (or @entity.settling (> (array/len (object/keys @config.idleVariants)) 0)) @entity.settleDue null)
         (emit BOARD_SETTLE { })
     }
 

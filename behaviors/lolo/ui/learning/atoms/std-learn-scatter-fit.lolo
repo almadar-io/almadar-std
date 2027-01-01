@@ -13,6 +13,7 @@ orbital LearnScatterFitOrbital {
     radius : number
   }
   type LearnScatterFitCurve = {
+    id : string
     label : string
     color : string
     dash : "dashed" | "dotted"
@@ -22,6 +23,8 @@ orbital LearnScatterFitOrbital {
     x : number!
     y : number!
   }
+
+  type PartNote = { id : string!, title : string!, text : string! }
 
   entity LearnScatterFitScene [runtime] {
     id : string!
@@ -41,6 +44,8 @@ orbital LearnScatterFitOrbital {
     done : boolean = false
     curves : [LearnScatterFitCurve]
     narration : string!
+    lastAction : string = ""
+    focus : string = ""
   }
 
   trait LearnScatterFitSim -> @rebindable LearnScatterFitScene [client] {
@@ -48,6 +53,7 @@ orbital LearnScatterFitOrbital {
 
     state idle {
       INIT -> idle when (and (== @config.matchMode "") (== @config.rosterSource "config"))
+        (set @entity.lastAction "auto")
         (set @entity.initialPoints @config.initialPoints)
         (set @entity.active true)
         (set @entity.title @config.title)
@@ -67,12 +73,12 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
           (do
@@ -82,7 +88,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
             (set @entity.curves (if @config.guessMode
-              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+              (array/append [] { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
                 { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
                 { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
               ]})
@@ -103,30 +109,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -149,6 +156,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
+        (set @entity.lastAction "auto")
         (set @entity.initialPoints @config.initialPoints)
         (set @entity.active true)
         (set @entity.title @config.title)
@@ -168,12 +176,12 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
           (do
@@ -183,7 +191,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
             (set @entity.curves (if @config.guessMode
-              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+              (array/append [] { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
                 { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
                 { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
               ]})
@@ -204,30 +212,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -240,6 +249,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (== ?mode @config.matchMode))
+        (set @entity.lastAction "auto")
         (set @entity.initialPoints ?initialPoints)
         (set @entity.active true)
         (set @entity.title @config.title)
@@ -259,12 +269,12 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
           (do
@@ -274,7 +284,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
             (set @entity.curves (if @config.guessMode
-              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+              (array/append [] { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
                 { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
                 { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
               ]})
@@ -295,30 +305,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -341,6 +352,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       ADD_POINT -> idle when (and @entity.active (not @entity.done))
+        (set @entity.lastAction "add")
         (let (
             (marginX (* (- @config.axisXMax @config.axisXMin) @config.pointMarginPct))
             (usableX (- (- @config.axisXMax @config.axisXMin) (* @marginX 2)))
@@ -357,16 +369,16 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (guessCurve { label: @config.guessLabel, color: @config.guessColor, samples: [
+            (guessCurve { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
               (array/append [] @guessCurve)
@@ -399,30 +411,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -435,6 +448,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       DRAG_POINT -> idle when (== @entity.active true)
+        (set @entity.lastAction "auto")
         (let (
             (pts (array/map @entity.points (fn p
               (if (== (object/get @p id) ?id)
@@ -449,16 +463,16 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (guessCurve { label: @config.guessLabel, color: @config.guessColor, samples: [
+            (guessCurve { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
               (array/append [] @guessCurve)
@@ -488,30 +502,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -524,6 +539,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       GUESS_LINE -> idle when (and (== @entity.active true) (!= ?value null))
+        (set @entity.lastAction (if (== ?param "intercept") "intercept" "slope"))
         (let (
             (gSlope (if (== ?param "slope") ?value @entity.guessSlope))
             (gIntercept (if (== ?param "intercept") ?value @entity.guessIntercept))
@@ -538,11 +554,11 @@ orbital LearnScatterFitOrbital {
             (ssFit (array/reduce @pts 0 (fn (acc p) (let ((e (- (object/get @p y) (+ (* @newSlope (object/get @p x)) @newIntercept)))) (+ @acc (* @e @e))))))
             (ssGuess (array/reduce @pts 0 (fn (acc p) (let ((e (- (object/get @p y) (+ (* @gSlope (object/get @p x)) @gIntercept)))) (+ @acc (* @e @e))))))
             (newScore (if (> @ssGuess 0) (math/round (math/clamp (* 100 (default (/ @ssFit @ssGuess) 0)) 0 100)) 100))
-            (guessCurve { label: @config.guessLabel, color: @config.guessColor, samples: [
+            (guessCurve { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @gIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @gSlope @config.axisXMax) @gIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
@@ -571,30 +587,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -607,18 +624,19 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       REVEAL_FIT -> idle when (== @entity.active true)
+        (set @entity.lastAction "reveal")
         (set @entity.revealed true)
         (let (
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @entity.intercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.slope @config.axisXMax) @entity.intercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (guessCurve { label: @config.guessLabel, color: @config.guessColor, samples: [
+            (guessCurve { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @entity.points (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @entity.slope (object/get @p x)) @entity.intercept) } ] }))
+              (array/map @entity.points (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @entity.slope (object/get @p x)) @entity.intercept) } ] }))
               []))
           )
           (do
@@ -640,30 +658,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -676,6 +695,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       TOGGLE_RUN -> idle when (== @entity.active true)
+        (set @entity.lastAction "run")
         (set @entity.running (not @entity.running))
         (set @entity.narration (if @entity.running @config.narrationAutoAddingTemplate @config.narrationPausedTemplate))
         (render-ui main {
@@ -690,30 +710,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -726,6 +747,7 @@ orbital LearnScatterFitOrbital {
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
 
       RESET -> idle when (== @entity.active true)
+        (set @entity.lastAction "reset")
         (set @entity.points @entity.initialPoints)
         (set @entity.guessSlope 0)
         (set @entity.guessIntercept (/ (+ @config.axisYMin @config.axisYMax) 2))
@@ -742,12 +764,12 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
           (do
@@ -757,7 +779,7 @@ orbital LearnScatterFitOrbital {
             (set @entity.rSquared (* @newR @newR))
             (set @entity.guessScore 0)
             (set @entity.curves (if @config.guessMode
-              (array/append [] { label: @config.guessLabel, color: @config.guessColor, samples: [
+              (array/append [] { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
                 { x: @config.axisXMin, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) },
                 { x: @config.axisXMax, y: (math/clamp (/ (+ @config.axisYMin @config.axisYMax) 2) @config.axisYMin @config.axisYMax) }
               ]})
@@ -778,30 +800,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -812,11 +835,61 @@ orbital LearnScatterFitOrbital {
               ))
             )
             (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: @ctxText })))
+      PART_HOVER -> idle when (== @entity.active true)
+        (set @entity.focus (if (array/some @config.notes (fn n (= (object/get @n id) ?payload.id))) (default ?payload.id "") ""))
+        (emit PART_PAINT)
+
+      PART_FOCUS -> idle when (== @entity.active true)
+        (set @entity.focus ?part)
+        (emit PART_PAINT)
+
+      PART_CLEAR -> idle when (== @entity.active true)
+        (set @entity.focus "")
+        (emit PART_PAINT)
+
+      PART_PAINT -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
+                  ] },
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
+                    { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
+                    { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
+                    { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
+                { type: stack, direction: vertical, gap: sm, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
+                        { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
+                        { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
+                  ] },
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
+              ] }
+          ]
+        })
     }
 
     ticks {
       scatterFitTick every 600ms
         when (and @entity.active (and @entity.running (not @entity.done)))
+        (set @entity.lastAction "auto")
         (let (
             (marginX (* (- @config.axisXMax @config.axisXMin) @config.pointMarginPct))
             (usableX (- (- @config.axisXMax @config.axisXMin) (* @marginX 2)))
@@ -833,16 +906,16 @@ orbital LearnScatterFitOrbital {
             (newSlope (if (> @sxx 0) (/ @sxy @sxx) 0))
             (newIntercept (- @meanY (* @newSlope @meanX)))
             (newR (if (and (> @sxx 0) (> @syy 0)) (default (/ @sxy (default (math/sqrt (* @sxx @syy)) 0)) 0) 0))
-            (fitCurve { label: @config.fitLabel, color: @config.fitColor, samples: [
+            (fitCurve { id: "line", label: @config.fitLabel, color: @config.fitColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (guessCurve { label: @config.guessLabel, color: @config.guessColor, samples: [
+            (guessCurve { id: "guess", label: @config.guessLabel, color: @config.guessColor, samples: [
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
             (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
-              (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
+              (array/map @pts (fn p { id: "errors", label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
               (array/append [] @guessCurve)
@@ -875,30 +948,31 @@ orbital LearnScatterFitOrbital {
                       ] },
                     { type: badge, label: (if @entity.revealed "Revealed" (if @entity.done "Max points" (if @entity.running "Adding points" (if @config.guessMode "Guessing" "Fitted")))), variant: (if @entity.revealed "success" (if @entity.done "neutral" (if @entity.running "primary" "neutral"))) }
                   ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, align: center, gap: sm, wrap: true, children: [
                     { type: button, action: ADD_POINT, label: @config.addPointLabel, icon: "plus", variant: primary, disabled: @entity.done },
                     { type: button, action: REVEAL_FIT, label: @config.revealLabel, icon: "eye", variant: secondary },
                     (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: secondary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: secondary, aria-pressed: "false", disabled: @entity.done }),
                     { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
                     { type: typography, variant: caption, color: muted, content: (str/concat (str/concat "" (array/len @entity.points)) (str/concat " of " (str/concat "" @config.maxPoints))) }
-                  ] },
-                { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: @entity.curves, points: @entity.points, vectors: [], interactive: @config.interactive, animate: @config.animate },
+                  ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "controls"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "controls"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADD_POINT, KeyR: RESET }, width: @config.width, height: @config.height, xMin: @config.axisXMin, xMax: @config.axisXMax, yMin: @config.axisYMin, yMax: @config.axisYMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, showTickLabels: @config.showTickLabels, curves: (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (array/map (default @entity.curves []) (fn c (object/merge @c (if (= (object/get @c id) @entity.focus) { lineWidth: 4 } { opacity: 0.3 })))) @entity.curves), points: (array/map @entity.points (fn p (object/merge @p (if (or (and (= @entity.focus "dots") (> (array/len (default @entity.points [])) 0)) (array/some (default @entity.curves []) (fn k (= (object/get @k id) @entity.focus)))) (if (= @entity.focus "dots") { id: "dots", radius: (+ (default (object/get @p radius) 5) 1) } { id: "dots", opacity: 0.3 }) { id: "dots" })))), guides: (if (= @entity.focus "axis-x") [ { kind: "hline", at: (math/clamp 0 @config.axisYMin @config.axisYMax), color: "highlight", dash: "solid" } ] (if (= @entity.focus "axis-y") [ { kind: "vline", at: (math/clamp 0 @config.axisXMin @config.axisXMax), color: "highlight", dash: "solid" } ] [])), vectors: [], interactive: @config.interactive, onShapeHover: "PART_HOVER", animate: @config.animate } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "chart"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "chart"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (if (array/some @config.notes (fn n (= (object/get @n id) @entity.focus))) { type: page-hint, title: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m title)))) ""), message: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) @entity.focus))) (fn m (object/get @m text)))) "") } null),
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-slope")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessSlopeCaption (math/round @entity.guessSlope 2)) },
                         { type: range-slider, min: @config.guessSlopeMin, max: @config.guessSlopeMax, step: @config.guessSlopeStep, value: @entity.guessSlope, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "slope" } }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "slope"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "slope"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                    (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-intercept")), direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, content: (str/concat @config.guessInterceptCaption (math/round @entity.guessIntercept 1)) },
                         { type: range-slider, min: @config.guessInterceptMin, max: @config.guessInterceptMax, step: @config.guessInterceptStep, value: @entity.guessIntercept, showTooltip: true, action: "GUESS_LINE", actionPayload: { param: "intercept" } }
-                      ] }
+                      ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "intercept"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "intercept"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
                   ] },
-                { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") },
-                { type: typography, variant: body, content: @entity.narration }
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), children: [ { type: typography, variant: caption, color: muted, content: (if @config.showR (str/concat "r = " (math/round @entity.r 3) " — R² = " (math/round @entity.rSquared 3) " — guess score " @entity.guessScore "%") "") } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "readout"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "readout"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part)),
+                (let ((part { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-narration")), children: [ { type: typography, variant: body, content: @entity.narration } ] })) (if (array/some @config.notes (fn n (= (object/get @n id) "narration"))) { type: tooltip, content: (default (array/first (array/map (array/filter @config.notes (fn n (= (object/get @n id) "narration"))) (fn m (object/get @m text)))) ""), position: "page", children: [ @part ] } @part))
               ] }
           ]
         })
-        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
+        (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration, cause: @entity.lastAction })
         (when (!= @config.contextSource "")
           (let (
               (ctxText (str/concat
@@ -941,9 +1015,18 @@ orbital LearnScatterFitOrbital {
         @description "Start or stop adding points automatically (one new random point about every 0.6 seconds until maxPoints)."
       RESET -> input { }
         @description "Press Reset: restore the starting points, put the guess sliders back and hide the best-fit line."
+      PART_HOVER -> input { payload : { id : string?, type : string?, index : number? }? }
+        @description "The pointer is over a drawn part."
+      PART_FOCUS -> input { part : string! }
+        @description "Light one part and show its note, such as a tour step's mark (wire *.TOUR_MARK -> PART_FOCUS)."
+      PART_CLEAR -> input { }
+        @description "Drop the lit part and its note."
+      PART_PAINT -> input { }
+        @description "Repaint after the lit part changes."
     }
 
     emits {
+      PART_PAINT -> internal
       ASSISTANT_CONTEXT_PART -> external {
         source : string
         text : string
@@ -957,8 +1040,9 @@ orbital LearnScatterFitOrbital {
         rSquared : number
         pointCount : number
         narration : string
+        cause : string
       }
-        @description "The least-squares fit and narration after each learner action, auto-add tick, or reset — a composed listener (readout, grader) can subscribe; a harmless no-op when the atom runs standalone."
+        @description "The least-squares fit and narration after each learner action, auto-add tick, or reset — a composed listener (readout, grader) can subscribe; a harmless no-op when the atom runs standalone. cause names the reader action that produced it (slope, intercept, add, reveal, run, reset; auto otherwise)."
         @synonyms "fit update, line of best fit, slope, intercept, correlation, r squared"
         @tier "domain"
       LEARN_ROUND_COMPLETE -> external {
@@ -1055,6 +1139,14 @@ orbital LearnScatterFitOrbital {
         @tier "presentation"
       showAxes : boolean = true
         @label "Show Axes"
+        @tier "presentation"
+      notes : [PartNote] = []
+        @label "Part explanations"
+        @description "What each part means, by part id: hovering a part, or a tour step marking it, shows its title and text and lights that part. Ids: dots (the data points), line (the best-fit line), guess (the learner's line), errors (the residual segments), axis-x (horizontal axis), axis-y (vertical axis), chart (the whole plot), controls (the buttons and point count), slope (guess-slope slider), intercept (guess-intercept slider), readout (r, R squared, score), narration (the narration line)."
+        @tier "domain"
+      partIdPrefix : string = ""
+        @label "Part id prefix"
+        @description "When non-empty, the parts carry page ids so a guided tour (std-tour-stop) can point at one exactly: <prefix>-chart (the scatter plot with its lines), <prefix>-controls (add, reveal, run and reset buttons with the point count), <prefix>-slope (guess-slope slider), <prefix>-intercept (guess-intercept slider), <prefix>-readout (r, R squared and guess score), <prefix>-narration (the narration line). Use a prefix no other part of the page uses."
         @tier "presentation"
       showGrid : boolean = true
         @label "Show Grid"

@@ -17,6 +17,7 @@ orbital CdpScreencastOrbital {
     width : number = 0
     height : number = 0
     fps : number = 0
+    scale : number = 1
   }
 
   trait ScreencastCdp = CdpAtom.traits.Cdp {
@@ -119,6 +120,7 @@ orbital CdpScreencastOrbital {
         (set @entity.frames 0)
         (set @entity.width ?maxWidth)
         (set @entity.height ?maxHeight)
+        (set @entity.scale (default ?scale 1))
         (set @entity.fps (default ?fps 0))
         (emit SCREENCAST_STARTED { })
         (emit CDP_COMMAND { key: "cast-prepare", method: "Runtime.evaluate", sessionId: @entity.sessionId, paramsJson: (json/stringify { expression: @config.stepPrepare, returnByValue: true }) })
@@ -127,8 +129,9 @@ orbital CdpScreencastOrbital {
         (set @entity.fps 0)
         (set @entity.width ?maxWidth)
         (set @entity.height ?maxHeight)
+        (set @entity.scale (default ?scale 1))
         (emit SCREENCAST_STARTED { })
-        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: ?maxWidth, height: ?maxHeight, scale: 1 } }) })
+        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: ?maxWidth, height: ?maxHeight, scale: (default ?scale 1) } }) })
       SCREENCAST_STOP -> ready
         (emit SCREENCAST_FAILED { code: "idle", error: "no screencast is running" })
       SCREENCAST_ACK -> ready
@@ -152,14 +155,14 @@ orbital CdpScreencastOrbital {
       SCREENCAST_CDP_REPLY -> casting when (and (= @entity.fps 0) (= ?key "cast-shot") (let ((r (json/parse ?frame ScreencastShotReply))) (or (= @r null) (= (bytes/from-base64 @r.result.data) null))))
         (emit SCREENCAST_FAILED { code: "bad-frame", error: "Page.captureScreenshot answered no JPEG data" })
       SCREENCAST_ACK -> casting when (= @entity.fps 0)
-        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: 1 } }) })
+        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: @entity.scale } }) })
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-prepare"))
         (emit CDP_COMMAND { key: "cast-pause", method: "Emulation.setVirtualTimePolicy", sessionId: @entity.sessionId, paramsJson: (json/stringify { policy: "pause" }) })
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-pause"))
         (emit CDP_COMMAND { key: "cast-advance", method: "Emulation.setVirtualTimePolicy", sessionId: @entity.sessionId, paramsJson: (if (> @config.busyTasks 0) (json/stringify { policy: "advance", budget: (/ 1000 @entity.fps), maxVirtualTimeTaskStarvationCount: @config.busyTasks }) (json/stringify { policy: "advance", budget: (/ 1000 @entity.fps) })) })
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-advance"))
       SCREENCAST_CDP_EVENT -> casting when (and (> @entity.fps 0) (= ?method "Emulation.virtualTimeBudgetExpired"))
-        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "png", clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: 1 } }) })
+        (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "png", clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: @entity.scale } }) })
       SCREENCAST_CDP_EVENT -> casting when (not (and (> @entity.fps 0) (= ?method "Emulation.virtualTimeBudgetExpired")))
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-shot") (let ((r (json/parse ?frame ScreencastShotReply))) (and (!= @r null) (!= (bytes/from-base64 @r.result.data) null))))
         (let ((r (json/parse ?frame ScreencastShotReply)))
@@ -208,8 +211,8 @@ orbital CdpScreencastOrbital {
       SCREENCAST_CONNECT -> input { targetId : string! }
         @description "Connect and attach to the page target to film."
         @synonyms "attach the screencast to the page"
-      SCREENCAST_START -> input { maxWidth : number!, maxHeight : number!, fps : number? }
-        @description "Start filming the page, frames no larger than maxWidth by maxHeight. With fps above 0 the page's virtual time is paused and advanced one frame (1000/fps ms) at a time, each frame a PNG answered as SCREENCAST_STEP_FRAME; without it, the page is filmed in real time as JPEG."
+      SCREENCAST_START -> input { maxWidth : number!, maxHeight : number!, fps : number?, scale : number? }
+        @description "Start filming the page, frames no larger than maxWidth by maxHeight page pixels, each drawn as scale picture pixels (1 when left out). With fps above 0 the page's virtual time is paused and advanced one frame (1000/fps ms) at a time, each frame a PNG answered as SCREENCAST_STEP_FRAME; without it, the page is filmed in real time as JPEG."
         @synonyms "start screencast, record the page"
       SCREENCAST_ACK -> input { ack : number! }
         @description "The frame with this ack was taken; Chrome may send the next."

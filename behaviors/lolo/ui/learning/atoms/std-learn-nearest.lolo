@@ -19,14 +19,27 @@ orbital LearnNearestOrbital {
     x : number!
     y : number!
   }
-  type LearnNearestDot = {
-    x : number!
-    y : number!
-    label : string
-    color : string
+  type LearnNearestMark = {
+    type : "circle" | "line" | "rect" | "text"!
+    id : string!
+    x : number
+    y : number
+    x1 : number
+    y1 : number
+    x2 : number
+    y2 : number
     radius : number
-    style : "closed" | "open"
+    width : number
+    height : number
+    text : string
+    color : string
+    fill : string
+    fillStyle : "solid" | "tint" | "outline"
+    stroke : "thin" | "normal" | "bold"
+    lineWidth : number
+    opacity : number
   }
+  type PartNote = { id : string!, title : string!, text : string! }
 
   entity LearnNearestScene [runtime] {
     id : string!
@@ -39,6 +52,8 @@ orbital LearnNearestOrbital {
     votes : [int] = []
     neighbours : [int] = []
     kthDistance : number = 0
+    lastAction : string = ""
+    focus : string = ""
   }
 
   trait LearnNearestSim -> @rebindable LearnNearestScene [client] {
@@ -70,10 +85,13 @@ orbital LearnNearestOrbital {
             (set @entity.queryY (math/clamp @config.queryY @config.yMin @config.yMax))
             (set @entity.k (math/clamp @config.k 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
             (set @entity.showMap false)
+            (set @entity.lastAction "")
+            (set @entity.focus "")
           ))
         (emit NEAREST_COMPUTE {})
 
       NEAREST_QUERY -> idle
+        (set @entity.lastAction "query")
         (let (
             (hits (array/filter @entity.cells (fn c (== (object/get @c id) ?payload.id))))
             (hitX (array/nth (array/map @hits (fn c (object/get @c x))) 0))
@@ -86,18 +104,36 @@ orbital LearnNearestOrbital {
         (emit NEAREST_COMPUTE {})
 
       NEAREST_K -> idle
+        (set @entity.lastAction "k")
         (set @entity.k (math/clamp (math/floor (default ?k (default ?value @entity.k))) 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
         (emit NEAREST_COMPUTE {})
 
       NEAREST_MAP -> idle
+        (set @entity.lastAction "map")
         (set @entity.showMap ?on)
         (emit NEAREST_COMPUTE {})
 
       NEAREST_RESET -> idle
+        (set @entity.lastAction "reset")
         (set @entity.queryX (math/clamp @config.queryX @config.xMin @config.xMax))
         (set @entity.queryY (math/clamp @config.queryY @config.yMin @config.yMax))
         (set @entity.k (math/clamp @config.k 1 (math/max 1 (math/min @config.kMax (array/len @config.points)))))
         (set @entity.showMap false)
+        (emit NEAREST_COMPUTE {})
+
+      PART_HOVER -> idle
+        (set @entity.lastAction "focus")
+        (set @entity.focus (if (array/some @config.notes (fn n (== (object/get @n id) ?payload.id))) (default ?payload.id "") ""))
+        (emit NEAREST_COMPUTE {})
+
+      PART_FOCUS -> idle
+        (set @entity.lastAction "focus")
+        (set @entity.focus ?part)
+        (emit NEAREST_COMPUTE {})
+
+      PART_CLEAR -> idle
+        (set @entity.lastAction "focus")
+        (set @entity.focus "")
         (emit NEAREST_COMPUTE {})
 
       NEAREST_COMPUTE -> idle
@@ -143,33 +179,68 @@ orbital LearnNearestOrbital {
             (let (
                 (pts : [LearnNearestPoint] @config.points)
                 (near (array/map @entity.neighbours (fn i (default (array/nth @config.points @i) { x: 0, y: 0, label: 0 }))))
-                (links (array/map @near (fn p
-                  { label: "", color: "guide", samples: [ { x: @entity.queryX, y: @entity.queryY }, { x: (object/get @p x), y: (object/get @p y) } ] })))
-                (examples : [LearnNearestDot] (array/map @pts (fn p
-                  { x: (object/get @p x), y: (object/get @p y), color: (default (array/nth @config.classColors (object/get @p label)) "ink"), radius: @config.pointRadius, style: "closed" })))
-                (rings : [LearnNearestDot] (array/map @near (fn p
-                  { x: (object/get @p x), y: (object/get @p y), color: "ink", radius: (+ @config.pointRadius 5), style: "open" })))
-                (queryDots : [LearnNearestDot] [
-                  { x: @entity.queryX, y: @entity.queryY, color: (default (array/nth @config.classColors @entity.predicted) "ink"), radius: (+ @config.pointRadius 3), style: "closed" },
-                  { x: @entity.queryX, y: @entity.queryY, label: @config.queryLabel, color: "highlight", radius: (+ @config.pointRadius 6), style: "open" }
-                ])
+                (left (default (/ (- @config.width 48) (- @config.xMax @config.xMin)) 0))
+                (up (default (/ (- @config.height 48) (- @config.yMax @config.yMin)) 0))
+                (pxs (array/map @pts (fn p (+ 24 (* (- (math/clamp (object/get @p x) @config.xMin @config.xMax) @config.xMin) @left)))))
+                (pys (array/map @pts (fn p (- (- @config.height 24) (* (- (math/clamp (object/get @p y) @config.yMin @config.yMax) @config.yMin) @up)))))
+                (qx (+ 24 (* (- @entity.queryX @config.xMin) @left)))
+                (qy (- (- @config.height 24) (* (- @entity.queryY @config.yMin) @up)))
                 (halfW (default (/ (- @config.xMax @config.xMin) (* 2 (math/max 2 @config.grid))) 0))
                 (halfH (default (/ (- @config.yMax @config.yMin) (* 2 (math/max 2 @config.grid))) 0))
                 (cellXs (array/map @entity.cells (fn c (object/get @c x))))
                 (cellYs (array/map @entity.cells (fn c (object/get @c y))))
                 (cellClasses (array/map @results (fn r (object/get @r predicted))))
-                (regions (array/map (array/range 0 (if @entity.showMap (array/len @entity.cells) 0)) (fn i
+                (regions : [LearnNearestMark] (array/map (array/range 0 (if @entity.showMap (array/len @entity.cells) 0)) (fn i
                   (let (
                       (cx (default (array/nth @cellXs @i) 0))
                       (cy (default (array/nth @cellYs @i) 0))
                       (cls (default (array/nth @cellClasses (+ @i 1)) 0))
+                      (tone (default (array/nth @config.classColors @cls) "ink"))
                     )
                     {
-                      samples: [ { x: (- @cx @halfW), y: (+ @cy @halfH) }, { x: (+ @cx @halfW), y: (+ @cy @halfH) } ]
-                      samples2: [ { x: (- @cx @halfW), y: (- @cy @halfH) }, { x: (+ @cx @halfW), y: (- @cy @halfH) } ]
-                      color: (default (array/nth @config.classColors @cls) "ink")
+                      type: "rect"
+                      id: "cells"
+                      x: (+ 24 (* (- (- @cx @halfW) @config.xMin) @left))
+                      y: (- (- @config.height 24) (* (- (+ @cy @halfH) @config.yMin) @up))
+                      width: (* (* 2 @halfW) @left)
+                      height: (* (* 2 @halfH) @up)
+                      color: @tone
+                      fill: @tone
+                      fillStyle: "tint"
+                      stroke: "thin"
                       opacity: @config.mapOpacity
                     }))))
+                (links : [LearnNearestMark] (array/map @entity.neighbours (fn i
+                  { type: "line", id: "links", x1: @qx, y1: @qy, x2: (default (array/nth @pxs @i) 0), y2: (default (array/nth @pys @i) 0), color: "guide", stroke: "bold" })))
+                (shown (array/filter (array/range 0 (array/len @pts)) (fn i
+                  (let ((p (default (array/nth @pts @i) { x: 0, y: 0, label: 0 })))
+                    (and (>= (object/get @p x) @config.xMin) (<= (object/get @p x) @config.xMax) (>= (object/get @p y) @config.yMin) (<= (object/get @p y) @config.yMax))))))
+                (examples : [LearnNearestMark] (array/map @shown (fn i
+                  (let (
+                      (tone (default (array/nth @config.classColors (object/get (default (array/nth @pts @i) { x: 0, y: 0, label: 0 }) label)) "ink"))
+                    )
+                    { type: "circle", id: "dots", x: (default (array/nth @pxs @i) 0), y: (default (array/nth @pys @i) 0), radius: @config.pointRadius, color: @tone, fill: @tone, fillStyle: "solid", stroke: "normal" }))))
+                (rings : [LearnNearestMark] (array/map @entity.neighbours (fn i
+                  { type: "circle", id: "rings", x: (default (array/nth @pxs @i) 0), y: (default (array/nth @pys @i) 0), radius: (+ @config.pointRadius 5), color: "ink", fillStyle: "outline", stroke: "normal" })))
+                (answerTone (default (array/nth @config.classColors @entity.predicted) "ink"))
+                (queryMarks : [LearnNearestMark] [
+                  { type: "circle", id: "query", x: @qx, y: @qy, radius: (+ @config.pointRadius 3), color: @answerTone, fill: @answerTone, fillStyle: "solid", stroke: "normal" },
+                  { type: "circle", id: "query", x: @qx, y: @qy, radius: (+ @config.pointRadius 6), color: "highlight", fillStyle: "outline", stroke: "normal" },
+                  { type: "text", id: "query", x: (+ @qx 8), y: (- @qy 8), text: @config.queryLabel, color: "ink" }
+                ])
+                (base (array/concat @regions @links @examples @rings @queryMarks))
+                (focusDrawn (> (array/count @base (fn m (== (object/get @m id) @entity.focus))) 0))
+                (marks (array/map @base (fn m
+                  (if (not @focusDrawn)
+                    @m
+                    (object/merge @m
+                      (if (== (object/get @m id) @entity.focus)
+                        (if (== (object/get @m type) "rect")
+                          { opacity: (math/min 1 (* @config.mapOpacity 2)) }
+                          (if (== (object/get @m type) "line")
+                            { lineWidth: 4 }
+                            { radius: (+ (default (object/get @m radius) 0) 1) }))
+                        { opacity: (math/min (default (object/get @m opacity) 1) 0.3) }))))))
                 (taps (array/map @entity.cells (fn c
                   {
                     id: (object/get @c id)
@@ -188,6 +259,13 @@ orbital LearnNearestOrbital {
                 (tallyText (str/join (array/map (array/range 0 (array/len @config.classNames)) (fn c
                   (str/concat (default (array/nth @config.classNames @c) "") ": " (default (array/nth @entity.votes @c) 0)))) ", "))
                 (className (default (array/nth @config.classNames @entity.predicted) ""))
+                (lit (array/find @config.notes (fn n (== (object/get @n id) @entity.focus))))
+                (outputNote (array/find @config.notes (fn n (== (object/get @n id) "output"))))
+                (chartNote (array/find @config.notes (fn n (== (object/get @n id) "chart"))))
+                (legendNote (array/find @config.notes (fn n (== (object/get @n id) "legend"))))
+                (kNote (array/find @config.notes (fn n (== (object/get @n id) "k"))))
+                (controlsNote (array/find @config.notes (fn n (== (object/get @n id) "controls"))))
+                (readoutNote (array/find @config.notes (fn n (== (object/get @n id) "readout"))))
               )
               (render-ui main {
                 type: card
@@ -200,25 +278,50 @@ orbital LearnNearestOrbital {
                               { type: typography, variant: h4, content: @config.title },
                               (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
                             ] },
-                          { type: badge, label: @className, variant: "primary" }
+                          (if (validate/required @outputNote)
+                            { type: tooltip, content: (default (object/get @outputNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-output")), children: [ { type: badge, label: @className, variant: "primary" } ] } ] }
+                            { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-output")), children: [ { type: badge, label: @className, variant: "primary" } ] })
                         ] },
-                      { type: math-canvas, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showAxes: true, showGrid: false, showTickLabels: true, gridStep: @config.gridStep, regions: @regions, curves: @links, points: (array/concat @examples @rings @queryDots), shapes: @taps, interactive: true, onShapeClick: "NEAREST_QUERY" },
-                      { type: chart-legend, items: @swatches },
-                      { type: stack, direction: vertical, gap: xs, children: [
+                      (if (validate/required @chartNote)
+                        { type: tooltip, content: (default (object/get @chartNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showAxes: true, showGrid: false, showTickLabels: true, gridStep: @config.gridStep, shapes: (array/concat @marks @taps), interactive: true, onShapeClick: "NEAREST_QUERY", onShapeHover: "PART_HOVER" } ] } ] }
+                        { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-chart")), children: [ { type: math-canvas, width: @config.width, height: @config.height, xMin: @config.xMin, xMax: @config.xMax, yMin: @config.yMin, yMax: @config.yMax, showAxes: true, showGrid: false, showTickLabels: true, gridStep: @config.gridStep, shapes: (array/concat @marks @taps), interactive: true, onShapeClick: "NEAREST_QUERY", onShapeHover: "PART_HOVER" } ] }),
+                      (if (validate/required @lit) { type: page-hint, title: (default (object/get @lit title) ""), message: (default (object/get @lit text) "") } null),
+                      (if (validate/required @legendNote)
+                        { type: tooltip, content: (default (object/get @legendNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-legend")), children: [ { type: chart-legend, items: @swatches } ] } ] }
+                        { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-legend")), children: [ { type: chart-legend, items: @swatches } ] }),
+                      (if (validate/required @kNote)
+                        { type: tooltip, content: (default (object/get @kNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-k")), direction: vertical, gap: xs, children: [
                           { type: typography, variant: caption, content: (str/concat @config.kCaption @entity.k) },
                           { type: range-slider, min: 1, max: (math/max 1 (math/min @config.kMax (array/len @config.points))), step: 1, value: @entity.k, showTooltip: true, action: "NEAREST_K" }
-                        ] },
-                      { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                        ] } ] }
+                        { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-k")), direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, content: (str/concat @config.kCaption @entity.k) },
+                          { type: range-slider, min: 1, max: (math/max 1 (math/min @config.kMax (array/len @config.points))), step: 1, value: @entity.k, showTooltip: true, action: "NEAREST_K" }
+                        ] }),
+                      (if (validate/required @controlsNote)
+                        { type: tooltip, content: (default (object/get @controlsNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, gap: sm, wrap: true, children: [
                           (if @entity.showMap
                             { type: button, action: NEAREST_MAP, actionPayload: { on: false }, label: @config.hideMapLabel, icon: "map", variant: secondary, aria-pressed: "true" }
                             { type: button, action: NEAREST_MAP, actionPayload: { on: true }, label: @config.showMapLabel, icon: "map", variant: secondary, aria-pressed: "false" }),
                           { type: button, action: NEAREST_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
-                        ] },
-                      { type: stack, direction: horizontal, gap: sm, wrap: true, children: [
+                        ] } ] }
+                        { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-controls")), direction: horizontal, gap: sm, wrap: true, children: [
+                          (if @entity.showMap
+                            { type: button, action: NEAREST_MAP, actionPayload: { on: false }, label: @config.hideMapLabel, icon: "map", variant: secondary, aria-pressed: "true" }
+                            { type: button, action: NEAREST_MAP, actionPayload: { on: true }, label: @config.showMapLabel, icon: "map", variant: secondary, aria-pressed: "false" }),
+                          { type: button, action: NEAREST_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                        ] }),
+                      (if (validate/required @readoutNote)
+                        { type: tooltip, content: (default (object/get @readoutNote text) ""), position: "page", children: [ { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), direction: horizontal, gap: sm, wrap: true, children: [
                           { type: stat-card, label: @config.predictedLabel, value: @className, compact: true },
                           { type: stat-card, label: @config.votesLabel, value: @tallyText, compact: true },
                           { type: stat-card, label: @config.kthLabel, value: (str/concat "" (math/round @entity.kthDistance 3)), compact: true }
-                        ] },
+                        ] } ] }
+                        { type: stack, id: (if (= @config.partIdPrefix "") null (str/concat @config.partIdPrefix "-readout")), direction: horizontal, gap: sm, wrap: true, children: [
+                          { type: stat-card, label: @config.predictedLabel, value: @className, compact: true },
+                          { type: stat-card, label: @config.votesLabel, value: @tallyText, compact: true },
+                          { type: stat-card, label: @config.kthLabel, value: (str/concat "" (math/round @entity.kthDistance 3)), compact: true }
+                        ] }),
                       { type: typography, variant: caption, color: muted, content: @config.tapCaption },
                       { type: typography, variant: caption, color: muted, content: @config.linkCaption },
                       (if @entity.showMap { type: typography, variant: caption, color: muted, content: @config.mapCaption } null)
@@ -226,8 +329,9 @@ orbital LearnNearestOrbital {
                 ]
               })))
         )
-        (emit NEAREST_UPDATED { predicted: @entity.predicted, votes: @entity.votes, neighbours: @entity.neighbours })
-        (when (!= @config.contextSource "")
+        (when (!= @entity.lastAction "focus")
+          (emit NEAREST_UPDATED { predicted: @entity.predicted, votes: @entity.votes, neighbours: @entity.neighbours, showMap: @entity.showMap, cause: @entity.lastAction }))
+        (when (and (!= @config.contextSource "") (!= @entity.lastAction "focus"))
           (let (
               (ctxText (str/concat
                 @config.title " — k = " @entity.k ". Distance: " @config.distance
@@ -260,6 +364,15 @@ orbital LearnNearestOrbital {
       NEAREST_RESET -> input { }
         @description "Press Reset: put the new point, k and the decision map back to how the lesson started."
         @tier "domain"
+      PART_HOVER -> input { payload : { id : string?, type : string?, index : number? }? }
+        @description "The pointer is over a drawn part."
+        @tier "domain"
+      PART_FOCUS -> input { part : string! }
+        @description "Light one part and show its note, such as a tour step's mark (wire *.TOUR_MARK -> PART_FOCUS)."
+        @tier "domain"
+      PART_CLEAR -> input { }
+        @description "Stop lighting a part and hide its note."
+        @tier "domain"
     }
 
     emits {
@@ -274,8 +387,10 @@ orbital LearnNearestOrbital {
         predicted : int
         votes : [int]
         neighbours : [int]
+        showMap : boolean
+        cause : string
       }
-        @description "The answer after each change: the predicted class, the votes per class, and the indexes of the neighbouring points, nearest first."
+        @description "The answer after each change: the predicted class, the votes per class, and the indexes of the neighbouring points, nearest first. cause names the reader action that produced it (query, k, map, reset; empty at start)."
         @synonyms "nearest neighbours, classification, vote, prediction"
         @tier "domain"
     }
@@ -399,6 +514,14 @@ orbital LearnNearestOrbital {
         @tier "presentation"
       mapCaption : string = "Shading shows the class a query in that cell would get."
         @label "Map Caption"
+        @tier "presentation"
+      notes : [PartNote] = []
+        @label "Part explanations"
+        @description "What each part means, by part id: hovering a part, or a tour step marking it, shows its title and text and lights that part. Ids: dots (the labelled examples), query (the new point being classified), links (lines to the voting examples), rings (circles round the voting examples), cells (the decision map shading), output (predicted class badge), chart (the whole plot), legend (class colours), k (the k slider), controls (map toggle and Reset), readout (class, votes and k-th distance)."
+        @tier "domain"
+      partIdPrefix : string = ""
+        @label "Part id prefix"
+        @description "When non-empty, the parts carry page ids so a guided tour (std-tour-stop) can point at one exactly: <prefix>-output (the predicted class badge), <prefix>-chart (the map of points), <prefix>-legend (the class colours), <prefix>-k (the k slider with its value), <prefix>-controls (the show-map toggle and Reset), <prefix>-readout (predicted class, votes and k-th distance). Use a prefix no other part of the page uses."
         @tier "presentation"
     }
   }

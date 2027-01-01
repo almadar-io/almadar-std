@@ -297,6 +297,7 @@ export const OBJECT_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: null, // variadic
     description: 'Build a dot-separated path string from segments. Used with set effect for dynamic field paths.',
     hasSideEffects: false,
+    pure: true,
     returnType: 'string',
     params: [
       { name: '...segments', type: 'string', description: 'Path segments to join with dots' },

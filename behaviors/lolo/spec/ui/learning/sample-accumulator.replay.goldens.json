@@ -458,9 +458,11 @@
               ],
               "counted": 3,
               "counts.0": 3,
-              "shapes.0.type": "rect",
-              "shapes.1.type": "text",
-              "shapes.1.text": "1"
+              "bars.0.id": "bars",
+              "bars.1": null,
+              "shapes.0.type": "text",
+              "shapes.0.text": "1",
+              "shapes.1": null
             }
           }
         },
@@ -598,7 +600,7 @@
       ]
     },
     {
-      "id": "normal with density shown: sixty curve segments follow the ten bars",
+      "id": "normal with density shown: ten bars and one 61-point density curve",
       "config": {
         "sourceKind": "normal",
         "showDensity": true,
@@ -620,10 +622,12 @@
           "expect": {
             "fired": true,
             "entity": {
-              "shapes.9.type": "rect",
-              "shapes.10.type": "line",
-              "shapes.69.type": "line",
-              "shapes.70": null
+              "bars.9.id": "bars",
+              "bars.10": null,
+              "curves.0.id": "density",
+              "curves.0.samples.60.x": 1,
+              "curves.0.samples.61": null,
+              "curves.1": null
             }
           }
         }
@@ -813,6 +817,375 @@
             ],
             "neverEmits": [
               "ASSISTANT_CONTEXT_PART"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "part focus lights the named part",
+      "config": {
+        "batchSize": 2,
+        "notes": [
+          {
+            "id": "bars",
+            "title": "Bars",
+            "text": "Counts per bin."
+          },
+          {
+            "id": "readout",
+            "title": "Readout",
+            "text": "Running statistics."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_FOCUS",
+          "payload": {
+            "part": "bars"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": "bars"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hovering a part with a note sets focus and it survives a draw",
+      "config": {
+        "batchSize": 2,
+        "notes": [
+          {
+            "id": "bars",
+            "title": "Bars",
+            "text": "Counts per bin."
+          },
+          {
+            "id": "readout",
+            "title": "Readout",
+            "text": "Running statistics."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_HOVER",
+          "payload": {
+            "payload": {
+              "id": "bars",
+              "type": "rect",
+              "index": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": "bars"
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": "bars"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: hovering a part without a note clears focus",
+      "config": {
+        "batchSize": 2,
+        "notes": [
+          {
+            "id": "bars",
+            "title": "Bars",
+            "text": "Counts per bin."
+          },
+          {
+            "id": "readout",
+            "title": "Readout",
+            "text": "Running statistics."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_FOCUS",
+          "payload": {
+            "part": "bars"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": "bars"
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_HOVER",
+          "payload": {
+            "payload": {
+              "id": "density"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "part clear removes the focus",
+      "config": {
+        "batchSize": 2,
+        "notes": [
+          {
+            "id": "bars",
+            "title": "Bars",
+            "text": "Counts per bin."
+          },
+          {
+            "id": "readout",
+            "title": "Readout",
+            "text": "Running statistics."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_FOCUS",
+          "payload": {
+            "part": "readout"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": "readout"
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PART_CLEAR",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "focus": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "parts: focus on the density curve widens it and dims the bars",
+      "config": {
+        "sourceKind": "normal",
+        "showDensity": true,
+        "batchSize": 4,
+        "notes": [
+          {
+            "id": "density",
+            "title": "Density",
+            "text": "True curve."
+          },
+          {
+            "id": "controls",
+            "title": "Controls",
+            "text": "Buttons."
+          }
+        ]
+      },
+      "entity": {
+        "id": "s",
+        "active": true,
+        "title": "T",
+        "sourceKind": "normal",
+        "batchSize": 4,
+        "sampleCount": 4,
+        "focus": "density",
+        "bars": [
+          {
+            "id": "bars",
+            "x": 0,
+            "width": 0.09,
+            "y1": 1,
+            "color": "series-1",
+            "opacity": 1
+          }
+        ],
+        "curves": [
+          {
+            "id": "density",
+            "color": "series-2",
+            "lineWidth": 2,
+            "samples": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 1,
+                "y": 1
+              }
+            ]
+          }
+        ],
+        "shapes": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PART_PAINT",
+          "payload": {},
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.children.0.type": "math-canvas",
+                  "children.0.children.2.children.0.curves.0.id": "density",
+                  "children.0.children.2.children.0.curves.0.lineWidth": 4,
+                  "children.0.children.2.children.0.bars.0.id": "bars",
+                  "children.0.children.2.children.0.bars.0.opacity": 0.3,
+                  "children.0.children.2.children.0.onShapeHover": "PART_HOVER"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: focus on a part outside the chart leaves the marks unchanged",
+      "config": {
+        "sourceKind": "normal",
+        "showDensity": true,
+        "batchSize": 4,
+        "notes": [
+          {
+            "id": "density",
+            "title": "Density",
+            "text": "True curve."
+          },
+          {
+            "id": "controls",
+            "title": "Controls",
+            "text": "Buttons."
+          }
+        ]
+      },
+      "entity": {
+        "id": "s",
+        "active": true,
+        "title": "T",
+        "sourceKind": "normal",
+        "batchSize": 4,
+        "sampleCount": 4,
+        "focus": "controls",
+        "bars": [
+          {
+            "id": "bars",
+            "x": 0,
+            "width": 0.09,
+            "y1": 1,
+            "color": "series-1",
+            "opacity": 1
+          }
+        ],
+        "curves": [
+          {
+            "id": "density",
+            "color": "series-2",
+            "lineWidth": 2,
+            "samples": [
+              {
+                "x": 0,
+                "y": 0
+              },
+              {
+                "x": 1,
+                "y": 1
+              }
+            ]
+          }
+        ],
+        "shapes": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PART_PAINT",
+          "payload": {},
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.children.0.curves.0.lineWidth": 2,
+                  "children.0.children.2.children.0.bars.0.opacity": 1
+                }
+              }
             ]
           }
         }

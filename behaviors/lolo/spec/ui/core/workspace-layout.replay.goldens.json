@@ -1,0 +1,106 @@
+{
+  "atom": "../ui/core/atoms/std-workspace-layout.lolo",
+  "trait": "WorkspaceLayout",
+  "note": "the right panel follows the current tour step: open on the steps listed in secondaryOnSteps, closed on the others, open when the tour is finished or left.",
+  "cases": [
+    {
+      "id": "a listed step opens the right panel, another closes it, finishing opens it",
+      "config": {
+        "secondaryOnSteps": [
+          "b"
+        ],
+        "secondarySidebarStartsCollapsed": true
+      },
+      "entity": {
+        "id": "l",
+        "secondaryCollapsed": true
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "SECONDARY_FOR_STEP",
+          "payload": {
+            "stepId": "b"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "secondaryCollapsed": false
+            }
+          }
+        },
+        {
+          "from": "composing",
+          "event": "SECONDARY_FOR_STEP",
+          "payload": {
+            "stepId": "c"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "secondaryCollapsed": true
+            }
+          }
+        },
+        {
+          "from": "composing",
+          "event": "SECONDARY_FOR_STEP",
+          "payload": {
+            "stepId": ""
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "secondaryCollapsed": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "leaving the tour opens the right panel",
+      "config": {
+        "secondaryOnSteps": [
+          "b"
+        ]
+      },
+      "entity": {
+        "id": "l",
+        "secondaryCollapsed": true
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "SECONDARY_SHOW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "secondaryCollapsed": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no steps listed the panel ignores the tour",
+      "config": {},
+      "entity": {
+        "id": "l",
+        "secondaryCollapsed": false
+      },
+      "steps": [
+        {
+          "from": "composing",
+          "event": "SECONDARY_FOR_STEP",
+          "payload": {
+            "stepId": "c"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}
