@@ -128,7 +128,6 @@ export const JSON_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Serialize any value to a JSON string, compact and in insertion order. `sorted: true` sorts every object\'s keys (canonical JSON); `pretty: true` indents two spaces, as `JSON.stringify(v, null, 2)`.',
     hasSideEffects: false,
-    pure: true,
     returnType: 'string',
     params: [
       { name: 'v', type: tv('T'), description: 'The value to serialize' },
