@@ -1,13 +1,13 @@
 app std-gltf-tint [
   version: "1.0.0",
-  description: "std-gltf-tint — darkens or warms named materials of a binary glTF (.glb) by setting their base colour factor, which multiplies their colour picture, in .lolo. GLTF_TINT { tag, data, tints } gives every material of a tint's name that factor (red, green, blue, alpha, linear) and leaves the rest of the file as it is. Answers GLTF_TINT_DONE { tag, data } or GLTF_TINT_FAILED { tag, message } for a file that is no .glb or a name no material has."
+  description: "std-gltf-tint — darkens or warms named materials of a binary glTF (.glb) by setting their base colour factor, which multiplies their colour picture, in .lolo. GLTF_TINT { tag, data, tints } gives every material of a tint's name that factor (red, green, blue, alpha, linear) and, when the tint names rough, that roughness factor, and leaves the rest of the file as it is. Answers GLTF_TINT_DONE { tag, data } or GLTF_TINT_FAILED { tag, message } for a file that is no .glb or a name no material has."
 ]
 ;; @capabilities "tint a material, darken hands, warm up plates, change the colour of one part of a model"
 
-type GtPbr = { baseColorFactor : [number]? }
+type GtPbr = { baseColorFactor : [number]?, roughnessFactor : number? }
 type GtMaterial = { name : string?, pbrMetallicRoughness : GtPbr? }
 type GtDoc = { materials : [GtMaterial]? }
-type GtTint = { material : string!, factor : [number]! }
+type GtTint = { material : string!, factor : [number]!, rough : number? }
 
 orbital GltfTintOrbital {
   entity GltfTintRun [runtime] {
@@ -34,7 +34,7 @@ orbital GltfTintOrbital {
                   (let ((made : [GtMaterial] (array/map @mats (fn m
                           (let ((hit : GtTint? (array/find ?tints (fn t (= @t.material @m.name)))))
                             (if (= @hit null) @m
-                              (object/set @m "pbrMetallicRoughness" (object/set (default @m.pbrMetallicRoughness { }) "baseColorFactor" (default (object/get (default @hit { material: "", factor: [] }) "factor") [])))))))))
+                              (object/set @m "pbrMetallicRoughness" (let ((tinted : GtPbr (object/set (default @m.pbrMetallicRoughness { }) "baseColorFactor" (default (object/get (default @hit { material: "", factor: [] }) "factor") []))) (rough : number? (object/get (default @hit { material: "", factor: [] }) "rough"))) (if (= @rough null) @tinted (object/set @tinted "roughnessFactor" (default @rough 1)))))))))))
                     (let ((text : bytes (bytes/from-string (json/stringify (object/set (default @d { }) "materials" @made))))
                           (rest : bytes (bytes/slice ?data (+ 20 @jl) (bytes/length ?data)))
                           (none : bytes (bytes/from-string "")))
