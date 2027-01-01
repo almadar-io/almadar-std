@@ -59,6 +59,7 @@ orbital RasmBoardOrbital {
     lens : RasmMaterial? @description "The shader painted over the whole board, above every actor, from RASM_BOARD_ART: light, weather and grading. It reads the painted scene as `px.behind` (softened by the `lensBlur` knob) and the hero's place as `px.a.xy` (0..1 of the board's rect, y down; `px.a.z` is 1 when a hero is on the board)." = null
 
     bounds : RasmBounds? @description "The content region RASM_BOARD_BOUNDS set at run time; null falls back to the `viewBounds` knob." = null
+    cells : RasmCellRect? @description "With `boundsClamp` cells, the cell rect RASM_BOARD_BOUNDS gave, which holds the view centre; null while no cell bounds are set." = null
     window : RasmPoint @description "The board units the placed rect shows across and up at zoom 1, set when the board is placed or its fit changes; the view bounds use it." = { x: 0, y: 0 }
     heights : Map string number @description "With `liftPerLevel` above 0 on an iso board, each cell `<cx>:<cy>`s height level 0 to 3, from RASM_BOARD_HEIGHTS: an actor or scenery piece without its own `level` is lifted by its cell's level." = {}
     light : number @description "The scene light RASM_BOARD_LIGHT last set (a level's hour, a lamp going out), read by the ground and lens shaders when the `sceneryView` knob is on." = 0
@@ -171,17 +172,25 @@ orbital RasmBoardOrbital {
           (let ((corners : [RasmPoint] [{ x: @r.minCx, y: @r.minCy }, { x: @r.maxCx, y: @r.minCy }, { x: @r.minCx, y: @r.maxCy }, { x: @r.maxCx, y: @r.maxCy }]))
             (let ((xs : [number] (array/map @corners (fn c (if @iso (+ @config.originX (* (- @c.x @c.y) @hw)) (+ @c.x 0.5))))) (ys : [number] (array/map @corners (fn c (if @iso (- @config.originY (* (+ @c.x @c.y) @hh)) (- 0 (+ @c.y 0.5)))))))
               (set @entity.bounds { minX: (- (default (array/reduce @xs (default (array/nth @xs 0) 0) (fn a v (math/min (default @a 0) (default @v 0)))) 0) (+ @hw @pd)), maxX: (+ (default (array/reduce @xs (default (array/nth @xs 0) 0) (fn a v (math/max (default @a 0) (default @v 0)))) 0) (+ @hw @pd)), minY: (- (default (array/reduce @ys (default (array/nth @ys 0) 0) (fn a v (math/min (default @a 0) (default @v 0)))) 0) (+ @hh @pd)), maxY: (+ (default (array/reduce @ys (default (array/nth @ys 0) 0) (fn a v (math/max (default @a 0) (default @v 0)))) 0) (+ @hh @up @pd)) }))))
+        (set @entity.cells (if (= @config.boundsClamp "cells") ?cells null))
         (emit BOARD_VIEW_MOVE { x: @entity.view.x, y: @entity.view.y, zoom: @entity.viewZoom })
       RASM_BOARD_BOUNDS -> ready when (= ?id @config.id)
         (set @entity.bounds (default ?bounds null))
+        (set @entity.cells null)
         (emit BOARD_VIEW_MOVE { x: @entity.view.x, y: @entity.view.y, zoom: @entity.viewZoom })
       RASM_BOARD_BOUNDS -> ready
       BOARD_VIEW_MOVE -> ready
         (let ((free : boolean (= (default @entity.bounds @config.viewBounds) null)) (b : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: 0, maxX: 0, minY: 0, maxY: 0 })) (zz : number (math/max 0.0001 (default ?zoom 1))))
-          (let ((vx (if @free ?x (- (/ @config.width 2) (* @zz (let ((lo : number (+ @b.minX (/ @entity.window.x (* 2 @zz)))) (hi : number (- @b.maxX (/ @entity.window.x (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minX @b.maxX) 2) (math/clamp (/ (- (/ @config.width 2) ?x) @zz) @lo @hi))))))) (vy (if @free ?y (- (/ @config.height 2) (* @zz (let ((lo : number (+ @b.minY (/ @entity.window.y (* 2 @zz)))) (hi : number (- @b.maxY (/ @entity.window.y (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minY @b.maxY) 2) (math/clamp (/ (- (/ @config.height 2) ?y) @zz) @lo @hi))))))))
+          (let ((held : RasmPoint (let ((c : RasmCellRect (default @entity.cells { minCx: 0, maxCx: 0, minCy: 0, maxCy: 0 })) (bx : number (default (/ (- (/ @config.width 2) ?x) @zz) 0)) (by : number (default (/ (- (/ @config.height 2) ?y) @zz) 0)) (hw : number (default (/ @config.tileW 2) 1)) (hh : number (default (/ @config.tileH 2) 1)))
+            (if (= @config.projection "iso")
+              (let ((d : number (default (/ (- @bx @config.originX) @hw) 0)) (sum : number (default (/ (- @config.originY @by) @hh) 0)))
+                (let ((cx : number (math/clamp (default (/ (+ @sum @d) 2) 0) @c.minCx @c.maxCx)) (cy : number (math/clamp (default (/ (- @sum @d) 2) 0) @c.minCy @c.maxCy)))
+                  { x: (+ @config.originX (* (- @cx @cy) @hw)), y: (- @config.originY (* (+ @cx @cy) @hh)) }))
+              { x: (+ (math/clamp (- @bx 0.5) @c.minCx @c.maxCx) 0.5), y: (- 0 (+ (math/clamp (- (- 0 @by) 0.5) @c.minCy @c.maxCy) 0.5)) }))))
+          (let ((vx (if (!= @entity.cells null) (- (/ @config.width 2) (* @zz @held.x)) (if @free ?x (- (/ @config.width 2) (* @zz (let ((lo : number (+ @b.minX (/ @entity.window.x (* 2 @zz)))) (hi : number (- @b.maxX (/ @entity.window.x (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minX @b.maxX) 2) (math/clamp (/ (- (/ @config.width 2) ?x) @zz) @lo @hi)))))))) (vy (if (!= @entity.cells null) (- (/ @config.height 2) (* @zz @held.y)) (if @free ?y (- (/ @config.height 2) (* @zz (let ((lo : number (+ @b.minY (/ @entity.window.y (* 2 @zz)))) (hi : number (- @b.maxY (/ @entity.window.y (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minY @b.maxY) 2) (math/clamp (/ (- (/ @config.height 2) ?y) @zz) @lo @hi)))))))))
             (do
               (set @entity.view { x: @vx, y: @vy })
-              (emit RASM_BOARD_VIEWED { id: @config.id, x: @vx, y: @vy, zoom: (default ?zoom 1) }))))
+              (emit RASM_BOARD_VIEWED { id: @config.id, x: @vx, y: @vy, zoom: (default ?zoom 1) })))))
         (when (and @config.tagFixed (!= @entity.viewZoom (default ?zoom 1)))
           (do
             (set @entity.paints (+ @entity.paints 1))
@@ -305,7 +314,7 @@ orbital RasmBoardOrbital {
         (emit BOARD_PAINT { n: @entity.paints, part: "actors" })
       BOARD_FOLLOW_STEP -> ready when (and (not @entity.followHold) (!= @config.follow "") (array/some @entity.actors (fn a (= @a.id @config.follow))))
         (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))) (z : number @entity.viewZoom) (dt : number 0.016))
-          (let ((tx : number (- (/ @config.width 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minX (/ @entity.window.x (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxX (/ @entity.window.x (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minX @bb.maxX) 2) (math/clamp @hero.x @lo @hi))))))) (ty : number (- (/ @config.height 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minY (/ @entity.window.y (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxY (/ @entity.window.y (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minY @bb.maxY) 2) (math/clamp @hero.y @lo @hi))))))))
+          (let ((tx : number (- (/ @config.width 2) (* @z (if (!= @entity.cells null) @hero.x (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minX (/ @entity.window.x (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxX (/ @entity.window.x (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minX @bb.maxX) 2) (math/clamp @hero.x @lo @hi)))))))) (ty : number (- (/ @config.height 2) (* @z (if (!= @entity.cells null) @hero.y (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minY (/ @entity.window.y (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxY (/ @entity.window.y (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minY @bb.maxY) 2) (math/clamp @hero.y @lo @hi)))))))))
             (if (and (> @config.cutBeyond 0) (> (math/max (math/abs (- @entity.view.x @tx)) (math/abs (- @entity.view.y @ty))) @config.cutBeyond))
               (do
                 (set @entity.viewVel { x: 0, y: 0 })
@@ -684,6 +693,10 @@ orbital RasmBoardOrbital {
       wheelSpeed : number = 0.001
         @label "Wheel speed"
         @description "The zoom changes by this fraction per px of wheel delta."
+        @tier "presentation"
+      boundsClamp : "window" | "cells" = "window"
+        @label "Bounds clamp"
+        @description "How cell bounds (RASM_BOARD_BOUNDS with cells) hold the camera: window keeps the whole view inside the box around the cells; cells keeps only the middle of the view on a cell, so the tips of an iso map stay reachable and the view never leaves the map."
         @tier "presentation"
       zoomMin : number = 0.5
         @label "Zoom floor"
