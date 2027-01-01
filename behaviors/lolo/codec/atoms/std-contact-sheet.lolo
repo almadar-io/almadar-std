@@ -1,0 +1,152 @@
+app std-contact-sheet [
+  version: "1.0.0",
+  exec: ["ffmpeg"],
+  fs: { cwd: "sheet.txt": [create, write] },
+  stdio: [out],
+  sys: [self-signal],
+  description: "std-contact-sheet - a program that lays the declared pictures in one grid and ends: each picture fitted whole into its cell, left to right then down, and the ids in cell order written to a text file. std-cli runs ffmpeg. Needs the ffmpeg exec grant and an fs grant for the sheet's own path."
+]
+;; @capabilities "contact sheet, grid of pictures, picture overview, thumbnails side by side"
+
+uses Cli from "std/behaviors/std-cli"
+
+type SheetCell = { path : string!, id : string! }
+
+orbital ContactSheetOrbital {
+  entity ContactSheetRun [runtime] {
+    id : string!
+    stopped : string = ""
+    ids : string = ""
+  }
+
+  trait SheetCli = Cli.traits.CliRunner {
+    listens {
+      ContactSheet.SHEET_RUN -> CLI_RUN
+    }
+    config {
+      commands: ["ffmpeg"]
+    }
+  }
+
+  trait ContactSheet -> ContactSheetRun {
+    initial: idle
+
+    state idle {
+      INIT -> done when (or (= (array/len @config.cells) 0) (< @config.columns 1))
+        (emit SHEET_STOP { reason: "a sheet needs at least one cell and one column" })
+      INIT -> done when (and (> @config.labelH 0) (= @config.font ""))
+        (emit SHEET_STOP { reason: "labelH above 0 needs a font file, and an ffmpeg with drawtext" })
+      INIT -> running
+        (emit SHEET_RUN { stage: "sheet", argv: (array/concat
+          (array/concat ["-hide_banner", "-nostdin", "-v", "error", "-y"] (array/flatten (array/map @config.cells (fn c ["-i", @c.path]))))
+          ["-filter_complex",
+            (str/concat
+              (str/join (array/map (array/range 0 (array/len @config.cells)) (fn i
+                (str/concat "[" @i ":v]scale=" @config.cellW ":" @config.cellH ":force_original_aspect_ratio=decrease,format=rgb24,pad=" @config.cellW ":" (+ @config.cellH @config.labelH) ":(ow-iw)/2:(" @config.cellH "-ih)/2:color=" @config.background
+                  (if (> @config.labelH 0)
+                    (str/concat ",drawtext=fontfile=" @config.font ":text='" (object/get (default (array/nth @config.cells @i) { path: "", id: "" }) "id") "':fontcolor=" @config.labelColor ":fontsize=" (math/floor (* @config.labelH 0.7)) ":x=(w-text_w)/2:y=" @config.cellH "+(" @config.labelH "-text_h)/2")
+                    "")
+                  "[c" @i "]"))) ";")
+              (if (= (array/len @config.cells) 1)
+                ";[c0]null[sheet]"
+                (str/concat ";"
+                  (str/join (array/map (array/range 0 (array/len @config.cells)) (fn i (str/concat "[c" @i "]"))) "")
+                  "xstack=inputs=" (array/len @config.cells) ":layout="
+                  (str/join (array/map (array/range 0 (array/len @config.cells)) (fn i
+                    (let ((row (math/floor (default (/ @i @config.columns) 0))))
+                      (str/concat (* (- @i (* @row @config.columns)) @config.cellW) "_" (* @row (+ @config.cellH @config.labelH)))))) "|")
+                  ":fill=" @config.background "[sheet]"))),
+            "-map", "[sheet]", "-frames:v", "1", @config.out]) })
+    }
+
+    state running {
+      INIT -> running
+      SHEET_RAN -> running when (= @payload.exitCode 0)
+        (set @entity.ids (str/concat (str/join (array/map @config.cells (fn c @c.id)) "\n") "\n"))
+        (os/write-file { anchor: "cwd" path: @config.list } (bytes/from-string @entity.ids)
+          { emit: { success: SHEET_LISTED, failure: SHEET_LOST } })
+      SHEET_RAN -> done
+        (emit SHEET_STOP { reason: (str/concat "ffmpeg: " @payload.stderr) })
+      SHEET_BROKE -> done
+        (emit SHEET_STOP { reason: (str/concat "ffmpeg: " @payload.error) })
+      SHEET_LISTED -> done
+        (emit SHEET_STOP { reason: "" })
+      SHEET_LOST -> done
+        (emit SHEET_STOP { reason: @payload.error })
+    }
+
+    state done {
+      INIT -> done
+      SHEET_STOP -> done
+        (set @entity.stopped @payload.reason)
+        (os/stdout-write (bytes/from-string (if (= @payload.reason "") (str/concat "sheet written: " @config.out ", " (array/len @config.cells) " cells\n") (str/concat "sheet stopped: " @payload.reason "\n"))))
+        (emit SHEET_ENDED { reason: @payload.reason })
+        (os/pid { key: "self", emit: { success: SHEET_PID, failure: SHEET_UNENDED } })
+      SHEET_PID -> done
+        (os/kill ?value.pid (if (= @entity.stopped "") "TERM" "HUP") { key: "self", emit: { success: SHEET_CLOSED, failure: SHEET_UNENDED } })
+      SHEET_CLOSED -> done
+      SHEET_UNENDED -> done
+    }
+
+    emits {
+      SHEET_STOP -> internal { reason : string! }
+      SHEET_RUN -> internal { stage : string!, argv : [string]! }
+        @description "The ffmpeg run, to std-cli."
+        @tier "internal"
+      SHEET_ENDED -> external { reason : string! }
+        @description "The run is over; reason is blank when the sheet and its list were written."
+        @tier "primary"
+    }
+
+    listens {
+      SheetCli.CLI_DONE -> SHEET_RAN
+      SheetCli.CLI_FAILED -> SHEET_BROKE
+      SHEET_RAN { stage : string!, exitCode : number!, signal : number!, stdout : string!, stdoutBytes : bytes!, stderr : string! }
+      SHEET_BROKE { stage : string!, error : string!, code : string! }
+      SHEET_LISTED { value : { bytes : number! }! }
+      SHEET_LOST { error : string!, kind : string! }
+      SHEET_PID { value : { pid : number! }!, key : string }
+      SHEET_CLOSED { key : string }
+      SHEET_UNENDED { error : string!, kind : string!, key : string }
+    }
+
+    config {
+      cells : [SheetCell] = []
+        @label "Pictures"
+        @description "In cell order: the picture's path and the id that names it."
+        @tier "domain"
+      out : string = "sheet.png"
+        @label "Sheet"
+        @description "The file to write; the caller holds the grant for it. The id list is"
+        @tier "domain"
+      list : string = "sheet.txt"
+        @label "Id list"
+        @description "The text file that gets the ids in cell order. A caller that names another file declares the fs grant for it."
+        @tier "domain"
+      columns : int = 4
+        @label "Columns"
+        @tier "domain"
+      cellW : int = 320
+        @label "Cell width"
+        @tier "domain"
+      cellH : int = 320
+        @label "Cell height"
+        @tier "domain"
+      labelH : int = 0
+        @label "Label height"
+        @description "Pixels under each cell for its id. 0 draws none; above 0 needs a font and an ffmpeg with drawtext."
+        @tier "domain"
+      background : string = "0x111111"
+        @label "Background"
+        @tier "presentation"
+      labelColor : string = "white"
+        @label "Label colour"
+        @tier "presentation"
+      font : string = ""
+        @label "Label font file"
+        @tier "infra"
+    }
+  }
+
+  page boot as ContactSheetPage -> ContactSheet, SheetCli
+}

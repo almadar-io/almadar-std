@@ -1,0 +1,44 @@
+{
+ "atom": "codec/atoms/std-contact-sheet.lolo",
+ "trait": "ContactSheet",
+ "cases": [
+  {
+   "id": "no-cells-is-refused",
+   "entity": { "id": "s", "stopped": "", "ids": "" },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {}, "expect": { "state": "done", "emits": [ { "event": "SHEET_STOP", "payload": { "reason": "a sheet needs at least one cell and one column" } } ] } }
+   ]
+  },
+  {
+   "id": "a-label-without-a-font-is-refused",
+   "config": { "cells": [ { "path": "a.png", "id": "a" } ], "labelH": 28 },
+   "entity": { "id": "s", "stopped": "", "ids": "" },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {}, "expect": { "state": "done", "emits": [ { "event": "SHEET_STOP", "payload": { "reason": "labelH above 0 needs a font file, and an ffmpeg with drawtext" } } ] } }
+   ]
+  },
+  {
+   "id": "one-picture-needs-no-stack",
+   "config": { "cells": [ { "path": "a.png", "id": "a" } ], "out": "one.png", "cellW": 100, "cellH": 80 },
+   "entity": { "id": "s", "stopped": "", "ids": "" },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {}, "expect": { "state": "running", "emits": [ { "event": "SHEET_RUN", "payload": { "stage": "sheet", "argv": [ "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", "a.png", "-filter_complex", "[0:v]scale=100:80:force_original_aspect_ratio=decrease,format=rgb24,pad=100:80:(ow-iw)/2:(80-ih)/2:color=0x111111[c0];[c0]null[sheet]", "-map", "[sheet]", "-frames:v", "1", "one.png" ] } } ] } }
+   ]
+  },
+  {
+   "id": "cells-run-left-to-right-then-down",
+   "config": { "cells": [ { "path": "a.png", "id": "a" }, { "path": "b.png", "id": "b" }, { "path": "c.png", "id": "c" } ], "columns": 2, "cellW": 10, "cellH": 10 },
+   "entity": { "id": "s", "stopped": "", "ids": "" },
+   "steps": [
+    { "from": "idle", "event": "INIT", "payload": {}, "expect": { "state": "running", "emits": [ { "event": "SHEET_RUN", "payload": { "stage": "sheet", "argv": [ "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", "a.png", "-i", "b.png", "-i", "c.png", "-filter_complex", "[0:v]scale=10:10:force_original_aspect_ratio=decrease,format=rgb24,pad=10:10:(ow-iw)/2:(10-ih)/2:color=0x111111[c0];[1:v]scale=10:10:force_original_aspect_ratio=decrease,format=rgb24,pad=10:10:(ow-iw)/2:(10-ih)/2:color=0x111111[c1];[2:v]scale=10:10:force_original_aspect_ratio=decrease,format=rgb24,pad=10:10:(ow-iw)/2:(10-ih)/2:color=0x111111[c2];[c0][c1][c2]xstack=inputs=3:layout=0_0|10_0|0_10:fill=0x111111[sheet]", "-map", "[sheet]", "-frames:v", "1", "sheet.png" ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-failed-run-gives-ffmpegs-words",
+   "entity": { "id": "s", "stopped": "", "ids": "" },
+   "steps": [
+    { "from": "running", "event": "SHEET_RAN", "payload": { "stage": "sheet", "exitCode": 1, "signal": 0, "stdout": "", "stdoutBytes": "", "stderr": "b.png: No such file or directory" }, "expect": { "state": "done", "emits": [ { "event": "SHEET_STOP", "payload": { "reason": "ffmpeg: b.png: No such file or directory" } } ] } }
+   ]
+  }
+ ]
+}
