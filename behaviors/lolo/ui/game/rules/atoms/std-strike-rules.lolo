@@ -80,7 +80,7 @@ orbital StrikeRulesOrbital {
                           (percent (math/max @config.minPercent (+ 100 (array/sum (array/map @lines (fn l @l.percent)))))))
                       (let ((exact (default (/ (* @base @percent) 100) 0)))
                         { attackerId: @me.id, targetId: @foe.id, x: @q.x, y: @q.y, base: @base, percent: @percent,
-                          amount: (math/round (* @exact @luck)), least: (math/round (* @exact @low)), most: (math/round (* @exact @top)),
+                          amount: (math/max (if (> @base 0) @config.leastAmount 0) (math/round (* @exact @luck))), least: (math/max (if (> @base 0) @config.leastAmount 0) (math/round (* @exact @low))), most: (math/max (if (> @base 0) @config.leastAmount 0) (math/round (* @exact @top))),
                           crit: (array/some @entity.rules (fn r (and (= (default @r.crit false) true) (array/some @lines (fn l (= @l.id @r.id)))))),
                           lines: @lines }))))))))))))))) }))
     }
@@ -114,6 +114,10 @@ orbital StrikeRulesOrbital {
       minPercent : number = 25
         @label "Least percent"
         @description "Penalties never take a strike below this share of its base"
+        @tier "domain"
+      leastAmount : number = 0
+        @label "Least damage"
+        @description "A strike that has a base never counts below this amount; 0 lets rounding take a weak strike to nothing"
         @tier "domain"
       rollFactors : [number] = [1]
         @label "Die"
