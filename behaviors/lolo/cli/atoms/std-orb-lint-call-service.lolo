@@ -178,7 +178,7 @@ orbital OrbLintCallServiceOrbital {
         (set @entity.emitRes @payload.results)
         (emit LINT_ASSEMBLE { })
       LINT_ASSEMBLE -> ready
-        (set @entity.findings (let ((none : [OrbFinding] [])) (array/flatten (array/map @entity.segs (fn s (array/concat (object/get @s "pre") (array/flatten (array/map (object/get @s "items") (fn it (object/get (default (array/find @entity.emitRes (fn r (= (object/get @r "id") (object/get @it "id")))) { id: "", findings: @none }) "findings")))) (object/get @s "post")))))))
+        (set @entity.findings (let ((none : [OrbFinding] []) (resById (array/groupBy @entity.emitRes "id"))) (array/flatten (array/map @entity.segs (fn s (array/concat (object/get @s "pre") (array/flatten (array/map (object/get @s "items") (fn it (object/get (default (array/first (object/get @resById (object/get @it "id") [])) { id: "", findings: @none }) "findings")))) (object/get @s "post")))))))
         (emit LINT_FINISH { })
     }
 

@@ -116,7 +116,8 @@ orbital OrbLintLoopInvariantParseOrbital {
                         (if (and (validate/string @t) (str/startsWith @t @ent))
                           [{ o: (default (array/first (str/split @cp ".traits[")) ""), f: (str/slice @t (str/len @ent) (str/len @t)), v: (array/nth @n 2), w: @cp }]
                           []))
-                      [])))))))
+                      []))))))
+            (byField (array/groupBy @writes (fn w (str/concat (object/get @w "o" "") "|" (object/get @w "f" ""))))))
             (array/flatten (array/map (object/get @idx "json/parse" []) (fn p
               (let ((pn (object/get @p "node" null)) (pp (object/get @p "path" "")))
                 (let ((po (default (array/first (str/split @pp ".traits[")) ""))
@@ -136,7 +137,7 @@ orbital OrbLintLoopInvariantParseOrbital {
                                [])))
                   (array/flatten (array/map @slots (fn sl
                     (let ((f (object/get @sl "f")) (k (object/get @sl "k")))
-                      (let ((mine (array/filter @writes (fn w (and (= (object/get @w "o") @po) (= (object/get @w "f") @f))))))
+                      (let ((mine (object/get @byField (str/concat @po "|" @f) (array/take @writes 0))))
                         (let ((kinds (array/map @mine (fn w
                                 (let ((v (object/get @w "v" null)) (ww (object/get @w "w")))
                                   (let ((kd (if (validate/array @v)

@@ -16,6 +16,9 @@ type EmbedAcc = { i : number!, inl : [EmbedSlot]! }
 type RedNodes = [FiredNode?]
 type EmbedMap = Map string [string]
 
+type EmbedStep = { cur : string!, ch : [string]!, stop : boolean! }
+type EmbedReach = { seen : [string]!, front : [string]! }
+
 orbital OrbEmbedChainOrbital {
   entity OrbEmbedChainRun [runtime] {
     id : string!
@@ -44,10 +47,34 @@ orbital OrbEmbedChainOrbital {
           (let ((res (let ((orbs (object/get @payload.program "orbitals" []))) (array/map (array/range 0 (array/len @orbs)) (fn oi (let ((o (array/nth @orbs @oi)))
           (let ((trs0 (object/get @o "traits" []))) (let ((acc0 : EmbedAcc { i: 0, inl: [] })) (let ((inl (object/get (array/reduce @trs0 @acc0 (fn (acc t) { i: (+ (object/get @acc "i") 1), inl: (if (object/has @t "stateMachine") (array/append (object/get @acc "inl") { k: (object/get @acc "i"), t: @t }) (object/get @acc "inl")) })) "inl")))
             (let ((names (array/map @inl (fn e (object/get (object/get @e "t") "name" ""))))
-                  (pairs (array/flatten (array/map @inl (fn e (let ((t (object/get @e "t"))) (let ((tn (object/get @t "name" "")) (ek (str/concat @oi "-" (object/get @e "k")))) (array/map (array/filter (array/unique (array/concat (object/get @cfgM @ek @nr) (object/get @grdM @ek @nr) (object/get @effM @ek @nr))) (fn c (and (!= @c "") (!= @c @tn)))) (fn c [@c, @tn])))))))))
-              (let ((hosts (default (object/fromEntries (array/reverse @pairs)) {})))
-                (let ((chains (object/fromEntries (array/map @names (fn nm [@nm, (object/get (array/reduce (array/range 0 (+ (array/len @names) 1)) { cur: @nm, ch: (array/drop @names (array/len @names)), stop: false } (fn (acc i) (if (object/get @acc "stop") @acc (let ((h (object/get @hosts (object/get @acc "cur") ""))) (if (or (= @h "") (= @h @nm) (array/includes (object/get @acc "ch") @h)) { cur: (object/get @acc "cur"), ch: (object/get @acc "ch"), stop: true } { cur: @h, ch: (array/append (object/get @acc "ch") @h), stop: false}))))) "ch")])))))
-                  (let ((emb (object/fromEntries (array/map @names (fn nm [@nm, (array/filter (object/get (array/reduce (array/range 0 (+ (array/len @names) 1)) { seen: [@nm] } (fn (acc i) { seen: (array/unique (array/concat (object/get @acc "seen") (array/flatten (array/map (object/get @acc "seen") (fn s (array/map (array/filter @pairs (fn p (= (array/first @p) @s))) (fn p (array/nth @p 1)))))))) }) ) "seen") (fn x (!= @x @nm)))]))))) { c: (default @chains {}), e: (default @emb {}) }))))))))))) )) (do (set @entity.embedded false) (emit EMBED_CHAINS { scope: @payload.scope, chains: (array/map @res (fn r (object/get @r "c"))), embedders: (array/map @res (fn r (object/get @r "e"))), missing: (not @okE) }))))))
+                  (pairs (array/flatten (array/map @inl (fn e (let ((t (object/get @e "t"))) (let ((tn (object/get @t "name" "")) (ek (str/concat @oi "-" (object/get @e "k")))) (array/map (array/filter (array/unique (array/concat (object/get @cfgM @ek @nr) (object/get @grdM @ek @nr) (object/get @effM @ek @nr))) (fn c (and (!= @c "") (!= @c @tn)))) (fn c { c: @c, h: @tn })))))))))
+              (let ((hosts (default (object/fromEntries (array/map (array/reverse @pairs) (fn p [@p.c, @p.h]))) {}))
+                    (parents (array/groupBy @pairs "c")))
+                ;; range(0, 2^i) per round: a walk stops within twice its own depth, not after one step per trait
+                (let ((chains (object/fromEntries (array/map @names (fn nm [@nm,
+                        (if (not (object/has @hosts @nm)) @nr
+                          (let ((start : EmbedStep { cur: @nm, ch: @nr, stop: false }))
+                            (let ((walked : EmbedStep (array/reduce (array/range 0 31) @start (fn (w i)
+                                    (if @w.stop @w
+                                      (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @w (fn (s k)
+                                        (if @s.stop @s
+                                          (let ((h (object/get @hosts @s.cur "")))
+                                            (if (or (= @h "") (= @h @nm) (array/includes @s.ch @h))
+                                              { cur: @s.cur, ch: @s.ch, stop: true }
+                                              { cur: @h, ch: (array/append @s.ch @h), stop: false }))))))))))
+                              @walked.ch)))])))))
+                  (let ((emb (object/fromEntries (array/map @names (fn nm [@nm,
+                          (if (not (object/has @parents @nm)) @nr
+                            (let ((seed : EmbedReach { seen: [@nm], front: [@nm] }))
+                              (let ((reach : EmbedReach (array/reduce (array/range 0 31) @seed (fn (w i)
+                                      (if (= (array/len @w.front) 0) @w
+                                        (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @w (fn (s k)
+                                          (if (= (array/len @s.front) 0) @s
+                                            (let ((fresh (array/filter (array/unique (array/flatten (array/map @s.front (fn n (array/map (object/get @parents @n []) (fn p (object/get @p "h")))))))
+                                                           (fn x (not (array/includes @s.seen @x))))))
+                                              { seen: (array/concat @s.seen @fresh), front: @fresh })))))))))
+                                (array/filter @reach.seen (fn x (!= @x @nm))))))])))))
+                    { c: (default @chains {}), e: (default @emb {}) }))))))))))) )) (do (set @entity.embedded false) (emit EMBED_CHAINS { scope: @payload.scope, chains: (array/map @res (fn r (object/get @r "c"))), embedders: (array/map @res (fn r (object/get @r "e"))), missing: (not @okE) }))))))
     }
 
     emits {

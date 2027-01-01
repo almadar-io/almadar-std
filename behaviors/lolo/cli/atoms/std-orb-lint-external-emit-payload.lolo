@@ -20,6 +20,7 @@ type XepTrait = { name : string, emits : [XepEmit], listens : [XepListen], state
 type XepOrbital = { name : string, traits : [XepTrait] }
 type XepCand = { orb : string!, tn : string!, en : string! }
 type XepProgram = { orbitals : [XepOrbital] }
+type XepWired = { orbs : [string]!, expects : boolean! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintExternalEmitPayloadCodes = { tEvtExternalMissingPayload : LintCodeDecl }
@@ -58,13 +59,26 @@ orbital OrbLintExternalEmitPayloadOrbital {
                                 srcTrait: (object/get @src "trait" ""),
                                 event: (object/get @l "event" ""),
                                 expects: (if (= @ev null) false (array/some (object/get @ev "payloadSchema" []) (fn f (and (= (object/get @f "required" false) true) (not (object/has (object/get @l "payloadMapping" {}) (object/get @f "name" ""))))))) }))))))))))))
-                (array/flatten (array/map @cands (fn c
-                  (let ((tn (object/get @c "tn" "")) (en (object/get @c "en" "")))
-                    (let ((wired (array/filter @rows (fn r (and (= (object/get @r "event") @en) (or (not (object/get @r "targeted")) (= (object/get @r "srcTrait") @tn)))))))
-                      (if (and (array/some @wired (fn r (!= (object/get @r "orb") (object/get @c "orb" ""))))
-                               (array/some @wired (fn r (object/get @r "expects"))))
-                        [{ code: @config.codes.tEvtExternalMissingPayload.code, path: (str/concat "traits." @tn ".emits." @en), message: (str/concat "External event '" @en "' in trait '" @tn "' should have a payload definition with typed fields"), suggestion: "Add a payload array with fields: { \"name\": \"fieldName\", \"type\": \"string\", \"required\": true, \"description\": \"...\" }", severity: "error" }]
-                        [])))))))))))
+                (let ((named (array/filter @rows (fn r (validate/string (object/get @r "event"))))))
+                  (let ((open (array/groupBy (array/filter @named (fn r (not (object/get @r "targeted")))) "event"))
+                        (aimed (array/groupBy (array/filter @named (fn r (and (object/get @r "targeted") (validate/string (object/get @r "srcTrait"))))) "event")))
+                    (let ((none : XepWired { orbs: [], expects: false })
+                          (noAimed : Map string XepWired {})
+                          (openBy (object/fromEntries (array/map (object/keys @open) (fn k
+                                    (let ((rs (object/get @open @k [])))
+                                      [@k, { orbs: (object/keys (object/fromEntries (array/map @rs (fn r [(object/get @r "orb"), true])))), expects: (array/some @rs (fn r (object/get @r "expects"))) }])))))
+                          (aimedBy (object/fromEntries (array/map (object/keys @aimed) (fn k
+                                     (let ((byTrait (array/groupBy (object/get @aimed @k []) "srcTrait")))
+                                       [@k, (object/fromEntries (array/map (object/keys @byTrait) (fn s
+                                              (let ((rs (object/get @byTrait @s [])))
+                                                [@s, { orbs: (object/keys (object/fromEntries (array/map @rs (fn r [(object/get @r "orb"), true])))), expects: (array/some @rs (fn r (object/get @r "expects"))) }]))))]))))))
+                      (array/flatten (array/map @cands (fn c
+                        (let ((tn (object/get @c "tn" "")) (en (object/get @c "en" "")) (corb (object/get @c "orb" "")))
+                          (let ((u (object/get @openBy @en @none)) (a (object/get (object/get @aimedBy @en @noAimed) @tn @none)))
+                            (if (and (or (array/some (object/get @u "orbs") (fn x (!= @x @corb))) (array/some (object/get @a "orbs") (fn x (!= @x @corb))))
+                                     (or (object/get @u "expects") (object/get @a "expects")))
+                              [{ code: @config.codes.tEvtExternalMissingPayload.code, path: (str/concat "traits." @tn ".emits." @en), message: (str/concat "External event '" @en "' in trait '" @tn "' should have a payload definition with typed fields"), suggestion: "Add a payload array with fields: { \"name\": \"fieldName\", \"type\": \"string\", \"required\": true, \"description\": \"...\" }", severity: "error" }]
+                              []))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "external-emit-payload", scope: @entity.scope, findings: @entity.findings })

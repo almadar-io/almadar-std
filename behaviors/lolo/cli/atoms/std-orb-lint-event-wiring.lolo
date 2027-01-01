@@ -31,6 +31,8 @@ type EwPairMap = Map string [EwPair]
 type EwStrMap = Map string [string]
 type EwR = { s : [string]!, o : [string]!, a : [string]!, oa : [string]!, b : boolean! }
 type EwP = { p : [string]! }
+type EwExt = { k : string!, o : string!, n : string! }
+type EwName = { k : string!, n : string! }
 type PatternEventProp = { pattern : string!, prop : string!, field : string! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -114,7 +116,7 @@ orbital OrbLintEventWiringOrbital {
                 (bus @entity.busExcluded)
                 (kp @entity.kernelProduced)
                 (names @entity.names)
-                (nameSet (default (object/fromEntries (array/map @entity.names (fn x [(str/replaceAll (str/replaceAll @x "~" "~t") "." "~d"), true]))) {}))
+                (nameSet (default (object/fromEntries (array/map @entity.names (fn x [@x, true]))) {}))
                 (orbitals (object/get @entity.program "orbitals" [])))
             (let ((recs (array/flatten (array/map @orbitals (fn o
   (let ((on (object/get @o "name" "")))
@@ -136,7 +138,7 @@ orbital OrbLintEventWiringOrbital {
           a: @nos,
           o: (if (validate/string @e) [@e] @nos),
           oa: (if (validate/object @e) (array/flatten (array/map (object/values @e) (fn v (if (and (validate/string @v) (!= @v "")) [@v] @nos)))) @nos),
-          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet (str/replaceAll (str/replaceAll @key "~" "~t") "." "~d"))))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
+          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet @key)))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
                  (array/some @kr (fn r (object/get @r "b")))) })
       @nr))) "EwNode")) (fm (tree/fold @tEffM (fn (n k)
   (if (validate/array @n)
@@ -153,7 +155,7 @@ orbital OrbLintEventWiringOrbital {
           a: @nos,
           o: (if (validate/string @e) [@e] @nos),
           oa: (if (validate/object @e) (array/flatten (array/map (object/values @e) (fn v (if (and (validate/string @v) (!= @v "")) [@v] @nos)))) @nos),
-          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet (str/replaceAll (str/replaceAll @key "~" "~t") "." "~d"))))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
+          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet @key)))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
                  (array/some @kr (fn r (object/get @r "b")))) })
       @nr))) "EwNode")))
           (let ((ra (if (= @fa null) @nr @fa)) (rm (if (= @fm null) @nr @fm)))
@@ -173,7 +175,7 @@ orbital OrbLintEventWiringOrbital {
           a: @nos,
           o: (if (validate/string @e) [@e] @nos),
           oa: (if (validate/object @e) (array/flatten (array/map (object/values @e) (fn v (if (and (validate/string @v) (!= @v "")) [@v] @nos)))) @nos),
-          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet (str/replaceAll (str/replaceAll @key "~" "~t") "." "~d"))))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
+          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet @key)))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
                  (array/some @kr (fn r (object/get @r "b")))) })
       @nr))) "EwNode")) (fm (tree/fold @kEffM (fn (n k)
   (if (validate/array @n)
@@ -190,7 +192,7 @@ orbital OrbLintEventWiringOrbital {
           a: @nos,
           o: (if (validate/string @e) [@e] @nos),
           oa: (if (validate/object @e) (array/flatten (array/map (object/values @e) (fn v (if (and (validate/string @v) (!= @v "")) [@v] @nos)))) @nos),
-          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet (str/replaceAll (str/replaceAll @key "~" "~t") "." "~d"))))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
+          b: (or (array/some (array/filter (object/keys @n) (fn key (and (not (str/includes @key ".")) (object/has @nameSet @key)))) (fn key (let ((v (object/get @n @key null))) (and (validate/string @v) (str/startsWith @v (quote "@"))))))
                  (array/some @kr (fn r (object/get @r "b")))) })
       @nr))) "EwNode")))
           (let ((ra (if (= @fa null) @nr @fa)) (rm (if (= @fm null) @nr @fm)))
@@ -211,8 +213,8 @@ orbital OrbLintEventWiringOrbital {
                     (emPairs (array/flatten (array/map @recs (fn r
                       (let ((internal (array/map (array/filter (object/get @r "em") (fn x (= (object/get @x "scope") "internal"))) (fn x (object/get @x "event")))) (n (object/get @r "n")))
                         (array/concat
-                          (array/map (array/filter (object/get @r "em") (fn x (!= (object/get @x "scope") "internal"))) (fn x { ev: (object/get @x "event"), t: @n, key: (str/concat (object/get @x "event") "|" @n), ek: (str/replaceAll (str/replaceAll (str/concat (object/get @x "event") "|" @n) "~" "~t") "." "~d") }))
-                          (array/map (array/filter (object/get @r "top") (fn e (not (array/includes @internal @e)))) (fn e { ev: @e, t: @n, key: (str/concat @e "|" @n), ek: (str/replaceAll (str/replaceAll (str/concat @e "|" @n) "~" "~t") "." "~d") }))))))))
+                          (array/map (array/filter (object/get @r "em") (fn x (!= (object/get @x "scope") "internal"))) (fn x { ev: (object/get @x "event"), t: @n, key: (str/concat (object/get @x "event") "|" @n), ek: (value/key [(object/get @x "event"), @n]) }))
+                          (array/map (array/filter (object/get @r "top") (fn e (not (array/includes @internal @e)))) (fn e { ev: @e, t: @n, key: (str/concat @e "|" @n), ek: (value/key [@e, @n]) }))))))))
                     (softEvs (array/flatten (array/map @recs (fn r
                       (let ((internal (array/map (array/filter (object/get @r "em") (fn x (= (object/get @x "scope") "internal"))) (fn x (object/get @x "event")))) (n (object/get @r "n")))
                         (array/filter (array/concat (object/get @pc @n @nos) (object/get @pe @n @nos)) (fn e (not (array/includes @internal @e)))))))))
@@ -220,44 +222,55 @@ orbital OrbLintEventWiringOrbital {
                     (lisEvs (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (!= (object/get @l "scope") "external"))) (fn l (object/get @l "event")))))))
                     (psAll (array/flatten (array/map @recs (fn r (object/get @r "ps"))))))
                 (let ((emU : [EwPair] (let ((g : EwPairMap (array/groupBy @emPairs "ek"))) (array/sort (array/flatten (array/map (object/values @g) (fn grp (array/take @grp 1)))) "key")))
-                      (emSet (default (object/fromEntries (array/map @emPairs (fn x [ (str/replaceAll (str/replaceAll (object/get @x "ev") "~" "~t") "." "~d"), true]))) {}))
-                      (softSet (default (object/fromEntries (array/map @softEvs (fn x [ (str/replaceAll (str/replaceAll @x "~" "~t") "." "~d"), true]))) {}))
-                      (trigSet (default (object/fromEntries (array/map @trigEvs (fn x [ (str/replaceAll (str/replaceAll @x "~" "~t") "." "~d"), true]))) {}))
-                      (lisSet (default (object/fromEntries (array/map @lisEvs (fn x [ (str/replaceAll (str/replaceAll @x "~" "~t") "." "~d"), true]))) {}))
-                      (sibSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (object/get @r "em") (fn x [ (str/replaceAll (str/replaceAll (str/concat (object/get @r "o") "|" (object/get @r "n") "|" (object/get @x "event")) "~" "~t") "." "~d"), true])))))) {}))
+                      (emSet (default (object/fromEntries (array/map @emPairs (fn x [ (object/get @x "ev"), true]))) {}))
+                      (softSet (default (object/fromEntries (array/map @softEvs (fn x [ @x, true]))) {}))
+                      (trigSet (default (object/fromEntries (array/map @trigEvs (fn x [ @x, true]))) {}))
+                      (lisSet (default (object/fromEntries (array/map @lisEvs (fn x [ @x, true]))) {}))
+                      (sibSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (object/get @r "em") (fn x [ (value/key [(object/get @r "o"), (object/get @r "n"), (object/get @x "event")]), true])))))) {}))
                       (impSet (default (object/fromEntries (array/map (array/filter @recs (fn r (object/get @r "imp"))) (fn x [(object/get @x "n"), true]))) {}))
                       (dynSet (default (object/fromEntries (array/map (array/filter @recs (fn r (object/get @r "dyn"))) (fn x [(object/get @x "n"), true]))) {}))
-                      (expSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (= (object/get @x "scope") "external"))) (fn x [ (str/replaceAll (str/replaceAll (str/concat (object/get @r "n") "|" (object/get @x "event")) "~" "~t") "." "~d"), true])))))) {}))
-                      (csSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (and (= (object/get @x "scope") "external") (object/get @x "ovr")))) (fn x [ (str/replaceAll (str/replaceAll (str/concat (object/get @r "n") "|" (object/get @x "event")) "~" "~t") "." "~d"), true])))))) {}))
-                      (offSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (object/get @x "knob"))) (fn x [ (str/replaceAll (str/replaceAll (str/concat (object/get @r "n") "|" (object/get @x "event")) "~" "~t") "." "~d"), true])))))) {})))
-                  (let ((orphanPairs : [EwPair] (let ((ol : [EwPair] (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (and (!= (object/get @l "scope") "external") (not (array/includes @bus (object/get @l "event"))) (not (array/includes @kp (object/get @l "event"))) (!= (object/get @l "kind") "any") (!= (object/get @l "kind") "orbital") (not (object/has @emSet (str/replaceAll (str/replaceAll (object/get @l "event") "~" "~t") "." "~d"))) (not (object/has @softSet (str/replaceAll (str/replaceAll (object/get @l "event") "~" "~t") "." "~d"))) (not (object/has @trigSet (str/replaceAll (str/replaceAll (object/get @l "event") "~" "~t") "." "~d"))) (not (object/has @sibSet (str/replaceAll (str/replaceAll (str/concat (object/get @r "o") "|" (object/get @l "st") "|" (object/get @l "event")) "~" "~t") "." "~d")))))) (fn l { ev: (object/get @l "event"), t: (object/get @r "n"), key: (str/concat (object/get @l "event") "|" (object/get @r "n")), ek: (str/replaceAll (str/replaceAll (str/concat (object/get @l "event") "|" (object/get @r "n")) "~" "~t") "." "~d") }))))))) (let ((g : EwPairMap (array/groupBy @ol "ek"))) (array/sort (array/flatten (array/map (object/values @g) (fn grp (array/take @grp 1)))) "key"))))
-                        (byOrb : EwRecMap (array/groupBy @recs "o")))
+                      (expSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (= (object/get @x "scope") "external"))) (fn x [ (value/key [(object/get @r "n"), (object/get @x "event")]), true])))))) {}))
+                      (csSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (and (= (object/get @x "scope") "external") (object/get @x "ovr")))) (fn x [ (value/key [(object/get @r "n"), (object/get @x "event")]), true])))))) {}))
+                      (offSet (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "em") (fn x (object/get @x "knob"))) (fn x [ (value/key [(object/get @r "n"), (object/get @x "event")]), true])))))) {})))
+                  (let ((orphanPairs : [EwPair] (let ((ol : [EwPair] (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (and (!= (object/get @l "scope") "external") (not (array/includes @bus (object/get @l "event"))) (not (array/includes @kp (object/get @l "event"))) (!= (object/get @l "kind") "any") (!= (object/get @l "kind") "orbital") (not (object/has @emSet (object/get @l "event"))) (not (object/has @softSet (object/get @l "event"))) (not (object/has @trigSet (object/get @l "event"))) (not (object/has @sibSet (value/key [(object/get @r "o"), (object/get @l "st"), (object/get @l "event")])))))) (fn l { ev: (object/get @l "event"), t: (object/get @r "n"), key: (str/concat (object/get @l "event") "|" (object/get @r "n")), ek: (value/key [(object/get @l "event"), (object/get @r "n")]) }))))))) (let ((g : EwPairMap (array/groupBy @ol "ek"))) (array/sort (array/flatten (array/map (object/values @g) (fn grp (array/take @grp 1)))) "key"))))
+                        (byOrb : EwRecMap (array/groupBy @recs "o"))
+                        (noext : [EwExt] [])
+                        (nona : [EwName] [])
+                        (extBy : Map string [EwExt] (array/groupBy (array/flatten (array/map @recs (fn r (array/map (array/unique (array/map (array/filter (object/get @r "em") (fn x (and (= (object/get @x "scope") "external") (not (object/get @x "ovr"))))) (fn x (object/get @x "event")))) (fn e EwExt { k: @e, o: (object/get @r "o"), n: (object/get @r "n") }))))) "k"))
+                        (anyRoute (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (= (object/get @l "kind") "any"))) (fn l [(value/key [(object/get @r "o"), (object/get @l "event")]), true])))))) {}))
+                        (orbRoute (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (= (object/get @l "kind") "orbital"))) (fn l [(value/key [(object/get @r "o"), (object/get @l "event"), (object/get @l "so"), (object/get @l "st")]), true])))))) {}))
+                        (crossBy : Map string [EwName] (array/groupBy (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (= (object/get @l "kind") "orbital"))) (fn l EwName { k: (value/key [(object/get @l "event"), (object/get @l "so"), (object/get @l "st")]), n: (object/get @r "o") }))))) "k"))
+                        (inpBy : Map string [EwName] (array/groupBy (array/flatten (array/map @recs (fn r (array/map (object/get @r "inp") (fn e EwName { k: @e, n: (object/get @r "n") }))))) "k"))
+                        (heardAny (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (= (object/get @l "kind") "any"))) (fn l [(object/get @l "event"), true])))))) {}))
+                        (heardSrc (default (object/fromEntries (array/flatten (array/map @recs (fn r (array/map (array/filter (object/get @r "ls") (fn l (!= (object/get @l "kind") ""))) (fn l [(value/key [(object/get @l "event"), (object/get @l "st")]), true])))))) {}))
+                        (psSet (default (object/fromEntries (array/map @psAll (fn e [@e, true]))) {})))
                     (array/concat
                       (array/concat
                         (array/flatten (array/map @recs (fn r2
                           (array/flatten (array/map (array/filter (object/get @r2 "ls") (fn l (and (= (object/get @l "kind") "") (!= (object/get @l "scope") "external") (not (array/includes @bus (object/get @l "event")))))) (fn l
                             (let ((ev (object/get @l "event")) (on2 (object/get @r2 "o")))
-                              (array/take (array/flatten (array/map (array/filter @recs (fn r1 (and (!= (object/get @r1 "o") @on2) (array/some (object/get @r1 "em") (fn x (and (= (object/get @x "event") @ev) (= (object/get @x "scope") "external") (not (object/get @x "ovr")))))))) (fn r1
-                                (if (array/some (object/get @byOrb @on2 @norec) (fn s2 (array/some (object/get @s2 "ls") (fn k (and (= (object/get @k "event") @ev) (or (= (object/get @k "kind") "any") (and (= (object/get @k "kind") "orbital") (= (object/get @k "so") (object/get @r1 "o")) (= (object/get @k "st") (object/get @r1 "n"))))))))) []
-                                  [{ code: @config.codes.xBareListenUnrouted.code, path: (str/concat "orbitals." @on2 ".traits." (object/get @r2 "n")), message: (str/concat "Trait '" (object/get @r2 "n") "' declares a bare `listens { " @ev " }` and trait '" (object/get @r1 "n") "' of orbital '" (object/get @r1 "o") "' emits '" @ev "' to the embedder, but no route joins them — a bare listen is a payload contract, not a listener, so '" @ev "' is never delivered here"), suggestion: (str/concat "Add a source route for it on '" (object/get @r2 "n") "' (`listens { <Source>." @ev " -> <TRIGGER> }`) that names '" (object/get @r1 "n") "' of orbital '" (object/get @r1 "o") "'"), severity: @sev }])))) 1))))))))
+                              (if (object/has @anyRoute (value/key [@on2, @ev])) @nof
+                                (let ((r1 (array/find (object/get @extBy @ev @noext) (fn c (and (!= (object/get @c "o") @on2) (not (object/has @orbRoute (value/key [@on2, @ev, (object/get @c "o"), (object/get @c "n")]))))))))
+                                (if (= @r1 null) @nof
+                                  [{ code: @config.codes.xBareListenUnrouted.code, path: (str/concat "orbitals." @on2 ".traits." (object/get @r2 "n")), message: (str/concat "Trait '" (object/get @r2 "n") "' declares a bare `listens { " @ev " }` and trait '" (object/get @r1 "n") "' of orbital '" (object/get @r1 "o") "' emits '" @ev "' to the embedder, but no route joins them — a bare listen is a payload contract, not a listener, so '" @ev "' is never delivered here"), suggestion: (str/concat "Add a source route for it on '" (object/get @r2 "n") "' (`listens { <Source>." @ev " -> <TRIGGER> }`) that names '" (object/get @r1 "n") "' of orbital '" (object/get @r1 "o") "'"), severity: @sev }]))))))))))
                         (array/concat (array/map @orphanPairs (fn p { code: @config.codes.xOrphanListener.code, path: (str/concat "traits." (object/get @p "t")), message: (str/concat "Trait '" (object/get @p "t") "' listens for event '" (object/get @p "ev") "' but no trait emits it"), suggestion: "Ensure the event is emitted by another trait or remove the listener", severity: @sev })) (array/flatten (array/map @recs (fn r4 (array/map (array/filter (object/get @r4 "ls") (fn l (and (= (object/get @l "kind") "") (!= (object/get @l "scope") "external") (not (str/includes (object/get @l "event") ".")) (not (array/includes @bus (object/get @l "event"))) (not (array/includes @kp (object/get @l "event")))))) (fn l { code: @config.codes.xListenNoSource.code, path: (str/concat "orbitals." (object/get @r4 "o") ".traits." (object/get @r4 "n") ".listens"), message: (str/concat "Trait '" (object/get @r4 "n") "' listens `" (object/get @l "event") " -> " (object/get @l "trig") "` without naming a source, so it would hear any emitter"), suggestion: (str/concat "Name the emitter in the `listens` entry: `<Trait>." (object/get @l "event") " -> " (object/get @l "trig") "` (or `<Orbital>.<Trait>." (object/get @l "event") "`), or write `*." (object/get @l "event") "` when every emitter is meant"), severity: @sev }))))))
-                        (array/flatten (array/map (array/filter @emU (fn p (and (!= (object/get @p "ev") "INIT") (not (object/has @lisSet (str/replaceAll (str/replaceAll (object/get @p "ev") "~" "~t") "." "~d"))) (not (object/has @trigSet (str/replaceAll (str/replaceAll (object/get @p "ev") "~" "~t") "." "~d")))))) (fn p
+                        (array/flatten (array/map (array/filter @emU (fn p (and (!= (object/get @p "ev") "INIT") (not (object/has @lisSet (object/get @p "ev"))) (not (object/has @trigSet (object/get @p "ev")))))) (fn p
                           (let ((e (object/get @p "t")) (ev (object/get @p "ev")))
-                            (let ((key (str/replaceAll (str/replaceAll (str/concat @e "|" @ev) "~" "~t") "." "~d"))
+                            (let ((key (value/key [@e, @ev]))
                                   (byCtl (array/includes (object/get @bc @e @nos) @ev))
                                   (produced (or (array/includes (object/get @bc @e @nos) @ev) (array/includes (object/get @be @e @nos) @ev)))
                                   (imported (object/has @impSet @e))
                                   (undec (object/has @dynSet @e)))
                               (if (or (and (not (and @imported @byCtl)) (object/has @expSet @key)) (object/has @csSet @key) (object/has @offSet @key)) []
-                                (if (and @imported (or (and @produced (not @byCtl)) @undec (and (not @produced) (not (array/includes @psAll @ev))))) []
+                                (if (and @imported (or (and @produced (not @byCtl)) @undec (and (not @produced) (not (object/has @psSet @ev))))) []
                                   [{ code: @config.codes.xUnusedEmission.code, path: (str/concat "traits." @e), message: (str/concat "Trait '" @e "' emits event '" @ev "' but no trait listens for it" (if @undec " (the event name is bound at runtime, so reachability cannot be decided statically)" (if @byCtl " — and a RENDERED control here fires it, so the affordance is dead and the value it carries is discarded" (if @produced " — this composition broadcasts it programmatically, and the collector for it was not composed here" " (nothing in this composition fires it, so this is a stale declaration rather than a dead control)")))), suggestion: (if @imported (str/concat "This trait is composed from an imported behavior, so THIS file is the consumer its `-> external` emit was declared for. Wire it at the call site: rename the event onto one you handle (`events { " @ev ": <YOUR_EVENT> }`) and add a matching transition arm, or add `listens { " @e "." @ev " -> <TRIGGER> }`. Re-declaring it `-> external` no longer suppresses this — that only defers an emit whose trait is DECLARED here.") (str/concat "Consume it where it fires: add a transition arm `" @ev " -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config")), severity: @sev }]))))))))
                       (array/flatten (array/map @recs (fn r
                         (array/map (array/filter (object/get @r "em") (fn x
                           (let ((n (object/get @r "n")) (ev (object/get @x "event")))
                             (and (= (object/get @x "scope") "external") (not (object/get @x "ovr")) (not (object/get @x "knob")) (!= @ev "INIT")
                                  (or (array/includes (object/get @bc @n @nos) @ev) (array/includes (object/get @be @n @nos) @ev))
-                                 (array/some @recs (fn r2 (and (!= (object/get @r2 "n") @n) (array/includes (object/get @r2 "inp") @ev))))
-                                 (not (array/some @recs (fn r3 (array/some (object/get @r3 "ls") (fn l (and (= (object/get @l "event") @ev) (or (= (object/get @l "kind") "any") (and (!= (object/get @l "kind") "") (= (object/get @l "st") @n)))))))))))))
+                                 (array/some (object/get @inpBy @ev @nona) (fn r2 (!= (object/get @r2 "n") @n)))
+                                 (not (or (object/has @heardAny @ev) (object/has @heardSrc (value/key [@ev, @n]))))))))
                           (fn x { code: @config.codes.xUnusedEmission.code, path: (str/concat "traits." (object/get @r "n")), message: (str/concat "Trait '" (object/get @r "n") "' emits '" (object/get @x "event") "' to its embedder and another trait declares '" (object/get @x "event") "' as an `-> input`, but no `listens` route delivers it: an input declaration is an entry point for callers, not a listener, so the emit reaches no trait"), suggestion: (str/concat "Route it: add `*." (object/get @x "event") " -> <TRIGGER>` (or `" (object/get @r "n") "." (object/get @x "event") " -> <TRIGGER>`) to the trait that declares the input"), severity: @sev })))))
                       (array/flatten (array/map @orbitals (fn o
                         (let ((on (object/get @o "name" "")))
@@ -273,7 +286,7 @@ orbital OrbLintEventWiringOrbital {
                                             (if (or (= @hn @en) (not (array/includes (object/get @h "te") @ev)) (and @entity.haveArms (not (array/includes (object/get @entity.arms @hn @nos) @ev))) @bothSelf) []
                                               (let ((aud (array/some (object/get @h "ls") (fn l (and (= (object/get @l "trig") @ev) (or (= (object/get @l "kind") "trait") (= (object/get @l "kind") "orbital"))))))
                                                     (selfFed (array/includes (object/get @bc @hn @nos) @ev)))
-                                                (if (or (array/some (object/get @h "ls") (fn l (and (= (object/get @l "event") @ev) (= (object/get @l "trig") @ev)))) (array/some @recs (fn rx (and (!= (object/get @rx "o") @on) (array/some (object/get @rx "ls") (fn l (and (= (object/get @l "event") @ev) (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))) (array/some (object/get @h "ls") (fn l (and (= (object/get @l "event") @ev) (or (= (object/get @l "kind") "") (= (object/get @l "kind") "any") (and (= (object/get @l "kind") "trait") (= (object/get @l "st") @en)) (and (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))
+                                                (if (or (array/some (object/get @h "ls") (fn l (and (= (object/get @l "event") @ev) (= (object/get @l "trig") @ev)))) (array/some (object/get @crossBy (value/key [@ev, @on, @en]) @nona) (fn rx (!= (object/get @rx "n") @on))) (array/some (object/get @h "ls") (fn l (and (= (object/get @l "event") @ev) (or (= (object/get @l "kind") "") (= (object/get @l "kind") "any") (and (= (object/get @l "kind") "trait") (= (object/get @l "st") @en)) (and (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))
                                                         (and (or @aud @selfFed (array/some (object/get @h "ls") (fn l (or (= (object/get @l "kind") "trait") (= (object/get @l "kind") "orbital")))))
                                                              (array/some @gs (fn t2 (and (!= (object/get @t2 "n") @en)
                                                                (array/some (object/get @t2 "ls") (fn l (and (= (object/get @l "event") @ev) (array/includes (object/get @t2 "te") (object/get @l "trig")) (or (= (object/get @l "kind") "") (= (object/get @l "kind") "any") (and (= (object/get @l "kind") "trait") (= (object/get @l "st") @en)) (and (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))))))) []

@@ -28,6 +28,7 @@ type MachineStr = string
 type MachineRefs = { name : string!, refs : [string]! }
 type MachineHost = { trait : string!, chain : [string]! }
 type MachineEdge = { child : string!, host : string! }
+type MachineReach = { all : [string]!, frontier : [string]!, done : boolean! }
 type MachineWalk = { chain : [string]!, cur : string!, seen : [string]!, done : boolean! }
 type MachineRow = { orbital : string!, trait : string!, from : string!, event : string!, to : string!, guarded : boolean!, payload : [MachineSlot]! }
 
@@ -92,47 +93,61 @@ orbital MachineOrbital {
                 (fn c (validate/string (object/get @c "node" null))))
                 (fn c (default (array/first (str/split (str/slice (default (as (object/get @c "node") MachineStr) "") 7 (str/len (default (as (object/get @c "node") MachineStr) ""))) ".")) ""))) ) (fn n (!= @n (object/get @t "name")))) })))
         (set @entity.mounts
-          (let ((all (object/get (as @payload.program MachineProgram) "orbitals")))
-           (let ((traits (array/flatten (array/map @all (fn o (object/get @o "traits" []))))))
-          (let ((refs : [MachineRefs] @entity.refs)
-                (names (array/map @traits (fn t (object/get @t "name")))))
+          (let ((all (object/get (as @payload.program MachineProgram) "orbitals"))
+                (refs : [MachineRefs] @entity.refs))
+           (let ((names (array/map (array/flatten (array/map @all (fn o (object/get @o "traits" [])))) (fn t (object/get @t "name"))))
+                 (byName (array/groupBy @refs "name")))
+          (let ((nameSet (default (object/fromEntries (array/map @names (fn n [@n, true]))) {})))
            (array/flatten (array/map @all (fn o
             (array/map (object/get @o "pages" []) (fn pg
               (let ((listed : [string] (array/map (object/get @pg "traits" []) (fn r (object/get @r "ref")))))
-                (let ((known (array/reduce (array/range 0 (array/len @names)) { all: @listed, frontier: @listed }
-                                (fn (acc k)
-                                  (let ((fresh (array/filter (array/unique (array/flatten (array/map (object/get @acc "frontier")
-                                                  (fn n (object/get (default (array/find @refs (fn r (= (object/get @r "name") @n))) { refs: [] }) "refs" [])))))
-                                                  (fn n (and (array/includes @names @n) (not (array/includes (object/get @acc "all") @n)))))))
-                                    { all: (array/concat (object/get @acc "all") @fresh), frontier: @fresh })))))
-                  { orbital: (object/get @o "name"), page: (object/get @pg "name"), path: (object/get @pg "path" ""), protocol: (object/get @pg "protocol" ""), listed: @listed,
-                    embedded: (array/filter (object/get @known "all") (fn n (not (array/includes @listed @n)))) })))))))))))
+                (let ((start : MachineReach { all: @listed, frontier: @listed, done: false }))
+                  ;; range(0, 2^i) per round: the search stops within twice its own depth, not after one step per trait
+                  (let ((known : MachineReach (array/reduce (array/range 0 31) @start
+                                  (fn (w i)
+                                    (if @w.done @w
+                                      (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @w
+                                        (fn (acc k)
+                                          (if @acc.done @acc
+                                            (let ((fresh (array/filter (array/unique (array/flatten (array/map @acc.frontier
+                                                            (fn n (object/get (default (array/first (object/get @byName @n [])) { name: @n, refs: [] }) "refs" [])))))
+                                                            (fn n (and (object/has @nameSet @n) (not (array/includes @acc.all @n)))))))
+                                              { all: (array/concat @acc.all @fresh), frontier: @fresh, done: (= (array/len @fresh) 0) })))))))))
+                    { orbital: (object/get @o "name"), page: (object/get @pg "name"), path: (object/get @pg "path" ""), protocol: (object/get @pg "protocol" ""), listed: @listed,
+                      embedded: (array/filter @known.all (fn n (not (array/includes @listed @n)))) }))))))))))))
         (set @entity.hosts
-          (let ((traits : [MachineTrait] (array/flatten (array/map (object/get (as @payload.program MachineProgram) "orbitals") (fn o (object/get @o "traits" []))))))
+          (let ((traits : [MachineTrait] (array/flatten (array/map (object/get (as @payload.program MachineProgram) "orbitals") (fn o (object/get @o "traits" [])))))
+                (refs : [MachineRefs] @entity.refs))
            (let ((names : [string] (array/sort (array/map @traits (fn t (object/get @t "name")))))
-                 (idName : Map string string (object/fromEntries (array/map (array/filter @traits (fn t (object/has @t "id"))) (fn t [(object/get @t "id" "") (object/get @t "name")])))))
+                 (idName : Map string string (object/fromEntries (array/map (array/filter @traits (fn t (object/has @t "id"))) (fn t [(object/get @t "id" "") (object/get @t "name")]))))
+                 (byTrait (array/groupBy @traits "name"))
+                 (byName (array/groupBy @refs "name")))
+            (let ((nameSet (default (object/fromEntries (array/map @names (fn n [@n, true]))) {})))
             (let ((edges : [MachineEdge]
                     (array/concat
                       (array/flatten (array/map @names (fn h
-                        (array/map (array/filter (array/sort (object/values (object/get (default (array/find @traits (fn x (= (object/get @x "name") @h))) { name: @h }) "traitEmbedIds" {}))) (fn id (object/has @idName @id)))
+                        (array/map (array/filter (array/sort (object/values (object/get (default (array/first (object/get @byTrait @h [])) { name: @h }) "traitEmbedIds" {}))) (fn id (object/has @idName @id)))
                           (fn id { child: (object/get @idName @id ""), host: @h })))))
                       (array/flatten (array/map @names (fn h
-                        (array/map (array/filter (array/sort (object/get (default (array/find @entity.refs (fn r (= (object/get @r "name") @h))) { name: @h, refs: [] }) "refs" [])) (fn c (array/includes @names @c)))
-                          (fn c { child: @c, host: @h })))))))
-                  (none : Map string string {}))
-             (let ((direct : Map string string (array/reduce @edges @none (fn (acc e) (if (object/has @acc @e.child) @acc (object/set @acc @e.child @e.host))))))
+                        (array/map (array/filter (array/sort (object/get (default (array/first (object/get @byName @h [])) { name: @h, refs: [] }) "refs" [])) (fn c (object/has @nameSet @c)))
+                          (fn c { child: @c, host: @h }))))))))
+             (let ((direct : Map string string (default (object/fromEntries (array/map (array/reverse @edges) (fn e [@e.child, @e.host]))) {})))
               (array/filter
                 (array/map @names (fn n
                   (let ((start : MachineWalk { chain: [], cur: @n, seen: [], done: false }))
-                    (let ((walked : MachineWalk (array/reduce (array/range 0 (array/len @names)) @start
-                             (fn (w k)
-                               (if (or @w.done (array/includes @w.seen @w.cur))
-                                 { chain: @w.chain, cur: @w.cur, seen: @w.seen, done: true }
-                                 (if (object/has @direct @w.cur)
-                                   { chain: (array/concat @w.chain [(object/get @direct @w.cur "")]), cur: (object/get @direct @w.cur ""), seen: (array/concat @w.seen [@w.cur]), done: false }
-                                   { chain: @w.chain, cur: @w.cur, seen: @w.seen, done: true }))))))
+                    (let ((walked : MachineWalk (array/reduce (array/range 0 31) @start
+                             (fn (r i)
+                               (if @r.done @r
+                                 (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @r
+                                   (fn (w k)
+                                     (if @w.done @w
+                                       (if (array/includes @w.seen @w.cur)
+                                         { chain: @w.chain, cur: @w.cur, seen: @w.seen, done: true }
+                                         (if (object/has @direct @w.cur)
+                                           { chain: (array/concat @w.chain [(object/get @direct @w.cur "")]), cur: (object/get @direct @w.cur ""), seen: (array/concat @w.seen [@w.cur]), done: false }
+                                           { chain: @w.chain, cur: @w.cur, seen: @w.seen, done: true }))))))))))
                       { trait: @n, chain: @walked.chain }))))
-                (fn h (> (array/len @h.chain) 0))))))))
+                (fn h (> (array/len @h.chain) 0)))))))))
         (emit MACHINE_FACTS { routes: @entity.routes, mounts: @entity.mounts, hosts: @entity.hosts })
     }
 

@@ -52,20 +52,16 @@ orbital OrbLintExpectationPersistentUnwrittenOrbital {
         (set @entity.findings (let ((orbs (object/get @payload.program "orbitals" [])))
  (let ((provs (array/filter (array/flatten (array/map (array/filter @orbs (fn o (not (object/get @o "spec" false)))) (fn o (array/map (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn e (!= (object/get @e "name" "") ""))) (fn e { n: (object/get @e "name" ""), id: (object/get @e "identity" false), on: (object/get @o "name" ""), e: @e }))))) (fn p (!= (object/get @p "n") ""))))
        (alltr (array/flatten (array/map @orbs (fn o (array/map (array/filter (object/get @o "traits" []) (fn t (object/has @t "stateMachine"))) (fn t { t: @t, on: (object/get @o "name" "") }))))))
-       (allpg (array/flatten (array/map @orbs (fn o (object/get @o "pages" []))))))
-(array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
-  (let ((o (default (array/nth @orbs @oi) {})))
-   (if (or (object/get @o "spec" false) (not (object/has @o "expects"))) []
-    (let ((on (object/get @o "name" "")) (xs (object/get @o "expects" [])))
-     (array/flatten (array/map (array/range 0 (array/len @xs)) (fn j
-      (let ((x (default (array/nth @xs @j) {})))
-       (let ((base (str/concat "orbitals[" @oi " (" @on ")].expects[" @j "]")) (kind (object/get @x "kind" "")) (strict (object/get @x "strict" false)))
-        (if (and (= @kind "entity") @strict (= (object/get @x "persistence" "") "persistent") (array/some @provs (fn p (= (object/get @p "n") (object/get @x "name" "")))) (not (array/some @alltr (fn p
-  (array/some (let ((nn (as (json/nodes [(let ((sm (object/get (object/get @p "t") "stateMachine"))) (if (= @sm null) [] (array/map (object/get @sm "transitions" []) (fn t (object/get @t "effects" []))))), (array/map (object/get (object/get @p "t") "ticks" []) (fn t (object/get @t "effects" [])))]) LNodes))) (if (= @nn null) [] @nn)) (fn n (let ((l (default (as @n LNodes) [])))
+       (allpg (array/flatten (array/map @orbs (fn o (object/get @o "pages" [])))))
+       (nos : [string] [])
+       (provided (object/fromEntries (array/map (array/filter @provs (fn p (validate/string (object/get @p "n")))) (fn p [(object/get @p "n"), true]))))
+       (needed (array/some @orbs (fn o (and (not (object/get @o "spec" false)) (array/some (object/get @o "expects" []) (fn x (and (= (object/get @x "kind" "") "entity") (object/get @x "strict" false) (= (object/get @x "persistence" "") "persistent") (!= (object/get @x "name" "") "") (object/has @provided (object/get @x "name" "")))))))))
+       (wnames : [string] (if (not @needed) @nos (array/flatten (array/map @alltr (fn p
+  (array/flatten (array/map (let ((nn (as (json/nodes [(let ((sm (object/get (object/get @p "t") "stateMachine"))) (if (= @sm null) [] (array/map (object/get @sm "transitions" []) (fn t (object/get @t "effects" []))))), (array/map (object/get (object/get @p "t") "ticks" []) (fn t (object/get @t "effects" [])))]) LNodes))) (if (= @nn null) [] @nn)) (fn n (let ((l (default (as @n LNodes) [])))
   (let ((h (default (as (if (> (array/len @l) 0) (array/nth @l 0) null) LStr) "")) (a1 (default (as (if (> (array/len @l) 1) (array/nth @l 1) null) LStr) "")))
-    (and (= @h "persist")
+    (if (!= @h "persist") @nos
       (if (= @a1 "batch")
-        (and (> (array/len @l) 2)
+        (if (<= (array/len @l) 2) @nos
           (let ((r (tree/fold (array/nth @l 2) (fn (n k)
   (let ((f : BwR { lok: false, les: [], eok: false, ees: [], bok: false, bes: [], aok: false, aes: [], rok: false, res: [], arr: false, head: "", hstr: false }))
     (if (not (validate/array @n)) @f
@@ -97,8 +93,8 @@ orbital OrbLintExpectationPersistentUnwrittenOrbital {
            { lok: (object/get @lst "ok"), les: (object/get @lst "es"), eok: (object/get @e "ok"), ees: (object/get @e "es"), bok: (object/get @body "eok"), bes: (object/get @body "ees"),
              aok: (object/get @allL "ok"), aes: (object/get @allL "es"), rok: (object/get @restL "ok"), res: (object/get @restL "es"), arr: true, head: @head, hstr: @hstr }))))))))))))) "LNode")))
             (if (and (!= @r null) (object/get @r "lok"))
-              (array/includes (object/get @r "les" []) (object/get @x "name" ""))
-              (array/some (let ((ops (default (as (if (> (array/len @l) 2) (array/nth @l 2) null) LNodes) [])))(array/flatten (array/map (array/filter (array/map (if (= (array/len @ops) 0) []
+              (object/get @r "les" [])
+              (array/map (let ((ops (default (as (if (> (array/len @l) 2) (array/nth @l 2) null) LNodes) [])))(array/flatten (array/map (array/filter (array/map (if (= (array/len @ops) 0) []
         (if (!= (as (if (> (array/len @ops) 0) (array/nth @ops 0) null) LStr) null)
           (if (= (default (as (if (> (array/len @ops) 0) (array/nth @ops 0) null) LStr) "") "list") (array/drop @ops 1)
             (if (and (= (default (as (if (> (array/len @ops) 0) (array/nth @ops 0) null) LStr) "") "array/map") (= (array/len @ops) 3))
@@ -108,8 +104,17 @@ orbital OrbLintExpectationPersistentUnwrittenOrbital {
         (fn tp (let ((a (default (as (if (> (array/len @tp) 0) (array/nth @tp 0) null) LStr) "")) (en (default (as (if (> (array/len @tp) 1) (array/nth @tp 1) null) LStr) "")))
           (if (or (= @a "delete") (= @en "") (str/startsWith @en (quote "@"))) []
             (let ((dp (if (array/includes ["create", "upsert"] @a) 2 3)))
-              [{ a: @a, e: @en, has: (> (array/len @tp) @dp), d: (as (if (> (array/len @tp) @dp) (array/nth @tp @dp) null) LObj) }]))))))) (fn w (= (object/get @w "e") (object/get @x "name" "")))))))
-        (and (array/includes ["create", "upsert", "update"] @a1) (= (default (as (if (> (array/len @l) 2) (array/nth @l 2) null) LStr) "") (object/get @x "name" "")))))))))))))
+              [{ a: @a, e: @en, has: (> (array/len @tp) @dp), d: (as (if (> (array/len @tp) @dp) (array/nth @tp @dp) null) LObj) }]))))))) (fn w (object/get @w "e"))))))
+        (if (array/includes ["create", "upsert", "update"] @a1) [(default (as (if (> (array/len @l) 2) (array/nth @l 2) null) LStr) "")] @nos)))))))))))))
+       (written (object/fromEntries (array/map @wnames (fn w [@w, true])))))
+(array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
+  (let ((o (default (array/nth @orbs @oi) {})))
+   (if (or (object/get @o "spec" false) (not (object/has @o "expects"))) []
+    (let ((on (object/get @o "name" "")) (xs (object/get @o "expects" [])))
+     (array/flatten (array/map (array/range 0 (array/len @xs)) (fn j
+      (let ((x (default (array/nth @xs @j) {})))
+       (let ((base (str/concat "orbitals[" @oi " (" @on ")].expects[" @j "]")) (kind (object/get @x "kind" "")) (strict (object/get @x "strict" false)))
+        (if (and (= @kind "entity") @strict (= (object/get @x "persistence" "") "persistent") (!= (object/get @x "name" "") "") (object/has @provided (object/get @x "name" "")) (not (object/has @written (object/get @x "name" ""))))
   [{ code: @config.codes.sExpectationUnsatisfied.code, path: @base, message: (str/concat "`" @on "` expects entity `" (object/get @x "name" "") "` to be persisted, but nothing in this program provides it — no trait in the program writes `" (object/get @x "name" "") "` with a `persist create|update|upsert`."), suggestion: "Provide it in an orbital of this program (give the providing import that name, or declare it here).", severity: "error" }]
   [])))))))))))))))
         (emit LINT_FINISH { })

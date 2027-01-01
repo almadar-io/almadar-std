@@ -34,6 +34,8 @@ type CbR = { s : [string]!, f : [string]!, ex : [string]!, b : boolean!, e : boo
 type CbTr = { eff : [CbNode?]!, f : [string]!, e : string!, to : string!, fs : string!, n : number!, empty : boolean!, main : boolean! }
 type CbKid = { n : string!, ch : [string]! }
 type CbKidMap = Map string [CbKid]
+type CbNames = Map string boolean
+type CbReach = { all : [string]!, front : [string]! }
 type CbCall = { path : string!, node : [CbNode?]! }
 type CbHit = { path : string!, node : CbNode? }
 type CbPlace = { eff : [CbNode?]!, path : string!, what : string! }
@@ -92,7 +94,10 @@ orbital OrbLintCircuitClientBoundOrbital {
                 (rtSet (let ((ce : CbEnt { name: "", persistence: "" }) (ca : [CbEnt] [])) (default (object/fromEntries (array/map (array/filter (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn o3 (array/concat [(object/get @o3 "entity" @ce)] (object/get @o3 "auxiliaryEntities" @ca))))) (fn en (= (object/get @en "persistence" "") "runtime"))) (fn en [(object/get @en "name" ""), true]))) {})))
                 (ovSet (default (object/fromEntries (array/map @config.overlaySlots (fn x [@x, true]))) {}))
                 (mainSet (default (object/fromEntries (array/map @config.mainSlots (fn x [@x, true]))) {}))
-                (opSet (default (object/fromEntries (array/map @config.failureOps (fn x [(str/replaceAll @x "/" "~s"), true]))) {})))
+                (opSet (default (object/fromEntries (array/map @config.failureOps (fn x [(str/replaceAll @x "/" "~s"), true]))) {}))
+                (nok : [CbKid] [])
+                (manyOrbs (> (array/len (array/filter (object/get @payload.program "orbitals" []) (fn x (not (object/get @x "spec" false))))) 1))
+                (paged : CbNames (default (object/fromEntries (array/map (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn o2 (array/flatten (array/map (object/get @o2 "pages" @nopg) (fn p (array/map (object/get @p "traits" @nor) (fn r (if (!= (object/get @r "ref" "") "") (object/get @r "ref" "") (object/get @r "name" "")))))))))) (fn s [@s, true]))) {})))
             (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn (o oi)
               (let ((trs0 : [CbTrait] (object/get @o "traits" @notd)))
                 (let ((inlK (array/filter (array/range 0 (array/len @trs0)) (fn i (object/has (default (array/nth @trs0 @i) {}) "stateMachine")))))
@@ -101,9 +106,28 @@ orbital OrbLintCircuitClientBoundOrbital {
                             { n: (object/get @t "name" ""),
                               ch: (array/unique (array/filter (object/get @entity.embeds (str/concat @oi "-" @ti) @nos) (fn c (and (!= @c "") (!= @c (object/get @t "name" "")))))) }))))
                         (seeds (array/flatten (array/map (array/filter (object/get @o "pages" @nopg) (fn p (= (object/get @p "protocol" "") ""))) (fn p (array/map (object/get @p "traits" @nor) (fn r (if (!= (object/get @r "ref" "") "") (object/get @r "ref" "") (object/get @r "name" "")))))))))
-                    (let ((bound (array/reduce (array/range 0 (+ (array/len @kids) 1)) (array/unique @seeds) (fn (acc i) (array/unique (array/concat @acc (array/flatten (array/map (array/filter @kids (fn k0 (array/includes @acc (object/get @k0 "n")))) (fn k0 (object/get @k0 "ch")))))))))
-                          (mounted (array/reduce (array/range 0 (+ (array/len @kids) 1)) (array/unique (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn o2 (array/flatten (array/map (object/get @o2 "pages" @nopg) (fn p (array/map (object/get @p "traits" @nor) (fn r (if (!= (object/get @r "ref" "") "") (object/get @r "ref" "") (object/get @r "name" ""))))))))))) (fn (acc i) (array/unique (array/concat @acc (array/flatten (array/map (array/filter @kids (fn k0 (array/includes @acc (object/get @k0 "n")))) (fn k0 (object/get @k0 "ch")))))))))
-                          (isprog (or (> (array/len (object/get @o "pages" @nopg)) 0) (> (array/len (array/filter (object/get @payload.program "orbitals" []) (fn x (not (object/get @x "spec" false))))) 1))))
+                    (let ((kidsBy : CbKidMap (array/groupBy @kids "n"))
+                          (seedU : [string] (array/unique @seeds))
+                          (pagedKids : [string] (array/filter (array/unique (array/map @kids (fn k0 (object/get @k0 "n")))) (fn n (object/has @paged @n))))
+                          (bound (let ((start : CbReach { all: @seedU, front: @seedU }))
+                              (object/get (array/reduce (array/range 0 31) @start (fn (w i)
+                                (if (= (array/len @w.front) 0) @w
+                                  (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @w (fn (s k)
+                                    (if (= (array/len @s.front) 0) @s
+                                      (let ((have : CbNames (default (object/fromEntries (array/map @s.all (fn h [@h, true]))) {})))
+                                        (let ((fresh (array/filter (array/unique (array/flatten (array/map @s.front (fn n (array/flatten (array/map (object/get @kidsBy @n @nok) (fn k1 (object/get @k1 "ch"))))))))
+                                                       (fn x (not (object/has @have @x))))))
+                                          { all: (array/concat @s.all @fresh), front: @fresh })))))))) "all")))
+                          (mounted (let ((start : CbReach { all: @pagedKids, front: @pagedKids }))
+                              (object/get (array/reduce (array/range 0 31) @start (fn (w i)
+                                (if (= (array/len @w.front) 0) @w
+                                  (array/reduce (array/range 0 (default (math/pow 2 @i) 1)) @w (fn (s k)
+                                    (if (= (array/len @s.front) 0) @s
+                                      (let ((have : CbNames (default (object/fromEntries (array/map @s.all (fn h [@h, true]))) {})))
+                                        (let ((fresh (array/filter (array/unique (array/flatten (array/map @s.front (fn n (array/flatten (array/map (object/get @kidsBy @n @nok) (fn k1 (object/get @k1 "ch"))))))))
+                                                       (fn x (not (object/has @have @x))))))
+                                          { all: (array/concat @s.all @fresh), front: @fresh })))))))) "all")))
+                          (isprog (or (> (array/len (object/get @o "pages" @nopg)) 0) @manyOrbs)))
                       (array/flatten (array/map @inlK (fn ti
                         (let ((t (default (array/nth @trs0 @ti) {})))
                           (array/concat (let ((tn (object/get @t "name" "")) (on (object/get @o "name" "")))
@@ -130,7 +154,7 @@ orbital OrbLintCircuitClientBoundOrbital {
                                         (fn c { code: @config.codes.identitySessionOutsideProgramStep.code, path: (str/concat @tp0 ".stateMachine.transitions[" @n0 "].effects"), message: (str/concat @tn " names the session `" (if (= (array/nth (object/get @c "node" []) 0) "identity/sign-in") "identity/sign-in" "identity/sign-out") "` binds, but it runs in a viewer's session (a route page mounts it): only a step running in the program session may name one, and the kernel refuses it here with not-program-session"), suggestion: "Leave the session out to bind the session the step runs in, or move the sign-in to a trait mounted only on a protocol page (boot, http) that asks for it", severity: "error" }))))))
                                   @nof)))) 
                           ) (array/concat (if (not (array/includes @bound (object/get @t "name" ""))) (let ((tn (object/get @t "name" "")) (on (object/get @o "name" "")) (nt (array/len (object/get @t "stateMachine.transitions" @notr))))
-                            (if (or (not @isprog) (= @nt 0) (array/includes @mounted @tn)) @nof
+                            (if (or (not @isprog) (= @nt 0) (object/has @paged @tn) (array/includes @mounted @tn)) @nof
                               (let ((tp (str/concat "orbitals[" @oi " (" @on ")].traits[" @ti " (" @tn ")]"))
                                     (kd (array/find @kids (fn k0 (= (object/get @k0 "n") @tn))))
                                     (pgs (object/get @o "pages" @nopg)))

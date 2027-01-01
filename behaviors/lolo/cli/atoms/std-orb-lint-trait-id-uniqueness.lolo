@@ -33,8 +33,9 @@ orbital OrbLintTraitIdUniquenessOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((entries (array/flatten (array/map (object/get @payload.program "orbitals" []) (fn o (array/map (array/filter (object/get @o "traits" []) (fn t (object/has @t "id"))) (fn t { id: (object/get @t "id"), name: (str/concat (object/get @o "name") "." (object/get @t "name")) })))))))
-          (array/map (array/filter (array/sort (array/map (array/unique (array/map @entries (fn e (object/get @e "id")))) (fn i { id: @i })) "id" "asc") (fn r (> (array/len (array/filter @entries (fn e (= (object/get @e "id") (object/get @r "id"))))) 1)))
-            (fn r { code: @config.codes.xDuplicateTraitId.code, path: "orbitals", message: (str/concat "trait id " (object/get @r "id") " is carried by " (str/join (array/map (array/filter @entries (fn e (= (object/get @e "id") (object/get @r "id")))) (fn e (object/get @e "name"))) ", ") "; listens match sources by id, so each of these hears the others' emits"), suggestion: "", severity: "error" }))))
+          (let ((byId (array/groupBy @entries "id")))
+            (array/map (array/filter (array/sort (object/keys @byId)) (fn i (> (array/len (object/get @byId @i [])) 1)))
+              (fn i { code: @config.codes.xDuplicateTraitId.code, path: "orbitals", message: (str/concat "trait id " @i " is carried by " (str/join (array/map (object/get @byId @i []) (fn e (object/get @e "name"))) ", ") "; listens match sources by id, so each of these hears the others' emits"), suggestion: "", severity: "error" })))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "trait-id-uniqueness", scope: @entity.scope, findings: @entity.findings })

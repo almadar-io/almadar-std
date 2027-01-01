@@ -15,6 +15,7 @@ type StateShapeExpr = string | number | boolean | [StateShapeExpr?] | Map string
 type StateShapeForm = [StateShapeExpr?]
 type SsStr = string
 type SsDupAcc = { seen : [string]!, rows : [OrbFinding]! }
+type SsReach = { seen : [string]!, front : [string]! }
 type StateShapeState = { name : string, isInitial : boolean }
 type StateShapeArm = { event : string, from : string | [string], guard : StateShapeExpr?, effects : [StateShapeExpr?] }
 type StateShapeEvent = { key : string, input : boolean }
@@ -74,8 +75,7 @@ orbital OrbLintStateShapeOrbital {
                             (if (object/has @r "refId") [(object/get @r "refId")] [])))))))))))
                 (let ((embeds (array/map (array/range 0 (array/len @trList)) (fn ti (let ((t (array/nth @trList @ti))) { name: (object/get @t "name" ""), kids: (array/concat (object/get @embC (str/concat @oi "-" @ti) []) (object/get @embG (str/concat @oi "-" @ti) []) (object/get @embE (str/concat @oi "-" @ti) [])) }))))
                       )
-                  (let ((routeSet (array/reduce (array/range 0 (array/len @trList)) (array/unique @roots)
-                          (fn (cur i) (array/unique (array/concat @cur (array/flatten (array/map @embeds (fn e (if (array/includes @cur (object/get @e "name")) (object/get @e "kids") []))))))))))
+                  (let ((routeSet (let ((byName (array/groupBy (array/filter @embeds (fn e (validate/string (object/get @e "name")))) "name")) (s0 : SsReach { seen: (array/unique @roots), front: (array/filter (array/unique @roots) (fn x (validate/string @x))) })) (object/get (array/reduce (array/range 0 (array/len @trList)) @s0 (fn (st i) (if (= (array/len (object/get @st "front")) 0) @st (let ((grown (array/filter (array/unique (array/flatten (array/map (object/get @st "front") (fn nm (array/flatten (array/map (object/get @byName @nm []) (fn e (object/get @e "kids")))))))) (fn k (not (array/includes (object/get @st "seen") @k)))))) { seen: (array/concat (object/get @st "seen") @grown), front: @grown })))) "seen"))))
               (array/flatten (array/map (array/range 0 (array/len @trList)) (fn ti
                 (let ((td (array/nth @trList @ti)))
                   (let ((sm (object/get @td "stateMachine")))

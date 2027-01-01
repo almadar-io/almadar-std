@@ -111,14 +111,20 @@ orbital OrbLintComposedWiringOrbital {
                 (prodSet (default (object/fromEntries (array/map @prodList (fn e [@e, true]))) {}))
                 (allT : [CwTrait] (array/flatten (array/map @orbitals (fn o (object/get @o "traits" @notd)))))
                 (nameSet (default (object/fromEntries (array/map @allT (fn a [(object/get @a "name" ""), true]))) {}))
+                (byName : Map string [CwTrait] (array/groupBy @allT (fn a (default (object/get @a "name" "") ""))))
+                (noorb : [CwOrbital] [])
+                (orbByName : Map string [CwOrbital] (array/groupBy @orbitals (fn ob (default (object/get @ob "name" "") ""))))
                 (emitIx : Map string [CwEm] (array/groupBy (array/flatten (array/map (array/filter (object/keys @entity.byEffect) (fn n (object/has @nameSet @n))) (fn n (array/map (object/get @entity.byEffect @n @nos) (fn e CwEm { e: @e, n: @n }))))) "e"))
                 (shared : [OrbFinding] (array/flatten (array/map @allT (fn h
                   (let ((hn (object/get @h "name" "")) (hl (object/get @h "listens" @nolis)))
                     (if (not (object/has @h "sourceBehavior")) @nof
                       (let ((reqs : [string] (array/sort (array/unique (array/flatten (array/map @hl (fn l
-                              (array/flatten (array/map (object/get @emitIx (object/get @l "event" "") []) (fn r
-                                (let ((an (object/get @r "n")))
-                                  (if (and (!= @an @hn) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @an))) [@an] @nos))))))))))))
+                              (if (= (object/get @l "source.kind" "any") "trait")
+                                (let ((st (object/get @l "source.trait" "")))
+                                  (if (and (!= @st @hn) (object/has @nameSet @st) (array/includes (object/get @entity.byEffect @st @nos) (object/get @l "event" ""))) [@st] @nos))
+                                (array/flatten (array/map (object/get @emitIx (object/get @l "event" "") []) (fn r
+                                  (let ((an (object/get @r "n")))
+                                    (if (!= @an @hn) [@an] @nos)))))))))))))
                         (if (<(array/len @reqs) 2) @nof
                           (let ((htr : [CwHt] (array/map (object/get @h "stateMachine.transitions" @notr) (fn tr
                                     (let ((q (tree/fold (object/get @tr "effects" []) (fn (n k)
@@ -141,7 +147,7 @@ orbital OrbLintComposedWiringOrbital {
                                   (let ((cn (object/get (default (array/find @chains (fn x (= (object/get @x "n") @rn))) {}) "c" @nos)))
                                     (array/some @htr (fn x (and (array/includes @cn (object/get @x "e")) (array/includes (object/get @x "s") @ev))))))))
                                   (lis (array/filter @reqsE (fn rn
-                                  (array/some (array/filter @allT (fn x (= (object/get @x "name" "") @rn))) (fn x
+                                  (array/some (object/get @byName @rn @notd) (fn x
                                     (array/some (object/get @x "listens" @nolis) (fn l
                                       (and (= (object/get @l "event" "") @ev)
                                            (not (and (!= (object/get @l "guard" null) null) (object/get (default (tree/fold (object/get @l "guard" null) (fn (n k) (if (validate/string @n) { p: (str/startsWith @n (quote "@payload.")), k: false } (if (validate/array @n) (let ((kr : [CwKy] (array/map @k (fn q (if (= @q null) @nky @q)))) (len (array/len @n)) (hd (if (> (array/len @n) 0) (array/nth @n 0) null))) { p: (array/some @kr (fn q (object/get @q "p"))), k: (or (array/some @kr (fn q (object/get @q "k"))) (and (= @len 3) (validate/string @hd) (or (= @hd "=") (= @hd "==")) (!= (object/get (default (array/nth @kr 1) @nky) "p") (object/get (default (array/nth @kr 2) @nky) "p")))) }) @nky))) "CwNode") @nky) "k")))
@@ -172,7 +178,7 @@ orbital OrbLintComposedWiringOrbital {
                                     to: (object/get @x "to" ""),
                                     live: (if (= @g null) true (not (array/includes (object/get @entity.guardOff (object/get @t "name" "") @nos) (str/concat "t" (array/indexOf @trs @x))))) }))))
                               (shell (array/some @trs (fn x (object/get (let ((q (tree/fold (object/get @x "effects" []) (fn (n k) (if (validate/array @n) (let ((kr (array/map @k (fn q (if (= @q null) @ns @q)))) (h0 (if (> (array/len @n) 0) (array/nth @n 0) null)) (h1 (if (> (array/len @n) 1) (array/nth @n 1) null))) (if (and (>= (array/len @n) 3) (validate/string @h0) (= @h0 "render-ui") (validate/string @h1) (array/includes @config.overlaySlots @h1)) (let ((p (array/nth @n 2))) { s: @nos, b: (and (!= @p null) (not (validate/string @p)) (not (and (validate/object @p) (let ((tv (object/get @p "type" null))) (if (validate/string @tv) (array/includes @config.selfOverlayPatterns @tv) false))))) }) { s: @nos, b: (array/some @kr (fn q (object/get @q "b"))) })) { s: @nos, b: false })) "CwNode"))) (if (= @q null) @ns @q)) "b")))))
-                          (let ((dropAll (array/map (array/filter (object/get @t "droppedListens" @nodrop) (fn d (let ((sk (object/get @d "source.kind" "")) (st (object/get @d "source.trait" "")) (so (object/get @d "source.orbital" ""))) (if (= @sk "trait") (array/some (object/get @o "traits" @notd) (fn x (= (object/get @x "name" "") @st))) (if (= @sk "orbital") (array/some @orbitals (fn ob (and (= (object/get @ob "name" "") @so) (array/some (object/get @ob "traits" @notd) (fn x (= (object/get @x "name" "") @st)))))) false))))) (fn d (object/get @d "triggers" (object/get @d "event" "")))))) (let ((locIn (array/concat (array/concat (array/concat @entity.busExcluded (array/map (object/get @t "listens" @nolis) (fn l (object/get @l "triggers" (object/get @l "event" ""))))) (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "input" false) true) (not (array/includes @dropAll (object/get @e "key" "")))))) (fn e (object/get @e "key" "")))) (if @shell @config.shellDismissEvents @nos)))
+                          (let ((dropAll (array/map (array/filter (object/get @t "droppedListens" @nodrop) (fn d (let ((sk (object/get @d "source.kind" "")) (st (object/get @d "source.trait" "")) (so (object/get @d "source.orbital" ""))) (if (= @sk "trait") (array/some (object/get @o "traits" @notd) (fn x (= (object/get @x "name" "") @st))) (if (= @sk "orbital") (array/some (object/get @orbByName @so @noorb) (fn ob (array/some (object/get @ob "traits" @notd) (fn x (= (object/get @x "name" "") @st))))) false))))) (fn d (object/get @d "triggers" (object/get @d "event" "")))))) (let ((locIn (array/concat (array/concat (array/concat @entity.busExcluded (array/map (object/get @t "listens" @nolis) (fn l (object/get @l "triggers" (object/get @l "event" ""))))) (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "input" false) true) (not (array/includes @dropAll (object/get @e "key" "")))))) (fn e (object/get @e "key" "")))) (if @shell @config.shellDismissEvents @nos)))
                                 (declared (let ((dropTrig @dropAll))
                                   (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "listened" false) true) (not (array/includes @dropTrig (object/get @e "key" "")))))) (fn e (object/get @e "key" ""))))))
                             (let ((live (array/filter @tl (fn x (object/get @x "live")))))

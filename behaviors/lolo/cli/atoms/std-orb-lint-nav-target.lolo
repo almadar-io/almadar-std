@@ -61,7 +61,10 @@ orbital OrbLintNavTargetOrbital {
                             (array/concat
                               (array/flatten (array/map @orbitals (fn o (array/filter (array/map (object/get @o "pages" []) (fn pg (object/get @pg "path" ""))) (fn p (!= @p ""))))))
                               (array/flatten (array/map @orbitals (fn o (array/map (array/filter (object/get @o "expects" []) (fn ex (and (= (object/get @ex "kind" "") "page") (!= (object/get @ex "path" "") "")))) (fn ex (object/get @ex "path" "")))))))
-                            (array/filter (array/map @lzs (fn lz (object/get @lz "path" ""))) (fn p (!= @p ""))))))
+                            (array/filter (array/map @lzs (fn lz (object/get @lz "path" ""))) (fn p (!= @p "")))))
+                (shapes (array/map @patterns (fn pt (let ((qq (array/filter (str/split (default (array/first (str/split @pt "?")) "") "/") (fn s (!= @s ""))))) { mask: (array/map @qq (fn s (str/startsWith @s ":"))), key: (str/concat "/" (str/join (array/map @qq (fn s (if (str/startsWith @s ":") ":" @s))) "/")) }))))
+                (masks (object/values (object/fromEntries (array/map @shapes (fn sh [(str/join (array/map (object/get @sh "mask") (fn b (if @b ":" "s"))) ""), (object/get @sh "mask")])))))
+                (known (object/fromEntries (array/map @shapes (fn sh [(object/get @sh "key"), true])))))
             (let ((scopes (array/concat
                             (array/concat
                               [{ loc: "config", cfgs: [@appCfg], roots: (array/filter (array/map (object/values @appCfg) (fn f (object/get @f "default" null))) (fn v (!= @v null))) }]
@@ -105,10 +108,9 @@ orbital OrbLintNavTargetOrbital {
                       (let ((p (object/get @h "p")))
                         (let ((route (default (array/first (str/split (default (array/first (str/split @p "#")) "") "?")) "")))
                           (if (or (not (str/startsWith @p "/")) (str/startsWith @p "//") (str/includes @p (quote "@")) (str/includes @p "{") (= @p @signIn) (= (str/replace-pattern @route "/+$" "") "/login")
-                                  (array/some @patterns (fn pt
-                                    (let ((pp (array/filter (str/split @route "/") (fn s (!= @s "")))) (qq (array/filter (str/split (default (array/first (str/split @pt "?")) "") "/") (fn s (!= @s "")))))
-                                      (and (= (array/len @pp) (array/len @qq))
-                                           (array/every (array/zip @qq @pp) (fn z (or (str/startsWith (array/nth @z 0) ":") (= (array/nth @z 0) (array/nth @z 1))))))))))
+                                  (let ((pp (array/filter (str/split @route "/") (fn s (!= @s "")))))
+                                    (array/some @masks (fn m (and (= (array/len @m) (array/len @pp))
+                                      (object/has @known (str/concat "/" (str/join (array/map (array/range 0 (array/len @m)) (fn i (if (array/nth @m @i) ":" (array/nth @pp @i)))) "/"))))))))
                             []
                             [{ code: @config.codes.navTargetUndeclared.code, path: (object/get @sc "loc"), message: (str/concat "the " (object/get @h "k") " '" @p "' names no page the program declares"), suggestion: (str/concat "declare a page at '" @p "', or point the " (object/get @h "k") " at a page that exists"), severity: "error" }]))))))))))))))))
 [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_UNITS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_UNITS before LINT_INPUT; this rule did not hear it", severity: "error" }]))

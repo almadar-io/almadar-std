@@ -45,6 +45,7 @@ orbital OrbLintRelationOptionsUnboundOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (let ((ents (array/flatten (array/map @orbitals (fn o (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])))))) (hits (object/get (default (as (tree/index @payload.program ["render-ui"]) XIndex) {}) "render-ui" [])))
+           (let ((byName (array/groupBy (array/map (array/filter @ents (fn x (validate/string (object/get @x "name" "")))) (fn x { n: (object/get @x "name" ""), e: @x })) "n")))
             (array/flatten (array/map @hits (fn c
               (let ((path (object/get @c "path" "")) (parts (str/split (object/get @c "path" "") "[")))
       (let ((oi (default (str/to-int (default (array/first (str/split (default (array/nth @parts 1) "") "]")) "")) 0)) (ti (default (str/to-int (default (array/first (str/split (default (array/nth @parts 2) "") "]")) "")) 0)))
@@ -57,8 +58,8 @@ orbital OrbLintRelationOptionsUnboundOrbital {
                         (array/flatten (array/map (array/filter (array/map (json/nodes (object/get @c "node" [])) (fn n (default (as @n RuForm) { type: "" }))) (fn n (or (= (object/get @n "type" "") "form") (= (object/get @n "type" "") "form-section"))))
                           (fn f
                             (let ((lit (object/get @f "entity" "")))
-                              (let ((en (if (array/some @ents (fn x (= (object/get @x "name" "") @lit))) @lit @dflt)))
-                                (let ((ent (default (array/find @ents (fn x (= (object/get @x "name" "") @en))) {})) (rd (object/get @f "relationsData" null)))
+                              (let ((en (if (and (validate/string @lit) (object/has @byName @lit)) @lit @dflt)))
+                                (let ((ent (default (array/first (array/map (object/get @byName @en []) (fn w (object/get @w "e")))) {})) (rd (object/get @f "relationsData" null)))
                                  (let ((rdm (as @rd RuRdMap)))
                                   (array/flatten (array/map (object/get @f "fields" [])
                                     (fn fl
@@ -66,7 +67,7 @@ orbital OrbLintRelationOptionsUnboundOrbital {
                                         (let ((fd (array/find (object/get @ent "fields" []) (fn x (= (object/get @x "name" "") @fname)))))
                                           (if (or (= @fd null) (!= (object/get @fd "type" "") "relation") (and (!= @rdm null) (object/has @rdm @fname)) (and (!= @rd null) (= @rdm null)))
                                             []
-                                            [{ code: @config.codes.unbound.code, path: @path, message: (str/concat "Form field '" @fname "' of '" @en "' is a relation but the form binds no options for it: the kernel offers none") , suggestion: (str/concat "Compose std-relation-include (RelationOptions, relatedEntity: the field's target), raise RELATION_OPTIONS_ASK, and bind `relationsData." @fname "` to the options it answers"), severity: "error", entity: @en, field: @fname }]))))))))))))))))))))))))))
+                                            [{ code: @config.codes.unbound.code, path: @path, message: (str/concat "Form field '" @fname "' of '" @en "' is a relation but the form binds no options for it: the kernel offers none") , suggestion: (str/concat "Compose std-relation-include (RelationOptions, relatedEntity: the field's target), raise RELATION_OPTIONS_ASK, and bind `relationsData." @fname "` to the options it answers"), severity: "error", entity: @en, field: @fname }])))))))))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "relation-options-unbound", scope: @entity.scope, findings: @entity.findings })

@@ -94,7 +94,7 @@ orbital OrbLintIdRefsOrbital {
                           (if (object/has @tr "id") [(object/get @tr "id")] [])
                           (array/map (array/filter (object/get @tr "emits" []) (fn em (object/has @em "eventId"))) (fn em (object/get @em "eventId")))
                           (array/map (array/filter (object/get @tr "dataEntities" []) (fn de (object/has @de "id"))) (fn de (object/get @de "id"))))))))))
-                    (declTraitIds (array/map (array/filter @ownInline (fn s (object/has (object/get @s "t") "id"))) (fn s (object/get (object/get @s "t") "id"))))
+                    (declTraitSet (default (object/fromEntries (array/map (array/filter (array/map (array/filter @ownInline (fn s (object/has (object/get @s "t") "id"))) (fn s (object/get (object/get @s "t") "id"))) (fn x (validate/string @x))) (fn x [@x, true]))) {}))
                     (entBodies (array/concat
                       (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
                         (let ((orb (array/nth @orbitals @oi)))
@@ -153,7 +153,7 @@ orbital OrbLintIdRefsOrbital {
                       (let ((cc (object/get (object/get @s "t") "config" {})) (tp (object/get @s "tp")))
                         (array/map (array/filter (object/keys @cc) (fn key (let ((cv (object/get @cc @key null))) (and (validate/object @cv) (= (object/get @cv "type" "") "entity") (!= (object/get @cv "refId" "") "")))))
                           (fn key { id: (object/get (object/get @cc @key) "refId"), exp: "ent_", name: "", hasName: false, path: (str/concat @tp ".config." @key ".refId") })))))))
-                    (ledgerTraitRows (array/filter (object/values @ledgerEntries) (fn le (= (object/get @le "kind" "") "trait")))))
+                    (ledgerByCur (array/groupBy (array/map (array/filter (object/values @ledgerEntries) (fn le (and (= (object/get @le "kind" "") "trait") (validate/string (object/get @le "curName" ""))))) (fn le { c: (object/get @le "curName" ""), id: (object/get @le "id" "") })) "c")))
                 (let ((positions (as (array/concat @extendsPos @fieldPos @pagePos @trPositions @cfgPos) IdRefsPositions))
                       (embedSeen (array/flatten (array/map @slots (fn s
                         (let ((tr (object/get @s "t")))
@@ -162,9 +162,10 @@ orbital OrbLintIdRefsOrbital {
                                   (embedIdList (if @isInline (object/values (object/get @tr "traitEmbedIds" {})) []))
                                   (embedKeys (if @isInline (object/keys (object/get @tr "traitEmbedIds" {})) [])))
                                 (array/concat @embedIdList
-                                  (array/flatten (array/map (array/filter @names (fn nm (and (!= @nm "") (not (array/includes @embedKeys @nm))))) (fn nm (array/map (array/take (array/filter @ledgerTraitRows (fn le (= (object/get @le "curName" "") @nm))) 1) (fn le (object/get @le "id" "")))))))))))))))
-                  (let ((seen (array/concat @declared (array/map (default @positions []) (fn p (object/get @p "id"))) @embedSeen))
-                        (configHolders (array/filter @ownInline (fn s (array/some (let ((c (object/get (object/get @s "t") "config" null))) (if (validate/object @c) (object/values @c) [])) (fn c (validate/string (object/get @c "default" null))))))))
+                                  (array/flatten (array/map (array/filter @names (fn nm (and (!= @nm "") (not (array/includes @embedKeys @nm))))) (fn nm (array/map (array/take (object/get @ledgerByCur @nm []) 1) (fn le (object/get @le "id" "")))))))))))))))
+                  (let ((seenSet (default (object/fromEntries (array/map (array/filter (array/concat @declared (array/map (default @positions []) (fn p (object/get @p "id"))) @embedSeen) (fn x (validate/string @x))) (fn x [@x, true]))) {}))
+                        (declSet (default (object/fromEntries (array/map (array/filter @declared (fn x (validate/string @x))) (fn x [@x, true]))) {}))
+                        (holdersById (array/groupBy (array/filter @ownInline (fn s (and (validate/string (object/get (object/get @s "t") "id" "")) (array/some (let ((c (object/get (object/get @s "t") "config" null))) (if (validate/object @c) (object/values @c) [])) (fn c (validate/string (object/get @c "default" null))))))) (fn s (object/get (object/get @s "t") "id" "")))))
                     (array/concat
                       (array/flatten (array/map (default @positions []) (fn p
                         (let ((id (object/get @p "id")) (exp (object/get @p "exp")) (nm (object/get @p "name")))
@@ -173,13 +174,13 @@ orbital OrbLintIdRefsOrbital {
                              (let ((cur (if (validate/object @entry) (object/get @entry "curName" "") "")) (parent (if (validate/object @entry) (object/get @entry "parent" "") "")))
                               (array/flatten [
                                 (if (= @got @exp) [] [{ code: @config.codes.idKindMismatch.code, path: (object/get @p "path" ""), message: (str/concat "id `" @id "` has kind `" @got "` but this position requires a `" @exp "` id."), suggestion: "", severity: "error" }])
-                                (if (or (array/includes @declared @id) (object/has @ledgerEntries @id)) [] [{ code: @config.codes.idUnknownRef.code, path: (object/get @p "path" ""), message: (str/concat "id `" @id "` matches no arena node nor ledger entry."), suggestion: "", severity: "error" }])
-                                (if (and (object/get @p "hasName") (not (str/includes @nm ".")) (object/has @ledgerEntries @id) (!= @cur @nm) (not (and (str/startsWith @cur (quote "@config.")) (let ((holder (array/last (array/filter @configHolders (fn s (= (object/get (object/get @s "t") "id" "") @parent)))))) (and (validate/object @holder) (= (object/get (object/get (object/get (object/get @holder "t") "config" {}) (str/slice @cur 8 (str/len @cur)) {}) "default" null) @nm))))))
+                                (if (or (object/has @declSet @id) (object/has @ledgerEntries @id)) [] [{ code: @config.codes.idUnknownRef.code, path: (object/get @p "path" ""), message: (str/concat "id `" @id "` matches no arena node nor ledger entry."), suggestion: "", severity: "error" }])
+                                (if (and (object/get @p "hasName") (not (str/includes @nm ".")) (object/has @ledgerEntries @id) (!= @cur @nm) (not (and (str/startsWith @cur (quote "@config.")) (let ((holder (array/last (object/get @holdersById @parent [])))) (and (validate/object @holder) (= (object/get (object/get (object/get (object/get @holder "t") "config" {}) (str/slice @cur 8 (str/len @cur)) {}) "default" null) @nm))))))
                                   [{ code: @config.codes.idNameMismatch.code, path: (object/get @p "path" ""), message: (str/concat "name `" @nm "` disagrees with ledger curName `" @cur "` for id `" @id "`."), suggestion: "", severity: "error" }]
                                   [])]))))))))
                       (array/flatten (array/map (array/sort (object/values @ledgerEntries) "id") (fn e
                           (let ((eid (object/get @e "id" "")) (ekind (object/get @e "kind" "")) (eparent (object/get @e "parent" "")))
-                            (if (or (array/includes @seen @eid) (and (= @ekind "event") (!= @eparent "") (array/includes @declTraitIds @eparent)))
+                            (if (or (object/has @seenSet @eid) (and (= @ekind "event") (!= @eparent "") (object/has @declTraitSet @eparent)))
                               []
                               [{ code: @config.codes.idLedgerOrphan.code, path: (str/concat "ledger.entries[" @eid "]"), message: (str/concat "ledger row `" @eid "` (kind `" (object/get { orbital: "orb", entity: "ent", trait: "trt", event: "evt", page: "pag", service: "svc", theme: "thm", palette: "pal" } @ekind "") "`, curName `" (object/get @e "curName" "") "`) is carried by no node in the schema — stale."), suggestion: "", severity: "error" }])))))
                       (array/flatten (array/map @fieldFolds (fn r (let ((res (object/get @r "res"))) (if (= @res null) [{ code: @config.codes.lintNodeUnchecked.code, path: (str/concat (object/get (object/get @r "eb") "base") ".fields[" (object/get @r "fi") "]"), message: (str/concat @payload.file ": schema node at " (str/concat (object/get (object/get @r "eb") "base") ".fields[" (object/get @r "fi") "]") " is not a IdRefsField; this rule could not check it"), suggestion: "", severity: "error" }] [])))))))))))) [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the trait embeds (LINT_EMBEDS), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; this rule did not hear it", severity: "error" }]))

@@ -45,13 +45,15 @@ orbital OrbLintPersistRelationDeleteOrbital {
           (let ((ents (array/flatten (array/map @orbitals (fn o (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])))))) (hits (object/get (default (as (tree/index @payload.program ["persist"]) XIndex) {}) "persist" [])))
             (let ((guards (array/map (array/filter (array/flatten (array/map @orbitals (fn o (object/get @o "traits" [])))) (fn t (str/endsWith (default (object/get (object/get @t "sourceBehavior" {}) "behavior" null) "") "std-relation-guard"))) (fn t (object/get (object/get (object/get @t "config" {}) "writeEntity" {}) "default" ""))))
                   (cascades (array/map (array/filter (array/flatten (array/map @orbitals (fn o (object/get @o "traits" [])))) (fn t (str/endsWith (default (object/get (object/get @t "sourceBehavior" {}) "behavior" null) "") "std-cascade-on-delete"))) (fn t (object/get (object/get (object/get @t "config" {}) "parentEntity" {}) "default" "")))))
+             (let ((held (object/fromEntries (array/map (array/filter (array/concat @guards @cascades) (fn g (validate/string @g))) (fn g [(default (as @g string) ""), true]))))
+                   (pointed (object/fromEntries (array/map (array/filter (array/flatten (array/map @ents (fn e (object/get @e "fields" [])))) (fn f (and (= (object/get @f "type" "") "relation") (validate/string (object/get (object/get @f "relation" {}) "entity" "")) (validate/string (object/get (object/get @f "relation" {}) "onDelete" null))))) (fn f [(object/get (object/get @f "relation" {}) "entity" ""), true])))))
               (array/flatten (array/map @hits (fn c
                 (let ((n (object/get @c "node" [])))
                   (let ((en (default (array/nth @n 2) "")))
-                    (if (or (!= (default (array/nth @n 1) "") "delete") (not (validate/string @en)) (array/includes @guards @en) (array/includes @cascades @en)
-                            (not (array/some @ents (fn e (array/some (object/get @e "fields" []) (fn f (and (= (object/get @f "type" "") "relation") (= (object/get (object/get @f "relation" {}) "entity" "") @en) (validate/string (object/get (object/get @f "relation" {}) "onDelete" null)))))))))
+                    (if (or (!= (default (array/nth @n 1) "") "delete") (not (validate/string @en)) (object/has @held @en)
+                            (not (object/has @pointed @en)))
                       []
-                      [{ code: @config.codes.unguarded.code, path: (object/get @c "path" ""), message: (str/concat "`persist delete " @en "` removes a row another entity points at with a declared @onDelete, and the program composes no guard or cascade for it: the kernel enforces no relation, so that policy never runs"), suggestion: (str/concat "Compose std-relation-guard (RelationGuard, writeEntity: " @en ") and delete through GUARDED_DELETE, or std-cascade-on-delete (parentEntity: " @en ")"), severity: "error", entity: @en }]))))))))))
+                      [{ code: @config.codes.unguarded.code, path: (object/get @c "path" ""), message: (str/concat "`persist delete " @en "` removes a row another entity points at with a declared @onDelete, and the program composes no guard or cascade for it: the kernel enforces no relation, so that policy never runs"), suggestion: (str/concat "Compose std-relation-guard (RelationGuard, writeEntity: " @en ") and delete through GUARDED_DELETE, or std-cascade-on-delete (parentEntity: " @en ")"), severity: "error", entity: @en }])))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "persist-relation-delete", scope: @entity.scope, findings: @entity.findings })

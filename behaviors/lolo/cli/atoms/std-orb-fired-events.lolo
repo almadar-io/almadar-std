@@ -289,7 +289,7 @@ orbital OrbFiredEventsOrbital {
                 deadAlways: (default (object/fromEntries (array/map @tnames (fn nm [@nm, (array/sort (array/unique (array/flatten (array/map (object/get @g @nm []) (fn r (object/get @r "da" []))))))]))) {}),
                 guardOff: (default (object/fromEntries (array/map @tnames (fn nm [@nm, (array/sort (array/unique (array/flatten (array/map (object/get @g @nm []) (fn r (object/get @r "goff" []))))))]))) {}),
                 arms: (default (object/fromEntries (array/map @tnames (fn nm [@nm, (array/sort (array/unique (array/flatten (array/map (object/get @g @nm []) (fn r (object/get @r "arm" []))))))]))) {}),
-                controls: (default (object/fromEntries (array/map @tnames (fn nm [@nm, (let ((pairs (array/flatten (array/map (object/get @g @nm []) (fn r (object/get @r "lv" [])))))) (array/map (array/sort (array/unique (array/map @pairs (fn p (object/get @p "ev"))))) (fn ev { event: @ev, sites: (array/sort (array/unique (array/map (array/filter @pairs (fn p (= (object/get @p "ev") @ev))) (fn p (object/get @p "site"))))) })))]))) {}) }))))
+                controls: (default (object/fromEntries (array/map @tnames (fn nm [@nm, (let ((pairs (array/flatten (array/map (object/get @g @nm []) (fn r (object/get @r "lv" [])))))) (let ((byEv (array/groupBy @pairs "ev"))) (array/map (array/sort (array/unique (array/map @pairs (fn p (object/get @p "ev"))))) (fn ev { event: @ev, sites: (array/sort (array/unique (array/map (object/get @byEv @ev []) (fn p (object/get @p "site"))))) }))))]))) {}) }))))
     }
 
     emits {

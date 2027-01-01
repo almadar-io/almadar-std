@@ -66,7 +66,8 @@ orbital OrbLintExpectationEventUnfiredOrbital {
         (set @entity.findings (let ((bc @payload.byControl) (be @payload.byEffect) (names @entity.names)) (let ((orbs (object/get @entity.program "orbitals" [])))
  (let ((provs (array/filter (array/flatten (array/map (array/filter @orbs (fn o (not (object/get @o "spec" false)))) (fn o (array/map (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn e (!= (object/get @e "name" "") ""))) (fn e { n: (object/get @e "name" ""), id: (object/get @e "identity" false), on: (object/get @o "name" ""), e: @e }))))) (fn p (!= (object/get @p "n") ""))))
        (alltr (array/flatten (array/map @orbs (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (let ((sm (object/get @t "stateMachine"))) (if (= @sm null) [] [{ t: @t, sm: @sm, on: (object/get @o "name" "") }])))))))))
-       (allpg (array/flatten (array/map @orbs (fn o (object/get @o "pages" []))))))
+       (allpg (array/flatten (array/map @orbs (fn o (object/get @o "pages" [])))))
+       (trByName (array/groupBy @alltr (fn p (default (object/get (object/get @p "t") "name" "") "")))))
 (array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
   (let ((o (default (array/nth @orbs @oi) {})))
    (if (or (object/get @o "spec" false) (not (object/has @o "expects"))) []
@@ -75,7 +76,7 @@ orbital OrbLintExpectationEventUnfiredOrbital {
       (let ((x (default (array/nth @xs @j) {})))
        (let ((base (str/concat "orbitals[" @oi " (" @on ")].expects[" @j "]")) (kind (object/get @x "kind" "")) (strict (object/get @x "strict" false)))
         (if (and (= @kind "event") @strict)
-  (let ((tr (array/find @alltr (fn p (= (object/get (object/get @p "t") "name" "") (object/get @x "traitName" ""))))))
+  (let ((tr (array/first (object/get @trByName (object/get @x "traitName" "") []))))
     (if (= @tr null) []
       (if (and (array/some (object/get (object/get @tr "t") "emits" []) (fn m (= (object/get @m "event" "") (object/get @x "event" ""))))
                (not (array/includes (object/get @bc (object/get @x "traitName" "") []) (object/get @x "event" "")))

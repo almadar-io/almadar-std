@@ -38,28 +38,33 @@ orbital OrbLintCrossDuplicateEntityOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (let ((owners (array/map @orbitals (fn o (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null)))))
-            (let ((dupNames (array/filter @owners (fn x (and (!= @x null) (> (array/len (array/filter @owners (fn y (= @y @x)))) 1))))))
+            (let ((byOwner (array/groupBy (array/filter (array/range 0 (array/len @owners)) (fn j (!= (array/nth @owners @j) null))) (fn j (default (array/nth @owners @j) "")))))
              (let ((ents (array/flatten (array/map @orbitals (fn o
                     (array/concat
                       (if (validate/object (object/get @o "entity" {})) [{ orb: (default @o.name ""), owned: true, name: (default @o.entity.name ""), collection: (default @o.entity.collection ""), persistence: (default @o.entity.persistence ""), fields: (default @o.entity.fields []) }] [])
                       (array/map (default @o.auxiliaryEntities []) (fn a { orb: (default @o.name ""), owned: false, name: (default @a.name ""), collection: (default @a.collection ""), persistence: (default @a.persistence ""), fields: (default @a.fields []) }))))))))
               (array/concat
-                (array/flatten (array/map (array/unique (array/map (object/get @payload.program "lazyEntities" []) (fn e (object/get @e "name")))) (fn nm
-                  (let ((places (array/unique (array/concat (array/map (array/filter @orbitals (fn o (= (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null) @nm))) (fn o (default (object/get @o "name") ""))) (array/unique (array/map (array/filter (object/get @payload.program "lazyEntities" []) (fn e (= (object/get @e "name") @nm))) (fn e (object/get @e "orbital"))))))))
-                    (if (or (< (array/len @places) 2) (array/includes @dupNames @nm))
+                (let ((lazy (object/get @payload.program "lazyEntities" [])))
+                 (let ((lazyByName (array/groupBy @lazy (fn e (default (object/get @e "name") "")))))
+                (array/flatten (array/map (array/unique (array/map @lazy (fn e (object/get @e "name")))) (fn nm
+                  (let ((places (array/unique (array/concat (array/map (object/get @byOwner @nm []) (fn j (let ((o (array/nth @orbitals @j))) (default @o.name "")))) (array/unique (array/map (object/get @lazyByName @nm []) (fn e (object/get @e "orbital"))))))))
+                    (if (or (< (array/len @places) 2) (> (array/len (object/get @byOwner @nm [])) 1))
                       []
-                      [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals the compile folds into one program (lazy pages included): [" (str/join (array/map @places (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals, lazy pages included; name each page's entity after its orbital", severity: "error" })) @f)])))))
-                (let ((ownedFindings (let ((orbitals (object/get @payload.program "orbitals" [])))
-          (let ((owners (array/map @orbitals (fn o (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null)))))
-            (array/flatten (array/map (array/range 0 (array/len @owners)) (fn oi
-              (let ((nm (array/nth @owners @oi)))
-                (if (or (= @nm null) (!= (array/first (array/filter (array/range 0 (array/len @owners)) (fn j (= (array/nth @owners @j) @nm)))) @oi) (< (array/len (array/filter @owners (fn x (= @x @nm)))) 2))
-                  []
-                  (let ((places (array/map (array/filter @orbitals (fn o (= (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null) @nm))) (fn o (str/concat "\"" (default (object/get @o "name") "") "\"")))))
-                    [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals: [" (str/join @places ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)]))))))))))
+                      [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals the compile folds into one program (lazy pages included): [" (str/join (array/map @places (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals, lazy pages included; name each page's entity after its orbital", severity: "error" })) @f)])))))))
+                (let ((ownedFindings
+                    (array/flatten (array/map (array/range 0 (array/len @owners)) (fn oi
+                      (let ((nm (array/nth @owners @oi)))
+                        (if (= @nm null)
+                          []
+                          (let ((group (object/get @byOwner (default @nm "") [])))
+                            (if (or (!= (array/first @group) @oi) (< (array/len @group) 2))
+                              []
+                              (let ((places (array/map @group (fn j (let ((o (array/nth @orbitals @j))) (str/concat "\"" (default @o.name "") "\""))))))
+                                [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals: [" (str/join @places ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)]))))))))))
                   @ownedFindings)
+                (let ((entsByName (array/groupBy @ents "name")))
                 (array/flatten (array/map (array/unique (array/map @ents (fn x @x.name))) (fn nm
-                  (let ((group (array/filter @ents (fn x (= @x.name @nm)))))
+                  (let ((group (object/get @entsByName @nm [])))
                     (let ((involved (array/unique (array/map (array/filter @group (fn x (array/some @group (fn y (and (!= @x.orb @y.orb)
                       (let ((dir (array/map [{ c: @x, w: @y }, { c: @y, w: @x }] (fn d
                         (and (= @d.c.collection @d.w.collection)
@@ -68,20 +73,20 @@ orbital OrbLintCrossDuplicateEntityOrbital {
                           (if (= @y.owned true) (not (default (array/nth @dir 0) false))
                             (not (or (default (array/nth @dir 0) false) (default (array/nth @dir 1) false)))))))))))
                       (fn x @x.orb)))))
-                      (if (or (array/includes @dupNames @nm) (= (array/len @involved) 0))
+                      (if (or (> (array/len (object/get @byOwner @nm [])) 1) (= (array/len @involved) 0))
                         []
-                        [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals with different shapes: [" (str/join (array/map @involved (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)]))))))
-                (let ((hits (array/flatten (array/map (array/range 0 (array/len @ents)) (fn j
+                        [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals with different shapes: [" (str/join (array/map @involved (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)])))))))
+                (let ((byCollection (array/groupBy (array/filter (array/range 0 (array/len @ents)) (fn i (let ((a (array/nth @ents @i))) (= @a.persistence "persistent")))) (fn i (let ((a (array/nth @ents @i))) (default @a.collection "")))))
+                      (hits (array/flatten (array/map (array/range 0 (array/len @ents)) (fn j
                     (let ((b (array/nth @ents @j)))
                       (if (or (!= @b.persistence "persistent") (= @b.collection ""))
                         []
                         (array/flatten (array/map (array/filter @b.fields (fn f (> (array/len (default @f.values [])) 0))) (fn f
-                          (let ((prior (array/filter (array/slice @ents 0 @j) (fn a (and (= @a.persistence "persistent") (= @a.collection @b.collection)
-                              (array/some @a.fields (fn g (and (= @g.name @f.name) (> (array/len (default @g.values [])) 0)
-                                (or (> (array/len (array/filter (default @g.values []) (fn v (not (array/includes (default @f.values []) @v))))) 0) (> (array/len (array/filter (default @f.values []) (fn v (not (array/includes (default @g.values []) @v))))) 0))))))))))
-                            (if (= (array/len @prior) 0)
+                          (let ((pi (array/find (object/get @byCollection @b.collection []) (fn i (and (< @i @j) (let ((a (array/nth @ents @i))) (array/some @a.fields (fn g (and (= @g.name @f.name) (> (array/len (default @g.values [])) 0)
+                                (or (> (array/len (array/filter (default @g.values []) (fn v (not (array/includes (default @f.values []) @v))))) 0) (> (array/len (array/filter (default @f.values []) (fn v (not (array/includes (default @g.values []) @v))))) 0)))))))))))
+                            (if (= @pi null)
                               []
-                              (let ((a (array/first @prior)))
+                              (let ((a (array/nth @ents (default @pi 0))))
                                 (let ((ga (array/find @a.fields (fn g (= @g.name @f.name)))))
                                   [{ an: @a.name, bn: @b.name, c: @b.collection, f: @f.name, av: (default @ga.values []), bv: (default @f.values []) }]))))))))))))))
                   (array/flatten (array/map (array/range 0 (array/len @hits)) (fn k

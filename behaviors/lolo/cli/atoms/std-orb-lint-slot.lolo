@@ -83,23 +83,34 @@ orbital OrbLintSlotOrbital {
         (set @entity.findings (if (and @entity.embedded (= @entity.embedsScope @payload.scope)) (if (not @entity.patternsHeard) (let ((f : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the pattern registry (LINT_PATTERNS), so this rule cannot tell a layout-only pattern from a content one", suggestion: "std-orb-lint-input sends LINT_PATTERNS before LINT_INPUT; this rule did not hear it", severity: "error" })) [@f]) (let ((patNames @entity.patternNames) (layoutNP @entity.layoutNodeProps) (orbitals : [SlotOrbital] (object/get @payload.program "orbitals" [])) (embC @entity.embConfig) (embG @entity.embGuards) (embE @entity.embEffects) (embPC @entity.embPageConfig) (embPG @entity.embPageGuards) (embPE @entity.embPageEffects))
           
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
-            (let ((pgList (object/get (array/nth @orbitals @oi) "pages" [])) (orbTraits (object/get (array/nth @orbitals @oi) "traits" [])))
+            (let ((pgList (object/get (array/nth @orbitals @oi) "pages" [])) (orbTraits (object/get (array/nth @orbitals @oi) "traits" []))
+                  (ntr : SlotTrait { name: "" })
+                  (orbKids (array/map (array/range 0 (array/len @orbTraits)) (fn ti
+                    (let ((t : SlotTrait (default (array/nth @orbTraits @ti) @ntr)) (ky (str/concat @oi "-" @ti)))
+                      (let ((own (object/get @t "name" "")))
+                        { n: @own, i: @ti, ns: (array/filter (array/concat (object/get @embC @ky []) (object/get @embG @ky []) (object/get @embE @ky []) (object/get @embPC @ky []) (object/get @embPG @ky []) (object/get @embPE @ky [])) (fn nm (!= @nm @own))) })))))
+                  (orbBy (array/groupBy @orbKids "n")))
               (array/flatten (array/map (array/range 0 (array/len @pgList)) (fn pj
                 (if (!= (object/get (array/nth @pgList @pj) "protocol" null) null) []
                 (let ((where (str/concat "orbitals[" @oi "].pages[" @pj "]"))
-                      (ntr : SlotTrait { name: "" })
                       (trsK : [SlotEnt] (let ((ptl (object/get (array/nth @pgList @pj) "traits" []))) (array/flatten (array/map (array/range 0 (array/len @ptl)) (fn ti
                         (let ((r (array/nth @ptl @ti)))
                           (if (not (validate/object @r)) []
                             (if (object/has @r "stateMachine") [(let ((en : SlotEnt { t: (default @r @ntr), key: (str/concat @oi "-p" @pj "-" @ti) })) @en)]
-                              (array/map (array/filter (array/range 0 (array/len @orbTraits)) (fn bi (= (object/get (array/nth @orbTraits @bi) "name" "") (object/get @r "name" (object/get @r "ref" ""))))) (fn bi (let ((en : SlotEnt { t: (default (array/nth @orbTraits @bi) @ntr), key: (str/concat @oi "-" @bi) })) @en)))))))))))
+                              (array/map (object/get @orbBy (object/get @r "name" (object/get @r "ref" "")) []) (fn hit (let ((bi (object/get @hit "i" 0))) (let ((en : SlotEnt { t: (default (array/nth @orbTraits @bi) @ntr), key: (str/concat @oi "-" @bi) })) @en))))))))))))
                       (trs0 (array/map @trsK (fn en (object/get @en "t")))))
-                  (let ((embedded (let ((kids (array/map (array/concat (array/map (array/range 0 (array/len @orbTraits)) (fn ti (let ((en : SlotEnt { t: (default (array/nth @orbTraits @ti) @ntr), key: (str/concat @oi "-" @ti) })) @en))) @trsK) (fn en
+                  (let ((pageKids (array/map @trsK (fn en
                           (let ((own (object/get (object/get @en "t") "name" "")) (ky (object/get @en "key")))
-                            { n: @own, ns: (array/filter (array/concat (object/get @embC @ky []) (object/get @embG @ky []) (object/get @embE @ky []) (object/get @embPC @ky []) (object/get @embPG @ky []) (object/get @embPE @ky [])) (fn nm (!= @nm @own))) })))))
-                          (array/reduce (array/range 0 (array/len @kids)) (array/flatten (array/map @trs0 (fn t (let ((kd (array/find @kids (fn k (= (object/get @k "n") (object/get @t "name" "")))))) (if (= @kd null) [] (object/get @kd "ns" []))))))
-                            (fn (cur i) (array/unique (array/concat @cur (array/flatten (array/map (array/filter @kids (fn k (array/includes @cur (object/get @k "n")))) (fn k (object/get @k "ns")))))))))))
-                  (let ((trs (array/filter @trs0 (fn t (not (array/includes @embedded (object/get @t "name" "")))))))
+                            { n: @own, i: -1, ns: (array/filter (array/concat (object/get @embC @ky []) (object/get @embG @ky []) (object/get @embE @ky []) (object/get @embPC @ky []) (object/get @embPG @ky []) (object/get @embPE @ky [])) (fn nm (!= @nm @own))) }))))
+                        (pageBy (array/groupBy @pageKids "n"))
+                        (s0 : [string] (array/unique (array/flatten (array/map @trs0 (fn t (let ((kd (array/first (object/get @orbBy (object/get @t "name" "") (object/get @pageBy (object/get @t "name" "") []))))) (if (= @kd null) [] (object/get @kd "ns" []))))))))
+                        (embedded : Map string boolean (object/get (array/reduce (array/range 0 (if (= (array/len @s0) 0) 0 (+ (array/len (object/keys @orbBy)) (array/len @pageKids) 1))) { set: (object/fromEntries (array/map @s0 (fn n [@n, true]))), front: @s0 }
+                          (fn (acc i)
+                            (if (= (array/len (object/get @acc "front" [])) 0) @acc
+                              (let ((seen : Map string boolean (object/get @acc "set" {})))
+                                (let ((next : [string] (array/unique (array/filter (array/flatten (array/map (object/get @acc "front" []) (fn n (array/concat (array/flatten (array/map (object/get @orbBy @n []) (fn k (object/get @k "ns" [])))) (array/flatten (array/map (object/get @pageBy @n []) (fn k (object/get @k "ns" [])))))))) (fn m (not (object/has @seen @m)))))))
+                                  { set: (object/merge @seen (object/fromEntries (array/map @next (fn m [@m, true])))), front: @next }))))) "set" {})))
+                  (let ((trs (array/filter @trs0 (fn t (not (object/has @embedded (object/get @t "name" "")))))))
                   (let ((facts (array/map @trs (fn t
                           (let ((sm (object/get @t "stateMachine" {})))
                             (let ((init (let ((is0 (array/find (object/get @sm "states" []) (fn s (= (object/get @s "isInitial" false) true))))) (if (= @is0 null) null (object/get @is0 "name" null))))
@@ -140,7 +151,7 @@ orbital OrbLintSlotOrbital {
                                     (array/flatten (array/map (object/get @a "froms") (fn fr
                                       (let ((states (if (= @fr "*") (array/filter (object/get @f "reach") (fn st (!= @st (object/get @f "init")))) (if (and (!= @fr (object/get @f "init")) (array/includes (object/get @f "reach") @fr)) [@fr] []))))
                                         (array/flatten (array/map @states (fn st (array/map (array/map (array/filter (object/get @a "rend") (fn r (object/get @r "p"))) (fn r (object/get @r "s"))) (fn s { state: @st, slot: @s, tn: (object/get @f "tn") }))))))))))))))))))
-                          (let ((keys (array/sort (array/unique (array/map @runR (fn r (str/concat (object/get @r "state") "|" (object/get @r "slot"))))))) (mainTrees (array/flatten (array/map @facts (fn f (array/flatten (array/map (object/get @f "arms") (fn a (array/map (array/filter (object/get @a "rend") (fn r (and (object/get @r "p") (= (object/get @r "s") "main")))) (fn r (object/get @r "n")))))))))) (nm : SlotContent { c: true }))
+                          (let ((runBy (array/groupBy @runR (fn r (str/concat (object/get @r "state") "|" (object/get @r "slot"))))) (keys (array/sort (object/keys @runBy))) (mainTrees (array/flatten (array/map @facts (fn f (array/flatten (array/map (object/get @f "arms") (fn a (array/map (array/filter (object/get @a "rend") (fn r (and (object/get @r "p") (= (object/get @r "s") "main")))) (fn r (object/get @r "n")))))))))) (nm : SlotContent { c: true }))
                             (array/flatten [
                               (if (and (= (array/len @anyPaint) 0) (> (array/len @trs) 0))
                                 (let ((f : OrbFinding { code: @config.codes.slotMainNotCovered.code, path: @where, message: "No trait on this page renders anything", suggestion: "Give a trait on this page a render-ui, or move its traits to a boot/protocol page", severity: "error" })) [@f]) [])
@@ -163,7 +174,7 @@ orbital OrbLintSlotOrbital {
                                     (let ((f : OrbFinding { code: @config.codes.slotContention.code, path: @where, message: (str/concat "Slot '" @sl "' has contention: multiple traits render to it: [" (str/join (array/map @names (fn n (json/stringify @n))) ", ") "]"), suggestion: "Each slot should be owned by exactly one trait", severity: "error" })) [@f])
                                     [])))))
                               (array/flatten (array/map @keys (fn k
-                                (let ((hits (array/filter @runR (fn r (= (str/concat (object/get @r "state") "|" (object/get @r "slot")) @k)))))
+                                (let ((hits (object/get @runBy @k [])))
                                   (let ((h0 (array/first @hits)))
                                   (if (= @h0 null) []
                                   (let ((names (array/sort (array/unique (array/map @hits (fn r (object/get @r "tn")))))))
