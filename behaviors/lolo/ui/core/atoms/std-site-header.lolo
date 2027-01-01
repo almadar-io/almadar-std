@@ -4,6 +4,7 @@ app std-site-header [
 ]
 type SiteHeaderNavLink = { label : string!, href : string!, children : [SiteHeaderNavLink] }
 type SiteLanguage = { code : string!, label : string!, href : string! }
+type SiteHeaderButton = { key : string!, label : string!, icon : string }
 orbital SiteHeaderOrbital {
   uses LanguagePicker from "std/behaviors/std-language-picker"
 
@@ -26,9 +27,19 @@ orbital SiteHeaderOrbital {
         (set @entity.menuOpen false)
         (render-ui main @config.headerContent)
         (emit NAV_CLICKED { href: ?href, label: ?label })
+      HEADER_BUTTON_PRESS -> idle when (array/some @config.buttons (fn b (= @b.key ?key)))
+        (set @entity.menuOpen false)
+        (render-ui main @config.headerContent)
+        (emit HEADER_BUTTON { key: ?key })
     }
 
     emits {
+      HEADER_BUTTON -> external {
+        key : string!
+      }
+        @description "A header button was pressed; carries the key its `buttons` entry declares."
+        @synonyms "header button, toolbar button, open panel"
+        @tier "domain"
       NAV_CLICKED -> external {
         href : string
         label : string
@@ -44,6 +55,11 @@ orbital SiteHeaderOrbital {
         label : string?
       }
         @description "Navigation link click."
+        @tier "internal"
+      HEADER_BUTTON_PRESS {
+        key : string!
+      }
+        @description "A header button click."
         @tier "internal"
     }
 
@@ -84,6 +100,10 @@ orbital SiteHeaderOrbital {
         @description "The code of the language this page is in"
         @synonyms "locale, active language, page language"
         @tier "presentation"
+      buttons : [SiteHeaderButton] = []
+        @label "Header buttons"
+        @description "Buttons that do something on the page instead of going somewhere (open a panel, start a tour); each press is announced as HEADER_BUTTON { key }."
+        @tier "domain"
       actionLabel : string = ""
         @label "Header action label"
         @description "Call-to-action button at the right; empty hides it"
@@ -121,7 +141,7 @@ orbital SiteHeaderOrbital {
               active: (== (object/get @child href "") @config.currentPath)
             }))
           }))
-          actions: [@trait.SiteHeaderLanguages, { type: theme-toggle, size: sm, className: (if @config.showThemeToggle "" hidden) }, {
+          actions: (array/concat [@trait.SiteHeaderLanguages, { type: theme-toggle, size: sm, className: (if @config.showThemeToggle "" hidden) }] (array/map @config.buttons (fn b { type: button, label: @b.label, icon: (default @b.icon ""), variant: secondary, size: sm, action: HEADER_BUTTON_PRESS, actionPayload: { key: @b.key } })) [{
             type: button
             label: @config.actionLabel
             href: @config.actionHref
@@ -130,7 +150,7 @@ orbital SiteHeaderOrbital {
             action: NAV_LINK
             actionPayload: { href: @config.actionHref, label: @config.actionLabel }
             className: (if (== @config.actionLabel "") hidden "")
-          }]
+          }])
         }, {
           type: header
           variant: mobile
@@ -184,6 +204,12 @@ orbital SiteHeaderOrbital {
               }))
             }]
           }))
+          }, {
+            type: stack
+            direction: vertical
+            gap: xs
+            align: stretch
+            children: (array/map @config.buttons (fn b { type: button, label: @b.label, icon: (default @b.icon ""), variant: secondary, size: md, action: HEADER_BUTTON_PRESS, actionPayload: { key: @b.key }, className: "mt-2 w-full" }))
           }, {
             type: button
             label: @config.actionLabel

@@ -2,6 +2,8 @@ app std-learn-matrix [
   version: "1.0.0",
   description: "Generic matrix-times-vector instrument: y = W·x + b on a small grid. A Step button performs one multiply at a time (current row and column highlighted, running total shown, the bias added after the last column of a row), Show all fills every output, Reset clears them. When editable, every entry of W, x and b has its own plus/minus stepper and the outputs already computed update at once. Every name and caption is config."
 ]
+type LearnMatrixShape = { type : string!, x : number, y : number, x1 : number, y1 : number, x2 : number, y2 : number, radius : number, width : number, height : number, text : string, fontSize : number, align : string, color : string, fill : string, lineWidth : number, opacity : number, fillStyle : string }
+type LearnMatrixShapes = [LearnMatrixShape]
 orbital LearnMatrixOrbital {
   entity LearnMatrixScene [runtime] {
     id : string!
@@ -121,6 +123,107 @@ orbital LearnMatrixOrbital {
                   (if @config.editable [{ type: number-stepper, size: sm, step: @config.step, value: (default (array/nth @entity.bias @r) 0), action: MATRIX_B, actionPayload: { row: @r }, aria-label: (str/concat @config.biasLabel " " (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1)))) }] [])) })))
             (outputCells (array/map (array/range 0 @config.rows) (fn r
               { type: badge, size: lg, variant: (if (< @r (array/len @outputs)) "success" (if (== @r @curRow) "primary" "neutral")), label: (str/concat (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))) ": " (if (< @r (array/len @outputs)) (str/concat (default (array/nth @outputs @r) 0)) @config.emptyOutput)) })))
+
+            (rowLive (if (and (> @entity.done 0) (>= @curRow (array/len @outputs))) @curRow -1))
+            (netH (+ 90 (* 96 (math/max @nRows @nCols))))
+            (netInX 190)
+            (netOutX 500)
+            (inYs (array/map (array/range 0 @nCols) (fn c (+ 70 (* (+ @c 0.5) (/ (- @netH 90) @nCols))))))
+            (outYs (array/map (array/range 0 @nRows) (fn r (+ 70 (* (+ @r 0.5) (/ (- @netH 90) @nRows))))))
+            (netLinks (array/flatten (array/flatten (array/map (array/range 0 @nRows) (fn r (array/map (array/range 0 @nCols) (fn c
+              (let (
+                  (w (default (array/nth @entity.weights (+ (* @r @nCols) @c)) 0))
+                  (isActive (and (== @r @curRow) (== @c @curCol)))
+                  (own (default (array/nth @config.weightColors (+ (* @r @nCols) @c)) (if (>= @w 0) @config.positiveColor @config.negativeColor)))
+                  (faded (and (>= @rowLive 0) (or (!= @r @rowLive) (> @c @curCol))))
+                  (x1 (+ @netInX 30))
+                  (y1 (default (array/nth @inYs @c) 0))
+                  (x2 (- @netOutX 36))
+                  (y2 (default (array/nth @outYs @r) 0))
+                )
+                [
+                  { type: line, x1: @x1, y1: @y1, x2: @x2, y2: @y2,
+                    color: (if (and @isActive (== (array/len @config.weightColors) 0)) @config.activeColor @own),
+                    lineWidth: (if @isActive 7 (+ 1.5 (* 5 (math/min 1 (/ (math/abs @w) 2))))),
+                    opacity: (if @faded 0.18 1) },
+                  { type: text, x: (+ @x1 (* 0.3 (- @x2 @x1))), y: (- (+ @y1 (* 0.3 (- @y2 @y1))) 8),
+                    text: (str/concat "× " (math/round @w 2)), fontSize: (if @isActive 17 14), align: "center",
+                    color: @own, opacity: (if @faded 0.25 1) }
+                ]))))))))
+            (netInputs (array/flatten (array/map (array/range 0 @nCols) (fn c
+              (let ((cy (default (array/nth @inYs @c) 0)) (isActive (== @c @curCol)))
+                [
+                  { type: circle, x: @netInX, y: @cy, radius: 30, color: (if (and @isActive (>= @rowLive 0)) @config.activeColor "ink"), fill: "fill", fillStyle: "tint", lineWidth: (if (and @isActive (>= @rowLive 0)) 4 1.5) },
+                  { type: text, x: @netInX, y: (+ @cy 7), text: (str/concat (math/round (default (array/nth @entity.input @c) 0) 2)), fontSize: 20, align: "center" },
+                  { type: text, x: (- @netInX 42), y: (+ @cy 6), text: (default (array/nth @config.colLabels @c) (str/concat (+ @c 1))), fontSize: 15, align: "right", color: "var(--color-muted-foreground)" }
+                ])))))
+            (netNeurons (array/flatten (array/map (array/range 0 @nRows) (fn r
+              (let (
+                  (cy (default (array/nth @outYs @r) 0))
+                  (finished (< @r (array/len @outputs)))
+                  (live (== @r @rowLive))
+                )
+                [
+                  { type: circle, x: @netOutX, y: @cy, radius: 36, color: (if @live @config.activeColor (if @finished @config.doneColor "ink")), fill: (if @live @config.activeColor (if @finished @config.doneColor "fill")), fillStyle: (if (or @live @finished) "solid" "tint"), lineWidth: 2 },
+                  { type: text, x: @netOutX, y: (+ @cy 7), text: (if @finished (str/concat (default (array/nth @outputs @r) 0)) (if @live (str/concat "Σ " @runningSum) @config.emptyOutput)), fontSize: 18, align: "center", color: (if (or @live @finished) "var(--color-primary-foreground)" "ink") },
+                  { type: text, x: (+ @netOutX 50), y: (- @cy 4), text: (default (array/nth @config.rowLabels @r) (str/concat (+ @r 1))), fontSize: 16, align: "left" },
+                  { type: text, x: (+ @netOutX 50), y: (+ @cy 18), text: (str/concat "+ " @config.biasLabel " " (math/round (default (array/nth @entity.bias @r) 0) 2)), fontSize: 14, align: "left", color: "var(--color-muted-foreground)" }
+                ])))))
+            (netCaptions [
+              { type: text, x: @netInX, y: 30, text: @config.inputsCaption, fontSize: 15, align: "center", color: "var(--color-muted-foreground)" },
+              { type: text, x: @netOutX, y: 30, text: @config.neuronsCaption, fontSize: 15, align: "center", color: "var(--color-muted-foreground)" }
+            ])
+            (cw 66)
+            (ch 46)
+            (mxH (+ 80 (* @ch (math/max @nRows @nCols))))
+            (wX 30)
+            (xX (+ @wX (* @nCols @cw) 56))
+            (bX (+ @xX @cw 56))
+            (yX (+ @bX @cw 56))
+            (mxW (+ @yX @cw 30))
+            (wTop (+ 44 (/ (- (- @mxH 44) (* @nRows @ch)) 2)))
+            (xTop (+ 44 (/ (- (- @mxH 44) (* @nCols @ch)) 2)))
+            (boxes [
+              { bx: @wX, top: @wTop, bw: (* @nCols @cw), bh: (* @nRows @ch) },
+              { bx: @xX, top: @xTop, bw: @cw, bh: (* @nCols @ch) },
+              { bx: @bX, top: @wTop, bw: @cw, bh: (* @nRows @ch) },
+              { bx: @yX, top: @wTop, bw: @cw, bh: (* @nRows @ch) }
+            ])
+            (brackets (array/flatten (array/map @boxes (fn k [
+              { type: line, x1: @k.bx, y1: @k.top, x2: @k.bx, y2: (+ @k.top @k.bh), color: "ink", lineWidth: 2 },
+              { type: line, x1: @k.bx, y1: @k.top, x2: (+ @k.bx 9), y2: @k.top, color: "ink", lineWidth: 2 },
+              { type: line, x1: @k.bx, y1: (+ @k.top @k.bh), x2: (+ @k.bx 9), y2: (+ @k.top @k.bh), color: "ink", lineWidth: 2 },
+              { type: line, x1: (+ @k.bx @k.bw), y1: @k.top, x2: (+ @k.bx @k.bw), y2: (+ @k.top @k.bh), color: "ink", lineWidth: 2 },
+              { type: line, x1: (- (+ @k.bx @k.bw) 9), y1: @k.top, x2: (+ @k.bx @k.bw), y2: @k.top, color: "ink", lineWidth: 2 },
+              { type: line, x1: (- (+ @k.bx @k.bw) 9), y1: (+ @k.top @k.bh), x2: (+ @k.bx @k.bw), y2: (+ @k.top @k.bh), color: "ink", lineWidth: 2 }
+            ]))))
+            (mxShapes (array/concat
+              (default (as (if (>= @rowLive 0) [{ type: rect, x: (+ @wX 4), y: (+ @wTop (* @rowLive @ch) 3), width: (- (* @nCols @cw) 8), height: (- @ch 6), fill: "var(--color-primary)", opacity: 0.14 }] []) LearnMatrixShapes) [])
+              (default (as (if (> @entity.done 0) [
+                { type: rect, x: (+ @wX (* @curCol @cw) 6), y: (+ @wTop (* @curRow @ch) 5), width: (- @cw 12), height: (- @ch 10), fill: "var(--color-primary)", opacity: 0.35 },
+                { type: rect, x: (+ @xX 6), y: (+ @xTop (* @curCol @ch) 5), width: (- @cw 12), height: (- @ch 10), fill: "var(--color-primary)", opacity: 0.35 }
+              ] []) LearnMatrixShapes) [])
+              (default (as (if (and (> @entity.done 0) (== @curCol (- @nCols 1))) [{ type: rect, x: (+ @bX 6), y: (+ @wTop (* @curRow @ch) 5), width: (- @cw 12), height: (- @ch 10), fill: "var(--color-primary)", opacity: 0.35 }] []) LearnMatrixShapes) [])
+              (default (as @brackets LearnMatrixShapes) [])
+              (default (as (array/flatten (array/map (array/range 0 @nRows) (fn r (array/map (array/range 0 @nCols) (fn c
+                { type: text, x: (+ @wX (* (+ @c 0.5) @cw)), y: (+ @wTop (* (+ @r 0.5) @ch) 7), text: (str/concat (math/round (default (array/nth @entity.weights (+ (* @r @nCols) @c)) 0) 2)), fontSize: (if (== (array/len @config.weightColors) 0) 18 20), align: "center",
+                  color: (default (array/nth @config.weightColors (+ (* @r @nCols) @c)) "ink"),
+                  opacity: (if (and (>= @rowLive 0) (!= @r @rowLive)) 0.35 1) }))))) LearnMatrixShapes) [])
+              (default (as (array/map (array/range 0 @nCols) (fn c
+                { type: text, x: (+ @xX (/ @cw 2)), y: (+ @xTop (* (+ @c 0.5) @ch) 7), text: (str/concat (math/round (default (array/nth @entity.input @c) 0) 2)), fontSize: 18, align: "center" })) LearnMatrixShapes) [])
+              (default (as (array/map (array/range 0 @nRows) (fn r
+                { type: text, x: (+ @bX (/ @cw 2)), y: (+ @wTop (* (+ @r 0.5) @ch) 7), text: (str/concat (math/round (default (array/nth @entity.bias @r) 0) 2)), fontSize: 18, align: "center" })) LearnMatrixShapes) [])
+              (default (as (array/map (array/range 0 @nRows) (fn r
+                { type: text, x: (+ @yX (/ @cw 2)), y: (+ @wTop (* (+ @r 0.5) @ch) 7), text: (if (< @r (array/len @outputs)) (str/concat (default (array/nth @outputs @r) 0)) @config.emptyOutput), fontSize: 18, align: "center", color: (if (< @r (array/len @outputs)) @config.doneColor "ink") })) LearnMatrixShapes) [])
+              (default (as [
+                { type: text, x: (+ @wX (/ (* @nCols @cw) 2)), y: 26, text: @config.weightLabel, fontSize: 16, align: "center", color: "var(--color-muted-foreground)" },
+                { type: text, x: (+ @xX (/ @cw 2)), y: 26, text: @config.inputLabel, fontSize: 16, align: "center", color: "var(--color-muted-foreground)" },
+                { type: text, x: (+ @bX (/ @cw 2)), y: 26, text: @config.biasLabel, fontSize: 16, align: "center", color: "var(--color-muted-foreground)" },
+                { type: text, x: (+ @yX (/ @cw 2)), y: 26, text: @config.outputLabel, fontSize: 16, align: "center", color: "var(--color-muted-foreground)" },
+                { type: text, x: (- @xX 28), y: (+ (/ (+ @mxH 44) 2) 8), text: "×", fontSize: 26, align: "center" },
+                { type: text, x: (- @bX 28), y: (+ (/ (+ @mxH 44) 2) 8), text: "+", fontSize: 26, align: "center" },
+                { type: text, x: (- @yX 28), y: (+ (/ (+ @mxH 44) 2) 8), text: "=", fontSize: 26, align: "center" }
+              ] LearnMatrixShapes) [])))
           )
           (do
             (set @entity.partial @runningSum)
@@ -143,7 +246,19 @@ orbital LearnMatrixOrbital {
                         { type: button, action: MATRIX_ALL, label: @config.allLabel, variant: secondary },
                         { type: button, action: MATRIX_RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
                       ] },
-                    { type: stack, direction: horizontal, gap: lg, align: start, wrap: true, children: [
+                    (if (or @config.showNetwork @config.showMatrices) { type: alert, variant: info, title: @stepText, message: @biasText } null),
+                    (if (or @config.showNetwork @config.showMatrices) { type: stack, direction: vertical, gap: lg, children: [
+                        (if @config.showNetwork { type: card, variant: outlined, padding: md, children: [{ type: stack, direction: vertical, gap: sm, children: [
+                            { type: typography, variant: h5, content: @config.networkTitle },
+                            { type: learning-canvas, width: 640, height: @netH, title: "", shapes: (array/concat (default (as @netLinks LearnMatrixShapes) []) (default (as @netInputs LearnMatrixShapes) []) (default (as @netNeurons LearnMatrixShapes) []) (default (as @netCaptions LearnMatrixShapes) [])) }
+                          ] }] } null),
+                        (if @config.showMatrices { type: card, variant: outlined, padding: md, children: [{ type: stack, direction: vertical, gap: sm, children: [
+                            { type: typography, variant: h5, content: @config.matricesTitle },
+                            { type: learning-canvas, width: @mxW, height: @mxH, title: "", shapes: @mxShapes }
+                          ] }] } null)
+                      ] } null),
+                    (if (and (or @config.showNetwork @config.showMatrices) @config.editable) { type: typography, variant: h5, content: @config.editorTitle } null),
+                    (if (and (or @config.showNetwork @config.showMatrices) (not @config.editable)) null { type: stack, direction: horizontal, gap: lg, align: start, wrap: true, children: [
                         { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.weightLabel }] @matrixRows) },
                         { type: typography, variant: h4, content: "×" },
                         { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.inputLabel }] @inputCells) },
@@ -151,9 +266,9 @@ orbital LearnMatrixOrbital {
                         { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.biasLabel }] @biasCells) },
                         { type: typography, variant: h4, content: "=" },
                         { type: stack, direction: vertical, gap: sm, children: (array/concat [{ type: typography, variant: body2, content: @config.outputLabel }] @outputCells) }
-                      ] },
-                    { type: typography, variant: body, content: @stepText, aria-live: "polite" },
-                    (if (== @biasText "") null { type: typography, variant: body, content: @biasText }),
+                      ] }),
+                    (if (or @config.showNetwork @config.showMatrices) null { type: typography, variant: body, content: @stepText, aria-live: "polite" }),
+                    (if (or (== @biasText "") @config.showNetwork @config.showMatrices) null { type: typography, variant: body, content: @biasText }),
                     { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
                         { type: badge, variant: "primary", label: @config.activeLegend },
                         { type: badge, variant: "success", label: @config.filledLegend }
@@ -321,6 +436,46 @@ orbital LearnMatrixOrbital {
         @tier "presentation"
       filledLegend : string = "green: output computed"
         @label "Output Legend"
+        @tier "presentation"
+      weightColors : [string] = []
+        @label "One colour per weight"
+        @description "A colour for each weight, row by row (rows × cols entries; a tone name such as series-1 or a colour token). When set, each weight's line in the neurons picture and its number in the W matrix share that colour, so you can see which line is which entry; the line being multiplied is drawn thick in its own colour. Empty: lines are coloured by sign."
+        @tier "presentation"
+      showNetwork : boolean = false
+        @label "Show as neurons"
+        @description "Draws the same W, x and b as a layer of neurons: each input a circle with its value, each neuron a circle with its bias and result, each weight a line whose thickness is its size and whose colour is its sign. Step lights the line being multiplied and fades the rest."
+        @tier "presentation"
+      showMatrices : boolean = false
+        @label "Show as matrices"
+        @description "Draws W, x, b and y as matrices in brackets, W × x + b = y. Step highlights the row of W being used, the weight and input being multiplied, and the bias when the row is finished."
+        @tier "presentation"
+      networkTitle : string = "As neurons"
+        @label "Neurons picture title"
+        @tier "presentation"
+      matricesTitle : string = "As matrices"
+        @label "Matrices picture title"
+        @tier "presentation"
+      editorTitle : string = "Change the numbers"
+        @label "Editor heading"
+        @description "Heading over the number steppers when a picture is shown and editing is on."
+        @tier "presentation"
+      inputsCaption : string = "inputs"
+        @label "Inputs caption"
+        @tier "presentation"
+      neuronsCaption : string = "neurons"
+        @label "Neurons caption"
+        @tier "presentation"
+      positiveColor : string = "series-6"
+        @label "Positive weight colour"
+        @tier "presentation"
+      negativeColor : string = "series-4"
+        @label "Negative weight colour"
+        @tier "presentation"
+      activeColor : string = "var(--color-primary)"
+        @label "Current step colour"
+        @tier "presentation"
+      doneColor : string = "var(--color-success)"
+        @label "Finished colour"
         @tier "presentation"
     }
   }

@@ -424,22 +424,22 @@ orbital CatalogVectorsOrbital {
       INIT -> resolving
       VECTORS_REFUSED -> idle
         (emit CATALOG_VECTORS_REFUSED { code: @payload.code, detail: @payload.detail })
-      VECTORS_ANSWERED -> idle when (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))
-        (emit CATALOG_VECTORS_REFUSED { code: "ORB_VECTOR_ROW_UNEMBEDDED", detail: (str/concat "no vector for the description of " (object/get (default (array/find @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null))) {}) "behavior" "")) })
-      VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (!= @entity.query "") (= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
+      VECTORS_ANSWERED -> idle when (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/some @entity.rows (fn r (= (object/get @byKey @r.behavior null) null))))
+        (emit CATALOG_VECTORS_REFUSED { code: "ORB_VECTOR_ROW_UNEMBEDDED", detail: (str/concat "no vector for the description of " (object/get (default (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/find @entity.rows (fn r (= (object/get @byKey @r.behavior null) null)))) {}) "behavior" "")) })
+      VECTORS_ANSWERED -> idle when (and (not (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/some @entity.rows (fn r (= (object/get @byKey @r.behavior null) null))))) (!= @entity.query "") (= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_VECTOR_QUERY_UNEMBEDDED", detail: "no vector for the search query" })
-      VECTORS_ANSWERED -> ranking when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (!= @entity.query "") (!= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
+      VECTORS_ANSWERED -> ranking when (and (not (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/some @entity.rows (fn r (= (object/get @byKey @r.behavior null) null))))) (!= @entity.query "") (!= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
         (set @entity.model @payload.model)
         (emit CV_RANK {
-          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: { description: (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" []) } })))
+          rows: (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: { description: (object/get (default (object/get @byKey @r.behavior null) {}) "vector" []) } }))))
           queryVector: (object/get (default (array/find @payload.vectors (fn v (= @v.key "#query"))) {}) "vector" [])
           take: @entity.take
           minScore: @entity.minScore
         })
-      VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (= @entity.query ""))
+      VECTORS_ANSWERED -> idle when (and (not (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/some @entity.rows (fn r (= (object/get @byKey @r.behavior null) null))))) (= @entity.query ""))
         (emit CATALOG_VECTORS_ROWS {
           model: @payload.model
-          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" [])]] (let ((hit (array/find @payload.vectors (fn v (= @v.key (str/concat @r.behavior "#capabilities")))))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) })))
+          rows: (let ((byKey (object/fromEntries (array/map @payload.vectors (fn v [@v.key @v]))))) (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (object/get @byKey @r.behavior null) {}) "vector" [])]] (let ((hit (object/get @byKey (str/concat @r.behavior "#capabilities") null))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) }))))
         })
     }
 

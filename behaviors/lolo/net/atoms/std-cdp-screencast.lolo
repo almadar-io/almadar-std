@@ -68,10 +68,14 @@ orbital CdpScreencastOrbital {
         @label "JPEG quality"
         @description "The JPEG quality of each frame, 0 to 100 (Page.captureScreenshot quality)."
         @tier "policy"
-      busyTasks : number = 0
+      busyTasks : number = 3
         @label "Tasks a busy page may run before its clock moves"
         @description "Filming frame by frame, the page's clock moves only while the page is idle, so a page that is always drawing holds it still. Above 0, the clock moves on after this many of the page's tasks (Emulation.setVirtualTimePolicy maxVirtualTimeTaskStarvationCount); 0 waits for the page to be idle."
         @tier "policy"
+      stepPrepare : string = "(()=>{if(window.__filmed)return true;window.__filmed=true;const r=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=f=>r(()=>f(performance.now()));const d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;height:1px;width:1px;background:#000;pointer-events:none';document.documentElement.append(d);let w=1;const k=()=>{w=3-w;d.style.width=w+'px';requestAnimationFrame(k)};k();return true})()"
+        @label "What a page runs before it is filmed frame by frame"
+        @description "Filming frame by frame, paint frames are stamped with real time while performance.now stands still, so every paint is given the page's own clock; and one pixel keeps the page drawing, because Page.captureScreenshot never answers for a resting page while its clock is held."
+        @tier "infra"
     }
     initial: idle
 
@@ -117,7 +121,7 @@ orbital CdpScreencastOrbital {
         (set @entity.height ?maxHeight)
         (set @entity.fps (default ?fps 0))
         (emit SCREENCAST_STARTED { })
-        (emit CDP_COMMAND { key: "cast-pause", method: "Emulation.setVirtualTimePolicy", sessionId: @entity.sessionId, paramsJson: (json/stringify { policy: "pause" }) })
+        (emit CDP_COMMAND { key: "cast-prepare", method: "Runtime.evaluate", sessionId: @entity.sessionId, paramsJson: (json/stringify { expression: @config.stepPrepare, returnByValue: true }) })
       SCREENCAST_START -> casting when (<= (default ?fps 0) 0)
         (set @entity.frames 0)
         (set @entity.fps 0)
@@ -129,8 +133,8 @@ orbital CdpScreencastOrbital {
         (emit SCREENCAST_FAILED { code: "idle", error: "no screencast is running" })
       SCREENCAST_ACK -> ready
       SCREENCAST_CDP_EVENT -> ready
-      SCREENCAST_CDP_REPLY -> ready when (or (= ?key "cast-shot") (= ?key "cast-pause") (= ?key "cast-advance"))
-      SCREENCAST_CDP_ERROR -> ready when (or (= ?key "cast-shot") (= ?key "cast-pause") (= ?key "cast-advance"))
+      SCREENCAST_CDP_REPLY -> ready when (or (= ?key "cast-shot") (= ?key "cast-prepare") (= ?key "cast-pause") (= ?key "cast-advance"))
+      SCREENCAST_CDP_ERROR -> ready when (or (= ?key "cast-shot") (= ?key "cast-prepare") (= ?key "cast-pause") (= ?key "cast-advance"))
       SCREENCAST_CDP_FAILED -> idle
         (emit SCREENCAST_FAILED { code: ?kind, error: ?error })
     }
@@ -149,6 +153,8 @@ orbital CdpScreencastOrbital {
         (emit SCREENCAST_FAILED { code: "bad-frame", error: "Page.captureScreenshot answered no JPEG data" })
       SCREENCAST_ACK -> casting when (= @entity.fps 0)
         (emit CDP_COMMAND { key: "cast-shot", method: "Page.captureScreenshot", sessionId: @entity.sessionId, paramsJson: (json/stringify { format: "jpeg", quality: @config.quality, optimizeForSpeed: true, clip: { x: 0, y: 0, width: @entity.width, height: @entity.height, scale: 1 } }) })
+      SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-prepare"))
+        (emit CDP_COMMAND { key: "cast-pause", method: "Emulation.setVirtualTimePolicy", sessionId: @entity.sessionId, paramsJson: (json/stringify { policy: "pause" }) })
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-pause"))
         (emit CDP_COMMAND { key: "cast-advance", method: "Emulation.setVirtualTimePolicy", sessionId: @entity.sessionId, paramsJson: (if (> @config.busyTasks 0) (json/stringify { policy: "advance", budget: (/ 1000 @entity.fps), maxVirtualTimeTaskStarvationCount: @config.busyTasks }) (json/stringify { policy: "advance", budget: (/ 1000 @entity.fps) })) })
       SCREENCAST_CDP_REPLY -> casting when (and (> @entity.fps 0) (= ?key "cast-advance"))

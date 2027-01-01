@@ -95,7 +95,7 @@ orbital OrbLanguageOrbital {
       }
         @description "Internal: parse the call's words."
         @tier "internal"
-      LANG_SCAN { cwd : string! }
+      LANG_SCAN { cwd : string!  orb : string }
         @description "Internal: start the scan."
         @tier "internal"
     }
@@ -137,7 +137,7 @@ orbital OrbLanguageOrbital {
 
     state idle {
       INIT -> idle
-      LANG_SCAN -> versioning
+      LANG_SCAN -> versioning when (= (default @payload.orb "") "")
         (set @entity.cwd @payload.cwd)
         (set @entity.pkgs @config.packages)
         (set @entity.roots (let ((parts (array/filter (str/split @payload.cwd "/") (fn s (!= @s ""))))) (array/append (array/map (array/range 0 (+ (array/len @parts) (if (str/startsWith @payload.cwd "/") 1 0))) (fn i (str/concat (str/join (array/concat [""] (array/take @parts (- (array/len @parts) @i))) "/") "/node_modules"))) "~/.orb/node_modules")))
@@ -149,6 +149,19 @@ orbital OrbLanguageOrbital {
         (set @entity.packLines [])
         (set @entity.packProblem "")
         (os/getenv "PATH" { key: "path" emit: { success: LANG_PATH_READ, failure: LANG_START_FAILED } })
+      LANG_SCAN -> versioning when (!= (default @payload.orb "") "")
+        (set @entity.cwd @payload.cwd)
+        (set @entity.pkgs @config.packages)
+        (set @entity.roots (let ((parts (array/filter (str/split @payload.cwd "/") (fn s (!= @s ""))))) (array/append (array/map (array/range 0 (+ (array/len @parts) (if (str/startsWith @payload.cwd "/") 1 0))) (fn i (str/concat (str/join (array/concat [""] (array/take @parts (- (array/len @parts) @i))) "/") "/node_modules"))) "~/.orb/node_modules")))
+        (set @entity.cursor 0)
+        (set @entity.lines [])
+        (set @entity.coreRoot "")
+        (set @entity.stdRoot "")
+        (set @entity.coreLang "")
+        (set @entity.packLines [])
+        (set @entity.packProblem "")
+        (set @entity.reply @payload.orb)
+        (emit LANG_GIVEN { })
     }
 
     state versioning {
@@ -169,6 +182,11 @@ orbital OrbLanguageOrbital {
         (set @entity.reads (str/replace-pattern (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language " "") "\\)$" ""))
         (emit LANG_NEXT { tag: "0" })
       LANG_WAITED -> idle when (!= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
+        (emit SCAN_ANSWERED { status: 500, body: "", stderr: "orb language: the host binary did not answer --version as `orb X.Y.Z (language R)`" })
+      LANG_GIVEN -> probing when (= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
+        (set @entity.reads (str/replace-pattern (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language " "") "\\)$" ""))
+        (emit LANG_NEXT { tag: "0" })
+      LANG_GIVEN -> idle when (!= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
         (emit SCAN_ANSWERED { status: 500, body: "", stderr: "orb language: the host binary did not answer --version as `orb X.Y.Z (language R)`" })
     }
 
@@ -294,6 +312,9 @@ orbital OrbLanguageOrbital {
     }
 
     emits {
+      LANG_GIVEN { }
+        @description "Internal: the caller handed this orb's version line in."
+        @tier "internal"
       SCAN_ANSWERED -> external {
         status : number!
         body : string!
@@ -417,7 +438,7 @@ orbital OrbLanguageOrbital {
     }
 
     listens {
-      LANG_SCAN { cwd : string! }
+      LANG_SCAN { cwd : string!  orb : string }
         @description "Start the scan for this working directory."
       OrbLanguage.LANG_SCAN -> LANG_SCAN
       LANG_SAT { requestId : string!  value : boolean! }

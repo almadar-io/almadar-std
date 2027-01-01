@@ -1,63 +1,751 @@
 {
- "atom": "../ui/learning/atoms/std-learn-matrix.lolo",
- "trait": "LearnMatrixSim",
- "cases": [
-  {
-   "id": "one STEP on a 2x2 multiplies row 0 col 0 only: 0.5 x 2 = 1, no output yet",
-   "config": { "rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1] },
-   "entity": { "id": "s" },
-   "steps": [
-    { "from": "idle", "event": "INIT", "payload": {} },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": true, "entity": { "done": 1 } } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "partial": 1, "y": [] }, "emits": [ { "event": "MATRIX_UPDATED", "payload": { "y": [], "row": 0, "col": 0 } } ] } }
-   ]
-  },
-  {
-   "id": "four steps give y = [0.5*2 + 1*1 + 0.5, -1*2 + 2*1 - 1] = [2.5, -1]; a fifth is refused; RESET clears",
-   "config": { "rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1] },
-   "entity": { "id": "s" },
-   "steps": [
-    { "from": "idle", "event": "INIT", "payload": {} },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": true } },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": true } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "partial": 2, "y": [2.5] }, "emits": [ { "event": "MATRIX_UPDATED", "payload": { "y": [2.5], "row": 0, "col": 1 } } ] } },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": true } },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": true } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "y": [2.5, -1] }, "emits": [ { "event": "MATRIX_UPDATED", "payload": { "y": [2.5, -1], "row": 1, "col": 1 } } ] } },
-    { "from": "idle", "event": "MATRIX_STEP", "payload": {}, "expect": { "fired": false } },
-    { "from": "idle", "event": "MATRIX_RESET", "payload": {}, "expect": { "fired": true, "entity": { "done": 0 } } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "y": [], "partial": 0 }, "emits": [ { "event": "MATRIX_UPDATED", "payload": { "y": [], "row": -1, "col": -1 } } ] } }
-   ]
-  },
-  {
-   "id": "MATRIX_ALL equals stepping through, then a nudge recomputes y",
-   "config": { "rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1] },
-   "entity": { "id": "s" },
-   "steps": [
-    { "from": "idle", "event": "INIT", "payload": {} },
-    { "from": "idle", "event": "MATRIX_ALL", "payload": {}, "expect": { "fired": true, "entity": { "done": 4 } } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "y": [2.5, -1] } } },
-    { "from": "idle", "event": "MATRIX_W", "payload": { "row": 1, "col": 0, "value": 1 }, "expect": { "fired": true, "entity": { "weights": [0.5, 1, 1, 2] } } },
-    { "from": "idle", "event": "MATRIX_X", "payload": { "col": 1, "value": 3 }, "expect": { "fired": true, "entity": { "input": [2, 3] } } },
-    { "from": "idle", "event": "MATRIX_B", "payload": { "row": 0, "value": 0 }, "expect": { "fired": true, "entity": { "bias": [0, -1] } } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "y": [4, 7] } } },
-    { "from": "idle", "event": "MATRIX_SET", "payload": { "w": [1, 0, 0, 1], "x": [3, 4], "b": [1, 1] }, "expect": { "fired": true } },
-    { "from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": { "fired": true, "entity": { "y": [4, 5] } } },
-    { "from": "idle", "event": "MATRIX_SET", "payload": { "w": [1], "x": [3, 4], "b": [1, 1] }, "expect": { "fired": false } }
-   ]
-  },
-  {
-   "id": "control: editable false ignores a nudge",
-   "config": { "rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1], "editable": false },
-   "entity": { "id": "s" },
-   "steps": [
-    { "from": "idle", "event": "INIT", "payload": {} },
-    { "from": "idle", "event": "MATRIX_W", "payload": { "row": 0, "col": 0, "value": 9 }, "expect": { "fired": false } },
-    { "from": "idle", "event": "MATRIX_X", "payload": { "col": 0, "value": 9 }, "expect": { "fired": false } },
-    { "from": "idle", "event": "MATRIX_B", "payload": { "row": 0, "value": 9 }, "expect": { "fired": false } }
-   ]
-  },
-  {"id": "contextSource set: the paint describes the matrix in words", "config": {"rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1], "contextSource": "lesson"}, "entity": {"id": "s"}, "steps": [{"from": "idle", "event": "INIT", "payload": {}}, {"from": "idle", "event": "MATRIX_STEP", "payload": {}}, {"from": "idle", "event": "MATRIX_STEP", "payload": {}}, {"from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": {"fired": true, "emits": [{"event": "MATRIX_UPDATED", "payload": {"y": [2.5], "row": 0, "col": 1}}, {"event": "ASSISTANT_CONTEXT_PART", "payload": {"source": "lesson", "text": "Matrix times vector — W: row 1: col 1 = 0.5, col 2 = 1; row 2: col 1 = -1, col 2 = 2. x: col 1 = 2, col 2 = 1. b: row 1 = 0.5, row 2 = -1. y so far: row 1 = 2.5, row 2 = ?. 2 / 4 multiplies done. row 1, col 2: 1 × 1 = 1, running total 2. row 1 is complete, add b: 2 + (0.5) = 2.5"}}]}}]},
-  {"id": "control: empty contextSource sends no context", "config": {"rows": 2, "cols": 2, "weights": [0.5, 1, -1, 2], "input": [2, 1], "bias": [0.5, -1], "contextSource": ""}, "entity": {"id": "s"}, "steps": [{"from": "idle", "event": "INIT", "payload": {}}, {"from": "idle", "event": "MATRIX_STEP", "payload": {}}, {"from": "idle", "event": "MATRIX_STEP", "payload": {}}, {"from": "idle", "event": "MATRIX_PAINT", "payload": {}, "expect": {"fired": true, "emits": [{"event": "MATRIX_UPDATED", "payload": {"y": [2.5], "row": 0, "col": 1}}]}}]}
- ]
+  "atom": "../ui/learning/atoms/std-learn-matrix.lolo",
+  "trait": "LearnMatrixSim",
+  "cases": [
+    {
+      "id": "one STEP on a 2x2 multiplies row 0 col 0 only: 0.5 x 2 = 1, no output yet",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ]
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": 1
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "partial": 1,
+              "y": []
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [],
+                  "row": 0,
+                  "col": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "four steps give y = [0.5*2 + 1*1 + 0.5, -1*2 + 2*1 - 1] = [2.5, -1]; a fifth is refused; RESET clears",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ]
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "partial": 2,
+              "y": [
+                2.5
+              ]
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [
+                    2.5
+                  ],
+                  "row": 0,
+                  "col": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "y": [
+                2.5,
+                -1
+              ]
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [
+                    2.5,
+                    -1
+                  ],
+                  "row": 1,
+                  "col": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_RESET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": 0
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "y": [],
+              "partial": 0
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [],
+                  "row": -1,
+                  "col": -1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "MATRIX_ALL equals stepping through, then a nudge recomputes y",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ]
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_ALL",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": 4
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "y": [
+                2.5,
+                -1
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_W",
+          "payload": {
+            "row": 1,
+            "col": 0,
+            "value": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "weights": [
+                0.5,
+                1,
+                1,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_X",
+          "payload": {
+            "col": 1,
+            "value": 3
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "input": [
+                2,
+                3
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_B",
+          "payload": {
+            "row": 0,
+            "value": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "bias": [
+                0,
+                -1
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "y": [
+                4,
+                7
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_SET",
+          "payload": {
+            "w": [
+              1,
+              0,
+              0,
+              1
+            ],
+            "x": [
+              3,
+              4
+            ],
+            "b": [
+              1,
+              1
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "y": [
+                4,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_SET",
+          "payload": {
+            "w": [
+              1
+            ],
+            "x": [
+              3,
+              4
+            ],
+            "b": [
+              1,
+              1
+            ]
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: editable false ignores a nudge",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ],
+        "editable": false
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_W",
+          "payload": {
+            "row": 0,
+            "col": 0,
+            "value": 9
+          },
+          "expect": {
+            "fired": false
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_X",
+          "payload": {
+            "col": 0,
+            "value": 9
+          },
+          "expect": {
+            "fired": false
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_B",
+          "payload": {
+            "row": 0,
+            "value": 9
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "contextSource set: the paint describes the matrix in words",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ],
+        "contextSource": "lesson"
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [
+                    2.5
+                  ],
+                  "row": 0,
+                  "col": 1
+                }
+              },
+              {
+                "event": "ASSISTANT_CONTEXT_PART",
+                "payload": {
+                  "source": "lesson",
+                  "text": "Matrix times vector — W: row 1: col 1 = 0.5, col 2 = 1; row 2: col 1 = -1, col 2 = 2. x: col 1 = 2, col 2 = 1. b: row 1 = 0.5, row 2 = -1. y so far: row 1 = 2.5, row 2 = ?. 2 / 4 multiplies done. row 1, col 2: 1 × 1 = 1, running total 2. row 1 is complete, add b: 2 + (0.5) = 2.5"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: empty contextSource sends no context",
+      "config": {
+        "rows": 2,
+        "cols": 2,
+        "weights": [
+          0.5,
+          1,
+          -1,
+          2
+        ],
+        "input": [
+          2,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ],
+        "contextSource": ""
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [
+                    2.5
+                  ],
+                  "row": 0,
+                  "col": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with the neuron and bracket pictures on, one STEP still multiplies row 0 col 0 only",
+      "config": {
+        "rows": 2,
+        "cols": 3,
+        "weights": [
+          1,
+          0.5,
+          -0.5,
+          -0.5,
+          1,
+          0
+        ],
+        "input": [
+          2,
+          3,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ],
+        "showNetwork": true,
+        "showMatrices": true
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": 1
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "partial": 2,
+              "y": []
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [],
+                  "row": 0,
+                  "col": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with one colour per weight, one STEP still multiplies row 0 col 0 only",
+      "config": {
+        "rows": 2,
+        "cols": 3,
+        "weights": [
+          0.8,
+          0.3,
+          -0.6,
+          -0.4,
+          1.2,
+          0.5
+        ],
+        "input": [
+          2,
+          3,
+          1
+        ],
+        "bias": [
+          0.5,
+          -1
+        ],
+        "showNetwork": true,
+        "showMatrices": true,
+        "weightColors": [
+          "series-1",
+          "series-2",
+          "series-3",
+          "series-4",
+          "series-5",
+          "series-6"
+        ]
+      },
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {}
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_STEP",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "done": 1
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "MATRIX_PAINT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "partial": 1.6,
+              "y": []
+            },
+            "emits": [
+              {
+                "event": "MATRIX_UPDATED",
+                "payload": {
+                  "y": [],
+                  "row": 0,
+                  "col": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
 }

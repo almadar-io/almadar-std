@@ -314,7 +314,7 @@
    ]
   },
   {
-   "id": "stepped-start-pauses-virtual-time-once",
+   "id": "stepped-start-readies-the-page-first",
    "steps": [
     {
      "event": "SCREENCAST_START",
@@ -347,12 +347,51 @@
        {
         "event": "CDP_COMMAND",
         "payload": {
+         "key": "cast-prepare",
+         "method": "Runtime.evaluate",
+         "sessionId": "S1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-page-made-ready-pauses-virtual-time",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-prepare",
+      "method": "Runtime.evaluate",
+      "frame": "{\"id\":3,\"result\":{\"result\":{\"type\":\"boolean\",\"value\":true}}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
          "key": "cast-pause",
          "method": "Emulation.setVirtualTimePolicy",
          "sessionId": "S1",
          "paramsJson": "{\"policy\":\"pause\"}"
         }
        }
+      ],
+      "neverEmits": [
+       "SCREENCAST_STEP_FRAME"
       ]
      }
     }
@@ -426,7 +465,7 @@
          "key": "cast-advance",
          "method": "Emulation.setVirtualTimePolicy",
          "sessionId": "S1",
-         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668}"
+         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668,\"maxVirtualTimeTaskStarvationCount\":3}"
         }
        }
       ],
@@ -726,7 +765,7 @@
          "key": "cast-advance",
          "method": "Emulation.setVirtualTimePolicy",
          "sessionId": "S1",
-         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668}"
+         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668,\"maxVirtualTimeTaskStarvationCount\":3}"
         }
        }
       ]

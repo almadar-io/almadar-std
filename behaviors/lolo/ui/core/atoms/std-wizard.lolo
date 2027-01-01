@@ -10,6 +10,7 @@ type WizardOption = { value : string!, label : string!, description : string }
 type WizardStep = { id : string!, title : string!, description : string, kind : "info" | "choice" | "multi" | "text" | "slot" | "form"!, options : [WizardOption], placeholder : string, optional : boolean, icon : string, fields : [string] }
 type WizardAnswers = Map string string
 type WizardOverride = { stepId : string!, options : [WizardOption]! }
+type WizardContextItem = { kind : string!, id : string!, label : string!, ref : string }
 
 orbital WizardOrbital {
   entity WizardView [runtime] {
@@ -287,6 +288,10 @@ orbital WizardOrbital {
             (orderWords (str/concat "Steps in order: " (str/join @shownTitles ", ") "."))
           )
           (emit ASSISTANT_CONTEXT_PART { source: @config.contextSource, text: (str/concat @config.title ". Step " (+ @entity.stepIndex 1) " of " (array/len @config.steps) ": " (default (array/nth @shownTitles @entity.stepIndex) "") "." (if (== @shownText "") "" (str/concat " " @shownText)) "\n" @orderWords) }))
+
+      WIZARD_ASK_SELECTION -> stepping when (and @config.askSelection (!= (str/trim ?selectedText) ""))
+        (emit ASSISTANT_CONTEXT { items: [{ kind: "step", id: @entity.stepId, label: (if (> (array/len @config.stepLabels) @entity.stepIndex) (default (array/nth @config.stepLabels @entity.stepIndex) "") (object/get (default (array/nth @config.steps @entity.stepIndex) @config.emptyStep) title "")), ref: "" }], prompt: ?selectedText })
+        (emit ASSISTANT_OPEN {})
     }
 
     state finished {
@@ -366,6 +371,15 @@ orbital WizardOrbital {
       }
         @description "What this instrument currently shows, in words, under the source name in contextSource; an in-app assistant keeps the latest text of each source."
         @tier "domain"
+      ASSISTANT_CONTEXT -> external {
+        items : [WizardContextItem]!
+        prompt : string
+      }
+        @description "The reader asked about text they selected in the step: the step goes to an in-app assistant as context and the selection is put in its chat box."
+        @tier "domain"
+      ASSISTANT_OPEN -> external { }
+        @description "Opens the in-app assistant's panel after a selection was handed to it."
+        @tier "internal"
       WIZARD_STEP -> external { stepId : string!, answers : Map string string! }
         @description "A step is shown; answer a slot step with WIZARD_SLOT_ANSWER, or supply options with WIZARD_OPTIONS."
         @tier "domain"
@@ -408,6 +422,8 @@ orbital WizardOrbital {
         @description "The primary button of a slot step."
       WIZARD_BACK_PRESS
         @description "Return to the previous step."
+      WIZARD_ASK_SELECTION { selectedText : string! }
+        @description "The reader picked Ask on text they selected in the step description."
       WIZARD_CANCEL { reason : string? }
         @description "Cancel the wizard."
       WIZARD_SLOT_ANSWER -> input {
@@ -653,7 +669,7 @@ orbital WizardOrbital {
                 (if (= (default (object/get @s icon) "") "") null { type: icon, name: (default (object/get @s icon) "circle"), size: xl }),
                 { type: stack, direction: vertical, gap: xs, children: [
                   { type: typography, variant: h2, content: (if (> (array/len @config.stepLabels) @i) (array/nth @config.stepLabels @i) (object/get @s title)) },
-                  { type: typography, variant: body, color: muted, content: (if (> (array/len @config.stepDescriptions) @i) (array/nth @config.stepDescriptions @i) (default (object/get @s description) "")) },
+                  (if @config.askSelection { type: markdown-content, content: (if (> (array/len @config.stepDescriptions) @i) (array/nth @config.stepDescriptions @i) (default (object/get @s description) "")), askEvent: WIZARD_ASK_SELECTION, askLabel: @config.askLabel } { type: typography, variant: body, color: muted, content: (if (> (array/len @config.stepDescriptions) @i) (array/nth @config.stepDescriptions @i) (default (object/get @s description) "")) }),
                   { type: typography, variant: caption, color: muted, className: (if (object/get @s optional false) "" hidden), content: @config.optionalLabel }
                 ] }
               ]
@@ -712,6 +728,14 @@ orbital WizardOrbital {
         @label "Context source"
         @description "When non-empty, the trait describes its current state in words as ASSISTANT_CONTEXT_PART { source: contextSource, text } after every change, for an in-app assistant to read; empty sends nothing."
         @tier "domain"
+      askSelection : boolean = false
+        @label "Ask on selected text"
+        @description "On: selecting text in a step's description offers Ask, which hands the step to an in-app assistant as ASSISTANT_CONTEXT with the selection in its chat box, then ASSISTANT_OPEN. Turn it on only where an assistant listens."
+        @tier "domain"
+      askLabel : string = "Ask the assistant"
+        @label "Ask label"
+        @description "The label of the Ask button shown over selected text."
+        @tier "presentation"
     }
   }
 

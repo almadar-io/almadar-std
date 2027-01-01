@@ -288,7 +288,7 @@ orbital OrbLintEngineOrbital {
         (set @entity.done [])
         (set @entity.orbitals [])
         (set @entity.child 0)
-        (emit LINT_REQUEST { file: @payload.file })
+        (emit LINT_REQUEST { file: @payload.file, orb: (default @payload.orb "") })
         (emit LINT_CALL_SITES_REQUEST { file: @payload.file, stamp: true, references: true })
     }
 
@@ -311,7 +311,7 @@ orbital OrbLintEngineOrbital {
     }
 
     emits {
-      LINT_REQUEST -> external { file : string! }
+      LINT_REQUEST -> external { file : string!  orb : string }
         @description "Ask the lint input to read and lower this file once for every rule."
         @tier "internal"
       LINT_CALL_SITES_REQUEST -> external { file : string!  stamp : boolean!  references : boolean! }
@@ -341,7 +341,7 @@ orbital OrbLintEngineOrbital {
     }
 
     listens {
-      LINT_RUN { file : string! }
+      LINT_RUN { file : string!  orb : string }
         @description "Run every lint rule over this file; the cli hook and std-orb-validate emit it."
       LINT_INPUT_UNREAD { file : string!  error : string! }
         @description "The lint input could not read or lower the file."

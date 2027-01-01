@@ -1,0 +1,140 @@
+{
+  "atom": "../ui/core/atoms/std-site-header.lolo",
+  "trait": "SiteHeaderRender",
+  "spec": "",
+  "note": "the site header: nav links and header buttons.",
+  "cases": [
+    {
+      "id": "a header button announces its key",
+      "config": {
+        "brandName": "Course",
+        "links": [
+          {
+            "label": "Home",
+            "href": "/"
+          }
+        ],
+        "buttons": [
+          {
+            "key": "tutor",
+            "label": "Ask the tutor",
+            "icon": "sparkles"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HEADER_BUTTON_PRESS",
+          "payload": {
+            "key": "tutor"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "HEADER_BUTTON",
+                "payload": {
+                  "key": "tutor"
+                }
+              }
+            ],
+            "neverEmits": [
+              "NAV_CLICKED"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "menuOpen": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "header button control: a key no button declares announces nothing",
+      "config": {
+        "brandName": "Course",
+        "links": [
+          {
+            "label": "Home",
+            "href": "/"
+          }
+        ],
+        "buttons": [
+          {
+            "key": "tutor",
+            "label": "Ask the tutor",
+            "icon": "sparkles"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HEADER_BUTTON_PRESS",
+          "payload": {
+            "key": "other"
+          },
+          "expect": {
+            "fired": false,
+            "neverEmits": [
+              "HEADER_BUTTON"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "menuOpen": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "nav control: a link click still announces NAV_CLICKED and no header button",
+      "config": {
+        "brandName": "Course",
+        "links": [
+          {
+            "label": "Home",
+            "href": "/"
+          }
+        ],
+        "buttons": [
+          {
+            "key": "tutor",
+            "label": "Ask the tutor",
+            "icon": "sparkles"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "NAV_LINK",
+          "payload": {
+            "href": "/",
+            "label": "Home"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "NAV_CLICKED",
+                "payload": {
+                  "href": "/",
+                  "label": "Home"
+                }
+              }
+            ],
+            "neverEmits": [
+              "HEADER_BUTTON"
+            ]
+          },
+          "entity": {
+            "id": "h",
+            "menuOpen": false
+          }
+        }
+      ]
+    }
+  ]
+}
