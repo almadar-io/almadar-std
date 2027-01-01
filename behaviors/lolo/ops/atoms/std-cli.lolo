@@ -6,6 +6,7 @@ uses Spec from "almadar-std/cli"
 type AnchoredEnv = { anchor : { env : string! }! }
 type AnchoredPath = { anchor : string!, path : string! }
 type CliCommand = string | AnchoredEnv | AnchoredPath
+type CliDir = { anchor : { env : string! }!, path : string! }
 orbital CliOrbital {
   entity CliCall [runtime] {
     id : string!
@@ -96,16 +97,22 @@ orbital CliOrbital {
         (let ((entry (object/fromEntries [[(if (>= @entity.envCursor 0) (array/nth @config.passEnv @entity.envCursor) null), @payload.value.value]]))) (set @entity.passed (if (= @entry null) @entity.passed (object/merge @entity.passed @entry))))
         (set @entity.envCursor (+ @entity.envCursor 1))
         (emit CLI_ENV_NEXT { })
-      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.stdio "pipe") (not @entity.hasStdin))
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.cwdBelow.path "") (= @config.stdio "pipe") (not @entity.hasStdin))
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: null env: (object/merge @entity.passed @entity.baseEnv) stdin: "null" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
-      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.stdio "pipe") @entity.hasStdin)
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (!= @config.cwdBelow.path "") (= @config.stdio "pipe") (not @entity.hasStdin))
+        (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwdBelow env: (object/merge @entity.passed @entity.baseEnv) stdin: "null" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.cwdBelow.path "") (= @config.stdio "pipe") @entity.hasStdin)
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: null env: (object/merge @entity.passed @entity.baseEnv) stdin: "pipe" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (!= @config.cwdBelow.path "") (= @config.stdio "pipe") @entity.hasStdin)
+        (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwdBelow env: (object/merge @entity.passed @entity.baseEnv) stdin: "pipe" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
       CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (!= @config.cwd "") (= @config.stdio "pipe") (not @entity.hasStdin))
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwd env: (object/merge @entity.passed @entity.baseEnv) stdin: "null" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
       CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (!= @config.cwd "") (= @config.stdio "pipe") @entity.hasStdin)
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwd env: (object/merge @entity.passed @entity.baseEnv) stdin: "pipe" stdout: "pipe" stderr: "pipe" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
-      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.stdio "inherit"))
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (= @config.cwdBelow.path "") (= @config.stdio "inherit"))
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: null env: (object/merge @entity.passed @entity.baseEnv) stdin: "inherit" stdout: "inherit" stderr: "inherit" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
+      CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (= @config.cwd "") (!= @config.cwdBelow.path "") (= @config.stdio "inherit"))
+        (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwdBelow env: (object/merge @entity.passed @entity.baseEnv) stdin: "inherit" stdout: "inherit" stderr: "inherit" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
       CLI_ENV_NEXT -> running when (and (>= @entity.cmdCursor 0) (!= (array/nth @config.commands @entity.cmdCursor) null) (>= @entity.envCursor (array/len @config.passEnv)) (!= @config.cwd "") (= @config.stdio "inherit"))
         (os/spawn (array/nth @config.commands @entity.cmdCursor) @entity.argv { cwd: @config.cwd env: (object/merge @entity.passed @entity.baseEnv) stdin: "inherit" stdout: "inherit" stderr: "inherit" detached: false priority: @config.priority } { key: (str/concat "spawn-" @entity.gen) emit: { success: CLI_SPAWNED failure: CLI_SPAWN_FAILED } })
       CLI_ENV_NEXT -> idle when (and (>= @entity.envCursor (array/len @config.passEnv)) (== (if (>= @entity.cmdCursor 0) (array/nth @config.commands @entity.cmdCursor) null) null))
@@ -519,6 +526,11 @@ orbital CliOrbital {
         @label "Commands"
         @description "The executables to try, in order, each matched exactly against the exec grant of the program that composes this atom, e.g. [\"gh\"], [\"gcloud\"] or [{ anchor: { env: \"ORB_BUN_PATH\" } }, { anchor: \"exe-dir\", path: \"bun\" }, \"bun\"]. A candidate that is absent (not found, or an unset env anchor) is skipped for the next; any other start failure, or the end of the list, fails the run with cli_spawn_failed. The default, echo, is what the atom grants on its own."
         @synonyms "program, executable, binary, command candidates"
+        @tier "domain"
+      cwdBelow : CliDir = { anchor: { env: "HOME" }, path: "" }
+        @label "Working directory below a variable"
+        @description "A folder below an environment variable the child runs in, covered by the composing program's fs read grant, e.g. { anchor: { env: \"HOME\" } path: \"work\" }; an empty path leaves the cwd knob in charge."
+        @synonyms "home directory, relative directory"
         @tier "domain"
       cwd : string = ""
         @label "Working directory"
