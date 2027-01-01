@@ -195,6 +195,7 @@ orbital RasmStageFilmOrbital {
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit STAGE_PAINT { n: @entity.paints })
+      STAGE_TICK -> playing when (> @config.holdAt 0)
       STAGE_TICK -> playing when (and (or (= @entity.stays true) (and (= @config.repeats true) (>= (+ @entity.reel 1) (array/len (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))))))) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce (array/drop (array/take (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) (+ @entity.reel 1)) @entity.reel) 0 (fn (a r) @r.ms))))
         (set @entity.bones [])
         (set @entity.reel (if (= @entity.stays true) @entity.reel 0))
@@ -230,6 +231,9 @@ orbital RasmStageFilmOrbital {
         (emit STAGE_SEEK_REFUSED { id: @config.id, scene: ?scene })
       STAGE_CAST -> playing
         (set @entity.casting ?roles)
+        (when (> @config.holdAt 0) (do
+          (set @entity.paints (+ @entity.paints 1))
+          (emit STAGE_PAINT { n: @entity.paints })))
       STAGE_BONES -> playing
         (set @entity.bones ?bones)
         (let ((reels : [StageReel] (array/take (array/drop (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
@@ -239,7 +243,7 @@ orbital RasmStageFilmOrbital {
               (do
                 (when (!= @bad null) (emit STAGE_BONES_REFUSED { of: @bad.of, thing: @bad.thing }))
                 ;; A film that is over gets no more beats that paint, so these bones paint here.
-                (when @over (do
+                (when (or @over (> @config.holdAt 0)) (do
                   (set @entity.paints (+ @entity.paints 1))
                   (emit STAGE_PAINT { n: @entity.paints })))))))
       STAGE_DRIVEN -> playing
@@ -250,6 +254,9 @@ orbital RasmStageFilmOrbital {
                 (do
                   (set @entity.laidFor -1)
                   (set @entity.driven (array/concat (array/filter @entity.driven (fn d (not (array/some ?driven (fn n (= @n.part @d.part)))))) ?driven))
+                  (when (> @config.holdAt 0) (do
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit STAGE_PAINT { n: @entity.paints })))
                   (when (and (and (!= @entity.stood @entity.reel) (or (= (array/len ?driven) 0) (array/some ?driven (fn d (array/some @parts (fn p (and (= @p.id @d.part) (!= @p.solid null)))))))) (= (default (object/get (default (array/nth (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)) (do
                     (set @entity.stood @entity.reel)
                     (set @entity.startMs (time/epoch-ms @now))
@@ -261,6 +268,9 @@ orbital RasmStageFilmOrbital {
         (set @entity.startMs (time/epoch-ms @now))
         (emit STAGE_LOADED { id: @config.id, scene: (default (object/get (default (array/nth (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "id") ""), failed: 1 })
         (emit STAGE_CLOCK { reel: @entity.reel, startMs: @entity.startMs })
+        (when (> @config.holdAt 0) (do
+          (set @entity.paints (+ @entity.paints 1))
+          (emit STAGE_PAINT { n: @entity.paints })))
       STAGE_ALONE -> playing when (not (and (!= @entity.stood @entity.reel) (= (default (object/get (default (array/nth (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) {}) "waits") false) true)))
       STAGE_MATTER -> playing
         (let ((reels : [StageReel] (array/take (array/drop (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1)))
@@ -288,7 +298,7 @@ orbital RasmStageFilmOrbital {
         (let ((k (math/min (/ @entity.w @config.width) (/ @entity.h @config.height)))
               (left (/ (- @entity.w (* @config.width @k)) 2))
               (top (/ (- @entity.h (* @config.height @k)) 2))
-              (film (- (time/epoch-ms @now) @entity.startMs))
+              (film (if (> @config.holdAt 0) (* 1000 @config.holdAt) (- (time/epoch-ms @now) @entity.startMs)))
               (reels : [StageReel] (array/take (array/drop (array/filter (if (= (array/len @entity.taken) 0) @config.reels @entity.taken) (fn o (or (= @config.only "") (= @o.id @config.only)))) @entity.reel) 1))
               (holds : [StageSpan] (array/flatten (array/map @reels (fn r (default @r.holds [])))))
               (stood (array/reduce @holds 0 (fn (sum q) (+ @sum (math/max 0 (- (math/min @film @q.to) @q.from))))))
@@ -351,8 +361,8 @@ orbital RasmStageFilmOrbital {
                             (let ((bare : StageLook { shapes: {} }))
                             (let ((k { at: @k0.at, ms: @k0.ms, shapes: (object/merge (object/mapValues (object/get (default (object/get @config.looks (default @k0.look "") null) @bare) "shapes") (fn v (* @v (default @k0.share 1)))) (default @k0.shapes {})) }) (a { shapes: (object/merge (object/mapValues (object/get (default (object/get @config.looks (default @a0.look "") null) @bare) "shapes") (fn v (* @v (default @a0.share 1)))) (default @a0.shapes {})) }))
                             (let ((u (if (<= @k.ms 0) 1 (math/min 1 (default (/ (- @moment @k.at) @k.ms) 1)))) (e (* (* @u @u) (- 3 (* 2 @u))))) (array/map (array/unique (array/concat (object/keys @a.shapes) (object/keys @k.shapes))) (fn n (let ((from (default (object/get @a.shapes @n) 0))) (as { name: @n, by: (+ @from (* (- (default (object/get @k.shapes @n) 0) @from) @e)) } StageShift)))))))))))))))
-                        (playing (if @held { anchor: (- (+ @entity.startMs @film) (/ (+ (* (- @t @act.at) @act.speed) (* 1000 @act.skip)) 0.001)), loop: @act.loop, speed: 0.001, fadeMs: @act.fadeMs } (object/merge { anchor: (- (+ (+ @entity.startMs @stood) @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
-                          (if (= @was null) {} { from: { animation: @was.clip, anchor: (- (+ (+ @entity.startMs @stood) @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } }))))
+                        (playing (if (or @held (> @config.holdAt 0)) { anchor: (- (if (> @config.holdAt 0) (time/epoch-ms @now) (+ @entity.startMs @film)) (/ (+ (* (- @t @act.at) @act.speed) (* 1000 @act.skip)) 0.001)), loop: @act.loop, speed: 0.001, fadeMs: @act.fadeMs } (object/merge { anchor: (- (+ (+ @entity.startMs @stood) @act.at) (default (/ (* 1000 @act.skip) @act.speed) 0)), loop: @act.loop, speed: @act.speed, fadeMs: @act.fadeMs }
+                          (if (or (= @was null) (> @config.holdAt 0)) {} { from: { animation: @was.clip, anchor: (- (+ (+ @entity.startMs @stood) @was.at) (default (/ (* 1000 @was.skip) @was.speed) 0)), loop: @was.loop, speed: @was.speed } }))))
                         (rest : Map string number {})
                         (role : StageRole? (if (= @c.role null) null (default (object/get @entity.casting (default @c.role "") null) (object/get @config.roles (default @c.role "") null))))
                         (tint : string (default @c.tint (if (= @role null) "" (default @role.tint ""))))
@@ -425,14 +435,14 @@ fn shade(px: Pixel) -> vec4<f32> {
             texts: (let ((out : [RasmText] (array/concat (array/concat (if (= @config.leaves false) [] [{ id: (str/concat @config.id ":home"), text: @config.homeLabel, x: (+ @left (* @k 40)), y: (+ @top (* @k 13)), z: 50, align: "left", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: (* @k 280) }]) (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter @r.lines (fn l (and (>= @t @l.at) (< @t (+ @l.at @l.ms))))) (fn l
               (let ((x (+ @left (* @k @config.lineInset))) (w (* @k (- @config.width (* 2 @config.lineInset)))) (key (str/concat @config.id ":" @r.id ":" @l.at)))
                 (array/concat
-                  [{ id: (str/concat @key ":line"), text: @l.text, x: @x, y: (+ @top (* @k @config.lineY)), z: 50, align: "center", baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), wrap: true, width: @w, reveal: { startMs: (+ @entity.startMs @l.at), perGlyphMs: (/ @l.speakMs (math/max 1 (str/len @l.text))), durationMs: 160 } }]
+                  [{ id: (str/concat @key ":line"), text: @l.text, x: @x, y: (+ @top (* @k @config.lineY)), z: 50, align: "center", baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), wrap: true, width: @w, reveal: { startMs: (if (> @config.holdAt 0) 0 (+ @entity.startMs @l.at)), perGlyphMs: (/ @l.speakMs (math/max 1 (str/len @l.text))), durationMs: 160 } }]
                   (if (= @l.who null) [] [{ id: (str/concat @key ":who"), key: @l.who, x: @x, y: (+ @top (* @k (- @config.lineY 34))), z: 50, align: "center", baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 20 @k)) "px body"), width: @w }])
                   (if (= @l.subKey null) [] [{ id: (str/concat @key ":sub"), key: @l.subKey, x: @x, y: (+ @top (* @k (+ @config.lineY 62))), z: 50, align: "center", baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), wrap: true, width: @w }]))))))))))
               (array/flatten (array/map @reels (fn r (array/flatten (array/map (array/filter (default @r.cards []) (fn c (and (>= @t @c.at) (< @t (+ @c.at @c.ms))))) (fn c
                 (let ((id (str/concat @config.id ":" @r.id ":card:" @c.at)) (x (+ @left (* @k @c.x))) (w (* @k (if (= @c.align "center") (- @config.width (* 2 @c.x)) 1200))) (y (+ @top (* @k @c.y))))
                   (array/concat (array/concat (array/concat
-                    [{ id: (str/concat @id ":name"), text: @c.name, x: @x, y: @y, z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "700 " (math/round (* 84 @k)) "px body"), width: @w, reveal: { startMs: (+ @entity.startMs @c.at), perGlyphMs: 40, durationMs: 160 } }]
-                    [{ id: (str/concat @id ":nick"), text: @c.nick, x: @x, y: (+ @y (* @k 106)), z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), width: @w, reveal: { startMs: (+ @entity.startMs (+ @c.at 300)), perGlyphMs: 40, durationMs: 160 } }])
+                    [{ id: (str/concat @id ":name"), text: @c.name, x: @x, y: @y, z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "700 " (math/round (* 84 @k)) "px body"), width: @w, reveal: { startMs: (if (> @config.holdAt 0) 0 (+ @entity.startMs @c.at)), perGlyphMs: 40, durationMs: 160 } }]
+                    [{ id: (str/concat @id ":nick"), text: @c.nick, x: @x, y: (+ @y (* @k 106)), z: 51, align: @c.align, baseline: "top", color: @config.ink, font: (str/concat "500 " (math/round (* 34 @k)) "px body"), width: @w, reveal: { startMs: (if (> @config.holdAt 0) 0 (+ @entity.startMs (+ @c.at 300))), perGlyphMs: 40, durationMs: 160 } }])
                     (if (= @c.nameKey null) [] [{ id: (str/concat @id ":nameKey"), key: @c.nameKey, x: @x, y: (- @y (* @k 30)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "500 " (math/round (* 22 @k)) "px body"), width: @w }]))
                     (if (= @c.nickKey null) [] [{ id: (str/concat @id ":nickKey"), key: @c.nickKey, x: @x, y: (+ @y (* @k 156)), z: 51, align: @c.align, baseline: "top", color: @config.dim, font: (str/concat "400 " (math/round (* 21 @k)) "px body"), width: @w }]))))))))))))
               @out)
@@ -660,6 +670,7 @@ fn land(c: vec3<f32>, d: vec3<f32>, col: vec3<f32>, horizon: vec3<f32>) -> vec3<
         @label "Starts put away"
         @description "Whether the film starts hidden, until a STAGE_HIDE brings it up: it paints nothing and loads no model."
         @tier "domain"
+      holdAt : number = 0 @description "0 plays the film. Above 0 it is a still: the reel's clips, camera, parts, lines and light stand at this many seconds after its start, it paints when told something new and its beat does nothing, so the same program gives the same picture."
       refusedKey : MessageKey = "stageFilm.refused"
         @label "Refused words"
         @description "What the film says when the last STAGE_TAKE brought something that is not a scene."
