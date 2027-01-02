@@ -99,6 +99,10 @@ orbital GoldensOrbital {
   trait OrbGoldens -> GoldensRun {
     initial: ready
 
+    config {
+      stepTime : number = 1798804800000 @label "Step time" @description "The moment (ms since the epoch) a step runs at when neither it nor its case states `now`, so a case answers the same on every day: 2027-01-01 12:00 UTC."
+    }
+
     state ready {
       INIT -> ready
       GOLDENS_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (let ((v (object/get (array/reduce (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") { out: [], skip: false, has: false, mode: "" } (fn m e (if (object/get @m "skip") { out: (object/get @m "out"), skip: false, has: true, mode: @e } (if (= @e "--cost") { out: (object/get @m "out"), skip: true, has: true, mode: "" } { out: (array/append (object/get @m "out") @e), skip: false, has: (object/get @m "has"), mode: (object/get @m "mode") })))) "out"))) (and (= (array/len @v) 1) (array/includes ["--help", "-h"] (default (array/first @v) "")))))
@@ -171,7 +175,7 @@ orbital GoldensOrbital {
         (set @entity.failed (array/len (array/filter @entity.lines (fn l (str/startsWith @l "fail")))))
         (set @entity.passed (array/len (array/filter @entity.lines (fn l (str/startsWith @l "pass")))))
         (let ((nc (array/len (array/filter @entity.lines (fn l (str/startsWith @l "not comparable"))))))
-          (emit GOLDENS_ANSWERED { status: (if (and (= @entity.failed 0) (> @entity.passed 0)) 200 500), body: (str/join (array/append @entity.lines (str/concat @entity.passed " passed, " @entity.failed " failed, " @entity.skipped " skipped" (if (> @nc 0) (str/concat ", " @nc " not comparable") "") " in " (array/len @entity.files) " file(s)")) "\n") }))
+          (emit GOLDENS_ANSWERED { status: (if (and (= @entity.failed 0) (> @entity.passed 0)) 200 500), body: (str/join (array/append @entity.lines (str/concat @entity.passed " passed, " @entity.failed " failed, " @entity.skipped " skipped" (if (> @nc 0) (str/concat ", " @nc " not comparable") "") " in " (array/len @entity.files) " file(s)")) "\n"), headers: (if (and (= @entity.failed 0) (> @entity.passed 0) (not @entity.parity) (= @entity.costMode "")) { "orb-kept": "reads" } {}) }))
       GOLDENS_FILE_READ -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit GOLDENS_ANSWERED { status: 500, body: (str/concat "goldens: goldens file is not valid text: " @entity.file) })
       GOLDENS_FILE_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (== (json/parse @text GoldenFile) null)))
@@ -248,7 +252,7 @@ orbital GoldensOrbital {
                payload: { program: @entity.resolved, serve: (!= @entity.costMode "measure"), script: (let ((gf @entity.golden)) (array/map (object/get (default (array/nth (object/get @entity.golden "cases") @entity.cursor) @entity.curCase) "steps") (fn s (object/merge { trait: (object/get @s "trait" (object/get @gf "trait")), event: (object/get @s "event" (object/get @s "tick" "")), payload: (object/get @s "payload" {}) }
                                        (if (object/has @s "tick") { tickPass: true } {})
                                        (if (object/has @s "session") { session: (object/get @s "session") } {})
-                                       (if (object/has @s "now") { now: (object/get @s "now") } {}))))) } }]
+                                       { now: (object/get @s "now" (object/get (default (array/nth (object/get @entity.golden "cases") @entity.cursor) @entity.curCase) "now" @config.stepTime)) })))) } }]
             { key: "parity" cost: (= @entity.costMode "measure") emit: { success: GOLDENS_PARITY, failure: GOLDENS_PARITY_FAILED } }))
       GOLDENS_PARITY -> running when (= @entity.costMode "measure")
         (let ((costed (array/filter (array/flatten (array/map @payload.value (fn pp (object/get (object/get @pp "result") "outcomes" [])))) (fn o (!= (object/get @o "cost" null) null)))))
@@ -349,7 +353,7 @@ orbital GoldensOrbital {
               (let ((seed (object/merge (if (= (array/len @acc) 0) (object/get @cc "entity" {}) {}) (object/get @s "entity" {}))))
                 (if (or (= @seed null) (= (array/len (object/keys @seed)) 0)) {} { entity: @seed }))
               (if (and (= (array/len @acc) 0) (object/has @cc "held")) { held: (object/get @cc "held") } {})
-              (if (object/has @s "now") { now: (object/get @s "now") } (if (object/has @cc "now") { now: (object/get @cc "now") } {}))
+              (if (object/has @s "now") { now: (object/get @s "now") } (if (object/has @cc "now") { now: (object/get @cc "now") } { now: @config.stepTime }))
               (if (object/has @s "identity") { identity: (object/get @s "identity") } {})
               (if (object/has @s "session") { session: (object/get @s "session") } {})
               (if (object/has @s "answers") { answers: (object/get @s "answers") } {})
@@ -641,7 +645,7 @@ orbital GoldensOrbital {
     }
 
     emits {
-      GOLDENS_ANSWERED -> internal { status : number!  body : string! }
+      GOLDENS_ANSWERED -> internal { status : number!  body : string!  headers : Map string string }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       GOLDENS_NEXT { at : number }
