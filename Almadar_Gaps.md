@@ -679,7 +679,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: latent.
   Validate-preventable: no.
 
-Next code: `G-STD-953`
+Next code: `G-STD-954`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
@@ -1716,3 +1716,11 @@ Next code: `G-STD-953`
   Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
+
+- **G-STD-953** [mechanical] — `ORB_OS_GRANT_UNUSED` flags a grant a program holds only to pass on to the apps it opens. Owner: almadar-std (the grant lint).
+  Symptom: almadar-local-launchpad validates with 3 warnings for its `gpu` line, which an opened game needs (a guest's grants are narrowed to what its opener holds); following the hint would take the players off the football pitch. Reproduction: `orb validate` on that file (2027-01-02).
+  Prevention rung: `orb validate`: the lint reads `trustGuestGrants` / `program/open` before it calls a grant unused.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).

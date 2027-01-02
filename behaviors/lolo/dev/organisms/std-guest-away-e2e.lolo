@@ -1,0 +1,120 @@
+app std-guest-away-e2e [
+  version: "1.0.0",
+  exec: [env ORB_CHROME],
+  env: ["ORB_CHROME", "ORB_E2E_SECRET", "HOME"],
+  fs: { env HOME: ".almadar/e2e/std-guest-away-e2e/**": [read, write, create], env HOME: ".almadar/e2e/std-guest-away-e2e": [create], env HOME: ".almadar/e2e": [create], env HOME: ".almadar": [create] },
+  net: { "127.0.0.1:9351": [tcp] },
+  description: "std-guest-away-e2e — an app opened in the launchpad while its page is out of sight for longer than the page keeps its live stream open, then used again: the page the person comes back to answers a click, and no request is refused. The control waits as long with the page in sight. Run: ORB_CHROME=<chrome binary> orb-dev run std-guest-away-e2e.lolo with the launchpad up."
+]
+;; @capabilities "end-to-end check of coming back to a launchpad app after the page was in the background"
+
+uses ChromeA from "std/behaviors/std-chrome"
+uses E2e from "std/behaviors/std-browser-e2e"
+
+orbital AwayE2e = E2e.orbitals.BrowserE2eOrbital {
+  traits {
+    BrowserE2e {
+      config {
+        baseUrl: "http://127.0.0.1:4790"
+        reportDir: ".almadar/e2e/std-guest-away-e2e"
+        seeTries: 160
+        stepTimeoutMs: 120000
+        controlSelector: "a, button, [role=button], [role=link], [role=menuitem]"
+        extraChecks: [
+          { name: "hide", expression: "(()=>{performance.setResourceTimingBufferSize(5000);Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));return JSON.stringify({ok:true,problems:[]})})" },
+          { name: "back", expression: "(()=>{delete document.visibilityState;delete document.hidden;window.__back=performance.now();document.dispatchEvent(new Event('visibilitychange'));return JSON.stringify({ok:true,problems:[]})})" },
+          { name: "refused", expression: "(()=>{const r=performance.getEntriesByType('resource').filter(e=>e.responseStatus>=400).map(e=>e.responseStatus+' '+new URL(e.name).pathname);return JSON.stringify({ok:!r.length,problems:r})})" }
+        ]
+        scenarios: [
+          { name: "sign-in", steps: [
+            { do: "clear" },
+            { do: "viewport", width: 1400, height: 900, mobile: false },
+            { do: "navigate", url: "/login" },
+            { do: "see", text: "Or sign in with email" },
+            { do: "focus", selector: "input[type=email]" },
+            { do: "type", text: "launchpad-e2e@example.test" },
+            { do: "focus", selector: "input[type=password]" },
+            { do: "type", secret: true },
+            { do: "key", keyName: "Enter" },
+            { do: "see", text: "launchpad-e2e@example.test" }
+          ] },
+          { name: "out-of-sight", steps: [
+            { do: "navigate", url: "/almadar-behaviors/std-accounting" },
+            { do: "see", text: "Reconciliation" },
+            { do: "check", name: "hide" },
+            { do: "wait", ms: 80000 },
+            { do: "check", name: "back" },
+            { do: "click", text: "Journal" },
+            { do: "see", text: "New Period" },
+            { do: "check", name: "refused" },
+            { do: "shot", name: "after" }
+          ] }
+        ]
+      }
+    }
+  }
+  listens {
+    AwayChrome.Chrome.CHROME_READY -> BrowserE2e.CHROME_READY
+    AwayChrome.Chrome.CHROME_FAILED -> BrowserE2e.CHROME_FAILED
+    AwayChrome.Chrome.CHROME_STOPPED -> BrowserE2e.CHROME_STOPPED
+    AwayChrome.ChromeCalls.PAGE_PRELOADED -> BrowserE2e.PAGE_PRELOADED
+    AwayChrome.ChromeCalls.PAGE_LOADED -> BrowserE2e.PAGE_LOADED
+    AwayChrome.ChromeCalls.PAGE_MEASURED -> BrowserE2e.PAGE_MEASURED
+    AwayChrome.ChromeCalls.PAGE_CLICKED -> BrowserE2e.PAGE_CLICKED
+    AwayChrome.ChromeCalls.PAGE_TYPED -> BrowserE2e.PAGE_TYPED
+    AwayChrome.ChromeCalls.PAGE_STORAGE_CLEARED -> BrowserE2e.PAGE_STORAGE_CLEARED
+    AwayChrome.ChromeCalls.PAGE_KEY_SENT -> BrowserE2e.PAGE_KEY_SENT
+    AwayChrome.ChromeCalls.PAGE_TEXT_READ -> BrowserE2e.PAGE_TEXT_READ
+    AwayChrome.ChromeCalls.PAGE_VIEWPORT_SET -> BrowserE2e.PAGE_VIEWPORT_SET
+    AwayChrome.ChromeCalls.PAGE_SCREENSHOT_TAKEN -> BrowserE2e.PAGE_SCREENSHOT_TAKEN
+    AwayChrome.ChromeCalls.PAGE_GESTURED -> BrowserE2e.PAGE_GESTURED
+    AwayChrome.ChromeCalls.PAGE_FAILED -> BrowserE2e.PAGE_FAILED
+  }
+}
+
+
+orbital AwayChrome = ChromeA.orbitals.ChromeOrbital {
+  traits {
+    ChromeDaemon {
+      config { readyPort: 9351 }
+    }
+    CdpHttp {
+      config { port: 9351 }
+    }
+    CdpWs {
+      config { port: 9351 }
+    }
+    Cdp {
+      config { timeoutMs: 120000 }
+    }
+    Chrome {
+      config {
+        port: 9351
+
+        extraArgs: ["--mute-audio"]
+        waitFor: "load"
+        profileDir: { anchor: { env: "HOME" } path: ".almadar/e2e/std-guest-away-e2e/profile" }
+        downloadDir: { anchor: { env: "HOME" } path: ".almadar/e2e/std-guest-away-e2e/downloads" }
+        preferencesDir: { anchor: { env: "HOME" } path: ".almadar/e2e/std-guest-away-e2e/profile/Default" }
+        preferencesFile: { anchor: { env: "HOME" } path: ".almadar/e2e/std-guest-away-e2e/profile/Default/Preferences" }
+      }
+    }
+  }
+  listens {
+    AwayE2e.BrowserE2e.CHROME_START -> Chrome.CHROME_START
+    AwayE2e.BrowserE2e.CHROME_STOP -> Chrome.CHROME_STOP
+    AwayE2e.BrowserE2e.PAGE_PRELOAD_SOURCE -> Chrome.PAGE_PRELOAD_SOURCE
+    AwayE2e.BrowserE2e.PAGE_NAVIGATE -> Chrome.PAGE_NAVIGATE
+    AwayE2e.BrowserE2e.PAGE_MEASURE -> Chrome.PAGE_MEASURE
+    AwayE2e.BrowserE2e.PAGE_CLICK -> Chrome.PAGE_CLICK
+    AwayE2e.BrowserE2e.PAGE_TYPE -> Chrome.PAGE_TYPE
+    AwayE2e.BrowserE2e.PAGE_CLEAR_STORAGE -> Chrome.PAGE_CLEAR_STORAGE
+    AwayE2e.BrowserE2e.PAGE_KEY -> Chrome.PAGE_KEY
+    AwayE2e.BrowserE2e.PAGE_TEXT -> Chrome.PAGE_TEXT
+    AwayE2e.BrowserE2e.PAGE_VIEWPORT -> Chrome.PAGE_VIEWPORT
+    AwayE2e.BrowserE2e.PAGE_SCREENSHOT -> Chrome.PAGE_SCREENSHOT
+    AwayE2e.BrowserE2e.PAGE_WHEEL -> Chrome.PAGE_WHEEL
+    AwayE2e.BrowserE2e.PAGE_DRAG -> Chrome.PAGE_DRAG
+    AwayE2e.BrowserE2e.PAGE_PINCH -> Chrome.PAGE_PINCH
+  }
+}
