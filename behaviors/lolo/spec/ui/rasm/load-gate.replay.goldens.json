@@ -430,6 +430,329 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-gate-that-also-waits-for-the-scene-stays-open-until-both-are-there",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "LOAD_GATE_READY",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-scene-may-be-ready-before-the-models",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "LOAD_GATE_READY",
+          "payload": {},
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-gate-that-waits-for-the-load-alone-closes-with-it",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-scene-made-ready-again-later-opens-and-closes-nothing",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "LOAD_GATE_READY",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-gate-given-models-starts-their-load-itself",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true,
+        "models": [
+          "m.glb"
+        ]
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "LOAD_GATE_START",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PRELOAD",
+                "payload": {
+                  "id": "pre",
+                  "urls": [],
+                  "models": [
+                    "m.glb"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-gate-given-nothing-starts-nothing",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "LOAD_GATE_START",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_PRELOAD"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-load-that-failed-says-so-and-stays",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0,
+        "alsoReady": true,
+        "titleId": "t",
+        "failedText": "gate_failed"
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "LOAD_GATE_FAILED",
+          "payload": {},
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_CLOSE"
+            ],
+            "emits": [
+              {
+                "event": "RASM_TEXT_KEY",
+                "payload": {
+                  "id": "t",
+                  "key": "gate_failed"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

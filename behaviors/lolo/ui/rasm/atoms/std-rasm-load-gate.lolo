@@ -1,12 +1,15 @@
 app std-rasm-load-gate [
   version: "0.1.0",
-  description: "std-rasm-load-gate — opens a loading overlay only for a load that is slow. When the preload `preloadId` says RASM_PRELOAD_STARTED it waits `showAfterMs` (a tick every 50 ms); a load that finishes first (RASM_PRELOADED) never opens anything, and one still running when the wait passes sends RASM_OVERLAY_OPEN for `overlayId` and, when it finishes, RASM_OVERLAY_CLOSE. A `showAfterMs` of 0 opens at once."
+  locales: [en, ar, sl],
+  description: "std-rasm-load-gate — opens a loading overlay only for a load that is slow. When the preload `preloadId` says RASM_PRELOAD_STARTED it waits `showAfterMs` (a tick every 50 ms); a load that finishes first (RASM_PRELOADED) never opens anything, and one still running when the wait passes sends RASM_OVERLAY_OPEN for `overlayId` and, when it finishes, RASM_OVERLAY_CLOSE. A `showAfterMs` of 0 opens at once. With `alsoReady` it also waits for LOAD_GATE_READY, whichever of the two comes last."
 ]
 
 orbital RasmLoadGateOrbital {
   entity RasmLoadGateRun [runtime] {
     id : string!
     waited : number @description "The ms waited since the load started." = 0
+    loaded : boolean @description "With alsoReady: the load finished, the scene is not ready yet." = false
+    ready : boolean @description "With alsoReady: the scene is ready, the load still runs." = false
   }
 
   trait RasmLoadGate -> RasmLoadGateRun [client] {
@@ -16,10 +19,19 @@ orbital RasmLoadGateOrbital {
       INIT -> idle
       RASM_PRELOAD_STARTED -> idle when (!= ?id @config.preloadId)
       RASM_PRELOAD_STARTED -> shown when (<= @config.showAfterMs 0)
+        (set @entity.loaded false)
+        (set @entity.ready false)
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
       RASM_PRELOAD_STARTED -> waiting
         (set @entity.waited 0)
+        (set @entity.loaded false)
+        (set @entity.ready false)
       RASM_PRELOADED -> idle
+      LOAD_GATE_READY -> idle
+      LOAD_GATE_START -> idle when (> (+ (array/len @config.urls) (array/len @config.models)) 0)
+        (emit RASM_PRELOAD { id: @config.preloadId, urls: @config.urls, models: @config.models })
+      LOAD_GATE_START -> idle
+      LOAD_GATE_FAILED -> idle
       LOAD_GATE_TICK -> idle
     }
 
@@ -29,6 +41,16 @@ orbital RasmLoadGateOrbital {
       RASM_PRELOAD_STARTED -> waiting
         (set @entity.waited 0)
       RASM_PRELOADED -> waiting when (!= ?id @config.preloadId)
+      RASM_PRELOADED -> waiting when (and @config.alsoReady (not @entity.ready))
+        (set @entity.loaded true)
+      LOAD_GATE_READY -> idle when @entity.loaded
+        (set @entity.waited 0)
+      LOAD_GATE_READY -> waiting
+        (set @entity.ready true)
+      LOAD_GATE_START -> waiting
+      LOAD_GATE_FAILED -> shown
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (when (!= @config.titleId "") (emit RASM_TEXT_KEY { id: @config.titleId, key: @config.failedText }))
       RASM_PRELOADED -> idle
         (set @entity.waited 0)
       LOAD_GATE_TICK -> waiting when (< (+ @entity.waited 50) @config.showAfterMs)
@@ -42,6 +64,16 @@ orbital RasmLoadGateOrbital {
       INIT -> shown
       RASM_PRELOAD_STARTED -> shown
       RASM_PRELOADED -> shown when (!= ?id @config.preloadId)
+      RASM_PRELOADED -> shown when (and @config.alsoReady (not @entity.ready))
+        (set @entity.loaded true)
+      LOAD_GATE_READY -> idle when @entity.loaded
+        (set @entity.waited 0)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+      LOAD_GATE_READY -> shown
+        (set @entity.ready true)
+      LOAD_GATE_START -> shown
+      LOAD_GATE_FAILED -> shown
+        (when (!= @config.titleId "") (emit RASM_TEXT_KEY { id: @config.titleId, key: @config.failedText }))
       RASM_PRELOADED -> idle
         (set @entity.waited 0)
         (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
@@ -59,6 +91,12 @@ orbital RasmLoadGateOrbital {
       }
         @description "50 ms of the wait passed."
         @tier "internal"
+      RASM_PRELOAD -> external { id : string!  urls : [string]!  models : [string]! }
+        @description "The gate was given images or models: load them."
+        @tier "domain"
+      RASM_TEXT_KEY -> external { id : string!  key : MessageKey! }
+        @description "The load failed: the title says so."
+        @tier "domain"
       RASM_OVERLAY_OPEN -> external {
         id : string!
       }
@@ -76,6 +114,12 @@ orbital RasmLoadGateOrbital {
         @description "A list or scene began loading: start the wait."
       RASM_PRELOADED { id : string!  failed : number!  scene : string! }
         @description "The load finished: close the overlay if it was opened."
+      LOAD_GATE_READY { }
+        @description "The scene itself is ready (a match laid out, a world built); with alsoReady the overlay waits for it too."
+      LOAD_GATE_START { }
+        @description "Begin the load of the gate's own urls and models (the canvas is up)."
+      LOAD_GATE_FAILED { }
+        @description "The scene cannot be made ready: the overlay stays and its title says so."
     }
 
     config {
@@ -91,6 +135,26 @@ orbital RasmLoadGateOrbital {
         @label "Show after"
         @description "How long a load runs, in ms, before the overlay opens; 0 opens at once."
         @tier "presentation"
+      alsoReady : boolean = false
+        @label "Wait for the scene too"
+        @description "Keep the overlay until both the load has finished and LOAD_GATE_READY came: for a scene that is built beside the models the canvas fetches."
+        @tier "domain"
+      urls : [string] = []
+        @label "Images"
+        @description "Images the gate loads itself on LOAD_GATE_START."
+        @tier "domain"
+      models : [string] = []
+        @label "Models"
+        @description "3D models the gate loads itself on LOAD_GATE_START."
+        @tier "domain"
+      titleId : string = ""
+        @label "Title"
+        @description "The std-rasm-text in the overlay that says a load failed."
+        @tier "domain"
+      failedText : MessageKey = "load_gate_failed"
+        @label "Failed text"
+        @description "What the title says after LOAD_GATE_FAILED."
+        @tier "domain"
     }
   }
 
