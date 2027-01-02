@@ -103,7 +103,7 @@ type GuestKernelWork = { kind : "attach" | "mount" | "leg" | "viewer" | "plain" 
 type GuestOpened = { guest : string!, page : [string]!, route : string, rendered : [GuestPaint]!, outcomes : [GuestMove]!, hostAsks : [GuestHostAsk]?, client : string?, clientDigest : string?, seeds : [GuestSeed]?, browserRuns : [string]? }
 type GuestSwapRequest = { program : GuestProgram!, path : string?, env : (Map string string)? }
 type GuestJson = string | number | boolean | [GuestJson?] | Map string GuestJson?
-type GuestLegBody = { event : string, targetTrait : string, entityId : string, payload : GuestJson, clientId : string, locale : string, traits : [GuestJson], mount : [GuestJson], unmount : [string], route : string, crumb : string, entityByTrait : GuestJson, delivery : GuestJson, dispatchLog : GuestJson, framesSince : number, framesProtocol : number, tick : string, clientRef : string }
+type GuestLegBody = { event : string, targetTrait : string, entityId : string, payload : GuestJson, clientId : string, locale : string, traits : [GuestJson], mount : [GuestJson], unmount : [string], route : string, crumb : string, entityByTrait : GuestJson, delivery : GuestJson, dispatchLog : GuestJson, framesSince : number, framesProtocol : number, tick : string, clientRef : string, sight : "hidden" | "visible" | "closing" }
 type GuestKeptProgram = { digest : string!, program : string! }
 type GuestLegAnswer = { leg : string!, response : string?, error : string? }
 type GuestLazyAnswer = { file : string!, program : SExpr?, error : string? }
@@ -1112,7 +1112,8 @@ orbital GuestSessionOrbital {
             framesSince: (object/get @b "framesSince" null),
             framesProtocol: (object/get @b "framesProtocol" null),
             tick: (object/get @b "tick" null),
-            clientRef: (object/get @b "clientRef" null)
+            clientRef: (object/get @b "clientRef" null),
+            sight: (object/get @b "sight" null)
           } { emit: { success: GUEST_LEG_ANSWERED, failure: GUEST_LEG_FAILED } }))
       GUEST_LEG_AGAIN -> live
         (set @entity.guestLeg ?leg)
@@ -1141,7 +1142,8 @@ orbital GuestSessionOrbital {
             framesSince: (object/get @b "framesSince" null),
             framesProtocol: (object/get @b "framesProtocol" null),
             tick: (object/get @b "tick" null),
-            clientRef: (object/get @b "clientRef" null)
+            clientRef: (object/get @b "clientRef" null),
+            sight: (object/get @b "sight" null)
           } { emit: { success: GUEST_LEG_ANSWERED, failure: GUEST_LEG_FAILED } }))
       GUEST_VIEWER_SIGNED -> live when (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))
         (set @entity.guestViewerActing false)
