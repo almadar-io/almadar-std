@@ -1,0 +1,312 @@
+app std-model-engine [
+  version: "1.0.0",
+  env: ["HOME"],
+  fs: { env HOME: ".cache/lolo-poc/mlx/**": [read] },
+  gpu: { "device:3221225472": [open, compute, readback] },
+  description: "std-model-engine: the model-engine contract (OPEN, STEP, SCORE, SAVE, LOAD, CLOSE) on its gpu backend, a forward-only scorer over std-decoder-forward and std-tokenizer. OPEN { adapter } loads the tokenizer.json and the weights and answers OPENED. SCORE { id, prompt, answer, probes, worst } wraps the prompt in the chat template of the config, scores every answer token and, for each probe, the first token of `continuation` after prompt and `context`; it answers SCORED { id, tokens, logprobs, entropies, tops, topLogprobs, meanNll, probes, worst }. STEP, SAVE and LOAD are refused with ENGINE_FAILED unsupported. CLOSE answers CLOSED. Composers set the tokenizer path and the template strings, and override the Weights and Adapter paths."
+]
+;; @capabilities "model engine, score a prompt and answer, per-token log-probability, entropy and top token, LoRA adapter, probe"
+
+uses Forward from "std/behaviors/std-decoder-forward"
+uses Tok from "std/behaviors/std-tokenizer"
+
+type EngineProbe = { name : string!, context : string!, continuation : string! }
+type EngineProbeLp = { name : string!, logprob : number? }
+type EngineWorst = { pos : int!, want : string!, got : string!, p : number!, ctx : string! }
+type EngineTarget = { position : int!, id : int! }
+type EnginePass = { tokens : [int]!, position : int!, id : int! }
+type EnginePlanned = { name : string!, extra : int!, pass : int! }
+type EnginePlan = { extras : [EngineTarget]!, passes : [EnginePass]!, probes : [EnginePlanned]! }
+
+orbital ModelEngine {
+  entity EngineRun [runtime] {
+    id : string!
+    adapter : boolean = false
+    row : string = ""
+    prompt : string = ""
+    answer : string = ""
+    probes : [EngineProbe] = []
+    worst : number = 0
+    full : [int] = []
+    start : int = 0
+    plan : EnginePlan = { extras: [], passes: [], probes: [] }
+    logprobs : [number] = []
+    entropies : [number] = []
+    tops : [int] = []
+    topLogprobs : [number] = []
+    extraLps : [number] = []
+    passLps : [number] = []
+    worstAt : [int] = []
+  }
+
+  trait Engine -> @rebindable EngineRun {
+    config {
+      tokenizer : string = ".cache/lolo-poc/mlx/tokenizer.json"
+        @label "Tokenizer file"
+        @description "The model's tokenizer.json, under HOME."
+        @tier "domain"
+      promptPrefix : string = ""
+        @label "Before the prompt"
+        @description "Chat template text before the user prompt."
+        @tier "domain"
+      promptSuffix : string = ""
+        @label "After the prompt"
+        @description "Chat template text between the user prompt and the answer."
+        @tier "domain"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      OPEN -> opening
+        (set @entity.adapter ?adapter)
+        (os/read-file { anchor: { env: "HOME" } path: @config.tokenizer } { emit: { success: ME_TOKENIZER_BYTES, failure: ME_READ_FAILED } })
+      SCORE -> closed
+        (emit ENGINE_FAILED { code: "not-open", message: "open the model first" })
+      CLOSE -> closed
+        (emit CLOSED { })
+      STEP -> closed
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support STEP" })
+      SAVE -> closed
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support SAVE" })
+      LOAD -> closed
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support LOAD" })
+    }
+
+    state opening {
+      INIT -> closed
+      ME_TOKENIZER_BYTES -> opening
+        (emit ME_LOAD_TOKENIZER { json: (default (bytes/to-string ?value.data) "") })
+      ME_TOKENIZER_LOADED -> opening
+        (emit ME_DEC_OPEN { adapter: @entity.adapter })
+      ME_DEC_OPENED -> ready
+        (emit OPENED { parameters: ?parameters, deviceBytes: ?deviceBytes })
+      ME_READ_FAILED -> closed
+        (emit ENGINE_FAILED { code: "bad-tokenizer", message: ?error })
+      ME_DEC_FAILED -> closed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+    }
+
+    state ready {
+      INIT -> ready
+      SCORE -> tokenizing
+        (set @entity.row ?id)
+        (set @entity.probes ?probes)
+        (set @entity.worst ?worst)
+        (set @entity.passLps [])
+        (let ((head (str/concat @config.promptPrefix ?prompt @config.promptSuffix)))
+          (emit ME_TOKENIZE { texts: (array/concat [@head, (str/concat @head ?answer)]
+            (array/flatten (array/map ?probes (fn q [(str/concat @head @q.context), (str/concat @head @q.context @q.continuation)])))) }))
+      CLOSE -> closing
+        (emit ME_DEC_CLOSE { })
+        (emit ME_TOK_RESET { })
+      STEP -> ready
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support STEP" })
+      SAVE -> ready
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support SAVE" })
+      LOAD -> ready
+        (emit ENGINE_FAILED { code: "unsupported", message: "the gpu backend does not support LOAD" })
+    }
+
+    state tokenizing {
+      INIT -> tokenizing
+      ME_TOKENS -> planning
+        (let ((ids ?ids))
+          (let ((full (default (array/nth @ids 1) [])) (start (array/len (default (array/first @ids) []))))
+            (let ((plan : EnginePlan (array/reduce (array/range (array/len @entity.probes)) { extras: [], passes: [], probes: [] } (fn acc i0
+                    (let ((i (math/floor @i0)))
+                      (let ((q (default (array/nth @entity.probes @i) { name: "", context: "", continuation: "" }))
+                            (at (array/len (default (array/nth @ids (+ 2 (* 2 @i))) [])))
+                            (alt (default (array/nth @ids (+ 3 (* 2 @i))) [])))
+                        (if (or (< @at 1) (>= @at (array/len @alt)))
+                          { extras: @acc.extras, passes: @acc.passes, probes: (array/append @acc.probes { name: @q.name, extra: -1, pass: -1 }) }
+                          (if (= (array/slice @alt 0 @at) (array/slice @full 0 @at))
+                            { extras: (array/append @acc.extras { position: (- @at 1), id: (default (array/nth @alt @at) 0) }), passes: @acc.passes, probes: (array/append @acc.probes { name: @q.name, extra: (array/len @acc.extras), pass: -1 }) }
+                            { extras: @acc.extras, passes: (array/append @acc.passes { tokens: (array/slice @alt 0 @at), position: (- @at 1), id: (default (array/nth @alt @at) 0) }), probes: (array/append @acc.probes { name: @q.name, extra: -1, pass: (array/len @acc.passes) }) }))))))))
+              (do
+                (set @entity.full @full)
+                (set @entity.start @start)
+                (set @entity.plan @plan)
+                (emit ME_PLANNED { })))))
+    }
+
+    state planning {
+      INIT -> planning
+      ME_PLANNED -> scoring
+        (emit ME_DEC_SCORE {
+          tokens: @entity.full,
+          targets: (array/concat
+            (array/map (array/range (- (array/len @entity.full) @entity.start)) (fn i0 (let ((i (math/floor @i0))) { position: (+ @entity.start (- @i 1)), id: (default (array/nth @entity.full (+ @entity.start @i)) 0) })))
+            @entity.plan.extras),
+          tag: "answer"
+        })
+    }
+
+    state scoring {
+      INIT -> scoring
+      ME_DEC_SCORED -> between when (= ?tag "answer")
+        (let ((count (- (array/len @entity.full) @entity.start)))
+          (do
+            (set @entity.logprobs (array/slice ?logprobs 0 @count))
+            (set @entity.entropies (array/slice ?entropies 0 @count))
+            (set @entity.tops (array/slice ?tops 0 @count))
+            (set @entity.topLogprobs (array/slice ?topLogprobs 0 @count))
+            (set @entity.extraLps (array/slice ?logprobs @count (array/len ?logprobs)))
+            (emit ME_NEXT_PASS { })))
+      ME_DEC_SCORED -> between when (!= ?tag "answer")
+        (set @entity.passLps (array/concat @entity.passLps ?logprobs))
+        (emit ME_NEXT_PASS { })
+      ME_DEC_FAILED -> ready
+        (emit ENGINE_FAILED { code: ?code, message: (str/concat @entity.row ": " ?message) })
+    }
+
+    state between {
+      INIT -> between
+      ME_NEXT_PASS -> scoring when (< (array/len @entity.passLps) (array/len @entity.plan.passes))
+        (let ((pass (default (array/nth @entity.plan.passes (array/len @entity.passLps)) { tokens: [], position: 0, id: 0 })))
+          (emit ME_DEC_SCORE { tokens: @pass.tokens, targets: [{ position: @pass.position, id: @pass.id }], tag: "probe" }))
+      ME_NEXT_PASS -> naming when (>= (array/len @entity.passLps) (array/len @entity.plan.passes))
+        (let ((ranked (array/slice (array/sort (array/map (array/range (array/len @entity.logprobs)) (fn i { k: (math/floor @i), lp: (default (array/nth @entity.logprobs (math/floor @i)) 0) })) "lp" "asc") 0 @entity.worst)))
+          (do
+            (set @entity.worstAt (array/map @ranked (fn r @r.k)))
+            (emit ME_NAME { groups: (array/flatten (array/map @ranked (fn r
+              [[(default (array/nth @entity.full (+ @entity.start @r.k)) 0)],
+               [(default (array/nth @entity.tops @r.k) 0)],
+               (array/slice @entity.full (+ @entity.start (math/floor (math/max 0 (- @r.k 8)))) (+ @entity.start @r.k))]))) })))
+    }
+
+    state naming {
+      INIT -> naming
+      ME_NAME -> naming
+        (emit ME_DETOKENIZE { groups: ?groups })
+      ME_NAMED -> ready
+        (let ((names ?texts))
+          (emit SCORED {
+            id: @entity.row,
+            tokens: (array/slice @entity.full @entity.start (array/len @entity.full)),
+            logprobs: @entity.logprobs,
+            entropies: @entity.entropies,
+            tops: @entity.tops,
+            topLogprobs: @entity.topLogprobs,
+            meanNll: (default (/ (- 0 (array/sum @entity.logprobs)) (array/len @entity.logprobs)) 0),
+            probes: (array/map @entity.plan.probes (fn q
+              { name: @q.name, logprob: (if (>= @q.extra 0) (array/nth @entity.extraLps @q.extra) (if (>= @q.pass 0) (array/nth @entity.passLps @q.pass) null)) })),
+            worst: (array/map (array/range (array/len @entity.worstAt)) (fn i0
+              (let ((i (math/floor @i0)))
+                (let ((k (default (array/nth @entity.worstAt @i) 0)))
+                  { pos: @k,
+                    want: (default (array/nth @names (* 3 @i)) ""),
+                    got: (default (array/nth @names (+ 1 (* 3 @i))) ""),
+                    p: (math/round (math/pow 2.718281828459045 (default (array/nth @entity.logprobs @k) 0)) 4),
+                    ctx: (default (array/nth @names (+ 2 (* 3 @i))) "") }))))
+          }))
+    }
+
+    state closing {
+      INIT -> closing
+      ME_DEC_CLOSED -> closed
+        (emit CLOSED { })
+    }
+
+    emits {
+      ME_LOAD_TOKENIZER -> internal { json : string! }
+      ME_TOKENIZE -> internal { texts : [string]! }
+      ME_DETOKENIZE -> internal { groups : [[int]]! }
+      ME_DEC_OPEN -> internal { adapter : boolean! }
+      ME_DEC_SCORE -> internal { tokens : [int]!, targets : [EngineTarget]!, tag : string! }
+      ME_DEC_CLOSE -> internal { }
+      ME_TOK_RESET -> internal { }
+      ME_PLANNED -> internal { }
+      ME_NEXT_PASS -> internal { }
+      ME_NAME -> internal { groups : [[int]]! }
+      OPENED -> external { parameters : number!, deviceBytes : number! }
+        @description "The tokenizer and the model are loaded."
+        @tier "primary"
+      SCORED -> external { id : string!, tokens : [int]!, logprobs : [number]!, entropies : [number]!, tops : [int]!, topLogprobs : [number]!, meanNll : number!, probes : [EngineProbeLp]!, worst : [EngineWorst]! }
+        @description "The answer tokens with the log-probability, entropy, top id and its log-probability at each, the mean negative log-likelihood, each probe's log-probability (absent when the continuation adds no token) and the least likely tokens."
+        @tier "primary"
+      CLOSED -> external { }
+        @description "The engine is closed."
+      ENGINE_FAILED -> external { code : string!, message : string! }
+        @description "A request was refused or the engine failed."
+        @tier "primary"
+    }
+
+    listens {
+      OPEN { adapter : boolean! }
+        @description "Open the engine, with or without the adapter."
+      SCORE { id : string!, prompt : string!, answer : string!, probes : [EngineProbe]!, worst : number! }
+        @description "Score one prompt and answer."
+      STEP { step : int!, rows : [string]!, learningRate : number! }
+        @description "One optimiser step; this backend refuses it."
+      SAVE { path : string!, step : int! }
+        @description "Save a checkpoint; this backend refuses it."
+      LOAD { path : string!, sha256 : string! }
+        @description "Load a checkpoint; this backend refuses it."
+      CLOSE { }
+        @description "Release the engine."
+      Tokenizer.TOKENIZER_LOADED -> ME_TOKENIZER_LOADED
+      ME_TOKENIZER_LOADED { vocabSize : number! }
+      Tokenizer.TEXTS_TOKENIZED -> ME_TOKENS
+      ME_TOKENS { ids : [[int]]! }
+      Tokenizer.DETOKENIZED -> ME_NAMED
+      ME_NAMED { texts : [string]! }
+      Decoder.OPENED -> ME_DEC_OPENED
+      ME_DEC_OPENED { parameters : number!, deviceBytes : number! }
+      Decoder.SCORED -> ME_DEC_SCORED
+      ME_DEC_SCORED { logprobs : [number]!, entropies : [number]!, tops : [int]!, topLogprobs : [number]!, tag : string! }
+      Decoder.CLOSED -> ME_DEC_CLOSED
+      ME_DEC_CLOSED { }
+      Decoder.ENGINE_FAILED -> ME_DEC_FAILED
+      ME_DEC_FAILED { code : string!, message : string! }
+      ME_TOKENIZER_BYTES { value : { data : bytes! }! }
+      ME_READ_FAILED { error : string! }
+      ME_PLANNED { }
+      ME_NEXT_PASS { }
+      ME_NAME { groups : [[int]]! }
+    }
+  }
+
+  trait Tokenizer = Tok.traits.TokenizerRun {
+    config {
+      method: "hf-bpe"
+    }
+    listens {
+      Engine.ME_LOAD_TOKENIZER -> LOAD_TOKENIZER
+      Engine.ME_TOKENIZE -> TOKENIZE_TEXTS
+      Engine.ME_DETOKENIZE -> DETOKENIZE
+      Engine.ME_TOK_RESET -> RESET
+    }
+  }
+
+  trait Decoder = Forward.traits.Decoder {
+    listens {
+      Engine.ME_DEC_OPEN -> OPEN
+      Engine.ME_DEC_SCORE -> SCORE
+      Engine.ME_DEC_CLOSE -> CLOSE
+      Gpu.GPU_OPENED -> DF_GPU_OPENED
+      Kernels.TENSOR_KERNELS -> DF_KERNEL_TEXT
+      Enc.F32_ENCODED -> DF_ENCODED
+      Weights.SAFETENSORS_OPENED -> DF_WEIGHTS_OPENED
+      Adapter.SAFETENSORS_OPENED -> DF_ADAPTER_OPENED
+      Gpu.GPU_SESSION_READY -> DF_BUILT
+      Weights.SAFETENSORS_CHUNK -> DF_CHUNK
+      Adapter.SAFETENSORS_CHUNK -> DF_CHUNK
+      Gpu.GPU_SESSION_DONE -> DF_SUBMITTED
+      Dec.F32_DECODED -> DF_DECODED
+      Gpu.GPU_CLOSED -> DF_GPU_CLOSED
+      Gpu.GPU_ERROR -> DF_GPU_FAILED
+      Weights.SAFETENSORS_FAILED -> DF_FAILED
+      Adapter.SAFETENSORS_FAILED -> DF_FAILED
+    }
+  }
+
+  trait Gpu = Forward.traits.Gpu {}
+  trait Kernels = Forward.traits.Kernels {}
+  trait Enc = Forward.traits.Enc {}
+  trait Dec = Forward.traits.Dec {}
+  trait Weights = Forward.traits.Weights {}
+  trait Adapter = Forward.traits.Adapter {}
+
+  page boot as ModelEngineStart -> Engine, Tokenizer, Decoder, Gpu, Kernels, Enc, Dec, Weights, Adapter
+}

@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2027-01-01T16:18:14.502Z",
+  "generated": "2027-01-02T05:33:53.694Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -11474,7 +11474,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Open a GPU device (grant gpu: { \"device:<maxBytes>\": [open] }). powerPreference is \"low-power\" or \"high-performance\"; features lists the optional device features to require. Completion is deferred: the host answers when the adapter is ready. Success payload: { device, features, limits } (a sealed GpuDevice handle, the features granted, and the device limits as a map of limit name to integer). Failure kind: denied (no open grant), invalid (an unknown power preference or feature), unsupported (a host without a GPU: no adapter, wasm without WebGPU), io (the adapter or device request failed).",
+      "description": "Open a GPU device (grant gpu: { \"device:<maxBytes>\": [open] }). powerPreference is \"low-power\" or \"high-performance\"; features lists the optional device features to require and limits states the device limits needed above the downlevel defaults (a stated limit raises the default, never lowers it). A feature or limit the host cannot give, or one the already open device lacks, is refused by name. Completion is deferred: the host answers when the adapter is ready. Success payload: { device, features, limits } (a sealed GpuDevice handle, the features granted, and the device limits as a map of limit name to integer). Failure kind: denied (no open grant), invalid (an unknown power preference, feature or limit), unsupported (a host without a GPU: no adapter, wasm without WebGPU; or a stated feature or limit it cannot give), io (the adapter or device request failed).",
       "module": "gpu",
       "visual": {
         "form": "actuator"
@@ -11502,6 +11502,10 @@
                   {
                     "kind": "literal",
                     "value": "float32-filterable"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "subgroups"
                   }
                 ]
               }
@@ -11562,17 +11566,47 @@
                     {
                       "kind": "literal",
                       "value": "float32-filterable"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "subgroups"
                     }
                   ]
                 }
+              },
+              "limits": {
+                "kind": "object",
+                "fields": {
+                  "maxStorageBuffersPerShaderStage": "int",
+                  "maxComputeWorkgroupStorageSize": "int",
+                  "maxStorageBufferBindingSize": "int",
+                  "maxBufferSize": "int",
+                  "maxComputeInvocationsPerWorkgroup": "int",
+                  "maxComputeWorkgroupSizeX": "int",
+                  "maxComputeWorkgroupSizeY": "int",
+                  "maxComputeWorkgroupSizeZ": "int",
+                  "maxComputeWorkgroupsPerDimension": "int"
+                },
+                "optional": [
+                  "maxStorageBuffersPerShaderStage",
+                  "maxComputeWorkgroupStorageSize",
+                  "maxStorageBufferBindingSize",
+                  "maxBufferSize",
+                  "maxComputeInvocationsPerWorkgroup",
+                  "maxComputeWorkgroupSizeX",
+                  "maxComputeWorkgroupSizeY",
+                  "maxComputeWorkgroupSizeZ",
+                  "maxComputeWorkgroupsPerDimension"
+                ]
               }
             },
             "optional": [
               "powerPreference",
-              "features"
+              "features",
+              "limits"
             ]
           },
-          "description": "Device request: { powerPreference?, features? }"
+          "description": "Device request: { powerPreference?, features?, limits? }"
         },
         {
           "name": "options",

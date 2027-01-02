@@ -1,0 +1,493 @@
+app std-decoder-forward [
+  version: "1.0.0",
+  env: ["HOME"],
+  fs: { env HOME: ".cache/lolo-poc/mlx/**": [read] },
+  gpu: { "device:3221225472": [open, compute, readback] },
+  description: "std-decoder-forward: a decoder-only transformer forward pass (RMSNorm, RoPE, causal grouped-query attention, SwiGLU, tied output head, optional LoRA) over 4-bit safetensors weights on one GPU session. OPEN streams every weight tensor in chunks into packed device buffers (layer buffers of at most 256 MiB, windows of at most 128 MiB, the embedding split by rows), builds all pipelines and bind groups once and answers OPENED { parameters, deviceBytes }. SCORE { tokens, targets, tag } runs the whole forward over the tokens as one submit, reads back only the log-probability of each target id at its position and answers SCORED { logprobs, entropies, tops, topLogprobs, tag }. CLOSE releases the device. Refusals and failures answer ENGINE_FAILED { code, message }. The model is described by config: dims, tensor names, weight and adapter paths under HOME. The kernels fix 4-bit words, group size 64 and matmul widths that are multiples of 256. Composers grant the weight files and the GPU device they need."
+]
+;; @capabilities "transformer forward pass, log-probability scoring, decoder inference, LoRA, quantized model on the GPU"
+
+uses Gpu from "std/behaviors/std-gpu-compute"
+uses Kernels from "std/behaviors/std-tensor-kernels"
+uses F32 from "std/behaviors/std-f32"
+uses Safe from "std/behaviors/std-safetensors-read"
+
+type GpuUsage = "map-read" | "map-write" | "copy-src" | "copy-dst" | "index" | "vertex" | "uniform" | "storage" | "indirect" | "query-resolve"
+type SessionBuffer = { size : int!, usage : [GpuUsage]! }
+type SessionPipeline = { shader : int!, entry : string! }
+type SessionEntry = { binding : int!, buffer : int!, offset : int?, size : int? }
+type SessionBindGroup = { pipeline : int!, group : int!, entries : [SessionEntry]! }
+type SessionWrite = { buffer : int!, offset : int?, data : bytes! }
+type SessionCompute = { pipeline : int!, bindGroups : [int]!, dispatch : [int]! }
+type SessionRead = { buffer : int!, offset : int?, length : int? }
+type SessionCommand = { write : SessionWrite?, compute : SessionCompute?, read : SessionRead? }
+type TensorKernels = { matmul8 : string!, matmul32 : string!, embedding : string!, rmsnorm : string!, rope : string!, attention : string!, swiglu : string!, residual : string!, lora : string!, logprobs : string! }
+type SafetensorsTensor = { name : string!, dtype : string!, shape : [number]!, begin : number!, length : number! }
+type DecoderNames = { layerPrefix : string!, embed : string!, finalNorm : string!, inputNorm : string!, postNorm : string!, qNorm : string!, kNorm : string!, qProj : string!, kProj : string!, vProj : string!, oProj : string!, gateProj : string!, upProj : string!, downProj : string! }
+type DecoderSpec = { name : string!, bytes : int!, slot : int! }
+type DecoderLoad = { adapter : boolean!, name : string!, from : int!, length : int!, buffer : int!, offset : int! }
+type DecoderOp = { kind : string!, pipe : int!, slot : int!, units : int!, entries : [SessionEntry]! }
+type DecoderTarget = { position : int!, id : int! }
+
+orbital DecoderForward {
+  entity DecoderRun [runtime] {
+    id : string!
+    lora : boolean = false
+    windows : int = 0
+    windowRows : int = 0
+    perBuffer : int = 0
+    layerBuffers : int = 0
+    block : int = 0
+    specs : [DecoderSpec] = []
+    offsets : [int] = []
+    loads : [DecoderLoad] = []
+    buffers : [SessionBuffer] = []
+    program : [DecoderOp] = []
+    kernels : TensorKernels?
+    bits : [number] = []
+    weights : [SafetensorsTensor] = []
+    adapter : [SafetensorsTensor] = []
+    at : int = 0
+    more : boolean = false
+    from : number = 0
+    stop : number = 0
+    count : int = 0
+    tag : string = ""
+  }
+
+  trait Decoder -> @rebindable DecoderRun {
+    config {
+      layers : int = 28
+        @label "Layers"
+        @description "Decoder layers."
+        @tier "domain"
+      hidden : int = 2048
+        @label "Hidden size"
+        @description "Width of the residual stream; a multiple of 256."
+        @tier "domain"
+      heads : int = 16
+        @label "Query heads"
+        @description "Attention query heads."
+        @tier "domain"
+      kvHeads : int = 8
+        @label "Key and value heads"
+        @description "Attention key and value heads; divides heads."
+        @tier "domain"
+      headDim : int = 128
+        @label "Head size"
+        @description "Width of one head; a multiple of 64, at most 128."
+        @tier "domain"
+      mlp : int = 6144
+        @label "MLP size"
+        @description "Width of the feed-forward projections; a multiple of 256."
+        @tier "domain"
+      vocab : int = 151936
+        @label "Vocabulary"
+        @description "Rows of the tied embedding."
+        @tier "domain"
+      ropeTheta : number = 1000000
+        @label "RoPE base"
+        @description "Base of the rotary embedding."
+        @tier "domain"
+      eps : number = 0.000001
+        @label "Norm epsilon"
+        @description "RMSNorm epsilon."
+        @tier "domain"
+      groupSize : int = 64
+        @label "Quantization group"
+        @description "Values sharing one scale and bias; the kernels read 64."
+        @tier "infra"
+      bits : int = 4
+        @label "Quantization bits"
+        @description "Bits of one weight; the kernels read 4."
+        @tier "infra"
+      adapter : boolean = false
+        @label "Adapter"
+        @description "Whether the Adapter reader holds a LoRA file to apply."
+        @tier "domain"
+      loraRank : int = 64
+        @label "LoRA rank"
+        @description "Rank of the adapter; at most 256."
+        @tier "domain"
+      loraScale : number = 20
+        @label "LoRA scale"
+        @description "Multiplier of the adapter product."
+        @tier "domain"
+      maxTokens : int = 512
+        @label "Longest sequence"
+        @description "Tokens the activation buffers hold; also the most targets of one SCORE."
+        @tier "infra"
+      matmulTile : int = 8
+        @label "Matmul tile"
+        @description "Rows per matmul tile, 8 or 32; 8 is faster for short inputs."
+        @tier "infra"
+      names : DecoderNames = { layerPrefix: "model.layers.", embed: "model.embed_tokens", finalNorm: "model.norm", inputNorm: "input_layernorm", postNorm: "post_attention_layernorm", qNorm: "self_attn.q_norm", kNorm: "self_attn.k_norm", qProj: "self_attn.q_proj", kProj: "self_attn.k_proj", vProj: "self_attn.v_proj", oProj: "self_attn.o_proj", gateProj: "mlp.gate_proj", upProj: "mlp.up_proj", downProj: "mlp.down_proj" }
+        @label "Tensor names"
+        @description "How the file names its tensors; a layer tensor is layerPrefix, the layer number, a dot, the name and the suffix."
+        @tier "infra"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      OPEN -> closed when (and (default ?adapter @config.adapter) (!= (math/mod @config.loraRank 4) 0))
+        (emit ENGINE_FAILED { code: "unsupported", message: "the LoRA rank must be a multiple of 4" })
+      OPEN -> opening when (and (= @config.bits 4) (= @config.groupSize 64) (= (math/mod @config.hidden 256) 0) (= (math/mod @config.mlp 256) 0) (= (math/mod (* @config.kvHeads @config.headDim) 256) 0) (= (math/mod @config.heads @config.kvHeads) 0) (<= @config.headDim 128) (<= @config.loraRank 256))
+        (set @entity.at 0)
+        (set @entity.lora (default ?adapter @config.adapter))
+        (emit DF_GPU_OPEN { })
+      OPEN -> closed
+        (emit ENGINE_FAILED { code: "unsupported", message: "the kernels need 4-bit groups of 64, widths that are multiples of 256 and a head of at most 128" })
+      SCORE -> closed
+        (emit ENGINE_FAILED { code: "not-open", message: "open the model first" })
+      CLOSE -> closed
+        (emit CLOSED { })
+    }
+
+    state opening {
+      INIT -> closed
+      DF_GPU_OPENED -> opening
+        (emit DF_KERNELS { tag: "decoder" })
+      DF_KERNEL_TEXT -> opening
+        (set @entity.kernels ?kernels)
+        (emit DF_ENCODE { values: [@config.eps, (default (math/pow @config.headDim -0.5) 0), @config.ropeTheta, @config.loraScale], tag: "decoder" })
+      DF_ENCODED -> opening
+        (set @entity.bits ?bits)
+        (emit DF_OPEN_WEIGHTS { })
+      DF_WEIGHTS_OPENED -> opening when (not @entity.lora)
+        (set @entity.weights ?tensors)
+        (emit DF_PLAN { })
+      DF_WEIGHTS_OPENED -> opening when @entity.lora
+        (set @entity.weights ?tensors)
+        (emit DF_OPEN_ADAPTER { })
+      DF_ADAPTER_OPENED -> opening
+        (set @entity.adapter ?tensors)
+        (emit DF_PLAN { })
+      DF_PLAN -> laying
+        (set @entity.specs [{ name: (str/concat @config.names.qProj ".weight"), bytes: (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.qProj ".scales"), bytes: (* 2 (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.qProj ".biases"), bytes: (* 2 (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.heads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.kProj ".weight"), bytes: (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.kProj ".scales"), bytes: (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.kProj ".biases"), bytes: (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.vProj ".weight"), bytes: (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.vProj ".scales"), bytes: (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.vProj ".biases"), bytes: (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* (* @config.kvHeads @config.headDim) @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.oProj ".weight"), bytes: (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.oProj ".scales"), bytes: (* 2 (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.oProj ".biases"), bytes: (* 2 (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.hidden (* @config.heads @config.headDim)) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.gateProj ".weight"), bytes: (math/floor (default (/ (* @config.mlp @config.hidden) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* @config.mlp @config.hidden) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.gateProj ".scales"), bytes: (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.gateProj ".biases"), bytes: (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.upProj ".weight"), bytes: (math/floor (default (/ (* @config.mlp @config.hidden) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* @config.mlp @config.hidden) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.upProj ".scales"), bytes: (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.upProj ".biases"), bytes: (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.mlp @config.hidden) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.downProj ".weight"), bytes: (math/floor (default (/ (* @config.hidden @config.mlp) 2) 0)), slot: (* 256 (math/ceil (default (/ (math/floor (default (/ (* @config.hidden @config.mlp) 2) 0)) 256) 0))) }, { name: (str/concat @config.names.downProj ".scales"), bytes: (* 2 (math/floor (default (/ (* @config.hidden @config.mlp) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.hidden @config.mlp) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.downProj ".biases"), bytes: (* 2 (math/floor (default (/ (* @config.hidden @config.mlp) @config.groupSize) 0))), slot: (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @config.hidden @config.mlp) @config.groupSize) 0))) 256) 0))) }, { name: (str/concat @config.names.inputNorm ".weight"), bytes: (* 2 @config.hidden), slot: (* 256 (math/ceil (default (/ (* 2 @config.hidden) 256) 0))) }, { name: (str/concat @config.names.postNorm ".weight"), bytes: (* 2 @config.hidden), slot: (* 256 (math/ceil (default (/ (* 2 @config.hidden) 256) 0))) }, { name: (str/concat @config.names.qNorm ".weight"), bytes: (* 2 @config.headDim), slot: (* 256 (math/ceil (default (/ (* 2 @config.headDim) 256) 0))) }, { name: (str/concat @config.names.kNorm ".weight"), bytes: (* 2 @config.headDim), slot: (* 256 (math/ceil (default (/ (* 2 @config.headDim) 256) 0))) }, { name: (str/concat @config.names.qProj ".lora_a"), bytes: (* 4 @config.hidden @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.qProj ".lora_b"), bytes: (* 4 @config.loraRank (* @config.heads @config.headDim)), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.heads @config.headDim)) 256) 0))) }, { name: (str/concat @config.names.kProj ".lora_a"), bytes: (* 4 @config.hidden @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.kProj ".lora_b"), bytes: (* 4 @config.loraRank (* @config.kvHeads @config.headDim)), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.kvHeads @config.headDim)) 256) 0))) }, { name: (str/concat @config.names.vProj ".lora_a"), bytes: (* 4 @config.hidden @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.vProj ".lora_b"), bytes: (* 4 @config.loraRank (* @config.kvHeads @config.headDim)), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.kvHeads @config.headDim)) 256) 0))) }, { name: (str/concat @config.names.oProj ".lora_a"), bytes: (* 4 (* @config.heads @config.headDim) @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 (* @config.heads @config.headDim) @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.oProj ".lora_b"), bytes: (* 4 @config.loraRank @config.hidden), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.hidden) 256) 0))) }, { name: (str/concat @config.names.gateProj ".lora_a"), bytes: (* 4 @config.hidden @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.gateProj ".lora_b"), bytes: (* 4 @config.loraRank @config.mlp), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.mlp) 256) 0))) }, { name: (str/concat @config.names.upProj ".lora_a"), bytes: (* 4 @config.hidden @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.upProj ".lora_b"), bytes: (* 4 @config.loraRank @config.mlp), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.mlp) 256) 0))) }, { name: (str/concat @config.names.downProj ".lora_a"), bytes: (* 4 @config.mlp @config.loraRank), slot: (* 256 (math/ceil (default (/ (* 4 @config.mlp @config.loraRank) 256) 0))) }, { name: (str/concat @config.names.downProj ".lora_b"), bytes: (* 4 @config.loraRank @config.hidden), slot: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.hidden) 256) 0))) }])
+        (emit DF_LAY { })
+      DF_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+      DF_GPU_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?kind, message: ?error })
+    }
+
+    state laying {
+      INIT -> closed
+      DF_LAY -> shaping
+        (set @entity.offsets (array/map (array/range 0 (array/len @entity.specs)) (fn i0 (let ((i (math/floor @i0))) (math/floor (array/sum (array/slice @entity.specs 0 @i) "slot"))))))
+        (set @entity.block (math/floor (array/sum (array/slice @entity.specs 0 (if @entity.lora 39 25)) "slot")))
+        (set @entity.windows (math/ceil (default (/ (* @config.vocab (+ (math/floor (default (/ @config.hidden 2) 0)) (* 4 (math/floor (default (/ @config.hidden @config.groupSize) 0))))) 134217728) 0)))
+        (emit DF_SHAPE { })
+    }
+
+    state shaping {
+      INIT -> closed
+      DF_SHAPE -> placing
+        (set @entity.windowRows (math/ceil (default (/ @config.vocab @entity.windows) 0)))
+        (set @entity.perBuffer (math/floor (default (/ 268435456 @entity.block) 0)))
+        (set @entity.layerBuffers (math/ceil (default (/ @config.layers (math/floor (default (/ 268435456 @entity.block) 0))) 0)))
+        (emit DF_PLACE { })
+    }
+
+    state placing {
+      INIT -> closed
+      DF_PLACE -> programming
+        (let ((sw (* 256 (math/ceil (default (/ (math/floor (default (/ (* @entity.windowRows @config.hidden) 2) 0)) 256) 0)))) (ss (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @entity.windowRows @config.hidden) @config.groupSize) 0))) 256) 0)))))
+          (let ((embed (array/flatten (array/map (array/range 0 @entity.windows) (fn k0 (let ((k (math/floor @k0))) (let ((wr (math/min @entity.windowRows (- @config.vocab (* @k @entity.windowRows)))) (first (* @k @entity.windowRows)) (wb (math/floor (default (/ @config.hidden 2) 0))) (sb (* 2 (math/floor (default (/ @config.hidden @config.groupSize) 0)))))
+                    [{ adapter: false, name: (str/concat @config.names.embed ".weight"), from: (* @first @wb), length: (* @wr @wb), buffer: @k, offset: 0 },
+                     { adapter: false, name: (str/concat @config.names.embed ".scales"), from: (* @first @sb), length: (* @wr @sb), buffer: @k, offset: @sw },
+                     { adapter: false, name: (str/concat @config.names.embed ".biases"), from: (* @first @sb), length: (* @wr @sb), buffer: @k, offset: (+ @sw @ss) }]))))))
+                (tail [{ adapter: false, name: (str/concat @config.names.finalNorm ".weight"), from: 0, length: (* 2 @config.hidden), buffer: @entity.windows, offset: 0 }]))
+              (do
+                (set @entity.loads (array/concat @embed (array/concat @tail (array/concat (array/flatten (array/map (array/range 0 @config.layers) (fn i0 (let ((i (math/floor @i0))) (array/map (array/range 0 25) (fn j0 (let ((j (math/floor @j0))) (let ((s (default (array/nth @entity.specs @j) { name: "", bytes: 0, slot: 0 })))
+                        { adapter: false, name: (str/concat @config.names.layerPrefix @i "." @s.name), from: 0, length: @s.bytes, buffer: (+ @entity.windows 1 (math/floor (default (/ @i @entity.perBuffer) 0))), offset: (+ (* (math/floor (default (math/mod @i @entity.perBuffer) 0)) @entity.block) (default (array/nth @entity.offsets @j) 0)) })))))))) (if @entity.lora (array/flatten (array/map (array/range 0 @config.layers) (fn i0 (let ((i (math/floor @i0))) (array/map (array/range 25 39) (fn j0 (let ((j (math/floor @j0))) (let ((s (default (array/nth @entity.specs @j) { name: "", bytes: 0, slot: 0 })))
+                        { adapter: true, name: (str/concat @config.names.layerPrefix @i "." @s.name), from: 0, length: @s.bytes, buffer: (+ @entity.windows 1 (math/floor (default (/ @i @entity.perBuffer) 0))), offset: (+ (* (math/floor (default (math/mod @i @entity.perBuffer) 0)) @entity.block) (default (array/nth @entity.offsets @j) 0)) })))))))) [])))))
+                (let ((cd : [GpuUsage] ["storage", "copy-dst"]) (un : [GpuUsage] ["uniform", "copy-dst"]) (so : [GpuUsage] ["storage"]) (sr : [GpuUsage] ["storage", "copy-src"]))
+                  (set @entity.buffers (array/concat
+                  (array/map (array/range 0 @entity.windows) (fn k0 (let ((k (math/floor @k0))) { size: (+ @sw (* 2 @ss)), usage: @cd })))
+                  (array/concat [{ size: (* 256 (math/ceil (default (/ (* 2 @config.hidden) 256) 0))), usage: @cd }]
+                    (array/concat (array/map (array/range 0 @entity.layerBuffers) (fn n0 (let ((n (math/floor @n0))) { size: (* @entity.block (math/min @entity.perBuffer (- @config.layers (* @n @entity.perBuffer)))), usage: @cd })))
+                      (array/concat [{ size: (* 256 (+ @entity.windows @entity.windows 26)), usage: @un }, { size: (* 4 @config.maxTokens), usage: @cd }, { size: (* 8 @config.maxTokens), usage: @cd }]
+                        (array/concat (array/map [@config.hidden, @config.hidden, (* @config.heads @config.headDim), (* @config.kvHeads @config.headDim), (* @config.kvHeads @config.headDim), (* @config.heads @config.headDim), (* @config.kvHeads @config.headDim), (* @config.heads @config.headDim), (* @config.kvHeads @config.headDim), (* @config.heads @config.headDim), @config.hidden, @config.hidden, @config.hidden, @config.mlp, @config.mlp, @config.mlp, @config.hidden, @config.hidden] (fn d { size: (* 4 @config.maxTokens @d), usage: @so }))
+                          [{ size: (* 32 @config.maxTokens), usage: @sr }, { size: (* 32 @config.maxTokens @entity.windows (math/ceil (default (/ @entity.windowRows 256) 0))), usage: @so }])))))))
+                (emit DF_PROGRAM { }))))
+    }
+
+    state programming {
+      INIT -> closed
+      DF_PROGRAM -> checking
+        (set @entity.program (let ((u (+ @entity.windows 1 @entity.layerBuffers)) (e @entity.windows) (lora @entity.lora) (wsize (default (array/nth @entity.offsets 25) 0)))
+          (let ((a0 (+ @u 3)) (wsize (if @entity.lora @wsize @entity.block)))
+            (array/concat (array/map (array/range 0 @entity.windows) (fn k0 (let ((k (math/floor @k0))) { kind: "flat", pipe: 1, slot: @k, units: @config.hidden, entries: [{ binding: 0, buffer: @k }, { binding: 1, buffer: (+ @u 1) }, { binding: 2, buffer: (+ @a0 0) }, { binding: 3, buffer: @u, offset: (* 256 @k), size: 256 }] })))
+              (array/concat (array/flatten (array/map (array/range 0 @config.layers) (fn i0 (let ((i (math/floor @i0))) (let ((lb (+ @entity.windows 1 (math/floor (default (/ @i @entity.perBuffer) 0)))) (base (* (math/floor (default (math/mod @i @entity.perBuffer) 0)) @entity.block)))
+                    (array/concat [{ kind: "norm", pipe: 2, slot: (+ @e 0), units: 1, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 0) }, { binding: 2, buffer: (+ @a0 1) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 0)), size: 256 }] }] (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 1), units: (* @config.heads @config.headDim), entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 1) }, { binding: 2, buffer: (+ @a0 2) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 1)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 8), units: 1, entries: [{ binding: 0, buffer: (+ @a0 1) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 25) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 2) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 26) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.heads @config.headDim)) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 8)), size: 256 }] }] [])) (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 2), units: (* @config.kvHeads @config.headDim), entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 1) }, { binding: 2, buffer: (+ @a0 3) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 2)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 9), units: 1, entries: [{ binding: 0, buffer: (+ @a0 1) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 27) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 3) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 28) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.kvHeads @config.headDim)) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 9)), size: 256 }] }] [])) (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 3), units: (* @config.kvHeads @config.headDim), entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 1) }, { binding: 2, buffer: (+ @a0 4) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 3)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 10), units: 1, entries: [{ binding: 0, buffer: (+ @a0 1) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 29) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 4) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 30) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank (* @config.kvHeads @config.headDim)) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 10)), size: 256 }] }] [])) (array/concat [{ kind: "norm", pipe: 2, slot: (+ @e 15), units: @config.heads, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 2) }, { binding: 2, buffer: (+ @a0 5) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 15)), size: 256 }] }, { kind: "norm", pipe: 2, slot: (+ @e 16), units: @config.kvHeads, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 3) }, { binding: 2, buffer: (+ @a0 6) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 16)), size: 256 }] }, { kind: "rope", pipe: 3, slot: (+ @e 17), units: @config.heads, entries: [{ binding: 1, buffer: (+ @a0 5) }, { binding: 2, buffer: (+ @a0 7) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 17)), size: 256 }] }, { kind: "rope", pipe: 3, slot: (+ @e 18), units: @config.kvHeads, entries: [{ binding: 1, buffer: (+ @a0 6) }, { binding: 2, buffer: (+ @a0 8) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 18)), size: 256 }] }, { kind: "attn", pipe: 4, slot: (+ @e 19), units: @config.heads, entries: [{ binding: 0, buffer: (+ @a0 7) }, { binding: 1, buffer: (+ @a0 8) }, { binding: 2, buffer: (+ @a0 9) }, { binding: 4, buffer: (+ @a0 4) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 19)), size: 256 }] }] (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 4), units: @config.hidden, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 9) }, { binding: 2, buffer: (+ @a0 10) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 4)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 11), units: 1, entries: [{ binding: 0, buffer: (+ @a0 9) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 31) 0)), size: (* 256 (math/ceil (default (/ (* 4 (* @config.heads @config.headDim) @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 10) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 32) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.hidden) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 11)), size: 256 }] }] [])) (array/concat [{ kind: "flat", pipe: 6, slot: (+ @e 20), units: @config.hidden, entries: [{ binding: 0, buffer: (+ @a0 0) }, { binding: 1, buffer: (+ @a0 10) }, { binding: 2, buffer: (+ @a0 11) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 20)), size: 256 }] }, { kind: "norm", pipe: 2, slot: (+ @e 21), units: 1, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 11) }, { binding: 2, buffer: (+ @a0 12) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 21)), size: 256 }] }] (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 5), units: @config.mlp, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 12) }, { binding: 2, buffer: (+ @a0 13) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 5)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 12), units: 1, entries: [{ binding: 0, buffer: (+ @a0 12) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 33) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 13) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 34) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.mlp) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 12)), size: 256 }] }] [])) (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 6), units: @config.mlp, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 12) }, { binding: 2, buffer: (+ @a0 14) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 6)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 13), units: 1, entries: [{ binding: 0, buffer: (+ @a0 12) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 35) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.hidden @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 14) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 36) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.mlp) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 13)), size: 256 }] }] [])) (array/concat [{ kind: "flat", pipe: 5, slot: (+ @e 22), units: @config.mlp, entries: [{ binding: 0, buffer: (+ @a0 13) }, { binding: 1, buffer: (+ @a0 14) }, { binding: 2, buffer: (+ @a0 15) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 22)), size: 256 }] }] (array/concat (array/concat [{ kind: "mm", pipe: 0, slot: (+ @e 7), units: @config.hidden, entries: [{ binding: 0, buffer: @lb, offset: @base, size: @wsize }, { binding: 1, buffer: (+ @a0 15) }, { binding: 2, buffer: (+ @a0 16) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 7)), size: 256 }] }] (if @lora [{ kind: "lora", pipe: 7, slot: (+ @e 14), units: 1, entries: [{ binding: 0, buffer: (+ @a0 15) }, { binding: 1, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 37) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.mlp @config.loraRank) 256) 0))) }, { binding: 2, buffer: (+ @a0 16) }, { binding: 4, buffer: @lb, offset: (+ @base (default (array/nth @entity.offsets 38) 0)), size: (* 256 (math/ceil (default (/ (* 4 @config.loraRank @config.hidden) 256) 0))) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 14)), size: 256 }] }] [])) [{ kind: "flat", pipe: 6, slot: (+ @e 23), units: @config.hidden, entries: [{ binding: 0, buffer: (+ @a0 11) }, { binding: 1, buffer: (+ @a0 16) }, { binding: 2, buffer: (+ @a0 0) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 23)), size: 256 }] }]))))))))))))))))
+                (array/concat [{ kind: "norm", pipe: 2, slot: (+ @e 24), units: 1, entries: [{ binding: 0, buffer: @entity.windows }, { binding: 1, buffer: (+ @a0 0) }, { binding: 2, buffer: (+ @a0 17) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 24)), size: 256 }] }] (array/concat (array/map (array/range 0 @entity.windows) (fn w0 (let ((w (math/floor @w0))) { kind: "tile", pipe: 8, slot: (+ @e 25 @w), units: (math/min @entity.windowRows (- @config.vocab (* @w @entity.windowRows))), entries: [{ binding: 0, buffer: @w }, { binding: 1, buffer: (+ @a0 17) }, { binding: 2, buffer: (+ @u 22) }, { binding: 4, buffer: (+ @u 2) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 25 @w)), size: 256 }] }))) [{ kind: "reduce", pipe: 9, slot: (+ @e 25 @entity.windows), units: 0, entries: [{ binding: 1, buffer: (+ @u 22) }, { binding: 2, buffer: (+ @a0 18) }, { binding: 3, buffer: @u, offset: (* 256 (+ @e 25 @entity.windows)), size: 256 }] }])))))))
+        (emit DF_CHECK { })
+    }
+
+    state checking {
+      INIT -> closed
+      DF_CHECK -> building when (= (array/len (array/filter @entity.loads (fn l (= (array/find (if @l.adapter @entity.adapter @entity.weights) (fn t (and (= @t.name @l.name) (>= @t.length (+ @l.from @l.length))))) null)))) 0)
+        (set @entity.weights [])
+        (set @entity.adapter [])
+        (emit DF_BUILD {
+          buffers: @entity.buffers,
+          shaders: [(if (= @config.matmulTile 32) @entity.kernels.matmul32 @entity.kernels.matmul8), @entity.kernels.embedding, @entity.kernels.rmsnorm, @entity.kernels.rope, @entity.kernels.attention, @entity.kernels.swiglu, @entity.kernels.residual, @entity.kernels.lora, @entity.kernels.logprobs],
+          pipelines: [{ shader: 0, entry: "main" }, { shader: 1, entry: "main" }, { shader: 2, entry: "main" }, { shader: 3, entry: "main" }, { shader: 4, entry: "main" }, { shader: 5, entry: "main" }, { shader: 6, entry: "main" }, { shader: 7, entry: "main" }, { shader: 8, entry: "tile" }, { shader: 8, entry: "reduce" }],
+          bindGroups: (array/map @entity.program (fn o { pipeline: @o.pipe, group: 0, entries: @o.entries }))
+        })
+      DF_CHECK -> failed when (!= (array/len (array/filter @entity.loads (fn l (= (array/find (if @l.adapter @entity.adapter @entity.weights) (fn t (and (= @t.name @l.name) (>= @t.length (+ @l.from @l.length))))) null)))) 0)
+        (emit ENGINE_FAILED { code: "bad-weights", message: (str/concat "a tensor is missing or too short: " (str/join (array/map (array/slice (array/filter @entity.loads (fn l (= (array/find (if @l.adapter @entity.adapter @entity.weights) (fn t (and (= @t.name @l.name) (>= @t.length (+ @l.from @l.length))))) null))) 0 3) (fn l @l.name)) ", ")) })
+    }
+
+    state building {
+      INIT -> closed
+      DF_BUILT -> loading
+        (emit DF_LOAD { })
+      DF_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+      DF_GPU_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?kind, message: ?error })
+    }
+
+    state loading {
+      INIT -> closed
+      DF_LOAD -> loading when (< @entity.at (array/len @entity.loads))
+        (let ((l (default (array/nth @entity.loads @entity.at) { adapter: false, name: "", from: 0, length: 0, buffer: 0, offset: 0 })))
+          (if @l.adapter
+            (emit DF_READ_ADAPTER { name: @l.name, from: @l.from, length: @l.length })
+            (emit DF_READ_WEIGHTS { name: @l.name, from: @l.from, length: @l.length })))
+      DF_LOAD -> ready when (and (>= @entity.at (array/len @entity.loads)) (not @entity.lora))
+        (emit DF_CLOSE_WEIGHTS { })
+        (emit OPENED {
+          parameters: (+ (* @config.vocab @config.hidden) @config.hidden (* @config.layers (array/sum (array/map (array/range 0 25) (fn j0 (let ((j (math/floor @j0))) { n: (if (< @j 21) (if (= (math/mod @j 3) 0) (* 2 (default (array/nth (array/map @entity.specs (fn s @s.bytes)) @j) 0)) 0) (/ (default (array/nth (array/map @entity.specs (fn s @s.bytes)) @j) 0) 2)) }))) "n"))),
+          deviceBytes: (array/sum @entity.buffers "size")
+        })
+      DF_LOAD -> ready when (and (>= @entity.at (array/len @entity.loads)) @entity.lora)
+        (emit DF_CLOSE_WEIGHTS { })
+        (emit DF_CLOSE_ADAPTER { })
+        (emit OPENED {
+          parameters: (+ (* @config.vocab @config.hidden) @config.hidden (* @config.layers (array/sum (array/map (array/range 0 25) (fn j0 (let ((j (math/floor @j0))) { n: (if (< @j 21) (if (= (math/mod @j 3) 0) (* 2 (default (array/nth (array/map @entity.specs (fn s @s.bytes)) @j) 0)) 0) (/ (default (array/nth (array/map @entity.specs (fn s @s.bytes)) @j) 0) 2)) }))) "n"))),
+          deviceBytes: (array/sum @entity.buffers "size")
+        })
+      DF_CHUNK -> loading
+        (let ((l (default (array/nth @entity.loads @entity.at) { adapter: false, name: "", from: 0, length: 0, buffer: 0, offset: 0 })))
+          (do
+            (set @entity.more (not ?done))
+            (set @entity.from ?next)
+            (set @entity.stop ?end)
+            (emit DF_SUBMIT { tag: "load", commands: [{ write: { buffer: @l.buffer, offset: (+ @l.offset (math/floor (- ?offset @l.from))), data: ?data } }] })))
+      DF_SUBMITTED -> loading when @entity.more
+        (let ((l (default (array/nth @entity.loads @entity.at) { adapter: false, name: "", from: 0, length: 0, buffer: 0, offset: 0 })))
+          (if @l.adapter
+            (emit DF_READ_ADAPTER { name: @l.name, from: @entity.from, length: (- @entity.stop @entity.from) })
+            (emit DF_READ_WEIGHTS { name: @l.name, from: @entity.from, length: (- @entity.stop @entity.from) })))
+      DF_SUBMITTED -> loading when (not @entity.more)
+        (set @entity.at (+ @entity.at 1))
+        (emit DF_LOAD { })
+      DF_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+      DF_GPU_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?kind, message: ?error })
+    }
+
+    state ready {
+      INIT -> ready
+      OPEN -> ready
+        (emit ENGINE_FAILED { code: "already-open", message: "close the model first" })
+      SCORE -> scoring when (and (> (array/len ?tokens) 0) (<= (array/len ?tokens) @config.maxTokens) (> (array/len ?targets) 0) (<= (array/len ?targets) @config.maxTokens) (= (array/len (array/filter ?targets (fn a (or (< @a.position 0) (>= @a.position (array/len ?tokens)) (< @a.id 0) (>= @a.id @config.vocab))))) 0) (= (array/len (array/filter ?tokens (fn k (or (< @k 0) (>= @k @config.vocab))))) 0))
+        (set @entity.tag ?tag)
+        (set @entity.count (array/len ?targets))
+        (let ((t (array/len ?tokens)) (count (array/len ?targets))
+              (eps (default (array/nth @entity.bits 0) 0)) (ascale (default (array/nth @entity.bits 1) 0)) (theta (default (array/nth @entity.bits 2) 0)) (lscale (default (array/nth @entity.bits 3) 0))
+              (sw (math/floor (default (/ (* 256 (math/ceil (default (/ (math/floor (default (/ (* @entity.windowRows @config.hidden) 2) 0)) 256) 0))) 4) 0))))
+          (let ((bw (+ @sw (math/floor (default (/ (* 256 (math/ceil (default (/ (* 2 (math/floor (default (/ (* @entity.windowRows @config.hidden) @config.groupSize) 0))) 256) 0))) 4) 0))))
+                (u (+ @entity.windows 1 @entity.layerBuffers)))
+            (emit DF_SUBMIT { tag: "score", commands: (array/concat
+                [{ write: { buffer: @u, data: (bytes/concat (array/map (array/concat (array/map (array/range 0 @entity.windows) (fn k0 (let ((k (math/floor @k0))) [@t, @config.hidden, (* @k @entity.windowRows), (math/min @entity.windowRows (- @config.vocab (* @k @entity.windowRows))), 0, @sw, @bw])))
+              (array/concat [[@t, @config.hidden, (math/floor (default (/ (default (array/nth @entity.offsets 21) 0) 4) 0)), @eps], [@t, @config.hidden, (* @config.heads @config.headDim), (math/floor (default (/ (default (array/nth @entity.offsets 0) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 1) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 2) 0) 4) 0))], [@t, @config.hidden, (* @config.kvHeads @config.headDim), (math/floor (default (/ (default (array/nth @entity.offsets 3) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 4) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 5) 0) 4) 0))], [@t, @config.hidden, (* @config.kvHeads @config.headDim), (math/floor (default (/ (default (array/nth @entity.offsets 6) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 7) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 8) 0) 4) 0))], [@t, (* @config.heads @config.headDim), @config.hidden, (math/floor (default (/ (default (array/nth @entity.offsets 9) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 10) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 11) 0) 4) 0))], [@t, @config.hidden, @config.mlp, (math/floor (default (/ (default (array/nth @entity.offsets 12) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 13) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 14) 0) 4) 0))], [@t, @config.hidden, @config.mlp, (math/floor (default (/ (default (array/nth @entity.offsets 15) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 16) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 17) 0) 4) 0))], [@t, @config.mlp, @config.hidden, (math/floor (default (/ (default (array/nth @entity.offsets 18) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 19) 0) 4) 0)), (math/floor (default (/ (default (array/nth @entity.offsets 20) 0) 4) 0))], [@t, @config.hidden, (* @config.heads @config.headDim), @config.loraRank, @lscale], [@t, @config.hidden, (* @config.kvHeads @config.headDim), @config.loraRank, @lscale], [@t, @config.hidden, (* @config.kvHeads @config.headDim), @config.loraRank, @lscale], [@t, (* @config.heads @config.headDim), @config.hidden, @config.loraRank, @lscale], [@t, @config.hidden, @config.mlp, @config.loraRank, @lscale], [@t, @config.hidden, @config.mlp, @config.loraRank, @lscale], [@t, @config.mlp, @config.hidden, @config.loraRank, @lscale], [(* @t @config.heads), @config.headDim, (math/floor (default (/ (default (array/nth @entity.offsets 23) 0) 4) 0)), @eps], [(* @t @config.kvHeads), @config.headDim, (math/floor (default (/ (default (array/nth @entity.offsets 24) 0) 4) 0)), @eps], [(* @t @config.heads), @config.headDim, @config.heads, 0, @theta], [(* @t @config.kvHeads), @config.headDim, @config.kvHeads, 0, @theta], [@t, @config.heads, @config.kvHeads, @config.headDim, @ascale], [(* @t @config.hidden)], [@t, @config.hidden, (math/floor (default (/ (default (array/nth @entity.offsets 22) 0) 4) 0)), @eps], [(* @t @config.mlp)], [(* @t @config.hidden)]]
+                (array/concat [[@t, @config.hidden, 0, @eps]] (array/concat (array/map (array/range 0 @entity.windows) (fn w0 (let ((w (math/floor @w0))) [@count, @config.hidden, (* @w @entity.windowRows), (math/min @entity.windowRows (- @config.vocab (* @w @entity.windowRows))), 0, @sw, @bw, (* @w (math/ceil (default (/ @entity.windowRows 256) 0)))]))) [[@count, @config.hidden, 0, 0, 0, 0, 0, 0, (+ (* (- @entity.windows 1) (math/ceil (default (/ @entity.windowRows 256) 0))) (math/ceil (default (/ (- @config.vocab (* (- @entity.windows 1) @entity.windowRows)) 256) 0)))]])))) (fn s (bytes/concat (array/map (array/range 0 64) (fn i0 (let ((i (math/floor @i0))) (default (bytes/write-uint (default (array/nth @s @i) 0) 4 "le") (bytes/from-string ""))))))))) } },
+                 { write: { buffer: (+ @u 1), data: (bytes/concat (array/map ?tokens (fn k (default (bytes/write-uint @k 4 "le") (bytes/from-string ""))))) } },
+                 { write: { buffer: (+ @u 2), data: (bytes/concat (array/map ?targets (fn a (bytes/concat [(default (bytes/write-uint @a.position 4 "le") (bytes/from-string "")), (default (bytes/write-uint @a.id 4 "le") (bytes/from-string ""))])))) } }]
+                (array/concat
+                  (array/map (array/range 0 (array/len @entity.program)) (fn n0 (let ((n (math/floor @n0))) (let ((o (default (array/nth @entity.program @n) { kind: "reduce", pipe: 0, slot: 0, units: 0, entries: [] })))
+                      { compute: { pipeline: @o.pipe, bindGroups: [(math/floor @n)], dispatch: (array/map (if (= @o.kind "mm") [(/ @o.units 256), (math/ceil (/ @t @config.matmulTile)), 1]
+                  (if (= @o.kind "lora") [@t, 1, 1]
+                  (if (= @o.kind "norm") [(math/min (* @t @o.units) 32768), (math/ceil (/ (* @t @o.units) 32768)), 1]
+                  (if (= @o.kind "attn") [(math/ceil (/ (* @t @o.units) 64)), 1, 1]
+                  (if (= @o.kind "tile") [(math/ceil (/ @o.units 256)), (math/ceil (/ @count 8)), 1]
+                  (if (= @o.kind "reduce") [@count, 1, 1]
+                    (let ((n (math/ceil (/ (if (= @o.kind "rope") (* @t @o.units (/ @config.headDim 2)) (* @t @o.units)) 256))))
+                      [(math/min @n 65535), (math/ceil (/ @n 65535)), 1]))))))) (fn v (math/floor @v))) } }))))
+                  [{ read: { buffer: (+ @u 21), length: (* 32 @count) } }])) })))
+      SCORE -> ready
+        (emit ENGINE_FAILED { code: "bad-request", message: "tokens and targets must be non-empty, within maxTokens and the vocabulary, each position inside the tokens" })
+      CLOSE -> closing
+        (emit DF_GPU_CLOSE { })
+    }
+
+    state scoring {
+      INIT -> scoring
+      DF_SUBMITTED -> decoding
+        (emit DF_DECODE { data: (default (array/first ?reads) (bytes/from-string "")), tag: @entity.tag })
+      SCORE -> scoring
+        (emit ENGINE_FAILED { code: "busy", message: "a score is running" })
+      DF_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+      DF_GPU_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?kind, message: ?error })
+    }
+
+    state decoding {
+      INIT -> decoding
+      DF_DECODED -> ready
+        (emit SCORED { logprobs: (array/map (array/range 0 @entity.count) (fn j0 (let ((j (math/floor @j0))) (default (array/nth ?values (+ 3 (* 8 @j))) 0)))), entropies: (array/map (array/range 0 @entity.count) (fn j0 (let ((j (math/floor @j0))) (default (array/nth ?values (+ 4 (* 8 @j))) 0)))), tops: (array/map (array/range 0 @entity.count) (fn j0 (let ((j (math/floor @j0))) (math/floor (default (array/nth ?values (+ 5 (* 8 @j))) 0))))), topLogprobs: (array/map (array/range 0 @entity.count) (fn j0 (let ((j (math/floor @j0))) (default (array/nth ?values (+ 6 (* 8 @j))) 0)))), tag: @entity.tag })
+      SCORE -> decoding
+        (emit ENGINE_FAILED { code: "busy", message: "a score is running" })
+    }
+
+    state closing {
+      INIT -> closing
+      DF_GPU_CLOSED -> closed
+        (set @entity.program [])
+        (set @entity.loads [])
+        (set @entity.buffers [])
+        (emit CLOSED { })
+    }
+
+    state failed {
+      INIT -> failed
+      CLOSE -> closing
+        (emit DF_GPU_CLOSE { })
+      OPEN -> failed
+        (emit ENGINE_FAILED { code: "failed", message: "close the failed model first" })
+      SCORE -> failed
+        (emit ENGINE_FAILED { code: "failed", message: "close the failed model first" })
+      DF_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?code, message: ?message })
+      DF_GPU_FAILED -> failed
+        (emit ENGINE_FAILED { code: ?kind, message: ?error })
+    }
+
+    emits {
+      DF_GPU_OPEN -> internal { }
+      DF_KERNELS -> internal { tag : string! }
+      DF_ENCODE -> internal { values : [number]!, tag : string! }
+      DF_OPEN_WEIGHTS -> internal { }
+      DF_OPEN_ADAPTER -> internal { }
+      DF_CLOSE_WEIGHTS -> internal { }
+      DF_CLOSE_ADAPTER -> internal { }
+      DF_PLAN -> internal { }
+      DF_LAY -> internal { }
+      DF_SHAPE -> internal { }
+      DF_PLACE -> internal { }
+      DF_PROGRAM -> internal { }
+      DF_CHECK -> internal { }
+      DF_BUILD -> internal { buffers : [SessionBuffer]!, shaders : [string]!, pipelines : [SessionPipeline]!, bindGroups : [SessionBindGroup]! }
+      DF_LOAD -> internal { }
+      DF_READ_WEIGHTS -> internal { name : string!, from : number!, length : number! }
+      DF_READ_ADAPTER -> internal { name : string!, from : number!, length : number! }
+      DF_SUBMIT -> internal { commands : [SessionCommand]!, tag : string! }
+      DF_DECODE -> internal { data : bytes!, tag : string! }
+      DF_GPU_CLOSE -> internal { }
+      OPENED -> external { parameters : number!, deviceBytes : number! }
+        @description "The weights are on the device and every pipeline is built; parameters counts the model values held (the adapter not counted), deviceBytes the buffers reserved."
+        @tier "primary"
+      SCORED -> external { logprobs : [number]!, entropies : [number]!, tops : [int]!, topLogprobs : [number]!, tag : string! }
+        @description "For each target, in the order asked: its log-probability at its position, the entropy in nats of the distribution there, the most likely id and its log-probability; and the tag asked with."
+        @tier "primary"
+      CLOSED -> external { }
+        @description "The device is closed."
+      ENGINE_FAILED -> external { code : string!, message : string! }
+        @description "A request was refused or the engine failed."
+        @tier "primary"
+    }
+
+    listens {
+      OPEN { adapter : boolean? }
+        @description "Open the model: read the weights and build the device session; adapter overrides the adapter knob."
+      SCORE { tokens : [int]!, targets : [DecoderTarget]!, tag : string! }
+        @description "Score target ids at positions of a token sequence with one forward pass."
+      CLOSE { }
+        @description "Release the device."
+      Gpu.GPU_OPENED -> DF_GPU_OPENED
+      DF_GPU_OPENED { }
+      Kernels.TENSOR_KERNELS -> DF_KERNEL_TEXT
+      DF_KERNEL_TEXT { kernels : TensorKernels!, tag : string! }
+      Enc.F32_ENCODED -> DF_ENCODED
+      DF_ENCODED { bits : [number]!, rounded : [number]!, tag : string }
+      Weights.SAFETENSORS_OPENED -> DF_WEIGHTS_OPENED
+      DF_WEIGHTS_OPENED { tensors : [SafetensorsTensor]! }
+      Adapter.SAFETENSORS_OPENED -> DF_ADAPTER_OPENED
+      DF_ADAPTER_OPENED { tensors : [SafetensorsTensor]! }
+      Gpu.GPU_SESSION_READY -> DF_BUILT
+      DF_BUILT { }
+      Weights.SAFETENSORS_CHUNK -> DF_CHUNK
+      Adapter.SAFETENSORS_CHUNK -> DF_CHUNK
+      DF_CHUNK { offset : number!, data : bytes!, next : number!, end : number!, done : boolean! }
+      Gpu.GPU_SESSION_DONE -> DF_SUBMITTED
+      DF_SUBMITTED { reads : [bytes]!, tag : string! }
+      Dec.F32_DECODED -> DF_DECODED
+      DF_DECODED { values : [number]!, tag : string }
+      Gpu.GPU_CLOSED -> DF_GPU_CLOSED
+      DF_GPU_CLOSED { }
+      Gpu.GPU_ERROR -> DF_GPU_FAILED
+      DF_GPU_FAILED { error : string!, kind : string! }
+      Weights.SAFETENSORS_FAILED -> DF_FAILED
+      Adapter.SAFETENSORS_FAILED -> DF_FAILED
+      DF_FAILED { code : string!, message : string! }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    listens {
+      Decoder.DF_GPU_OPEN -> GPU_OPEN
+      Decoder.DF_BUILD -> GPU_SESSION
+      Decoder.DF_SUBMIT -> GPU_SESSION_SUBMIT
+      Decoder.DF_GPU_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  trait Kernels = Kernels.traits.TensorKernelSource {
+    listens {
+      Decoder.DF_KERNELS -> TENSOR_KERNELS_GET
+    }
+  }
+
+  trait Enc = F32.traits.F32Encode {
+    listens {
+      Decoder.DF_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait Dec = F32.traits.F32Decode {
+    listens {
+      Decoder.DF_DECODE -> F32_DECODE
+    }
+  }
+
+  trait Weights = Safe.traits.SafetensorsReader {
+    config {
+      path: ".cache/lolo-poc/mlx/model.safetensors"
+    }
+    listens {
+      Decoder.DF_OPEN_WEIGHTS -> SAFETENSORS_OPEN
+      Decoder.DF_READ_WEIGHTS -> SAFETENSORS_READ
+      Decoder.DF_CLOSE_WEIGHTS -> SAFETENSORS_CLOSE
+    }
+  }
+
+  trait Adapter = Safe.traits.SafetensorsReader {
+    config {
+      path: ".cache/lolo-poc/mlx/adapters.safetensors"
+    }
+    listens {
+      Decoder.DF_OPEN_ADAPTER -> SAFETENSORS_OPEN
+      Decoder.DF_READ_ADAPTER -> SAFETENSORS_READ
+      Decoder.DF_CLOSE_ADAPTER -> SAFETENSORS_CLOSE
+    }
+  }
+
+  page boot as DecoderForwardStart -> Decoder, Gpu, Kernels, Enc, Dec, Weights, Adapter
+}

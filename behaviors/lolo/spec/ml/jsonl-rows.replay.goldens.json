@@ -124,7 +124,11 @@
             "tag": "out"
           },
           "entity": {
-            "id": "r"
+            "id": "r",
+            "made": [
+              ".almadar"
+            ],
+            "waiting": []
           },
           "expect": {
             "fired": true,
@@ -204,6 +208,89 @@
               "ok": true
             }
           ]
+        }
+      ]
+    },
+    {
+      "id": "the-first-append-into-a-folder-makes-it",
+      "note": "The line waits until the folder exists.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_APPEND",
+          "payload": {
+            "path": "a/b/c.jsonl",
+            "line": "x",
+            "tag": "t"
+          },
+          "entity": {
+            "id": "r",
+            "made": [],
+            "waiting": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "waiting": [
+                {
+                  "path": "a/b/c.jsonl",
+                  "line": "x",
+                  "tag": "t",
+                  "dir": "a/b"
+                }
+              ],
+              "made": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-made-folder-appends-the-oldest-waiting-line-of-its-tag",
+      "note": "Two lines under one tag keep their order.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_DIR_MADE",
+          "payload": {
+            "key": "t"
+          },
+          "entity": {
+            "id": "r",
+            "made": [],
+            "waiting": [
+              {
+                "path": "a/b/c.jsonl",
+                "line": "x",
+                "tag": "t",
+                "dir": "a/b"
+              },
+              {
+                "path": "a/b/c.jsonl",
+                "line": "y",
+                "tag": "t",
+                "dir": "a/b"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "waiting": [
+                {
+                  "path": "a/b/c.jsonl",
+                  "line": "y",
+                  "tag": "t",
+                  "dir": "a/b"
+                }
+              ],
+              "made": [
+                "a/b"
+              ]
+            }
+          }
         }
       ]
     }

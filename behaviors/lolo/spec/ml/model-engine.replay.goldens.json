@@ -1,0 +1,704 @@
+{
+ "atom": "ml/atoms/std-model-engine.lolo",
+ "trait": "Engine",
+ "spec": null,
+ "note": "The engine over recorded tokenizer and decoder answers; no GPU.",
+ "cases": [
+  {
+   "id": "open-reads-the-tokenizer-first",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "OPEN",
+     "payload": {
+      "adapter": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "opening",
+      "entity": {
+       "adapter": true
+      },
+      "effects": [
+       {
+        "type": "os/read-file"
+       }
+      ]
+     },
+     "from": "closed",
+     "entity": {
+      "id": "e"
+     }
+    }
+   ]
+  },
+  {
+   "id": "open-answers-opened-when-the-decoder-does",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "ME_DEC_OPENED",
+     "payload": {
+      "parameters": 10,
+      "deviceBytes": 20
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "OPENED",
+        "payload": {
+         "parameters": 10,
+         "deviceBytes": 20
+        }
+       }
+      ]
+     },
+     "from": "opening",
+     "entity": {
+      "id": "e"
+     }
+    }
+   ]
+  },
+  {
+   "id": "score-asks-for-the-ids-of-every-text",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "SCORE",
+     "payload": {
+      "id": "r1",
+      "prompt": "p",
+      "answer": "a",
+      "worst": 2,
+      "probes": [
+       {
+        "name": "a",
+        "context": "c",
+        "continuation": "x"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ME_TOKENIZE",
+        "payload": {
+         "texts": [
+          "<p>",
+          "<p>a",
+          "<p>c",
+          "<p>cx"
+         ]
+        }
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "e"
+     }
+    }
+   ],
+   "config": {
+    "promptPrefix": "<",
+    "promptSuffix": ">"
+   }
+  },
+  {
+   "id": "a-shared-probe-joins-the-answer-pass-and-a-diverging-one-gets-its-own",
+   "note": "head [1,2,3], answer [10,11]; probe a shares the answer prefix, b does not, c adds no token.",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "ME_TOKENS",
+     "payload": {
+      "ids": [
+       [
+        1,
+        2,
+        3
+       ],
+       [
+        1,
+        2,
+        3,
+        10,
+        11
+       ],
+       [
+        1,
+        2,
+        3
+       ],
+       [
+        1,
+        2,
+        3,
+        20
+       ],
+       [
+        1,
+        2,
+        3,
+        9
+       ],
+       [
+        1,
+        2,
+        3,
+        9,
+        30
+       ],
+       [
+        1,
+        2,
+        3
+       ],
+       [
+        1,
+        2,
+        3
+       ]
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "full": [
+        1,
+        2,
+        3,
+        10,
+        11
+       ],
+       "start": 3,
+       "plan": {
+        "extras": [
+         {
+          "position": 2,
+          "id": 20
+         }
+        ],
+        "passes": [
+         {
+          "tokens": [
+           1,
+           2,
+           3,
+           9
+          ],
+          "position": 3,
+          "id": 30
+         }
+        ],
+        "probes": [
+         {
+          "name": "a",
+          "extra": 0,
+          "pass": -1
+         },
+         {
+          "name": "b",
+          "extra": -1,
+          "pass": 0
+         },
+         {
+          "name": "c",
+          "extra": -1,
+          "pass": -1
+         }
+        ]
+       }
+      }
+     },
+     "from": "tokenizing",
+     "entity": {
+      "id": "e",
+      "row": "r1",
+      "worst": 2,
+      "probes": [
+       {
+        "name": "a",
+        "context": "",
+        "continuation": "x"
+       },
+       {
+        "name": "b",
+        "context": "c",
+        "continuation": "y"
+       },
+       {
+        "name": "c",
+        "context": "",
+        "continuation": ""
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-decoder-answer-splits-into-answer-and-probe-values",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "ME_DEC_SCORED",
+     "payload": {
+      "logprobs": [
+       -0.5,
+       -2,
+       -0.25
+      ],
+      "entropies": [
+       1,
+       2,
+       3
+      ],
+      "tops": [
+       10,
+       99,
+       20
+      ],
+      "topLogprobs": [
+       -0.5,
+       -0.1,
+       -0.25
+      ],
+      "tag": "answer"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "logprobs": [
+        -0.5,
+        -2
+       ],
+       "entropies": [
+        1,
+        2
+       ],
+       "tops": [
+        10,
+        99
+       ],
+       "topLogprobs": [
+        -0.5,
+        -0.1
+       ],
+       "extraLps": [
+        -0.25
+       ]
+      }
+     },
+     "from": "scoring",
+     "entity": {
+      "id": "e",
+      "row": "r1",
+      "worst": 2,
+      "probes": [
+       {
+        "name": "a",
+        "context": "",
+        "continuation": "x"
+       },
+       {
+        "name": "b",
+        "context": "c",
+        "continuation": "y"
+       },
+       {
+        "name": "c",
+        "context": "",
+        "continuation": ""
+       }
+      ],
+      "full": [
+       1,
+       2,
+       3,
+       10,
+       11
+      ],
+      "start": 3,
+      "passLps": [],
+      "plan": {
+       "extras": [
+        {
+         "position": 2,
+         "id": 20
+        }
+       ],
+       "passes": [],
+       "probes": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-least-likely-tokens-are-named",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "ME_NAMED",
+     "payload": {
+      "texts": [
+       "b",
+       "z",
+       "a",
+       "a",
+       "a",
+       ""
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SCORED",
+        "payload": {
+         "id": "r1",
+         "tokens": [
+          10,
+          11
+         ],
+         "logprobs": [
+          -0.5,
+          -2
+         ],
+         "entropies": [
+          1,
+          2
+         ],
+         "tops": [
+          10,
+          99
+         ],
+         "topLogprobs": [
+          -0.5,
+          -0.1
+         ],
+         "meanNll": 1.25,
+         "probes": [
+          {
+           "name": "a",
+           "logprob": -0.25
+          },
+          {
+           "name": "b",
+           "logprob": -1.5
+          },
+          {
+           "name": "c",
+           "logprob": null
+          }
+         ],
+         "worst": [
+          {
+           "pos": 1,
+           "want": "b",
+           "got": "z",
+           "p": 0.1353,
+           "ctx": "a"
+          },
+          {
+           "pos": 0,
+           "want": "a",
+           "got": "a",
+           "p": 0.6065,
+           "ctx": ""
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "from": "naming",
+     "entity": {
+      "id": "e",
+      "row": "r1",
+      "worst": 2,
+      "probes": [
+       {
+        "name": "a",
+        "context": "",
+        "continuation": "x"
+       },
+       {
+        "name": "b",
+        "context": "c",
+        "continuation": "y"
+       },
+       {
+        "name": "c",
+        "context": "",
+        "continuation": ""
+       }
+      ],
+      "full": [
+       1,
+       2,
+       3,
+       10,
+       11
+      ],
+      "start": 3,
+      "logprobs": [
+       -0.5,
+       -2
+      ],
+      "entropies": [
+       1,
+       2
+      ],
+      "tops": [
+       10,
+       99
+      ],
+      "topLogprobs": [
+       -0.5,
+       -0.1
+      ],
+      "extraLps": [
+       -0.25
+      ],
+      "passLps": [
+       -1.5
+      ],
+      "worstAt": [
+       1,
+       0
+      ],
+      "plan": {
+       "extras": [
+        {
+         "position": 2,
+         "id": 20
+        }
+       ],
+       "passes": [],
+       "probes": [
+        {
+         "name": "a",
+         "extra": 0,
+         "pass": -1
+        },
+        {
+         "name": "b",
+         "extra": -1,
+         "pass": 0
+        },
+        {
+         "name": "c",
+         "extra": -1,
+         "pass": -1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "close-releases-the-decoder-and-answers-closed",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "emits": [
+       {
+        "event": "ME_DEC_CLOSE"
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "e"
+     }
+    }
+   ]
+  },
+  {
+   "id": "closed-after-the-decoder-closes",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "ME_DEC_CLOSED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "CLOSED"
+       }
+      ]
+     },
+     "from": "closing",
+     "entity": {
+      "id": "e"
+     }
+    }
+   ]
+  },
+  {
+   "id": "training-calls-are-refused-when-closed",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "STEP",
+     "payload": {
+      "step": 1,
+      "rows": [
+       "a"
+      ],
+      "learningRate": 0.1
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support STEP"
+        }
+       }
+      ]
+     },
+     "from": "closed",
+     "entity": {
+      "id": "e"
+     }
+    },
+    {
+     "trait": "Engine",
+     "event": "SAVE",
+     "payload": {
+      "path": "x",
+      "step": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support SAVE"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Engine",
+     "event": "LOAD",
+     "payload": {
+      "path": "x",
+      "sha256": "0"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support LOAD"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "training-calls-are-refused-when-open",
+   "steps": [
+    {
+     "trait": "Engine",
+     "event": "STEP",
+     "payload": {
+      "step": 1,
+      "rows": [
+       "a"
+      ],
+      "learningRate": 0.1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support STEP"
+        }
+       }
+      ]
+     },
+     "from": "ready",
+     "entity": {
+      "id": "e"
+     }
+    },
+    {
+     "trait": "Engine",
+     "event": "SAVE",
+     "payload": {
+      "path": "x",
+      "step": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support SAVE"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Engine",
+     "event": "LOAD",
+     "payload": {
+      "path": "x",
+      "sha256": "0"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ENGINE_FAILED",
+        "payload": {
+         "code": "unsupported",
+         "message": "the gpu backend does not support LOAD"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

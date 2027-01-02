@@ -80,7 +80,7 @@
       ]
     },
     {
-      "id": "run creates the first input buffer",
+      "id": "run plans the job's buffers, inputs first",
       "steps": [
         {
           "from": "ready",
@@ -91,12 +91,33 @@
           },
           "expect": {
             "fired": true,
-            "state": "creatingA",
-            "effects": [
-              {
-                "type": "gpu/buffer-create"
-              }
-            ]
+            "state": "sessionBuilding",
+            "entity": {
+              "job": "first",
+              "planBuffers": [
+                {
+                  "size": 8,
+                  "usage": [
+                    "storage",
+                    "copy-dst"
+                  ]
+                },
+                {
+                  "size": 8,
+                  "usage": [
+                    "storage",
+                    "copy-dst"
+                  ]
+                },
+                {
+                  "size": 8,
+                  "usage": [
+                    "storage",
+                    "copy-src"
+                  ]
+                }
+              ]
+            }
           },
           "entity": {
             "id": "g",
@@ -121,7 +142,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "entity": {
               "size": 4096
             }
@@ -187,12 +208,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -227,7 +242,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -247,7 +262,7 @@
       "id": "an invalid shader lands in failed",
       "steps": [
         {
-          "from": "shading",
+          "from": "sessionBuilding",
           "event": "GPU_FAILED",
           "payload": {
             "error": "wgsl: unexpected token",
@@ -271,7 +286,8 @@
             "device": {
               "id": 1,
               "maxBytes": 16777216
-            }
+            },
+            "job": "first"
           }
         }
       ]
@@ -280,7 +296,7 @@
       "id": "the submit answer emits the bytes its read brought back",
       "steps": [
         {
-          "from": "submitting",
+          "from": "sessionReady",
           "event": "GPU_SUBMITTED",
           "payload": {
             "value": {
@@ -291,7 +307,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -310,12 +326,26 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufOut": {
-              "id": 3,
-              "device": 1,
-              "size": 16
-            },
-            "size": 8
+            "size": 8,
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 3,
+                "device": 1,
+                "size": 16
+              }
+            ],
+            "job": "first",
+            "sessionBusy": true
           }
         }
       ]
@@ -324,7 +354,7 @@
       "id": "a submit answer without the read reports io",
       "steps": [
         {
-          "from": "submitting",
+          "from": "sessionReady",
           "event": "GPU_SUBMITTED",
           "payload": {
             "value": {
@@ -333,7 +363,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -353,78 +383,36 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufOut": {
-              "id": 3,
-              "device": 1,
-              "size": 16
-            },
-            "size": 8
+            "size": 8,
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 3,
+                "device": 1,
+                "size": 16
+              }
+            ],
+            "job": "first",
+            "sessionBusy": true
           }
         }
       ]
     },
     {
-      "id": "close starts releasing",
+      "id": "close from ready closes the device",
       "steps": [
         {
           "from": "ready",
           "event": "GPU_CLOSE",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "state": "releasing"
-          },
-          "entity": {
-            "id": "g",
-            "device": {
-              "id": 1,
-              "maxBytes": 16777216
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "releasing frees the bind group first",
-      "steps": [
-        {
-          "from": "releasing",
-          "event": "GPU_RELEASE_NEXT",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "state": "releasing",
-            "effects": [
-              {
-                "type": "gpu/release"
-              }
-            ]
-          },
-          "entity": {
-            "id": "g",
-            "device": {
-              "id": 1,
-              "maxBytes": 16777216
-            },
-            "bufA": {
-              "id": 1,
-              "device": 1,
-              "size": 16
-            },
-            "bindGroup": {
-              "id": 6,
-              "device": 1
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "with every object released the device closes",
-      "steps": [
-        {
-          "from": "releasing",
-          "event": "GPU_RELEASE_NEXT",
           "payload": {},
           "expect": {
             "fired": true,
@@ -441,6 +429,73 @@
               "id": 1,
               "maxBytes": 16777216
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "close from a finished job closes the device, which frees every handle",
+      "steps": [
+        {
+          "from": "sessionReady",
+          "event": "GPU_CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "closing",
+            "effects": [
+              {
+                "type": "gpu/device-close"
+              }
+            ],
+            "entity": {
+              "sessionBuffers": [],
+              "sessionBindGroups": []
+            }
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "job": "ran",
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              }
+            ],
+            "sessionBindGroups": [
+              {
+                "id": 6,
+                "device": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "close while the first submit is in flight is ignored",
+      "steps": [
+        {
+          "from": "sessionReady",
+          "event": "GPU_CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "sessionReady"
+          },
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "job": "first",
+            "sessionBusy": true
           }
         }
       ]
@@ -483,7 +538,12 @@
           "payload": {},
           "expect": {
             "fired": true,
-            "state": "releasing"
+            "state": "closing",
+            "effects": [
+              {
+                "type": "gpu/device-close"
+              }
+            ]
           },
           "entity": {
             "id": "g",
@@ -491,11 +551,23 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufA": {
-              "id": 1,
-              "device": 1,
-              "size": 16
-            }
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 4,
+                "device": 1,
+                "size": 32
+              }
+            ]
           }
         }
       ]
@@ -551,12 +623,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -591,7 +657,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -625,7 +691,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -659,7 +725,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -739,7 +805,7 @@
       "id": "a step while one is running is refused",
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_STEP",
           "payload": {
             "params": [
@@ -748,7 +814,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -760,7 +826,9 @@
             ]
           },
           "entity": {
-            "id": "g"
+            "id": "g",
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -769,7 +837,7 @@
       "id": "a step answer without the read reports io",
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_SUBMITTED",
           "payload": {
             "value": {
@@ -778,7 +846,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -793,7 +861,9 @@
             ]
           },
           "entity": {
-            "id": "g"
+            "id": "g",
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -802,7 +872,7 @@
       "id": "a done job with no handles cannot step",
       "steps": [
         {
-          "from": "done",
+          "from": "sessionReady",
           "event": "GPU_STEP",
           "payload": {
             "params": [
@@ -823,7 +893,8 @@
             ]
           },
           "entity": {
-            "id": "g"
+            "id": "g",
+            "job": "ran"
           }
         }
       ]
@@ -887,12 +958,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -945,7 +1010,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -981,7 +1046,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -1015,7 +1080,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -1090,12 +1155,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -1148,7 +1207,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -1173,7 +1232,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -1205,7 +1264,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -1225,7 +1284,7 @@
       "id": "a play without commands is refused",
       "steps": [
         {
-          "from": "done",
+          "from": "sessionReady",
           "event": "GPU_PLAY",
           "payload": {
             "data": "",
@@ -1235,7 +1294,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -1247,7 +1306,8 @@
             ]
           },
           "entity": {
-            "id": "g"
+            "id": "g",
+            "job": "ran"
           }
         }
       ]
@@ -1287,7 +1347,7 @@
       "id": "a play while a step runs is refused",
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_PLAY",
           "payload": {
             "data": "",
@@ -1297,7 +1357,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -1309,62 +1369,38 @@
             ]
           },
           "entity": {
+            "id": "g",
+            "job": "ran",
+            "sessionBusy": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed job that holds no device closes at once",
+      "steps": [
+        {
+          "from": "failed",
+          "event": "GPU_CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "GPU_CLOSED",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
             "id": "g"
           }
         }
       ]
     },
     {
-      "id": "with no command group left, releasing frees the command buffer before the pipeline",
-      "config": {
-        "commands": [
-          "AAAAAA==",
-          "AQAAAA==",
-          "AgAAAA=="
-        ],
-        "outBytes": 32
-      },
-      "steps": [
-        {
-          "from": "releasing",
-          "event": "GPU_RELEASE_NEXT",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "state": "releasing",
-            "effects": [
-              {
-                "type": "gpu/release"
-              }
-            ]
-          },
-          "entity": {
-            "id": "g",
-            "device": {
-              "id": 1,
-              "maxBytes": 16777216
-            },
-            "bufA": {
-              "id": 1,
-              "device": 1,
-              "size": 16
-            },
-            "bufCommands": {
-              "id": 5,
-              "device": 1,
-              "size": 16
-            },
-            "pipeline": {
-              "id": 7,
-              "device": 1
-            },
-            "commandGroups": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "closing a job with commands releases every handle and closes the device",
+      "id": "closing a job with commands closes the device with one call",
       "config": {
         "commands": [
           "AAAAAA==",
@@ -1422,12 +1458,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -1480,7 +1510,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -1499,49 +1529,13 @@
           "payload": {},
           "answers": [
             {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
-              "operator": "gpu/release",
-              "ok": {}
-            },
-            {
               "operator": "gpu/device-close",
               "ok": {}
             }
           ],
           "expect": {
             "fired": true,
-            "state": "releasing",
+            "state": "closing",
             "emits": [
               {
                 "event": "GPU_CLOSED",
@@ -1615,12 +1609,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -1671,7 +1659,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -1707,7 +1695,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_STEPPED",
@@ -1784,12 +1772,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -1840,7 +1822,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -1870,7 +1852,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -1944,12 +1926,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2000,7 +1976,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2074,12 +2050,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2112,7 +2082,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2187,12 +2157,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2225,7 +2189,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2300,12 +2264,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2338,7 +2296,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2413,12 +2371,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2451,7 +2403,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2532,12 +2484,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -2588,7 +2534,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"
@@ -2627,7 +2573,10 @@
               "GPU_ERROR"
             ]
           },
-          "from": "stepping"
+          "from": "sessionReady",
+          "entity": {
+            "sessionBusy": true
+          }
         }
       ]
     },
@@ -2644,7 +2593,7 @@
       },
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_PLAY",
           "payload": {
             "data": "",
@@ -2654,7 +2603,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -2674,21 +2623,36 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufB": {
-              "id": 2,
-              "device": 1,
-              "size": 16
-            },
-            "bufOut": {
-              "id": 4,
-              "device": 1,
-              "size": 32
-            },
-            "pipeline": {
-              "id": 7,
-              "device": 1
-            },
-            "commandGroups": [
+            "more": 1,
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 4,
+                "device": 1,
+                "size": 32
+              },
+              {
+                "id": 5,
+                "device": 1,
+                "size": 512
+              }
+            ],
+            "sessionPipelines": [
+              {
+                "id": 7,
+                "device": 1
+              }
+            ],
+            "sessionBindGroups": [
               {
                 "id": 8,
                 "device": 1
@@ -2698,7 +2662,8 @@
                 "device": 1
               }
             ],
-            "more": 1
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -2716,7 +2681,7 @@
       },
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_PLAY",
           "payload": {
             "data": "",
@@ -2726,7 +2691,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_ERROR",
@@ -2746,21 +2711,35 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufB": {
-              "id": 2,
-              "device": 1,
-              "size": 16
-            },
-            "bufOut": {
-              "id": 4,
-              "device": 1,
-              "size": 32
-            },
-            "pipeline": {
-              "id": 7,
-              "device": 1
-            },
-            "commandGroups": [
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 4,
+                "device": 1,
+                "size": 32
+              },
+              {
+                "id": 5,
+                "device": 1,
+                "size": 512
+              }
+            ],
+            "sessionPipelines": [
+              {
+                "id": 7,
+                "device": 1
+              }
+            ],
+            "sessionBindGroups": [
               {
                 "id": 8,
                 "device": 1
@@ -2769,7 +2748,9 @@
                 "id": 9,
                 "device": 1
               }
-            ]
+            ],
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -2787,7 +2768,7 @@
       },
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_SUBMITTED",
           "payload": {
             "value": {
@@ -2798,7 +2779,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "stepping",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -2817,21 +2798,36 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufB": {
-              "id": 2,
-              "device": 1,
-              "size": 16
-            },
-            "bufOut": {
-              "id": 4,
-              "device": 1,
-              "size": 32
-            },
-            "pipeline": {
-              "id": 7,
-              "device": 1
-            },
-            "commandGroups": [
+            "more": 1,
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 4,
+                "device": 1,
+                "size": 32
+              },
+              {
+                "id": 5,
+                "device": 1,
+                "size": 512
+              }
+            ],
+            "sessionPipelines": [
+              {
+                "id": 7,
+                "device": 1
+              }
+            ],
+            "sessionBindGroups": [
               {
                 "id": 8,
                 "device": 1
@@ -2841,7 +2837,8 @@
                 "device": 1
               }
             ],
-            "more": 1
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -2859,7 +2856,7 @@
       },
       "steps": [
         {
-          "from": "stepping",
+          "from": "sessionReady",
           "event": "GPU_SUBMITTED",
           "payload": {
             "value": {
@@ -2870,7 +2867,7 @@
           },
           "expect": {
             "fired": true,
-            "state": "done",
+            "state": "sessionReady",
             "emits": [
               {
                 "event": "GPU_RESULT",
@@ -2886,21 +2883,35 @@
               "id": 1,
               "maxBytes": 16777216
             },
-            "bufB": {
-              "id": 2,
-              "device": 1,
-              "size": 16
-            },
-            "bufOut": {
-              "id": 4,
-              "device": 1,
-              "size": 32
-            },
-            "pipeline": {
-              "id": 7,
-              "device": 1
-            },
-            "commandGroups": [
+            "sessionBuffers": [
+              {
+                "id": 1,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 2,
+                "device": 1,
+                "size": 16
+              },
+              {
+                "id": 4,
+                "device": 1,
+                "size": 32
+              },
+              {
+                "id": 5,
+                "device": 1,
+                "size": 512
+              }
+            ],
+            "sessionPipelines": [
+              {
+                "id": 7,
+                "device": 1
+              }
+            ],
+            "sessionBindGroups": [
               {
                 "id": 8,
                 "device": 1
@@ -2909,7 +2920,9 @@
                 "id": 9,
                 "device": 1
               }
-            ]
+            ],
+            "job": "ran",
+            "sessionBusy": true
           }
         }
       ]
@@ -2969,12 +2982,6 @@
               }
             },
             {
-              "operator": "gpu/submit",
-              "ok": {
-                "reads": []
-              }
-            },
-            {
               "operator": "gpu/buffer-create",
               "ok": {
                 "buffer": 4
@@ -3007,7 +3014,7 @@
           ],
           "expect": {
             "fired": true,
-            "state": "creatingA",
+            "state": "sessionBuilding",
             "emits": [
               {
                 "event": "GPU_STEPPED"

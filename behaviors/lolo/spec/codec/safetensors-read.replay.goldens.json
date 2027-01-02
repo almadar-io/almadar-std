@@ -247,6 +247,215 @@
    ]
   },
   {
+   "id": "a-null-metadata-is-no-metadata",
+   "note": "mlx writes \"__metadata__\": null; it is an empty metadata, not a bad header.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_OPEN",
+     "payload": {},
+     "from": "closed",
+     "entity": {
+      "id": "s",
+      "fd": 0,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "opening"
+     },
+     "answers": [
+      {
+       "operator": "os/open",
+       "ok": {
+        "fd": 3
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_FILE_OPENED",
+     "payload": {
+      "value": {
+       "fd": 3
+      },
+      "key": "safetensors-open"
+     },
+     "from": "opening",
+     "entity": {
+      "id": "s",
+      "fd": 0,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "sizing",
+      "entity": {
+       "fd": 3
+      }
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "SgAAAAAAAAA=",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SIZE_READ",
+     "payload": {
+      "value": {
+       "data": "SgAAAAAAAAA=",
+       "eof": false
+      },
+      "key": "safetensors-size"
+     },
+     "from": "sizing",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "heading",
+      "entity": {
+       "headerLength": 74
+      }
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "eyJfX21ldGFkYXRhX18iOm51bGwsImEiOnsiZHR5cGUiOiJGMzIiLCJzaGFwZSI6WzJdLCJkYXRhX29mZnNldHMiOlswLDhdfX0=",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_HEADER_READ",
+     "payload": {
+      "value": {
+       "data": "eyJfX21ldGFkYXRhX18iOm51bGwsImEiOnsiZHR5cGUiOiJGMzIiLCJzaGFwZSI6WzJdLCJkYXRhX29mZnNldHMiOlswLDhdfX0=",
+       "eof": false
+      },
+      "key": "safetensors-header"
+     },
+     "from": "heading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 74,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "entity": {
+       "tensors": [
+        {
+         "name": "a",
+         "dtype": "F32",
+         "shape": [
+          2
+         ],
+         "begin": 0,
+         "length": 8
+        }
+       ],
+       "metadata": {},
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_PARSED",
+     "payload": {},
+     "from": "checking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 74,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       }
+      ],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_OPENED",
+        "payload": {
+         "tensors": [
+          {
+           "name": "a",
+           "dtype": "F32",
+           "shape": [
+            2
+           ],
+           "begin": 0,
+           "length": 8
+          }
+         ],
+         "metadata": {}
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "a-header-entry-that-is-not-a-tensor-is-refused",
    "note": "A bad entry refuses the file and closes it.",
    "steps": [

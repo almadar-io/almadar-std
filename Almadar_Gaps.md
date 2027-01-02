@@ -679,7 +679,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: latent.
   Validate-preventable: no.
 
-Next code: `G-STD-954`
+Next code: `G-STD-957`
 
 - **G-STD-941** [mechanical] — A form opened without stated `fields` loads the option lists of every relation of its record, shown or not. Owner: almadar-std (`ui/core/atoms/std-modal.lolo`: since the model and view split the field list is stated on the view, so the model cannot know what is shown). By reading, 2026-12-28: a Project form loads 11 lists and shows 3. Prevention rung: (2) `orb validate`, queued in Plans A3.
   Pillar: none. Severity: medium.
@@ -1560,6 +1560,7 @@ Next code: `G-STD-954`
   2026-12-23 sweep: stale suspect, to confirm before work: modules/codec.ts:470 now states 4294967295 ceiling.
 - **G-STD-527** [mechanical] — A program that asks a row-store driver directly (std-store-copy, P-062) must restate the driver's whole `listens` block to add its own reply routes, because a composed trait's listens replace the atom's set: about 150 lines copied from std-firestore and std-row-store-postgres that go stale when either driver changes. Found 2026-12-02. Owner: std-firestore, std-row-store-postgres (a declared reply route the caller sets, so nothing is restated). Reproduction: cli/organisms/std-store-copy.lolo, orbitals Fs and Pg. Prevention: none (a composition gap, not a defect a check can see). Pillar: none. Severity: medium. Root cause: OS3.
   2026-12-23 severity re-judged by one rubric, low to medium: Authors: must copy listens block to add routes; duplication, works today.
+  2027-01-02 occurrence (observed, poc47 port): a composer of `std-decoder-forward` must restate all seven traits and every `listens` route of `Decoder`.
 - **G-STD-525** [mechanical] — std-row-store-postgres binds a string value as raw text whatever the column, so a string written to a jsonb column (an `SExpr` or `node` field holding a bare atom, typed jsonb since the P-062 schema ensure) is refused by Postgres as invalid JSON. Found 2026-12-02 reading the write compose arms while adding the schema ensure. Reproduce: a schema ensure with `{ name: "expr", type: "SExpr" }`, then a create with `expr: "abc"`. Owner: std-row-store-postgres. Prevention: the replay goldens (a write case per column kind). Pillar: none. Severity: medium. Root cause: OS10.
 - **G-STD-472** [mechanical] — Two std-http-client traits composed into one orbital share one HttpFlight frame (the client binds HttpFlight, not @rebindable), so two calls started together refuse each other with HTTP_FAILED "a call is in flight on this frame", and `orb validate` reports nothing. Found 2026-11-25: std-fleet-board read its local and remote box at once and both were refused; in std-launchpad every board's clients land in the Launchpad orbital, so the LLM spend board's four clients share that frame with the fleet board's two. Owner: almadar-std (std-http-client's binding; a lint over the shared lint index). Reproduction: compose two HttpClient traits in one orbital and emit both their HTTP_SEND in one step. Workaround in place: std-fleet-board reads its boxes one after another. Prevention rung: (2) `orb validate`: a std lint atom names two HttpClient traits on one frame without a `per` key. Pillar: none. Severity: medium. Root cause: OS1.
 - **G-STD-484** [mechanical] — A fleet app's `staticDir` may carry `__/firebase/init.json`, and `orb fleet deploy --target box` publishes it to Firebase Hosting, where it replaces the sign-in config Hosting serves by itself. Found 2026-11-27: The Orb's static folder held the Auth emulator's config (`demo-almadar`, `authEmulatorHost: 127.0.0.1:9099`) from its standalone days, so on `almadar-the-orb.web.app` nobody could sign in; the local target never needed the file, since it writes the emulator config itself. Fixed at the call site (the file is archived, `staticDir: ""`). Owner: almadar-std (`std-fleet-cli` or `std-firebase-deploy`: refuse to publish a client whose files include `__/firebase/init.json` to a Hosting site, naming the file). Reproduction: an app entry whose staticDir holds that file, deployed to the box target. Prevention rung: (3) the verifiers (a golden of the publish step refusing the file). Pillar: none. Severity: medium. Root cause: OS18.
@@ -1724,3 +1725,21 @@ Next code: `G-STD-954`
   Root cause: one-off.
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
+
+- **G-STD-954** [architectural] — A path knob on the std `Decoder` cannot reach the `Weights` and `Adapter` readers it composes, so a composer of `std-decoder-forward` cannot point them at its own files by config: the knob answers `ORB_CONFIG_DANGLING_REF`, and a path passed another way answers `ORB_OS_TARGET_NOT_STATIC` because grants need static paths. Owner: almadar-std (`std-decoder-forward`), with the language's config reach into composed traits. Seen during the poc47 `.lolo` port (P-104). Reproduction: compose `Decoder` and set a weights path knob. Prevention rung: (2) `orb validate` already refuses it; the gap is the missing way to state the path.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-955** [architectural] — A composer that routes only some of a composed atom's events is refused with `ORB_COMPOSED_TRANSITION_UNREACHABLE` ("'Tokenizer' handles RESET but nothing in the program sends it"), so composing `std-tokenizer` into `std-model-engine` forced a RESET routed on CLOSE only to satisfy the check. Owner: almadar-std (the std lint that states the rule), with the composition model in orbital-core. Same check as the app instance G-BEHAVIORS-292. Seen during the poc47 `.lolo` port (P-104). Reproduction: compose `Tokenizer` and route TOKENIZE only. Prevention rung: (2) `orb validate` already fires; the gap is that a composer cannot state an input it does not use.
+  Pillar: none. Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-956** [owner-decision] — `std-tokenizer` `hf-bpe` runs no NFC normalization before BPE (the transformers Qwen tokenizer applies NFC), so text with decomposed Unicode gets different token ids. Owner: almadar-std (`ml/atoms/std-tokenizer`); the operator table has no Unicode normalize operator, so the fix needs one (owner ruling). Reproduction: by reading; tokenize a decomposed `é` (`e` + U+0301) and compare the ids with transformers. Prevention rung: (3) verifiers, a golden on a decomposed input.
+  Pillar: none. Severity: low.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.

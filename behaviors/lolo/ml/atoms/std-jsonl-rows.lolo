@@ -2,15 +2,18 @@ app std-jsonl-rows [
   version: "1.0.0",
   env: ["HOME"],
   fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
-  description: "std-jsonl-rows — the one owner of JSON-lines files under $HOME. JSONL_READ { path, tag, optional } answers JSONL_ROWS { tag, lines, ids }: the file's non-blank lines as written, and the `id` of every line that states one, so a composer can skip rows already written; with optional, a file that cannot be read answers no rows instead of failing. JSONL_APPEND { path, line, tag } adds one line and answers JSONL_APPENDED { tag }. JSONL_WRITE { path, lines, tag } replaces the file with those lines and answers JSONL_WRITTEN { tag }. Each composer parses and writes its rows under its own declared shape. JSONL_FAILED { tag, error } answers a read or write that could not be made."
+  description: "std-jsonl-rows — the one owner of JSON-lines files under $HOME. JSONL_READ { path, tag, optional } answers JSONL_ROWS { tag, lines, ids }: the file's non-blank lines as written, and the `id` of every line that states one, so a composer can skip rows already written; with optional, a file that cannot be read answers no rows instead of failing. JSONL_APPEND { path, line, tag } adds one line, creating the file's folder first when this run has not made it, and answers JSONL_APPENDED { tag }. JSONL_WRITE { path, lines, tag } replaces the file with those lines and answers JSONL_WRITTEN { tag }. Each composer parses and writes its rows under its own declared shape. JSONL_FAILED { tag, error } answers a read or write that could not be made."
 ]
 ;; @capabilities "JSON lines, jsonl, read rows from a file, append a row, resume by id"
 
 type JsonlKey = { id : string? }
+type JsonlWaiting = { path : string!, line : string!, tag : string!, dir : string! }
 
 orbital JsonlRows {
   entity JsonlFileRun [runtime] {
     id : string!
+    made : [string] = []
+    waiting : [JsonlWaiting] = []
   }
 
   trait JsonlFile -> JsonlFileRun {
@@ -33,8 +36,18 @@ orbital JsonlRows {
         (emit JSONL_ROWS { tag: ?key, lines: [], ids: [] })
       JSONL_UNREAD -> ready
         (emit JSONL_FAILED { tag: ?key, error: ?error })
-      JSONL_APPEND -> ready
+      JSONL_APPEND -> ready when (or (= (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/") "") (array/includes @entity.made (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/")))
         (os/append-file { anchor: { env: "HOME" } path: ?path } (bytes/from-string (str/concat ?line "\n")) { key: ?tag emit: { success: JSONL_APPEND_DONE, failure: JSONL_UNREAD } })
+      JSONL_APPEND -> ready when (not (or (= (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/") "") (array/includes @entity.made (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/"))))
+        (set @entity.waiting (array/append @entity.waiting { path: ?path, line: ?line, tag: ?tag, dir: (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/") }))
+        (os/mkdir { anchor: { env: "HOME" } path: (str/join (array/slice (str/split ?path "/") 0 (- (array/len (str/split ?path "/")) 1)) "/") } true { key: ?tag emit: { success: JSONL_DIR_MADE, failure: JSONL_UNREAD } })
+      JSONL_DIR_MADE -> ready
+        (let ((tag ?key))
+          (let ((at (default (array/find @entity.waiting (fn w (= @w.tag @tag))) { path: "", line: "", tag: "", dir: "" })))
+            (do
+              (set @entity.waiting (let ((i (array/findIndex @entity.waiting (fn w (= @w.tag @tag))))) (array/concat (array/slice @entity.waiting 0 @i) (array/slice @entity.waiting (+ @i 1) (array/len @entity.waiting)))))
+              (set @entity.made (array/append @entity.made @at.dir))
+              (os/append-file { anchor: { env: "HOME" } path: @at.path } (bytes/from-string (str/concat @at.line "\n")) { key: @at.tag emit: { success: JSONL_APPEND_DONE, failure: JSONL_UNREAD } }))))
       JSONL_APPEND_DONE -> ready
         (emit JSONL_APPENDED { tag: ?key })
       JSONL_WRITE -> ready
@@ -89,6 +102,7 @@ orbital JsonlRows {
         key : string!
         error : string!
       }
+      JSONL_DIR_MADE { key : string! }
       JSONL_APPEND_DONE { key : string! }
       JSONL_WRITE_DONE { key : string! }
     }

@@ -19,12 +19,13 @@ const BIND_GROUP: OperatorTypeRef = 'GpuBindGroup';
 const QUERY_SET: OperatorTypeRef = 'GpuQuerySet';
 const BORROW: OperatorTypeRef = 'Borrow';
 
-const GPU_FEATURE: OperatorTypeRef = union(lit('timestamp-query'), lit('shader-f16'), lit('float32-filterable'));
+const GPU_FEATURE: OperatorTypeRef = union(lit('timestamp-query'), lit('shader-f16'), lit('float32-filterable'), lit('subgroups'));
 const GPU_BUFFER_USAGE: OperatorTypeRef = union(lit('map-read'), lit('map-write'), lit('copy-src'), lit('copy-dst'), lit('index'), lit('vertex'), lit('uniform'), lit('storage'), lit('indirect'), lit('query-resolve'));
 const GPU_TEXTURE_USAGE: OperatorTypeRef = union(lit('copy-src'), lit('copy-dst'), lit('texture-binding'), lit('storage-binding'), lit('render-attachment'));
 const GPU_FORMAT: OperatorTypeRef = union(lit('r8unorm'), lit('rg8unorm'), lit('rgba8unorm'), lit('rgba8unorm-srgb'), lit('bgra8unorm'), lit('bgra8unorm-srgb'), lit('r16float'), lit('rg16float'), lit('rgba16float'), lit('r32float'), lit('rg32float'), lit('rgba32float'), lit('r32uint'), lit('r32sint'), lit('rgba8uint'), lit('rgba8sint'), lit('rgba32uint'), lit('rgba32sint'), lit('depth32float'));
 const GPU_LIMITS: OperatorTypeRef = mapOf(STRING, INT);
-const GPU_DEVICE_DESC: OperatorTypeRef = shape({ powerPreference: union(lit('low-power'), lit('high-performance')), features: list(GPU_FEATURE) }, ['powerPreference', 'features']);
+const GPU_DEVICE_LIMITS: OperatorTypeRef = shape({ maxStorageBuffersPerShaderStage: INT, maxComputeWorkgroupStorageSize: INT, maxStorageBufferBindingSize: INT, maxBufferSize: INT, maxComputeInvocationsPerWorkgroup: INT, maxComputeWorkgroupSizeX: INT, maxComputeWorkgroupSizeY: INT, maxComputeWorkgroupSizeZ: INT, maxComputeWorkgroupsPerDimension: INT }, ['maxStorageBuffersPerShaderStage', 'maxComputeWorkgroupStorageSize', 'maxStorageBufferBindingSize', 'maxBufferSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupSizeY', 'maxComputeWorkgroupSizeZ', 'maxComputeWorkgroupsPerDimension']);
+const GPU_DEVICE_DESC: OperatorTypeRef = shape({ powerPreference: union(lit('low-power'), lit('high-performance')), features: list(GPU_FEATURE), limits: GPU_DEVICE_LIMITS }, ['powerPreference', 'features', 'limits']);
 const GPU_BUFFER_DESC: OperatorTypeRef = shape({ size: INT, usage: list(GPU_BUFFER_USAGE) });
 const GPU_TEXTURE_DESC: OperatorTypeRef = shape({ width: INT, height: INT, depth: INT, format: GPU_FORMAT, usage: list(GPU_TEXTURE_USAGE), mips: INT }, ['depth', 'mips']);
 const GPU_SAMPLER_DESC: OperatorTypeRef = shape({ filter: union(lit('nearest'), lit('linear')), address: union(lit('clamp'), lit('repeat'), lit('mirror')) }, ['filter', 'address']);
@@ -65,8 +66,8 @@ export const GPU_OPERATORS: Record<string, StdOperatorMeta> = {
     answer: shape({ device: DEVICE, features: list(GPU_FEATURE), limits: GPU_LIMITS }),
     grant: [{ kind: 'gpu', access: 'open' }],
     description:
-      'Open a GPU device (grant gpu: { "device:<maxBytes>": [open] }). powerPreference is "low-power" or "high-performance"; features lists the optional device features to require. Completion is deferred: the host answers when the adapter is ready. Success payload: { device, features, limits } (a sealed GpuDevice handle, the features granted, and the device limits as a map of limit name to integer). Failure kind: denied (no open grant), invalid (an unknown power preference or feature), unsupported (a host without a GPU: no adapter, wasm without WebGPU), io (the adapter or device request failed).',
-    params: [arg('desc', GPU_DEVICE_DESC, 'Device request: { powerPreference?, features? }')],
+      'Open a GPU device (grant gpu: { "device:<maxBytes>": [open] }). powerPreference is "low-power" or "high-performance"; features lists the optional device features to require and limits states the device limits needed above the downlevel defaults (a stated limit raises the default, never lowers it). A feature or limit the host cannot give, or one the already open device lacks, is refused by name. Completion is deferred: the host answers when the adapter is ready. Success payload: { device, features, limits } (a sealed GpuDevice handle, the features granted, and the device limits as a map of limit name to integer). Failure kind: denied (no open grant), invalid (an unknown power preference, feature or limit), unsupported (a host without a GPU: no adapter, wasm without WebGPU; or a stated feature or limit it cannot give), io (the adapter or device request failed).',
+    params: [arg('desc', GPU_DEVICE_DESC, 'Device request: { powerPreference?, features?, limits? }')],
     example: '["gpu/device-open", { "powerPreference": "high-performance" }, { "emit": { "success": "GPU_READY", "failure": "GPU_FAILED" } }]',
   }),
   'gpu/device-close': gpuEffect({

@@ -1,6 +1,6 @@
 app std-tokenizer [
   version: "1.0.0",
-  description: "std-tokenizer — a text-preprocessing atom for tokenization. Splits raw text into a token sequence using a configurable method (whitespace, character, or arbitrary delimiter), normalizes and truncates the sequence, then maps each token to a vocabulary id (falling back to unkId when the token is absent from config.vocab). Method hf-bpe is the byte-level BPE of a Hugging Face tokenizer.json (Qwen): LOAD_TOKENIZER takes the file's text, then TOKENIZE answers the model's token ids, COUNT_TOKENS the token count of each of many texts and SPLIT_TOKENS cuts a text into parts of at most `size` tokens (a cut inside a character moves to its end). It splits on the added tokens and the file's pre-tokenizer pattern and applies the merge ranks; it does not lowercase, and it does not NFC-normalize (the text is taken as already composed). Feeds downstream embedding or sequence-model atoms. Pure circuit logic: str/*, bytes/* and array/* operators only, no ML compute, no model call."
+  description: "std-tokenizer — a text-preprocessing atom for tokenization. Splits raw text into a token sequence using a configurable method (whitespace, character, or arbitrary delimiter), normalizes and truncates the sequence, then maps each token to a vocabulary id (falling back to unkId when the token is absent from config.vocab). Method hf-bpe is the byte-level BPE of a Hugging Face tokenizer.json (Qwen): LOAD_TOKENIZER takes the file's text, then TOKENIZE answers the model's token ids, TOKENIZE_TEXTS the ids of each of many texts, DETOKENIZE the text of each group of ids, COUNT_TOKENS the token count of each of many texts and SPLIT_TOKENS cuts a text into parts of at most `size` tokens (a cut inside a character moves to its end). It splits on the added tokens and the file's pre-tokenizer pattern and applies the merge ranks; it does not lowercase, and it does not NFC-normalize (the text is taken as already composed). Feeds downstream embedding or sequence-model atoms. Pure circuit logic: str/*, bytes/* and array/* operators only, no ML compute, no model call."
 ]
 
 orbital MlTokenizerOrbital {
@@ -40,6 +40,8 @@ orbital MlTokenizerOrbital {
     hfTexts    : [string] = []
     hfCounting : boolean = false
     hfSize     : number = 0
+    hfMany     : boolean = false
+    hfNames    : Map string string = {}
   }
 
   trait TokenizerRun -> @rebindable TokenSequence [client] {
@@ -101,6 +103,9 @@ orbital MlTokenizerOrbital {
             (let ((regex : HfRegex (default @split.pattern { Regex: "" })))
               (do
                 (set @entity.hfVocab @file.model.vocab)
+                (set @entity.hfNames (object/fromEntries (array/concat
+                  (array/map (object/entries @file.model.vocab) (fn e [(str/concat "" (array/nth @e 1)), (str/concat "" (array/nth @e 0))]))
+                  (array/map @file.added_tokens (fn a [(str/concat "" @a.id), @a.content])))))
                 (set @entity.hfRanks (object/fromEntries (array/map (array/range (array/len @merges)) (fn i
                   (let ((pair (default (array/nth @merges @i) [])))
                     [(str/concat (default (array/nth @pair 0) "") " " (default (array/nth @pair 1) "")), @i])))))
@@ -113,6 +118,7 @@ orbital MlTokenizerOrbital {
                 (emit TOKENIZER_LOADED { vocabSize: (array/len (object/keys @entity.hfVocab)) })))))
 
       TOKENIZE -> encoding when (= @config.method "hf-bpe")
+        (set @entity.hfMany false)
         (set @entity.hfTexts [?text])
         (set @entity.hfCounting false)
         (set @entity.hfSize 0)
@@ -120,13 +126,31 @@ orbital MlTokenizerOrbital {
         (set @entity.request ?request)
         (emit ENCODE {})
 
+      TOKENIZE_TEXTS -> encoding
+        (set @entity.hfTexts ?texts)
+        (set @entity.hfCounting false)
+        (set @entity.hfMany true)
+        (set @entity.hfSize 0)
+        (emit ENCODE {})
+
+      DETOKENIZE -> idle
+        (emit DETOKENIZED { texts: (array/map ?groups (fn group
+          (default (bytes/to-string (bytes/concat (array/map @group (fn id
+            (let ((name : string (default (object/get @entity.hfNames (str/concat "" @id) null) "")))
+              (if (= (default (object/get @entity.hfSpecial @name null) -1) @id)
+                (bytes/from-string @name)
+                (let ((table (str/split "ĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠ!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁł¡¢£¤¥¦§¨©ª«¬Ń®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ" "")))
+                  (bytes/concat (array/map (str/split @name "") (fn mark (default (bytes/write-uint (array/findIndex @table (fn s (= @s @mark))) 1 "le") (bytes/from-string ""))))))))))))  "�"))) })
+
       COUNT_TOKENS -> encoding
+        (set @entity.hfMany false)
         (set @entity.hfTexts ?texts)
         (set @entity.hfCounting true)
         (set @entity.hfSize 0)
         (emit ENCODE {})
 
       SPLIT_TOKENS -> encoding
+        (set @entity.hfMany false)
         (set @entity.hfTexts [?text])
         (set @entity.hfCounting false)
         (set @entity.hfSize ?size)
@@ -196,7 +220,7 @@ orbital MlTokenizerOrbital {
                             [@word, @merged.syms]))))))))
                   (emit ENCODED { pieces: (array/map @pieces (fn row (array/flatten (array/map @row (fn p (if (!= @p.special "") [@p.special] (default (object/get @encoded @p.text null) []))))))) })))))
 
-      ENCODED -> checked when (and (not @entity.hfCounting) (= @entity.hfSize 0))
+      ENCODED -> checked when (and (not @entity.hfCounting) (not @entity.hfMany) (= @entity.hfSize 0))
         (let ((tokens (array/slice (default (array/first ?pieces) []) 0 @config.maxLength)))
           (do
             (set @entity.tokens @tokens)
@@ -204,6 +228,8 @@ orbital MlTokenizerOrbital {
             (set @entity.tokenCount (array/len @tokens))
             (set @entity.status checked)
             (emit TOKENIZED { tokens: @entity.tokens, tokenIds: @entity.tokenIds, tokenCount: @entity.tokenCount })))
+      ENCODED -> idle when @entity.hfMany
+        (emit TEXTS_TOKENIZED { ids: (array/map ?pieces (fn row (array/map @row (fn s (default (object/get @entity.hfSpecial @s null) (default (object/get @entity.hfVocab @s null) @config.unkId)))))) })
       ENCODED -> idle when @entity.hfCounting
         (emit COUNTED { counts: (array/map ?pieces (fn row (array/len @row))) })
       ENCODED -> idle when (> @entity.hfSize 0)
@@ -245,6 +271,16 @@ orbital MlTokenizerOrbital {
       }
         @description "The tokenizer.json was read"
         @tier "primary"
+      TEXTS_TOKENIZED -> external {
+        ids : [[int]]!
+      }
+        @description "The token ids of each text, in order, not truncated"
+        @tier "primary"
+      DETOKENIZED -> external {
+        texts : [string]!
+      }
+        @description "The text of each group of token ids, in order"
+        @tier "primary"
       COUNTED -> external {
         counts : [number]!
       }
@@ -268,6 +304,8 @@ orbital MlTokenizerOrbital {
       }
       LOAD_TOKENIZER { json : string! }
       COUNT_TOKENS { texts : [string]! }
+      TOKENIZE_TEXTS { texts : [string]! }
+      DETOKENIZE { groups : [[int]]! }
       SPLIT_TOKENS {
         text : string!
         size : number!

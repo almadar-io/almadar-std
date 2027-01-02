@@ -2,14 +2,14 @@ app std-safetensors-read [
   version: "1.0.0",
   env: ["HOME"],
   fs: { env HOME: ".cache/lolo-poc/**": [read] },
-  description: "std-safetensors-read — reads a .safetensors file under $HOME (the path knob) without loading it. SAFETENSORS_OPEN reads the 8-byte little-endian header length and that many header bytes and answers SAFETENSORS_OPENED { tensors, metadata }: per tensor its name, dtype, shape, begin (offset after the header) and length in bytes; metadata is the header's __metadata__ strings. SAFETENSORS_READ { name, from, length, tag } answers one SAFETENSORS_CHUNK { name, offset, data, next, end, done, tag } of at most chunkBytes bytes of that tensor (from and length default to all of it); while done is false the consumer asks for the rest with from next and length end minus next, so one chunk is alive at a time. Chunk bytes are only emitted, never stored. SAFETENSORS_CLOSE answers SAFETENSORS_CLOSED. Refusals answer SAFETENSORS_FAILED { name, code, message } with code busy, not-open, already-open, no-tensor, bad-range, bad-header, truncated or io. The atom grants $HOME/.cache/lolo-poc/** read; a file elsewhere needs the composer's grant."
+  description: "std-safetensors-read — reads a .safetensors file under $HOME (the path knob) without loading it. SAFETENSORS_OPEN reads the 8-byte little-endian header length and that many header bytes and answers SAFETENSORS_OPENED { tensors, metadata }: per tensor its name, dtype, shape, begin (offset after the header) and length in bytes; metadata is the header's __metadata__ strings (a null __metadata__, as MLX writes it, is none). SAFETENSORS_READ { name, from, length, tag } answers one SAFETENSORS_CHUNK { name, offset, data, next, end, done, tag } of at most chunkBytes bytes of that tensor (from and length default to all of it); while done is false the consumer asks for the rest with from next and length end minus next, so one chunk is alive at a time. Chunk bytes are only emitted, never stored. SAFETENSORS_CLOSE answers SAFETENSORS_CLOSED. Refusals answer SAFETENSORS_FAILED { name, code, message } with code busy, not-open, already-open, no-tensor, bad-range, bad-header, truncated or io. The atom grants $HOME/.cache/lolo-poc/** read; a file elsewhere needs the composer's grant."
 ]
 ;; @capabilities "safetensors, model weights, read one tensor, chunked file read, byte range"
 
 type SafetensorsEntry = { dtype : string!, shape : [number]!, data_offsets : [number]! }
 type SafetensorsStrings = Map string string
 type SafetensorsValue = SafetensorsEntry | SafetensorsStrings
-type SafetensorsHeader = Map string SafetensorsValue
+type SafetensorsHeader = Map string SafetensorsValue?
 type SafetensorsTensor = { name : string!, dtype : string!, shape : [number]!, begin : number!, length : number! }
 
 orbital SafetensorsRead {
