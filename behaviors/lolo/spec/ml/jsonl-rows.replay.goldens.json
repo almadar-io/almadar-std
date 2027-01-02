@@ -1,0 +1,211 @@
+{
+  "atom": "ml/atoms/std-jsonl-rows.lolo",
+  "trait": "JsonlFile",
+  "spec": null,
+  "note": "The JSON-lines file: rows, ids, append and replace.",
+  "cases": [
+    {
+      "id": "blank-lines-are-not-rows-and-only-stated-ids-are-answered",
+      "note": "Blank lines are dropped; a row without an id is a row without an entry in ids.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_BYTES",
+          "payload": {
+            "value": {
+              "data": "eyJpZCI6ImEiLCJ4IjoxfQoKICAKeyJ4IjoyfQp7ImlkIjoiYiJ9Cg=="
+            },
+            "key": "t"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JSONL_ROWS",
+                "payload": {
+                  "tag": "t",
+                  "lines": [
+                    "{\"id\":\"a\",\"x\":1}",
+                    "{\"x\":2}",
+                    "{\"id\":\"b\"}"
+                  ],
+                  "ids": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-absent-optional-file-is-no-rows",
+      "note": "Resume on a first run.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_ABSENT",
+          "payload": {
+            "key": "out"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JSONL_ROWS",
+                "payload": {
+                  "tag": "out",
+                  "lines": [],
+                  "ids": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "JSONL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-required-file-that-cannot-be-read-fails",
+      "note": "A read that was not optional says why it failed.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_UNREAD",
+          "payload": {
+            "key": "source",
+            "error": "gone"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "JSONL_FAILED",
+                "payload": {
+                  "tag": "source",
+                  "error": "gone"
+                }
+              }
+            ],
+            "neverEmits": [
+              "JSONL_ROWS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-append-writes-the-line-with-its-newline",
+      "note": "One row per line.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_APPEND",
+          "payload": {
+            "path": ".almadar/x.jsonl",
+            "line": "{}",
+            "tag": "out"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/append-file",
+                "arg1": [
+                  "bytes/from-string",
+                  [
+                    "str/concat",
+                    "@payload.line",
+                    "\n"
+                  ]
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "os/append-file",
+              "ok": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a-write-replaces-the-file-with-one-line-per-row",
+      "note": "No row is joined to the next.",
+      "steps": [
+        {
+          "trait": "JsonlFile",
+          "from": "ready",
+          "event": "JSONL_WRITE",
+          "payload": {
+            "path": ".almadar/x.jsonl",
+            "lines": [
+              "{}",
+              "[]"
+            ],
+            "tag": "train"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/write-file",
+                "arg1": [
+                  "bytes/from-string",
+                  [
+                    "str/join",
+                    [
+                      "array/map",
+                      "@payload.lines",
+                      [
+                        "fn",
+                        "l",
+                        [
+                          "str/concat",
+                          "@l",
+                          "\n"
+                        ]
+                      ]
+                    ],
+                    ""
+                  ]
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "os/write-file",
+              "ok": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,10 +1,19 @@
 app std-gpu-compute [
   version: "1.0.0",
   gpu: { "device:16777216": [open, compute, readback] },
-  description: "One compute job on a GPU device, owning the whole device lifecycle. GPU_OPEN opens the device; GPU_RUN creates two input buffers and writes a and b into them, creates the output buffer sized to input a, builds the shader, pipeline and bind group from config, then submits one job that runs the compute dispatch and reads the output buffer back, and emits GPU_RESULT with the bytes. After that job GPU_STEP runs again on the buffers in place: one job that, for each params blob in order, writes it at the start of input b and runs the dispatch, then reads the output buffer back and emits GPU_RESULT (with readback off it reads nothing and emits GPU_STEPPED with the output buffer, which a canvas draws where it lies; a GPU_STEP or GPU_PLAY may still ask for one piece of it, which comes along), so a simulation keeps its state on the device between steps and a multi-pass step selects its pass from b; GPU_CLOSE releases every handle and closes the device. Every failure lands in failed carrying the kernel's error and kind and emits GPU_ERROR; GPU_CLOSE from failed releases what exists. The WGSL, entry point, workgroup counts and buffer usages are config; the default program adds two f32 vectors. Every gpu call is keyed, so a host that answers it later (a browser client) can bring its outcome back. The grant caps the device at 16 MiB; a call site that needs more grants its own cap."
+  description: "One compute job on a GPU device, owning the whole device lifecycle. GPU_OPEN opens the device; GPU_RUN creates two input buffers and writes a and b into them, creates the output buffer sized to input a, builds the shader, pipeline and bind group from config, then submits one job that runs the compute dispatch and reads the output buffer back, and emits GPU_RESULT with the bytes. After that job GPU_STEP runs again on the buffers in place: one job that, for each params blob in order, writes it at the start of input b and runs the dispatch, then reads the output buffer back and emits GPU_RESULT (with readback off it reads nothing and emits GPU_STEPPED with the output buffer, which a canvas draws where it lies; a GPU_STEP or GPU_PLAY may still ask for one piece of it, which comes along), so a simulation keeps its state on the device between steps and a multi-pass step selects its pass from b; GPU_CLOSE releases every handle and closes the device. Every failure lands in failed carrying the kernel's error and kind and emits GPU_ERROR; GPU_CLOSE from failed releases what exists. The WGSL, entry point, workgroup counts and buffer usages are config; the default program adds two f32 vectors. A session holds many of each instead: GPU_SESSION in ready builds buffers, then shaders, then pipelines, then bind groups, one handle per completion, and emits GPU_SESSION_READY; numbers in pipelines, bind groups and commands are indexes into those lists. GPU_SESSION_SUBMIT runs one job of write, compute and read commands (exactly one per command) and answers GPU_SESSION_DONE with the reads and its tag; one submit at a time. GPU_CLOSE from a session closes the device, which frees every handle. Every gpu call is keyed, so a host that answers it later (a browser client) can bring its outcome back. The grant caps the device at 16 MiB; a call site that needs more grants its own cap."
 ]
 
 type GpuPiece = { offset : int!, length : int! }
+type GpuUsage = "map-read" | "map-write" | "copy-src" | "copy-dst" | "index" | "vertex" | "uniform" | "storage" | "indirect" | "query-resolve"
+type SessionBuffer = { size : int!, usage : [GpuUsage]! }
+type SessionPipeline = { shader : int!, entry : string! }
+type SessionEntry = { binding : int!, buffer : int!, offset : int?, size : int? }
+type SessionBindGroup = { pipeline : int!, group : int!, entries : [SessionEntry]! }
+type SessionWrite = { buffer : int!, offset : int?, data : bytes! }
+type SessionCompute = { pipeline : int!, bindGroups : [int]!, dispatch : [int]! }
+type SessionRead = { buffer : int!, offset : int?, length : int? }
+type SessionCommand = { write : SessionWrite?, compute : SessionCompute?, read : SessionRead? }
 
 orbital GpuComputeOrbital {
   entity GpuJob [runtime] {
@@ -27,6 +36,16 @@ orbital GpuComputeOrbital {
     plays : int = 0
     errorText : string = ""
     errorKind : string = ""
+    planBuffers : [SessionBuffer] = []
+    planShaders : [string] = []
+    planPipelines : [SessionPipeline] = []
+    planBindGroups : [SessionBindGroup] = []
+    sessionBuffers : [GpuBuffer] = []
+    sessionShaders : [GpuShader] = []
+    sessionPipelines : [GpuPipeline] = []
+    sessionBindGroups : [GpuBindGroup] = []
+    sessionTag : string = ""
+    sessionBusy : boolean = false
   }
 
   trait GpuCompute -> GpuJob {
@@ -40,6 +59,10 @@ orbital GpuComputeOrbital {
       GPU_STEP -> idle
         (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
       GPU_PLAY -> idle
+        (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
+      GPU_SESSION -> idle
+        (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
+      GPU_SESSION_SUBMIT -> idle
         (emit GPU_ERROR { error: "the device is not open", kind: "closed" })
       GPU_CLOSE -> idle
     }
@@ -70,6 +93,23 @@ orbital GpuComputeOrbital {
         (gpu/buffer-create @entity.device { size: (default @payload.size (bytes/length @payload.a)), usage: @config.inputUsage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })
       GPU_RUN -> failed when (= @entity.device null)
         (emit GPU_ERROR { error: "the device holds no handle", kind: "closed" })
+      GPU_SESSION -> ready when (and (= (array/len (array/filter @payload.pipelines (fn p (or (< @p.shader 0) (>= @p.shader (array/len @payload.shaders)))))) 0) (= (array/len (array/filter @payload.bindGroups (fn g (or (or (< @g.pipeline 0) (>= @g.pipeline (array/len @payload.pipelines))) (> (array/len (array/filter @g.entries (fn e (or (< @e.buffer 0) (>= @e.buffer (array/len @payload.buffers)))))) 0))))) 0))
+        (set @entity.planBuffers @payload.buffers)
+        (set @entity.planShaders @payload.shaders)
+        (set @entity.planPipelines @payload.pipelines)
+        (set @entity.planBindGroups @payload.bindGroups)
+        (set @entity.sessionBuffers [])
+        (set @entity.sessionShaders [])
+        (set @entity.sessionPipelines [])
+        (set @entity.sessionBindGroups [])
+        (set @entity.sessionBusy false)
+        (emit GPU_SESSION_START {})
+      GPU_SESSION -> ready when (not (and (= (array/len (array/filter @payload.pipelines (fn p (or (< @p.shader 0) (>= @p.shader (array/len @payload.shaders)))))) 0) (= (array/len (array/filter @payload.bindGroups (fn g (or (or (< @g.pipeline 0) (>= @g.pipeline (array/len @payload.pipelines))) (> (array/len (array/filter @g.entries (fn e (or (< @e.buffer 0) (>= @e.buffer (array/len @payload.buffers)))))) 0))))) 0)))
+        (emit GPU_ERROR { error: "the session names a shader, pipeline or buffer it does not list", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> ready
+        (emit GPU_ERROR { error: "build the session before submitting to it", kind: "invalid" })
+      GPU_SESSION_START -> sessionBuilding
+        (emit GPU_SESSION_NEXT {})
       GPU_CLOSE -> releasing
         (emit GPU_RELEASE_NEXT {})
     }
@@ -244,6 +284,10 @@ orbital GpuComputeOrbital {
         (emit GPU_ERROR { error: "the job has no commands to play", kind: "invalid" })
       GPU_RUN -> done
         (emit GPU_ERROR { error: "close the job before running another", kind: "invalid" })
+      GPU_SESSION -> done
+        (emit GPU_ERROR { error: "close the job before starting a session", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> done
+        (emit GPU_ERROR { error: "close the job before starting a session", kind: "invalid" })
       GPU_STEP -> stepping when (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bindGroup null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null)))
         (gpu/submit @entity.device (array/concat (array/flatten (array/map @payload.params (fn p [{ write: { buffer: @entity.bufB, data: @p } }, { compute: { pipeline: @entity.pipeline, bindGroups: [@entity.bindGroup], dispatch: @config.workgroups } }]))) (if @config.readback [{ read: { buffer: @entity.bufOut } }] (if (= @payload.read null) [] [{ read: { buffer: @entity.bufOut, offset: (default @payload.read.offset 0), length: (default @payload.read.length 0) } }]))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
       GPU_STEP -> failed when (not (and (not (= @entity.device null)) (not (= @entity.pipeline null)) (not (= @entity.bindGroup null)) (not (= @entity.bufB null)) (not (= @entity.bufOut null))))
@@ -282,7 +326,110 @@ orbital GpuComputeOrbital {
         (emit GPU_ERROR { error: @payload.error, kind: @payload.kind })
     }
 
+    state sessionBuilding {
+      INIT -> sessionBuilding
+      GPU_SESSION_NEXT -> sessionBuilding when (and (not (= @entity.device null)) (< (array/len @entity.sessionBuffers) (array/len @entity.planBuffers)))
+        (let ((item (array/nth @entity.planBuffers (array/len @entity.sessionBuffers)))) (if (= @item null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (gpu/buffer-create @entity.device { size: @item.size, usage: @item.usage } { key: "gpu-buffer", emit: { success: GPU_BUFFER, failure: GPU_FAILED } })))
+      GPU_SESSION_NEXT -> sessionBuilding when (and (not (= @entity.device null)) (>= (array/len @entity.sessionBuffers) (array/len @entity.planBuffers)) (< (array/len @entity.sessionShaders) (array/len @entity.planShaders)))
+        (let ((item (array/nth @entity.planShaders (array/len @entity.sessionShaders)))) (if (= @item null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (gpu/shader-create @entity.device @item { key: "gpu-shader", emit: { success: GPU_SHADER, failure: GPU_FAILED } })))
+      GPU_SESSION_NEXT -> sessionBuilding when (and (not (= @entity.device null)) (>= (array/len @entity.sessionBuffers) (array/len @entity.planBuffers)) (>= (array/len @entity.sessionShaders) (array/len @entity.planShaders)) (< (array/len @entity.sessionPipelines) (array/len @entity.planPipelines)))
+        (let ((item (array/nth @entity.planPipelines (array/len @entity.sessionPipelines)))) (if (= @item null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (let ((module (array/nth @entity.sessionShaders @item.shader))) (if (= @module null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (gpu/pipeline-create @entity.device { kind: "compute", shader: @module, entry: @item.entry } { key: "gpu-pipeline", emit: { success: GPU_PIPELINE, failure: GPU_FAILED } })))))
+      GPU_SESSION_NEXT -> sessionBuilding when (and (not (= @entity.device null)) (>= (array/len @entity.sessionBuffers) (array/len @entity.planBuffers)) (>= (array/len @entity.sessionShaders) (array/len @entity.planShaders)) (>= (array/len @entity.sessionPipelines) (array/len @entity.planPipelines)) (< (array/len @entity.sessionBindGroups) (array/len @entity.planBindGroups)))
+        (let ((g (array/nth @entity.planBindGroups (array/len @entity.sessionBindGroups)))) (if (= @g null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (let ((pipe (array/nth @entity.sessionPipelines @g.pipeline))) (if (= @pipe null) (do (set @entity.errorText "the session holds no such item") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no such item", kind: "closed" })) (gpu/bind-group-create @pipe @g.group (array/flatten (array/map @g.entries (fn e (array/flatten (array/map (array/slice @entity.sessionBuffers @e.buffer (+ @e.buffer 1)) (fn held (if (= @e.size null) [{ binding: @e.binding, buffer: @held, offset: (default @e.offset 0) }] [{ binding: @e.binding, buffer: @held, offset: (default @e.offset 0), size: (default @e.size 0) }]))))))) { key: "gpu-bind", emit: { success: GPU_BINDGROUP, failure: GPU_FAILED } })))))
+      GPU_SESSION_NEXT -> sessionReady when (and (not (= @entity.device null)) (>= (array/len @entity.sessionBuffers) (array/len @entity.planBuffers)) (>= (array/len @entity.sessionShaders) (array/len @entity.planShaders)) (>= (array/len @entity.sessionPipelines) (array/len @entity.planPipelines)) (>= (array/len @entity.sessionBindGroups) (array/len @entity.planBindGroups)))
+        (set @entity.planShaders [])
+        (emit GPU_SESSION_READY {})
+      GPU_SESSION_NEXT -> failed when (not (not (= @entity.device null)))
+        (do (set @entity.errorText "the session holds no device") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no device", kind: "closed" }))
+      GPU_BUFFER -> sessionBuilding
+        (set @entity.sessionBuffers (array/append @entity.sessionBuffers @payload.value.buffer))
+        (emit GPU_SESSION_NEXT {})
+      GPU_SHADER -> sessionBuilding
+        (set @entity.sessionShaders (array/append @entity.sessionShaders @payload.value.shader))
+        (emit GPU_SESSION_NEXT {})
+      GPU_PIPELINE -> sessionBuilding
+        (set @entity.sessionPipelines (array/append @entity.sessionPipelines @payload.value.pipeline))
+        (emit GPU_SESSION_NEXT {})
+      GPU_BINDGROUP -> sessionBuilding
+        (set @entity.sessionBindGroups (array/append @entity.sessionBindGroups @payload.value.bindGroup))
+        (emit GPU_SESSION_NEXT {})
+      GPU_OPEN -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_RUN -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_STEP -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_PLAY -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_SESSION -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> sessionBuilding
+        (emit GPU_ERROR { error: "the session is being built", kind: "invalid" })
+      GPU_CLOSE -> closing when (not (= @entity.device null))
+        (set @entity.planBuffers [])
+        (set @entity.planShaders [])
+        (set @entity.planPipelines [])
+        (set @entity.planBindGroups [])
+        (set @entity.sessionBuffers [])
+        (set @entity.sessionShaders [])
+        (set @entity.sessionPipelines [])
+        (set @entity.sessionBindGroups [])
+        (set @entity.sessionBusy false)
+        (gpu/device-close @entity.device { key: "gpu-close", emit: { success: GPU_DEVICE_CLOSED, failure: GPU_FAILED } })
+      GPU_FAILED -> failed
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (emit GPU_ERROR { error: @payload.error, kind: @payload.kind })
+    }
+
+    state sessionReady {
+      GPU_SESSION_SUBMIT -> sessionReady when (and (not (= @entity.device null)) (not @entity.sessionBusy) (= (array/len (array/filter @payload.commands (fn c (!= (+ (if (= @c.write null) 0 1) (+ (if (= @c.compute null) 0 1) (if (= @c.read null) 0 1))) 1)))) 0) (= (array/len (array/filter @payload.commands (fn c (or (and (not (= @c.write null)) (or (< @c.write.buffer 0) (>= @c.write.buffer (array/len @entity.sessionBuffers)))) (or (and (not (= @c.read null)) (or (< @c.read.buffer 0) (>= @c.read.buffer (array/len @entity.sessionBuffers)))) (and (not (= @c.compute null)) (or (or (< @c.compute.pipeline 0) (>= @c.compute.pipeline (array/len @entity.sessionPipelines))) (> (array/len (array/filter @c.compute.bindGroups (fn n (or (< @n 0) (>= @n (array/len @entity.sessionBindGroups)))))) 0)))))))) 0))
+        (set @entity.sessionBusy true)
+        (set @entity.sessionTag @payload.tag)
+        (gpu/submit @entity.device (array/flatten (array/map @payload.commands (fn c (array/concat (if (= @c.write null) [] (array/map (array/slice @entity.sessionBuffers @c.write.buffer (+ @c.write.buffer 1)) (fn held { write: { buffer: @held, offset: (default @c.write.offset 0), data: @c.write.data } }))) (array/concat (if (= @c.compute null) [] (array/map (array/slice @entity.sessionPipelines @c.compute.pipeline (+ @c.compute.pipeline 1)) (fn pipe { compute: { pipeline: @pipe, bindGroups: (array/flatten (array/map @c.compute.bindGroups (fn n (array/slice @entity.sessionBindGroups @n (+ @n 1))))), dispatch: @c.compute.dispatch } }))) (if (= @c.read null) [] (array/flatten (array/map (array/slice @entity.sessionBuffers @c.read.buffer (+ @c.read.buffer 1)) (fn held (if (= @c.read.length null) [{ read: { buffer: @held, offset: (default @c.read.offset 0) } }] [{ read: { buffer: @held, offset: (default @c.read.offset 0), length: (default @c.read.length 0) } }])))))))))) { key: "gpu-submit", emit: { success: GPU_SUBMITTED, failure: GPU_FAILED } })
+      GPU_SESSION_SUBMIT -> sessionReady when @entity.sessionBusy
+        (emit GPU_ERROR { error: "a submit is already in flight", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> sessionReady when (and (not @entity.sessionBusy) (not (= (array/len (array/filter @payload.commands (fn c (!= (+ (if (= @c.write null) 0 1) (+ (if (= @c.compute null) 0 1) (if (= @c.read null) 0 1))) 1)))) 0)))
+        (emit GPU_ERROR { error: "a session command holds exactly one of write, compute or read", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> sessionReady when (and (not @entity.sessionBusy) (= (array/len (array/filter @payload.commands (fn c (!= (+ (if (= @c.write null) 0 1) (+ (if (= @c.compute null) 0 1) (if (= @c.read null) 0 1))) 1)))) 0) (not (= (array/len (array/filter @payload.commands (fn c (or (and (not (= @c.write null)) (or (< @c.write.buffer 0) (>= @c.write.buffer (array/len @entity.sessionBuffers)))) (or (and (not (= @c.read null)) (or (< @c.read.buffer 0) (>= @c.read.buffer (array/len @entity.sessionBuffers)))) (and (not (= @c.compute null)) (or (or (< @c.compute.pipeline 0) (>= @c.compute.pipeline (array/len @entity.sessionPipelines))) (> (array/len (array/filter @c.compute.bindGroups (fn n (or (< @n 0) (>= @n (array/len @entity.sessionBindGroups)))))) 0)))))))) 0)))
+        (emit GPU_ERROR { error: "a session command names a buffer, pipeline or bind group the session does not hold", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> failed when (and (not @entity.sessionBusy) (not (not (= @entity.device null))))
+        (do (set @entity.errorText "the session holds no device") (set @entity.errorKind "closed") (emit GPU_ERROR { error: "the session holds no device", kind: "closed" }))
+      GPU_SUBMITTED -> sessionReady
+        (set @entity.sessionBusy false)
+        (emit GPU_SESSION_DONE { reads: @payload.value.reads, tag: @entity.sessionTag })
+      GPU_OPEN -> sessionReady
+        (emit GPU_ERROR { error: "close the session first", kind: "invalid" })
+      GPU_RUN -> sessionReady
+        (emit GPU_ERROR { error: "close the session first", kind: "invalid" })
+      GPU_STEP -> sessionReady
+        (emit GPU_ERROR { error: "close the session first", kind: "invalid" })
+      GPU_PLAY -> sessionReady
+        (emit GPU_ERROR { error: "close the session first", kind: "invalid" })
+      GPU_SESSION -> sessionReady
+        (emit GPU_ERROR { error: "close the session first", kind: "invalid" })
+      GPU_CLOSE -> closing when (not (= @entity.device null))
+        (set @entity.planBuffers [])
+        (set @entity.planShaders [])
+        (set @entity.planPipelines [])
+        (set @entity.planBindGroups [])
+        (set @entity.sessionBuffers [])
+        (set @entity.sessionShaders [])
+        (set @entity.sessionPipelines [])
+        (set @entity.sessionBindGroups [])
+        (set @entity.sessionBusy false)
+        (gpu/device-close @entity.device { key: "gpu-close", emit: { success: GPU_DEVICE_CLOSED, failure: GPU_FAILED } })
+      GPU_FAILED -> failed
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (emit GPU_ERROR { error: @payload.error, kind: @payload.kind })
+    }
+
     state failed {
+      GPU_SESSION -> failed
+        (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
+      GPU_SESSION_SUBMIT -> failed
+        (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
       GPU_RUN -> failed
         (emit GPU_ERROR { error: "the job failed; close it", kind: "invalid" })
       GPU_STEP -> failed
@@ -351,6 +498,16 @@ orbital GpuComputeOrbital {
         @description "With readback off: the job or a step finished on the queue; buffer is the output buffer where it lies, for a drawable to draw without a readback (EXEC-GPU-7). data is the piece the GPU_STEP or GPU_PLAY asked for; absent when it asked for none."
       GPU_CLOSED -> external {}
         @description "Every handle was released and the device closed."
+      GPU_SESSION_READY -> external {}
+        @description "Every handle of the session is built; it accepts GPU_SESSION_SUBMIT."
+      GPU_SESSION_DONE -> external { reads : [bytes]! tag : string! }
+        @description "A session submit finished on the queue: the bytes of its read commands in order, and the tag it was sent with."
+      GPU_SESSION_START {}
+        @description "Internal: begin building the session."
+        @tier "internal"
+      GPU_SESSION_NEXT {}
+        @description "Internal: create the session's next handle."
+        @tier "internal"
       GPU_ERROR -> external { error : string! kind : string! }
         @description "A gpu call failed or was refused; kind is the kernel's answer (denied, invalid, closed, lost)."
       GPU_DEVICE { value : { device : GpuDevice! }! }
@@ -396,6 +553,12 @@ orbital GpuComputeOrbital {
         @description "After GPU_RUN with commands: one job that writes data at offset 0 of input b (nothing when it is empty) and runs the dispatch once for every number in order, each time with that entry of commands at binding 3; then as GPU_STEP. The commands lie on the device, so a long order costs no copies. With readback off, read asks for length bytes of the output from offset on, both multiples of 4; they come with GPU_STEPPED."
       GPU_CLOSE {}
         @description "Release every handle and close the device."
+      GPU_SESSION { buffers : [SessionBuffer]! shaders : [string]! pipelines : [SessionPipeline]! bindGroups : [SessionBindGroup]! }
+        @description "After GPU_OPENED, instead of GPU_RUN: build many buffers, shaders, compute pipelines and bind groups on the device. A pipeline names its shader, a bind group its pipeline and each entry its buffer, by index into the lists."
+      GPU_SESSION_SUBMIT { commands : [SessionCommand]! tag : string! }
+        @description "After GPU_SESSION_READY: one job running the commands in order; each command holds exactly one of write, compute or read. Send the next one from GPU_SESSION_DONE."
+      GPU_SESSION_START {}
+      GPU_SESSION_NEXT {}
       GPU_DEVICE { value : { device : GpuDevice! }! }
       GPU_BUFFER { value : { buffer : GpuBuffer! }! }
       GPU_SHADER { value : { shader : GpuShader! }! }

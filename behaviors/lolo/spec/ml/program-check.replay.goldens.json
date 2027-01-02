@@ -1,0 +1,224 @@
+{
+  "atom": "ml/atoms/std-program-check.lolo",
+  "trait": "CheckDriver",
+  "spec": null,
+  "note": "Validate's finding lines and codes, and the clean verdict.",
+  "cases": [
+    {
+      "id": "findings-make-the-program-not-ok-and-codes-are-sorted-and-unique",
+      "note": "Only finding lines are errors.",
+      "steps": [
+        {
+          "trait": "CheckDriver",
+          "from": "ready",
+          "event": "CHECK_DONE",
+          "payload": {
+            "stage": "check",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "Validating\n  \u274c [ORB_B] x\n  \u274c [ORB_A] y\n  \u274c [ORB_B] z\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "r",
+            "file": "a.lolo",
+            "tag": "t"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PROGRAM_CHECKED",
+                "payload": {
+                  "tag": "t",
+                  "file": "a.lolo",
+                  "ok": false,
+                  "errors": [
+                    "\u274c [ORB_B] x",
+                    "\u274c [ORB_A] y",
+                    "\u274c [ORB_B] z"
+                  ],
+                  "codes": [
+                    "ORB_A",
+                    "ORB_B"
+                  ],
+                  "output": "Validating\n  \u274c [ORB_B] x\n  \u274c [ORB_A] y\n  \u274c [ORB_B] z\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-clean-run-is-ok",
+      "note": "Exit 0 with no finding.",
+      "steps": [
+        {
+          "trait": "CheckDriver",
+          "from": "ready",
+          "event": "CHECK_DONE",
+          "payload": {
+            "stage": "check",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "Validating\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "r",
+            "file": "a.lolo",
+            "tag": "t"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PROGRAM_CHECKED",
+                "payload": {
+                  "tag": "t",
+                  "file": "a.lolo",
+                  "ok": true,
+                  "errors": [],
+                  "codes": [],
+                  "output": "Validating\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-warning-is-not-ok-even-when-validate-exits-0",
+      "note": "A warning is a finding.",
+      "steps": [
+        {
+          "trait": "CheckDriver",
+          "from": "ready",
+          "event": "CHECK_DONE",
+          "payload": {
+            "stage": "check",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "  \u26a0\ufe0f  [ORB_W] w\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "r",
+            "file": "a.lolo",
+            "tag": "t"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PROGRAM_CHECKED",
+                "payload": {
+                  "tag": "t",
+                  "file": "a.lolo",
+                  "ok": false,
+                  "errors": [
+                    "\u26a0\ufe0f  [ORB_W] w"
+                  ],
+                  "codes": [
+                    "ORB_W"
+                  ],
+                  "output": "  \u26a0\ufe0f  [ORB_W] w\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-program-is-written-below-the-named-folder",
+      "note": "The write is anchored at HOME, never at the working directory.",
+      "steps": [
+        {
+          "trait": "CheckDriver",
+          "from": "ready",
+          "event": "PROGRAM_CHECK",
+          "payload": {
+            "dir": ".almadar/finetune/x",
+            "file": "tmp/a.lolo",
+            "text": "app a",
+            "tag": "t"
+          },
+          "entity": {
+            "id": "r"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "dir": ".almadar/finetune/x",
+              "file": "tmp/a.lolo",
+              "tag": "t"
+            },
+            "effects": [
+              {
+                "type": "os/write-file",
+                "arg1": [
+                  "bytes/from-string",
+                  "@payload.text"
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "os/write-file",
+              "ok": true
+            }
+          ]
+        }
+      ],
+      "defaults": [
+        "CheckCli"
+      ]
+    },
+    {
+      "id": "control-a-failed-run-with-no-finding-is-unchecked",
+      "note": "A run that says nothing is not a program with no errors.",
+      "steps": [
+        {
+          "trait": "CheckDriver",
+          "from": "ready",
+          "event": "CHECK_DONE",
+          "payload": {
+            "stage": "check",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "Error: no such file\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "r",
+            "file": "a.lolo",
+            "tag": "t"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PROGRAM_UNCHECKED",
+                "payload": {
+                  "tag": "t",
+                  "error": "validate exited 1 with no finding: Error: no such file\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PROGRAM_CHECKED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

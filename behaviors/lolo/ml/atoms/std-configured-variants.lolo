@@ -1,0 +1,241 @@
+app std-configured-variants [
+  version: "1.0.0",
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
+  stdio: [out],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-configured-variants — sets trait settings on a program that composes behaviors and keeps what validate accepts. A record is { id, request, template, changes }: the template is a program whose `orbital X = … { … }` uses are one line each, a change is { orbital, key, knob, value } with the value written as .lolo source. The changes are written as `traits { key { config { knob: value } } }` on their orbitals and checked with std-program-check; while validate refuses the program, the changes its findings name are dropped (a finding naming the trait and the setting, the line of a parse error, or a locale key in a value; failing those, every change of a trait a finding names) and it is checked again, up to `rounds` times. A program that ends clean goes to the output as { id, askedId, request, final, dropped, text, steps }, the others to the rejected file. A record already written to either is skipped. Run it from a work directory whose node_modules links the packages."
+]
+;; @capabilities "configure a behavior's settings in a program, salvage invalid settings, settings variants, training apps"
+
+type VariantChange = { orbital : string!, key : string!, knob : string!, value : string!, current : string? }
+type VariantRecord = { id : string!, request : string!, template : string!, changes : [VariantChange]! }
+type VariantStep = { text : string!, errors : [string]! }
+type VariantRow = { id : string!, askedId : string!, request : string!, final : [VariantChange]!, dropped : [VariantChange]!, text : string!, steps : [VariantStep]! }
+type VariantAsked = { askedId : string }
+
+orbital ConfiguredVariants {
+  uses Jsonl from "std/behaviors/std-jsonl-rows"
+  uses Check from "std/behaviors/std-program-check"
+
+  entity VariantRun [runtime] {
+    id : string!
+    records : [VariantRecord] = []
+    index : number = 0
+    current : VariantRecord = { id: "", request: "", template: "", changes: [] }
+    live : [VariantChange] = []
+    dropped : [VariantChange] = []
+    steps : [VariantStep] = []
+    text : string = ""
+    kept : number = 0
+    rejectedCount : number = 0
+  }
+
+  trait VariantDriver -> VariantRun {
+    config {
+      workDir : string = ".almadar/finetune/variants"
+        @label "Work directory"
+        @description "Folder under $HOME (the runner trait's cwdBelow names the same one) where programs are written and validate runs."
+        @tier "infra"
+      source : string = ".almadar/finetune/variants/in.jsonl"
+        @label "Records"
+        @description "JSON lines under $HOME, each { id, request, template, changes }."
+        @tier "infra"
+      out : string = ".almadar/finetune/variants/out.jsonl"
+        @label "Output rows"
+        @description "Clean programs, one JSON line each, under $HOME."
+        @tier "infra"
+      rejected : string = ".almadar/finetune/variants/rejected.jsonl"
+        @label "Rejected rows"
+        @description "Records that never validated, under $HOME."
+        @tier "infra"
+      rounds : number = 6
+        @label "Rounds"
+        @description "How many times one record is checked at most."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> running
+        (os/mkdir { anchor: { env: "HOME" } path: (os/path-join @config.workDir "tmp") } true { emit: { success: DIR_MADE, failure: STOPPED } })
+    }
+
+    state running {
+      INIT -> running
+      DIR_MADE -> running
+        (emit JSONL_READ { path: @config.source, tag: "source" })
+      JSONL_ROWS -> running when (= ?tag "source")
+        (set @entity.records (array/map ?lines (fn l (default (json/parse @l VariantRecord) { id: "", request: "", template: "", changes: [] }))))
+        (emit JSONL_READ { path: @config.out, tag: "out", optional: true })
+      JSONL_ROWS -> running when (= ?tag "out")
+        (let ((asked (array/map ?lines (fn l (let ((row : VariantAsked (default (json/parse @l VariantAsked) { askedId: "" }))) (default @row.askedId ""))))))
+          (do
+            (set @entity.records (array/filter @entity.records (fn r (not (array/includes @asked @r.id)))))
+            (emit JSONL_READ { path: @config.rejected, tag: "rejected", optional: true })))
+      JSONL_ROWS -> running when (= ?tag "rejected")
+        (let ((asked (array/map ?lines (fn l (let ((row : VariantAsked (default (json/parse @l VariantAsked) { askedId: "" }))) (default @row.askedId ""))))))
+          (do
+            (set @entity.records (array/filter @entity.records (fn r (not (array/includes @asked @r.id)))))
+            (emit NEXT {})))
+      NEXT -> running when (< @entity.index (array/len @entity.records))
+        (set @entity.current (default (array/nth @entity.records @entity.index) @entity.current))
+        (set @entity.live @entity.current.changes)
+        (set @entity.dropped [])
+        (set @entity.steps [])
+        (emit RENDER {})
+      NEXT -> done when (>= @entity.index (array/len @entity.records))
+        (os/stdout-write (bytes/from-string (str/concat "records " (array/len @entity.records) ", kept " @entity.kept ", rejected " @entity.rejectedCount "\n")))
+      RENDER -> running
+        (set @entity.text (str/join (array/map (str/split @entity.current.template "\n") (fn line
+          (let ((orb (default (array/nth (str/split @line " ") 1) "")))
+            (let ((mine (array/filter @entity.live (fn c (= @c.orbital @orb)))))
+              (if (or (not (str/startsWith @line "orbital ")) (= (array/len @mine) 0) (not (str/endsWith @line "}")) (not (str/includes @line "{")))
+                @line
+                (let ((head (default (array/first (str/split @line "{")) "")))
+                  (let ((inner (str/trim (str/slice @line (+ (str/len @head) 1) (- (str/len @line) 1)))))
+                    (str/concat @head "{\n"
+                      (if (= @inner "") "" (str/concat "  " @inner "\n"))
+                      "  traits {\n"
+                      (str/join (array/map (array/unique (array/map @mine (fn c @c.key))) (fn k
+                        (str/concat "    " @k " { config {\n"
+                          (str/join (array/map (array/filter @mine (fn c (= @c.key @k))) (fn c (str/concat "      " @c.knob ": " (str/trim @c.value)))) "\n")
+                          "\n    } }"))) "\n")
+                      "\n  }\n}")))))))) "\n"))
+        (emit PROGRAM_CHECK { dir: @config.workDir, file: "tmp/variant.lolo", text: @entity.text, tag: "variant" })
+      PROGRAM_CHECKED -> running
+        (set @entity.steps (array/append @entity.steps { text: @entity.text, errors: ?errors }))
+        (emit DECIDE { ok: ?ok, errors: ?errors, output: ?output })
+      PROGRAM_UNCHECKED -> done
+        (os/stdout-write (bytes/from-string (str/concat "orb validate could not run: " ?error "\n")))
+      DECIDE -> running when ?ok
+        (emit ROW {})
+      DECIDE -> running when (not ?ok)
+        (let ((errors ?errors)
+              (found (default (str/find-pattern ?output "LOLO_PARSE_ERROR\\][^:]*:[0-9]+") [])))
+          (let ((lineNo (if (= (array/len @found) 0) 0 (default (str/to-int (default (array/last (str/split (default (object/get (default (array/first @found) { start: 0, end: 0, text: "" }) "text" "") "") ":")) "")) 0))))
+            (let ((badLine (if (> @lineNo 0) (str/trim (default (array/nth (str/split @entity.text "\n") (- @lineNo 1)) "")) "")))
+              (let ((named (array/filter @entity.live (fn c (or
+                              (array/some @errors (fn e (and (str/includes @e (str/concat "(" @c.key ")")) (or (str/includes @e (str/concat "config(" @c.knob ")")) (str/includes @e (str/concat "." @c.knob))))))
+                              (= @badLine (str/concat @c.knob ": " (str/trim @c.value)))
+                              (and (str/includes @c.value "i18n/t") (array/some (default (str/find-pattern @c.value "\"[^\"]+\"") []) (fn m (array/some @errors (fn e (str/includes @e (str/concat "`" (str/slice @m.text 1 (- (str/len @m.text) 1)) "`"))))))))))))
+                (let ((bad (if (> (array/len @named) 0) @named (array/filter @entity.live (fn c (array/some @errors (fn e (or (str/includes @e (str/concat "(" @c.key ")")) (str/includes @e (str/concat @c.orbital "." @c.key))))))))))
+                  (let ((left (array/filter @entity.live (fn c (not (array/includes @bad @c))))))
+                    (if (or (= (array/len @bad) 0) (= (array/len @left) 0) (>= (array/len @entity.steps) @config.rounds))
+                      (emit REJECT {})
+                      (do
+                        (set @entity.dropped (array/concat @entity.dropped @bad))
+                        (set @entity.live @left)
+                        (emit RENDER {})))))))))
+      ROW -> running
+        (set @entity.kept (+ @entity.kept 1))
+        (emit JSONL_APPEND { path: @config.out, line: (json/stringify { id: @entity.current.id, askedId: @entity.current.id, request: @entity.current.request, final: @entity.live, dropped: @entity.dropped, text: @entity.text, steps: @entity.steps }), tag: "row" })
+      REJECT -> running
+        (set @entity.rejectedCount (+ @entity.rejectedCount 1))
+        (emit JSONL_APPEND { path: @config.rejected, line: (json/stringify { id: @entity.current.id, askedId: @entity.current.id, request: @entity.current.request, final: @entity.live, dropped: @entity.dropped, text: @entity.text, steps: @entity.steps }), tag: "row" })
+      JSONL_APPENDED -> running
+        (set @entity.index (+ @entity.index 1))
+        (emit NEXT {})
+      JSONL_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+      STOPPED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    emits {
+      NEXT
+      RENDER
+      ROW
+      REJECT
+      DECIDE {
+        ok : boolean!
+        errors : [string]!
+        output : string!
+      }
+      JSONL_READ -> external {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file."
+        @tier "internal"
+      JSONL_APPEND -> external {
+        path : string!
+        line : string!
+        tag : string!
+      }
+        @description "Add one row."
+        @tier "internal"
+      PROGRAM_CHECK -> external {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Write and validate a program."
+        @tier "internal"
+    }
+
+    listens {
+      DIR_MADE { }
+      STOPPED { error : string! }
+      VariantFile.JSONL_ROWS -> JSONL_ROWS
+      VariantFile.JSONL_APPENDED -> JSONL_APPENDED
+      VariantFile.JSONL_FAILED -> JSONL_FAILED
+      VariantCheck.PROGRAM_CHECKED -> PROGRAM_CHECKED
+      VariantCheck.PROGRAM_UNCHECKED -> PROGRAM_UNCHECKED
+      JSONL_ROWS {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+      JSONL_APPENDED { tag : string! }
+      JSONL_FAILED {
+        tag : string!
+        error : string!
+      }
+      PROGRAM_CHECKED {
+        tag : string!
+        file : string!
+        ok : boolean!
+        errors : [string]!
+        codes : [string]!
+        output : string!
+      }
+      PROGRAM_UNCHECKED {
+        tag : string!
+        error : string!
+      }
+    }
+  }
+
+  trait VariantFile = Jsonl.traits.JsonlFile {
+    listens {
+      VariantDriver.JSONL_READ -> JSONL_READ
+      VariantDriver.JSONL_APPEND -> JSONL_APPEND
+    }
+  }
+
+  trait VariantCheck = Check.traits.CheckDriver {
+    listens {
+      VariantDriver.PROGRAM_CHECK -> PROGRAM_CHECK
+      VariantCli.CLI_DONE -> CHECK_DONE
+      VariantCli.CLI_FAILED -> CHECK_NOT_RUN
+    }
+  }
+
+  trait VariantCli = Check.traits.CheckCli {
+    config {
+      cwdBelow: { anchor: { env: "HOME" }, path: ".almadar/finetune/variants" }
+    }
+    listens {
+      VariantCheck.CHECK_RUN -> CLI_RUN
+    }
+  }
+
+  page boot as ConfiguredVariantsStart -> VariantDriver, VariantCheck, VariantCli, VariantFile
+}

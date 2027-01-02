@@ -1,0 +1,198 @@
+{
+  "atom": "ml/atoms/std-training-rows.lolo",
+  "trait": "TrainingDriver",
+  "spec": null,
+  "note": "Records become rows; held-out numbers go to test only.",
+  "cases": [
+    {
+      "id": "a-held-out-record-goes-to-test-and-the-rest-train",
+      "note": "src 10 is held out under testSkill; src 3 trains; a list field joins its lines.",
+      "config": {
+        "sources": [
+          {
+            "path": "p.jsonl",
+            "skill": "fix",
+            "testSkill": "fix_test",
+            "prompt": "P {{bad}} {{errors}}",
+            "answer": "{{good}}",
+            "holdOutBy": "src",
+            "holdOutEvery": 10
+          }
+        ],
+        "copies": 1
+      },
+      "steps": [
+        {
+          "trait": "TrainingDriver",
+          "from": "running",
+          "event": "JSONL_ROWS",
+          "payload": {
+            "tag": "source",
+            "lines": [
+              "{\"src\": 10, \"bad\": \"b0\", \"good\": \"g0\", \"errors\": [\"e1\", \"e2\"]}",
+              "{\"src\": 3, \"bad\": \"b1\", \"good\": \"g1\", \"errors\": [\"e3\"]}"
+            ],
+            "ids": []
+          },
+          "entity": {
+            "id": "r",
+            "index": 0,
+            "train": [],
+            "test": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "test": [
+                {
+                  "prompt": "P b0 e1\ne2",
+                  "answer": "g0",
+                  "loss_weight": 1,
+                  "skill": "fix_test",
+                  "id": "fix.0.0"
+                }
+              ],
+              "train": [
+                {
+                  "rank": "9a17be14d362d9c04d7672214da11bfff57de21d46bc34bb24430f441017940d",
+                  "row": {
+                    "prompt": "P b1 e3",
+                    "answer": "g1",
+                    "loss_weight": 1,
+                    "skill": "fix",
+                    "id": "fix.0.1"
+                  }
+                }
+              ],
+              "index": 1
+            },
+            "emits": [
+              {
+                "event": "NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-training-row-over-the-limit-is-left-out-and-a-record-states-its-copies",
+      "note": "Row 2 counts 11 tokens against a limit of 10; row 1 states two copies; the held row is not measured.",
+      "config": {
+        "maxTokens": 10,
+        "seed": ""
+      },
+      "steps": [
+        {
+          "trait": "TrainingDriver",
+          "from": "running",
+          "event": "FILTERED",
+          "payload": {
+            "counts": [
+              10,
+              11
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "made": [
+              {
+                "held": false,
+                "testSkill": "a_test",
+                "unlimited": false,
+                "copies": 2,
+                "alternates": [],
+                "row": {
+                  "prompt": "p1",
+                  "answer": "a1",
+                  "loss_weight": 1,
+                  "skill": "a",
+                  "id": "1"
+                }
+              },
+              {
+                "held": false,
+                "testSkill": "b_test",
+                "unlimited": false,
+                "copies": 1,
+                "alternates": [],
+                "row": {
+                  "prompt": "p2",
+                  "answer": "a2",
+                  "loss_weight": 1,
+                  "skill": "b",
+                  "id": "2"
+                }
+              },
+              {
+                "held": true,
+                "testSkill": "a_test",
+                "unlimited": false,
+                "copies": 1,
+                "alternates": [],
+                "row": {
+                  "prompt": "p3",
+                  "answer": "a3",
+                  "loss_weight": 1,
+                  "skill": "a",
+                  "id": "3"
+                }
+              }
+            ],
+            "train": [],
+            "test": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WRITE_ROWS",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "over": [
+                {
+                  "skill": "b",
+                  "count": 1
+                }
+              ],
+              "test": [
+                {
+                  "prompt": "p3",
+                  "answer": "a3",
+                  "loss_weight": 1,
+                  "skill": "a_test",
+                  "id": "3"
+                }
+              ],
+              "train": [
+                {
+                  "rank": "6e0f4d34ec3f726196dc9b2a50712bb2766cbe4ade6fc7962d1cfc5474434ff7",
+                  "row": {
+                    "prompt": "p1",
+                    "answer": "a1",
+                    "loss_weight": 1,
+                    "skill": "a",
+                    "id": "1"
+                  }
+                },
+                {
+                  "rank": "e5ec63e2d77cc82df91af419b4e98872a9023707a3577c841a02c537466032d9",
+                  "row": {
+                    "prompt": "p1",
+                    "answer": "a1",
+                    "loss_weight": 1,
+                    "skill": "a",
+                    "id": "1"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+{
+  "atom": "ml/atoms/std-recorded-answers.lolo",
+  "trait": "AnswerPlayer",
+  "spec": null,
+  "note": "A recorded answer stands in for the agent.",
+  "cases": [
+    {
+      "id": "the-fenced-program-of-the-recorded-answer-is-taken",
+      "note": "Only the block is taken, not the plan around it.",
+      "steps": [
+        {
+          "trait": "AnswerPlayer",
+          "from": "answering",
+          "event": "JSONL_ROWS",
+          "payload": {
+            "tag": "answers",
+            "lines": [
+              "{\"prompt\": \"p\", \"answer\": \"Plan\\n```lolo\\napp x\\n```\\n\"}"
+            ],
+            "ids": []
+          },
+          "entity": {
+            "id": "r",
+            "prompt": "p",
+            "file": "work/a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ANSWER_FOUND",
+                "payload": {
+                  "text": "app x\n"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ANSWER_MISSING"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-prompt-with-no-recorded-answer-writes-nothing",
+      "note": "The case fails as no-answer.",
+      "steps": [
+        {
+          "trait": "AnswerPlayer",
+          "from": "answering",
+          "event": "JSONL_ROWS",
+          "payload": {
+            "tag": "answers",
+            "lines": [
+              "{\"prompt\": \"p\", \"answer\": \"Plan\\n```lolo\\napp x\\n```\\n\"}"
+            ],
+            "ids": []
+          },
+          "entity": {
+            "id": "r",
+            "prompt": "q",
+            "file": "work/a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ANSWER_MISSING",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "ANSWER_FOUND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-program-that-fails-validate-is-answered-500",
+      "note": "The suite sees an invalid answer.",
+      "steps": [
+        {
+          "trait": "AnswerPlayer",
+          "from": "answering",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "tag": "answer",
+            "file": "f",
+            "ok": false,
+            "errors": [
+              "e"
+            ],
+            "codes": [],
+            "output": "oe"
+          },
+          "entity": {
+            "id": "r",
+            "file": "f"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AGENT_FINISHED",
+                "payload": {
+                  "status": 500,
+                  "body": "oe",
+                  "code": "invalid",
+                  "file": "f",
+                  "provider": "recorded",
+                  "model": "recorded",
+                  "attempts": 0,
+                  "maxRepairs": 0,
+                  "promptTokens": 0,
+                  "completionTokens": 0,
+                  "modelCalls": 0,
+                  "toolCalls": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

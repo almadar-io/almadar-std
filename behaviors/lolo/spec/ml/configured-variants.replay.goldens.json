@@ -1,0 +1,182 @@
+{
+  "atom": "ml/atoms/std-configured-variants.lolo",
+  "trait": "VariantDriver",
+  "spec": null,
+  "note": "Settings are written on their orbitals and the refused ones dropped.",
+  "cases": [
+    {
+      "id": "settings-go-into-their-orbitals-traits-block",
+      "note": "The orbital's own block is kept and other orbitals are untouched.",
+      "defaults": [
+        "VariantCheck",
+        "VariantCli"
+      ],
+      "steps": [
+        {
+          "trait": "VariantDriver",
+          "from": "running",
+          "event": "RENDER",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "current": {
+              "id": "r",
+              "request": "q",
+              "template": "app a [\n  version: \"1.0.0\"\n]\norbital O = Solution.orbitals.O { entities { A: A } }\norbital P = Solution.orbitals.P {}\n",
+              "changes": []
+            },
+            "live": [
+              {
+                "orbital": "O",
+                "key": "Board",
+                "knob": "title",
+                "value": "\"x\""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "text": "app a [\n  version: \"1.0.0\"\n]\norbital O = Solution.orbitals.O {\n  entities { A: A }\n  traits {\n    Board { config {\n      title: \"x\"\n    } }\n  }\n}\norbital P = Solution.orbitals.P {}\n"
+            },
+            "emits": [
+              {
+                "event": "PROGRAM_CHECK",
+                "payload": {
+                  "file": "tmp/variant.lolo",
+                  "text": "app a [\n  version: \"1.0.0\"\n]\norbital O = Solution.orbitals.O {\n  entities { A: A }\n  traits {\n    Board { config {\n      title: \"x\"\n    } }\n  }\n}\norbital P = Solution.orbitals.P {}\n",
+                  "tag": "variant",
+                  "dir": ".almadar/finetune/variants"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "only-the-named-setting-is-dropped",
+      "note": "A finding naming one setting of a trait keeps the others.",
+      "defaults": [
+        "VariantCheck",
+        "VariantCli"
+      ],
+      "steps": [
+        {
+          "trait": "VariantDriver",
+          "from": "running",
+          "event": "DECIDE",
+          "payload": {
+            "ok": false,
+            "errors": [
+              "x traits(Board).config(bad): unknown"
+            ],
+            "output": ""
+          },
+          "entity": {
+            "id": "r",
+            "live": [
+              {
+                "orbital": "O",
+                "key": "Board",
+                "knob": "title",
+                "value": "\"x\""
+              },
+              {
+                "orbital": "O",
+                "key": "Board",
+                "knob": "bad",
+                "value": "\"y\""
+              }
+            ],
+            "dropped": [],
+            "steps": [
+              {
+                "text": "",
+                "errors": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "live": [
+                {
+                  "orbital": "O",
+                  "key": "Board",
+                  "knob": "title",
+                  "value": "\"x\""
+                }
+              ],
+              "dropped": [
+                {
+                  "orbital": "O",
+                  "key": "Board",
+                  "knob": "bad",
+                  "value": "\"y\""
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "RENDER",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-nothing-to-drop-rejects-the-record",
+      "note": "A finding that names no change of the record cannot be salvaged.",
+      "defaults": [
+        "VariantFile"
+      ],
+      "steps": [
+        {
+          "trait": "VariantDriver",
+          "from": "running",
+          "event": "DECIDE",
+          "payload": {
+            "ok": false,
+            "errors": [
+              "something else"
+            ],
+            "output": ""
+          },
+          "entity": {
+            "id": "r",
+            "live": [
+              {
+                "orbital": "O",
+                "key": "Board",
+                "knob": "title",
+                "value": "\"x\""
+              }
+            ],
+            "dropped": [],
+            "steps": [
+              {
+                "text": "",
+                "errors": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "REJECT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "RENDER"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

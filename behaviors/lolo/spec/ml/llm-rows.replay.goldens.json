@@ -1,0 +1,189 @@
+{
+  "atom": "ml/atoms/std-llm-rows.lolo",
+  "trait": "RowsDriver",
+  "spec": null,
+  "note": "One model call per record not yet answered; replies become rows, split and filtered as configured.",
+  "cases": [
+    {
+      "id": "records-already-answered-are-not-asked-again",
+      "note": "The askedId of the written rows drops the record.",
+      "steps": [
+        {
+          "trait": "RowsDriver",
+          "from": "running",
+          "event": "JSONL_ROWS",
+          "payload": {
+            "tag": "out",
+            "lines": [
+              "{\"askedId\":\"a\",\"id\":\"a#0\"}"
+            ],
+            "ids": [
+              "a#0"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "rows": [
+              {
+                "id": "a",
+                "name": "x"
+              },
+              {
+                "id": "b",
+                "name": "y"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rows": [
+                {
+                  "id": "b",
+                  "name": "y"
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "JSONL_READ",
+                "payload": {
+                  "path": ".almadar/finetune/rows/rejected.jsonl",
+                  "tag": "rejected",
+                  "optional": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-is-asked-with-its-fields-in-the-prompt",
+      "note": "Text fields go in as written, others as JSON.",
+      "config": {
+        "prompt": "Hi {{name}} {{tags}}",
+        "schema": "{}",
+        "temperature": 1
+      },
+      "steps": [
+        {
+          "trait": "RowsDriver",
+          "from": "running",
+          "event": "NEXT",
+          "payload": {},
+          "entity": {
+            "id": "r",
+            "rows": [
+              {
+                "id": "b",
+                "name": "Ann",
+                "tags": [
+                  "x"
+                ]
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_EXTRACT",
+                "payload": {
+                  "text": "Hi Ann [\"x\"]",
+                  "schema": "{}",
+                  "temperature": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-list-reply-makes-a-row-per-item-and-keep-when-splits-them",
+      "note": "Kept rows are written, refused ones wait for the rejected file.",
+      "config": {
+        "explode": "results",
+        "keepWhen": "ok"
+      },
+      "defaults": [
+        "RowsFile"
+      ],
+      "steps": [
+        {
+          "trait": "RowsDriver",
+          "from": "running",
+          "event": "LLM_EXTRACT_RESULT",
+          "payload": {
+            "json": "{\"results\":[{\"ok\":true},{\"ok\":false}]}"
+          },
+          "entity": {
+            "id": "r",
+            "rows": [
+              {
+                "id": "b"
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rejectedLines": "{\"id\":\"b#1\",\"ok\":false,\"askedId\":\"b\"}"
+            },
+            "emits": [
+              {
+                "event": "KEEP",
+                "payload": {
+                  "lines": "{\"id\":\"b#0\",\"ok\":true,\"askedId\":\"b\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-reply-without-the-list-is-no-row",
+      "note": "Nothing is written for it.",
+      "config": {
+        "explode": "results"
+      },
+      "steps": [
+        {
+          "trait": "RowsDriver",
+          "from": "running",
+          "event": "LLM_EXTRACT_RESULT",
+          "payload": {
+            "json": "{}"
+          },
+          "entity": {
+            "id": "r",
+            "rows": [
+              {
+                "id": "b"
+              }
+            ],
+            "index": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BAD_REPLY",
+                "payload": {
+                  "message": "record b: the reply holds no row"
+                }
+              }
+            ],
+            "neverEmits": [
+              "KEEP"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

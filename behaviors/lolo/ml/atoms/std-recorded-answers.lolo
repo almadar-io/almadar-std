@@ -1,0 +1,160 @@
+app std-recorded-answers [
+  version: "1.0.0",
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-recorded-answers — stands where a coding agent stands and answers with text recorded earlier, so a suite that drives the agent scores a model run outside the program. ANSWER_REQUESTED { prompt, file, create } looks the prompt up in the answers file (JSON lines of { prompt, answer }), writes the first fenced lolo block of the answer (the whole answer when it has no fence) to the file below `dir` under $HOME (the folder the suite works in), runs `orb validate --deny-warnings` on it and emits AGENT_FINISHED in the coding agent's shape: status 200 and code valid when it passes, status 500 and code invalid with the validator's output when it does not, code no-answer when the prompt has no recorded answer. Token and call counts are zero."
+]
+;; @capabilities "replay model answers, score generated programs, offline evaluation"
+
+type RecordedAnswer = { prompt : string!, answer : string! }
+
+orbital RecordedAnswers {
+  uses Check from "std/behaviors/std-program-check"
+  uses Jsonl from "std/behaviors/std-jsonl-rows"
+
+  entity AnswerRun [runtime] {
+    id : string!
+    file : string = ""
+    prompt : string = ""
+  }
+
+  trait AnswerPlayer -> AnswerRun {
+    config {
+      answers : string = ".almadar/finetune/score/answers.jsonl"
+        @label "Recorded answers"
+        @description "JSON lines under $HOME, each { prompt, answer }."
+        @tier "infra"
+      dir : string = ".almadar/finetune/score/work"
+        @label "Program folder"
+        @description "Folder under $HOME the asked file is written below and validate runs in: the folder the driving suite works in."
+        @tier "infra"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ANSWER_REQUESTED -> answering
+        (set @entity.file ?file)
+        (set @entity.prompt ?prompt)
+        (emit JSONL_READ { path: @config.answers, tag: "answers" })
+    }
+
+    state answering {
+      INIT -> answering
+      JSONL_ROWS -> answering
+        (let ((found (array/find
+                (array/map ?lines (fn l (let ((row : RecordedAnswer (default (json/parse @l RecordedAnswer) { prompt: "" answer: "" }))) @row)))
+                (fn r (= @r.prompt @entity.prompt)))))
+          (if (= @found null)
+            (emit ANSWER_MISSING {})
+            (let ((parts (str/split @found.answer "```lolo\n")))
+              (emit ANSWER_FOUND { text: (if (> (array/len @parts) 1) (default (array/first (str/split (default (array/nth @parts 1) "") "```")) "") @found.answer) }))))
+      ANSWER_FOUND -> answering
+        (emit PROGRAM_CHECK { dir: @config.dir, file: @entity.file, text: ?text, tag: "answer" })
+      JSONL_FAILED -> idle
+        (emit AGENT_FINISHED { status: 500, body: ?error, code: "answer-unreadable", file: @entity.file, provider: "recorded", model: "recorded", attempts: 0, maxRepairs: 0, promptTokens: 0, completionTokens: 0, modelCalls: 0, toolCalls: 0 })
+      ANSWER_MISSING -> idle
+        (emit AGENT_FINISHED { status: 500, body: "no recorded answer for this prompt", code: "no-answer", file: @entity.file, provider: "recorded", model: "recorded", attempts: 0, maxRepairs: 0, promptTokens: 0, completionTokens: 0, modelCalls: 0, toolCalls: 0 })
+      PROGRAM_CHECKED -> idle
+        (emit AGENT_FINISHED { status: (if ?ok 200 500), body: ?output, code: (if ?ok "valid" "invalid"), file: @entity.file, provider: "recorded", model: "recorded", attempts: 0, maxRepairs: 0, promptTokens: 0, completionTokens: 0, modelCalls: 0, toolCalls: 0 })
+      PROGRAM_UNCHECKED -> idle
+        (emit AGENT_FINISHED { status: 500, body: ?error, code: "gate-failed", file: @entity.file, provider: "recorded", model: "recorded", attempts: 0, maxRepairs: 0, promptTokens: 0, completionTokens: 0, modelCalls: 0, toolCalls: 0 })
+    }
+
+    emits {
+      ANSWER_MISSING
+      ANSWER_FOUND {
+        text : string!
+      }
+      JSONL_READ -> external {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file."
+        @tier "internal"
+      PROGRAM_CHECK -> external {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Write and validate a program."
+        @tier "internal"
+      AGENT_FINISHED -> external {
+        status : number!
+        body : string!
+        code : string!
+        file : string!
+        provider : string!
+        model : string!
+        attempts : number!
+        maxRepairs : number!
+        promptTokens : number!
+        completionTokens : number!
+        modelCalls : number!
+        toolCalls : number!
+      }
+        @description "The recorded answer was judged."
+    }
+
+    listens {
+      ANSWER_REQUESTED {
+        prompt : string!
+        file : string!
+        create : boolean?
+      }
+      AnswerFile.JSONL_ROWS -> JSONL_ROWS
+      AnswerFile.JSONL_FAILED -> JSONL_FAILED
+      JSONL_ROWS {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+      JSONL_FAILED {
+        tag : string!
+        error : string!
+      }
+      AnswerCheck.PROGRAM_CHECKED -> PROGRAM_CHECKED
+      AnswerCheck.PROGRAM_UNCHECKED -> PROGRAM_UNCHECKED
+      PROGRAM_CHECKED {
+        tag : string!
+        file : string!
+        ok : boolean!
+        errors : [string]!
+        codes : [string]!
+        output : string!
+      }
+      PROGRAM_UNCHECKED {
+        tag : string!
+        error : string!
+      }
+    }
+  }
+
+  trait AnswerCheck = Check.traits.CheckDriver {
+    listens {
+      AnswerPlayer.PROGRAM_CHECK -> PROGRAM_CHECK
+      AnswerCli.CLI_DONE -> CHECK_DONE
+      AnswerCli.CLI_FAILED -> CHECK_NOT_RUN
+    }
+  }
+
+  trait AnswerCli = Check.traits.CheckCli {
+    config {
+      cwdBelow: { anchor: { env: "HOME" }, path: ".almadar/finetune/score/work" }
+    }
+    listens {
+      AnswerCheck.CHECK_RUN -> CLI_RUN
+    }
+  }
+
+  trait AnswerFile = Jsonl.traits.JsonlFile {
+    listens {
+      AnswerPlayer.JSONL_READ -> JSONL_READ
+    }
+  }
+
+  page boot as RecordedAnswersStart -> AnswerPlayer, AnswerCheck, AnswerCli, AnswerFile
+}

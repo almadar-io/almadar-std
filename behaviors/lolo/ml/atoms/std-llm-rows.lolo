@@ -1,0 +1,279 @@
+app std-llm-rows [
+  version: "1.0.0",
+  env: ["HOME"],
+  stdio: [out],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  net: { "api.openai.com:443": [tcp] },
+  description: "std-llm-rows — one model call for every record of a JSON-lines file, so a teacher, a checker or a rewriter is this atom with its prompt set. A record is any object with an `id`; the prompt knob is filled with the record's fields ({{name}} placeholders; a field that is not text is written as its JSON) and sent through std-llm LLM_EXTRACT with the schema knob, one record at a time (transport retries are std-http-request's). The output row is the record with the reply's fields merged over it. With explode, the reply field of that name is a list and each item makes its own row, id `<id>#<n>` (a text item is stored under explodeAs). With keepWhen, only rows where that field is true go to the output and the others to the rejected file. Every written row states askedId, and a record whose id is already there is not asked again, so a stopped run resumes; a failed or unreadable reply is printed and leaves no row. Rows are read and appended by std-jsonl-rows."
+]
+;; @capabilities "batch model calls, ask a model about every row, teacher requests, paraphrase rows, resumable generation"
+
+uses Jsonl from "std/behaviors/std-jsonl-rows"
+uses Llm from "std/behaviors/std-llm"
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+
+type LlmRecordValue = string | number | boolean | [LlmRecordValue] | Map string LlmRecordValue
+type LlmRecord = Map string LlmRecordValue
+type LlmRecordList = [LlmRecordValue]
+type LlmAsked = { askedId : string }
+
+orbital LlmRows {
+  entity LlmRowsRun [runtime] {
+    id : string!
+    rows : [LlmRecord] = []
+    rejectedLines : string = ""
+    index : number = 0
+    asked : number = 0
+    failed : number = 0
+  }
+
+  trait RowsDriver -> LlmRowsRun {
+    config {
+      source : string = ".almadar/finetune/rows/in.jsonl"
+        @label "Input rows"
+        @description "JSON lines under $HOME, each { id, vars }."
+        @tier "infra"
+      out : string = ".almadar/finetune/rows/out.jsonl"
+        @label "Output rows"
+        @description "JSON lines under $HOME, one { id, vars, reply } per answered row."
+        @tier "infra"
+      rejected : string = ".almadar/finetune/rows/rejected.jsonl"
+        @label "Rejected rows"
+        @description "JSON lines under $HOME for rows keepWhen refused."
+        @tier "infra"
+      explode : string = ""
+        @label "List field"
+        @description "A reply field holding a list; each item makes its own row. Empty keeps one row per record."
+        @tier "domain"
+      explodeAs : string = "item"
+        @label "Name of a text item"
+        @description "The field a text item of the exploded list is stored under."
+        @tier "domain"
+      keepWhen : string = ""
+        @label "Keep when"
+        @description "A boolean field of the row; only rows where it is true reach the output. Empty keeps every row."
+        @tier "domain"
+      prompt : string = ""
+        @label "Prompt"
+        @description "The text sent for a row, with {{name}} replaced by the row's var of that name."
+        @tier "domain"
+      schema : string = "{\"type\":\"object\"}"
+        @label "Reply schema"
+        @description "The JSON Schema the reply must follow."
+        @tier "domain"
+      temperature : number = 0.7
+        @label "Temperature"
+        @description "The temperature of every call."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> running
+        (emit JSONL_READ { path: @config.source, tag: "source" })
+    }
+
+    state running {
+      INIT -> running
+      JSONL_ROWS -> running when (= ?tag "source")
+        (set @entity.rows (array/map ?lines (fn l (default (json/parse @l LlmRecord) {}))))
+        (emit JSONL_READ { path: @config.out, tag: "out", optional: true })
+      JSONL_ROWS -> running when (= ?tag "out")
+        (let ((asked (array/map ?lines (fn l (let ((row : LlmAsked (default (json/parse @l LlmAsked) { askedId: "" }))) (default @row.askedId ""))))))
+          (do
+            (set @entity.rows (array/filter @entity.rows (fn r (not (array/includes @asked (default (as (object/get @r "id" "") string) ""))))))
+            (emit JSONL_READ { path: @config.rejected, tag: "rejected", optional: true })))
+      JSONL_ROWS -> running when (= ?tag "rejected")
+        (let ((asked (array/map ?lines (fn l (let ((row : LlmAsked (default (json/parse @l LlmAsked) { askedId: "" }))) (default @row.askedId ""))))))
+          (do
+            (set @entity.rows (array/filter @entity.rows (fn r (not (array/includes @asked (default (as (object/get @r "id" "") string) ""))))))
+            (emit NEXT {})))
+      NEXT -> running when (< @entity.index (array/len @entity.rows))
+        (let ((record (default (array/nth @entity.rows @entity.index) {})))
+          (let ((vars (array/reduce (object/keys @record) {} (fn acc k
+                  (let ((v (object/get @record @k null)))
+                    (object/set @acc @k (if (validate/string @v) (default (as @v string) "") (json/stringify @v))))))))
+            (emit LLM_EXTRACT { text: (str/template @config.prompt @vars), schema: @config.schema, temperature: @config.temperature })))
+      NEXT -> done when (>= @entity.index (array/len @entity.rows))
+        (os/stdout-write (bytes/from-string (str/concat "rows " (array/len @entity.rows) ", asked " @entity.asked ", failed " @entity.failed "\n")))
+      LLM_EXTRACT_RESULT -> running
+        (let ((record (default (array/nth @entity.rows @entity.index) {}))
+              (reply (default (json/parse ?json LlmRecord) {})))
+          (let ((id (default (as (object/get @record "id" "") string) ""))
+                (items : LlmRecordList (if (= @config.explode "") [@reply] (default (as (object/get @reply @config.explode null) LlmRecordList) []))))
+            (let ((made (array/map (array/range (array/len @items)) (fn n
+                    (let ((item (default (array/nth @items @n) @reply)))
+                      (let ((fields (if (validate/object @item) (default (as @item LlmRecord) {}) (object/set {} @config.explodeAs @item))))
+                        (object/set (object/set (object/merge @record @fields) "id" (if (= @config.explode "") @id (str/concat @id "#" @n))) "askedId" @id)))))))
+              (if (= (array/len @made) 0)
+                (emit BAD_REPLY { message: (str/concat "record " @id ": the reply holds no row") })
+                (do
+                  (set @entity.rejectedLines (str/join (array/map (array/filter @made (fn r (and (!= @config.keepWhen "") (!= (object/get @r @config.keepWhen false) true)))) (fn r (json/stringify @r))) "\n"))
+                  (emit KEEP { lines: (str/join (array/map (array/filter @made (fn r (or (= @config.keepWhen "") (= (object/get @r @config.keepWhen false) true)))) (fn r (json/stringify @r))) "\n") }))))))
+      KEEP -> running when (!= ?lines "")
+        (emit JSONL_APPEND { path: @config.out, line: ?lines, tag: "out" })
+      KEEP -> running when (= ?lines "")
+        (emit KEPT {})
+      JSONL_APPENDED -> running when (= ?tag "out")
+        (emit KEPT {})
+      KEPT -> running when (!= @entity.rejectedLines "")
+        (emit JSONL_APPEND { path: @config.rejected, line: @entity.rejectedLines, tag: "rejected" })
+      KEPT -> running when (= @entity.rejectedLines "")
+        (emit ASKED {})
+      JSONL_APPENDED -> running when (= ?tag "rejected")
+        (emit ASKED {})
+      ASKED -> running
+        (set @entity.asked (+ @entity.asked 1))
+        (set @entity.index (+ @entity.index 1))
+        (emit NEXT {})
+      BAD_REPLY -> running
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.index (+ @entity.index 1))
+        (os/stdout-write (bytes/from-string (str/concat "no reply: " ?message "\n")))
+        (emit NEXT {})
+      LLM_FAILED -> running
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.index (+ @entity.index 1))
+        (os/stdout-write (bytes/from-string (str/concat "no reply: " ?message "\n")))
+        (emit NEXT {})
+      JSONL_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    emits {
+      NEXT
+      KEEP {
+        lines : string!
+      }
+      KEPT
+      ASKED
+      BAD_REPLY {
+        message : string!
+      }
+      JSONL_READ -> external {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file."
+        @tier "internal"
+      JSONL_APPEND -> external {
+        path : string!
+        line : string!
+        tag : string!
+      }
+        @description "Add one row."
+        @tier "internal"
+      LLM_EXTRACT -> external {
+        text : string!
+        schema : string!
+        temperature : number!
+      }
+        @description "Ask the model about one row."
+        @tier "internal"
+    }
+
+    listens {
+      RowsFile.JSONL_ROWS -> JSONL_ROWS
+      RowsFile.JSONL_APPENDED -> JSONL_APPENDED
+      RowsFile.JSONL_FAILED -> JSONL_FAILED
+      JSONL_ROWS {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+      JSONL_APPENDED { tag : string! }
+      JSONL_FAILED {
+        tag : string!
+        error : string!
+      }
+      RowsLlm.LLM_EXTRACT_RESULT -> LLM_EXTRACT_RESULT
+      RowsLlm.LLM_FAILED -> LLM_FAILED
+      LLM_EXTRACT_RESULT {
+        json : string!
+        key : string
+      }
+      LLM_FAILED {
+        code : string
+        message : string!
+        key : string
+      }
+    }
+  }
+
+  trait RowsFile = Jsonl.traits.JsonlFile {
+    listens {
+      RowsDriver.JSONL_READ -> JSONL_READ
+      RowsDriver.JSONL_APPEND -> JSONL_APPEND
+    }
+  }
+
+  trait RowsLlm = Llm.traits.LlmClient {
+    listens {
+      RowsDriver.LLM_EXTRACT -> LLM_EXTRACT
+      RowsRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      RowsRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      RowsRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      RowsHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+    }
+  }
+
+  trait RowsRequest = Req.traits.HttpRequest {
+    listens {
+      RowsRequestDelay.ELAPSED -> RETRY_ELAPSED
+      RowsRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      RowsLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      RowsLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      RowsHttp.HTTP_REPLIED -> HTTP_REPLIED
+      RowsHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait RowsRequestDelay = Req.traits.RequestDelay {
+    listens {
+      RowsRequest.RETRY_WAIT -> START
+      RowsRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait RowsRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      RowsRequest.TIMEOUT_START -> START
+      RowsRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait RowsHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      RowsHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait RowsHttp = Http.traits.HttpClient {
+    config {
+      stepOwner: program
+      host: "api.openai.com"
+      port: 443
+      tls: true
+      serverName: "api.openai.com"
+      credential: "OPENAI_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      RowsRequest.HTTP_SEND -> HTTP_SEND
+      RowsRequest.HTTP_CANCEL -> HTTP_CANCEL
+      RowsHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      RowsHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      RowsHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  page boot as LlmRowsStart -> RowsDriver, RowsLlm, RowsRequest, RowsRequestDelay, RowsRequestDeadline, RowsHttpFrame, RowsHttp, RowsFile
+}

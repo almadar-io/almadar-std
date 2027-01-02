@@ -1,0 +1,227 @@
+app std-training-rows [
+  version: "1.0.0",
+  env: ["HOME"],
+  stdio: [out],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create], env HOME: ".cache/lolo-poc/mlx/**": [read] },
+  description: "std-training-rows — turns JSON-lines records into { prompt, answer, loss_weight, skill, id } training and test rows. Each source names a file, a skill and prompt and answer templates filled with the record's fields ({{name}} placeholders; a list field joins its lines). A record whose `holdOutBy` number is a multiple of `holdOutEvery` goes to the test file under the source's testSkill and never to training. Training rows are written `copies` times, in the order of the sha-256 of seed, id and copy, so a run repeats exactly. A record may state for itself what its source states for all: `id`, `skill`, `testSkill`, `held` (true holds it out), `copies`, and `alternates` (other wordings of the prompt, one picked by hash for every copy after the first). With maxTokens above 0 a training record whose `rowText` is longer than that many tokens of `tokenizerFile` is left out and counted, unless the record is `unlimited`."
+]
+;; @capabilities "training data, dataset rows, train test split, fine-tune rows, JSONL"
+
+type RowField = string | number | boolean | [string]
+type RowFields = Map string RowField
+type RowLines = [string]
+type RowSource = { path : string!, skill : string!, testSkill : string!, prompt : string!, answer : string!, holdOutBy : string!, holdOutEvery : number! }
+type TrainingRow = { prompt : string!, answer : string!, loss_weight : number!, skill : string!, id : string! }
+type RankedRow = { rank : string!, row : TrainingRow! }
+type MadeRow = { held : boolean!, testSkill : string!, unlimited : boolean!, copies : number!, alternates : RowLines!, row : TrainingRow! }
+type SkillCount = { skill : string!, count : number! }
+
+orbital TrainingRows {
+  uses Jsonl from "std/behaviors/std-jsonl-rows"
+  uses Tok from "std/behaviors/std-tokenizer"
+
+  entity TrainingRowsRun [runtime] {
+    id : string!
+    index : number = 0
+    train : [RankedRow] = []
+    test : [TrainingRow] = []
+    made : [MadeRow] = []
+    over : [SkillCount] = []
+  }
+
+  trait TrainingDriver -> TrainingRowsRun {
+    config {
+      sources : [RowSource] = []
+        @label "Sources"
+        @description "Each { path under $HOME, skill, testSkill, prompt, answer, holdOutBy (a number field), holdOutEvery (0 holds nothing out) }."
+        @tier "domain"
+      trainOut : string = ".almadar/finetune/rows/train.jsonl"
+        @label "Training file"
+        @description "Under $HOME."
+        @tier "infra"
+      testOut : string = ".almadar/finetune/rows/test.jsonl"
+        @label "Test file"
+        @description "Under $HOME."
+        @tier "infra"
+      copies : number = 3
+        @label "Copies"
+        @description "How many times each training row is written."
+        @tier "policy"
+      seed : string = "rows"
+        @label "Seed"
+        @description "Changes the order of the training rows."
+        @tier "policy"
+      maxTokens : number = 0
+        @label "Longest row in tokens"
+        @description "A longer training row is left out; 0 sets no limit."
+        @tier "policy"
+      tokenizerFile : string = ".cache/lolo-poc/mlx/qwen3-1.7b-instruct-4bit/tokenizer.json"
+        @label "Tokenizer"
+        @description "A Hugging Face tokenizer.json under $HOME, read when maxTokens is above 0."
+        @tier "infra"
+      rowText : string = "{{prompt}}{{answer}}"
+        @label "Row as the model reads it"
+        @description "The text that is counted, with {{prompt}} and {{answer}}; state the model's chat template here."
+        @tier "domain"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> running
+        (set @entity.index 0)
+        (set @entity.train [])
+        (set @entity.test [])
+        (set @entity.made [])
+        (set @entity.over [])
+        (emit NEXT {})
+    }
+
+    state running {
+      INIT -> running
+      NEXT -> running when (< @entity.index (array/len @config.sources))
+        (let ((source (default (array/nth @config.sources @entity.index) { path: "" skill: "" testSkill: "" prompt: "" answer: "" holdOutBy: "" holdOutEvery: 0 })))
+          (emit JSONL_READ { path: @source.path, tag: "source" }))
+      JSONL_ROWS -> running
+        (let ((source (default (array/nth @config.sources @entity.index) { path: "" skill: "" testSkill: "" prompt: "" answer: "" holdOutBy: "" holdOutEvery: 0 }))
+              (lines ?lines))
+          (let ((made : [MadeRow] (array/map (array/range (array/len @lines)) (fn n
+                  (let ((record (default (json/parse (default (array/nth @lines @n) "") RowFields) {})))
+                    (let ((vars (array/reduce (object/keys @record) {} (fn acc k
+                            (let ((v (object/get @record @k null)))
+                              (object/set @acc @k (if (validate/array @v) (str/join (default (as @v RowLines) []) "\n") (str/concat (default @v ""))))))))
+                          (holdNo (default (as (object/get @record @source.holdOutBy null) number) 0)))
+                      { held: (or (= (default (as (object/get @record "held" null) boolean) false) true)
+                                  (and (> @source.holdOutEvery 0) (= (default (math/mod @holdNo @source.holdOutEvery) 1) 0))),
+                        testSkill: (default (as (object/get @record "testSkill" null) string) @source.testSkill),
+                        unlimited: (default (as (object/get @record "unlimited" null) boolean) false),
+                        copies: (default (as (object/get @record "copies" null) number) @config.copies),
+                        alternates: (default (as (object/get @record "alternates" null) RowLines) []),
+                        row: { prompt: (str/template @source.prompt @vars), answer: (str/template @source.answer @vars), loss_weight: 1, skill: (default (as (object/get @record "skill" null) string) @source.skill), id: (default (as (object/get @record "id" null) string) (str/concat @source.skill "." @entity.index "." @n)) } }))))))
+            (do
+              (set @entity.made (array/concat @entity.made @made))
+              (set @entity.index (+ @entity.index 1))
+              (emit NEXT {}))))
+      NEXT -> running when (and (>= @entity.index (array/len @config.sources)) (= @config.maxTokens 0))
+        (emit FILTERED { counts: [] })
+      NEXT -> running when (and (>= @entity.index (array/len @config.sources)) (> @config.maxTokens 0))
+        (os/read-file { anchor: { env: "HOME" } path: @config.tokenizerFile } { emit: { success: TOKENIZER_READ, failure: STOPPED } })
+      TOKENIZER_READ -> running
+        (emit LOAD_TOKENIZER { json: (default (bytes/to-string ?value.data) "") })
+      TOKENIZER_LOADED -> running
+        (emit COUNT_TOKENS { texts: (array/map (array/filter @entity.made (fn m (and (not @m.held) (not @m.unlimited)))) (fn m
+          (str/replaceAll (str/replaceAll @config.rowText "{{answer}}" @m.row.answer) "{{prompt}}" @m.row.prompt))) })
+      COUNTED -> running
+        (emit UNLOAD {})
+        (emit FILTERED { counts: ?counts })
+      FILTERED -> running
+        (let ((counts ?counts)
+              (kept (array/filter @entity.made (fn m (not @m.held)))))
+          (let ((counted (array/filter @kept (fn m (not @m.unlimited)))))
+            (let ((long (array/filter (array/range (array/len @counts)) (fn i (> (default (array/nth @counts @i) 0) @config.maxTokens)))))
+              (let ((dropped (object/fromEntries (array/map @long (fn i
+                      (let ((m : MadeRow (default (array/nth @counted @i) { held: false, testSkill: "", unlimited: false, copies: 0, alternates: [], row: { prompt: "", answer: "", loss_weight: 1, skill: "", id: "" } })))
+                        [(str/concat @m.row.skill " " @m.row.id), @m.row.skill]))))))
+                (do
+                  (set @entity.over (array/map (array/unique (object/values @dropped)) (fn skill { skill: @skill, count: (array/len (array/filter (object/values @dropped) (fn s (= @s @skill)))) })))
+                  (set @entity.test (array/map (array/filter @entity.made (fn m @m.held)) (fn m { prompt: @m.row.prompt, answer: @m.row.answer, loss_weight: @m.row.loss_weight, skill: @m.testSkill, id: @m.row.id })))
+                  (set @entity.train (array/flatten (array/map (array/filter @kept (fn m (not (object/has @dropped (str/concat @m.row.skill " " @m.row.id))))) (fn m
+                    (array/map (array/range @m.copies) (fn c
+                      (let ((pick (if (or (= @c 0) (= (array/len @m.alternates) 0))
+                                    @m.row.prompt
+                                    (default (array/nth @m.alternates (math/mod (array/reduce (str/split (str/slice (default (hash/sha 256 (str/concat @config.seed ":" @m.row.id ":alt:" @c) "hex") "") 0 6) "") 0 (fn acc h (+ (* @acc 16) (default (array/indexOf (str/split "0123456789abcdef" "") @h) 0)))) (array/len @m.alternates))) @m.row.prompt))))
+                        { rank: (default (hash/sha 256 (str/concat @config.seed ":" @m.row.id ":" @c) "hex") ""), row: { prompt: @pick, answer: @m.row.answer, loss_weight: @m.row.loss_weight, skill: @m.row.skill, id: @m.row.id } })))))))
+                  (emit WRITE_ROWS {}))))))
+      WRITE_ROWS -> running
+        (emit JSONL_WRITE { path: @config.trainOut, lines: (array/map (array/sort @entity.train "rank") (fn r (json/stringify @r.row))), tag: "train" })
+      JSONL_WRITTEN -> running when (= ?tag "train")
+        (emit JSONL_WRITE { path: @config.testOut, lines: (array/map @entity.test (fn r (json/stringify @r))), tag: "test" })
+      JSONL_WRITTEN -> done when (= ?tag "test")
+        (os/stdout-write (bytes/from-string (str/concat "train " (array/len @entity.train) ", test " (array/len @entity.test) ", over the limit " (str/join (array/map @entity.over (fn o (str/concat @o.skill ":" @o.count))) " ") "\n")))
+      STOPPED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+      JSONL_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    emits {
+      NEXT
+      FILTERED {
+        counts : [number]!
+      }
+      WRITE_ROWS
+      UNLOAD -> external
+        @description "Done with the tokenizer."
+        @tier "internal"
+      LOAD_TOKENIZER -> external {
+        json : string!
+      }
+        @description "Read the tokenizer."
+        @tier "internal"
+      COUNT_TOKENS -> external {
+        texts : [string]!
+      }
+        @description "Count the training rows."
+        @tier "internal"
+      JSONL_READ -> external {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file."
+        @tier "internal"
+      JSONL_WRITE -> external {
+        path : string!
+        lines : [string]!
+        tag : string!
+      }
+        @description "Replace a file's rows."
+        @tier "internal"
+    }
+
+    listens {
+      TrainingFile.JSONL_ROWS -> JSONL_ROWS
+      TrainingFile.JSONL_WRITTEN -> JSONL_WRITTEN
+      TrainingFile.JSONL_FAILED -> JSONL_FAILED
+      TrainingTokenizer.TOKENIZER_LOADED -> TOKENIZER_LOADED
+      TrainingTokenizer.COUNTED -> COUNTED
+      TOKENIZER_READ { value : { data : bytes! }! }
+      TOKENIZER_LOADED { vocabSize : number! }
+      COUNTED { counts : [number]! }
+      STOPPED { error : string! }
+      JSONL_ROWS {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+      JSONL_WRITTEN { tag : string! }
+      JSONL_FAILED {
+        tag : string!
+        error : string!
+      }
+    }
+  }
+
+  trait TrainingFile = Jsonl.traits.JsonlFile {
+    listens {
+      TrainingDriver.JSONL_READ -> JSONL_READ
+      TrainingDriver.JSONL_WRITE -> JSONL_WRITE
+    }
+  }
+
+  trait TrainingTokenizer = Tok.traits.TokenizerRun {
+    config {
+      method: "hf-bpe"
+    }
+    listens {
+      TrainingDriver.LOAD_TOKENIZER -> LOAD_TOKENIZER
+      TrainingDriver.COUNT_TOKENS -> COUNT_TOKENS
+      TrainingDriver.UNLOAD -> RESET
+    }
+  }
+
+  page boot as TrainingRowsStart -> TrainingDriver, TrainingFile, TrainingTokenizer
+}

@@ -1,0 +1,113 @@
+app std-program-check [
+  version: "1.0.0",
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-program-check — writes one .lolo program under a folder of $HOME and judges it as the release does. PROGRAM_CHECK { dir, file, text, tag } writes the text to file below dir, runs `orb validate <file> --deny-warnings` in the folder the CheckCli cwdBelow knob names (the composer sets it to dir, so findings name the file as given and packages resolve from it) and answers PROGRAM_CHECKED { tag, file, ok, errors, codes, output }: ok when validate exits 0 with no finding, errors the finding lines as validate prints them, codes their codes sorted and unique, output everything validate printed. PROGRAM_UNCHECKED { tag, error } answers a program that could not be written or run, or a run that failed without a single finding. Link node_modules into dir to check against a checkout, else the installed packages answer. One check runs at a time; a composer waits for its answer."
+]
+;; @capabilities "validate a generated program, write and validate, error codes of a program"
+
+orbital ProgramCheck {
+  uses Cli from "std/behaviors/std-cli"
+
+  entity ProgramCheckRun [runtime] {
+    id : string!
+    dir : string = ""
+    file : string = ""
+    tag : string = ""
+  }
+
+  trait CheckDriver -> ProgramCheckRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PROGRAM_CHECK -> ready
+        (set @entity.dir ?dir)
+        (set @entity.file ?file)
+        (set @entity.tag ?tag)
+        (os/write-file { anchor: { env: "HOME" } path: (os/path-join ?dir ?file) } (bytes/from-string ?text) { emit: { success: CHECK_WRITTEN, failure: CHECK_WRITE_FAILED } })
+      CHECK_WRITTEN -> ready
+        (emit CHECK_RUN { stage: "check", argv: ["validate", @entity.file, "--deny-warnings"] })
+      CHECK_WRITE_FAILED -> ready
+        (emit PROGRAM_UNCHECKED { tag: @entity.tag, error: ?error })
+      CHECK_DONE -> ready when (or (= ?exitCode 0) (array/some (str/split (str/concat ?stdout ?stderr) "\n") (fn l (or (str/startsWith (str/trim @l) "❌") (str/startsWith (str/trim @l) "⚠")))))
+        (let ((errors (array/map (array/filter (str/split (str/concat ?stdout ?stderr) "\n") (fn l (or (str/startsWith (str/trim @l) "❌") (str/startsWith (str/trim @l) "⚠")))) (fn l (str/trim @l)))))
+          (emit PROGRAM_CHECKED {
+            tag: @entity.tag,
+            file: @entity.file,
+            ok: (and (= ?exitCode 0) (= (array/len @errors) 0)),
+            errors: @errors,
+            codes: (array/sort (array/unique (array/map (default (str/find-pattern (str/join @errors "\n") "\\[[A-Z][A-Z0-9_]+\\]") []) (fn m (str/slice @m.text 1 (- (str/len @m.text) 1)))))),
+            output: (str/concat ?stdout ?stderr)
+          }))
+      CHECK_DONE -> ready when (and (!= ?exitCode 0) (not (array/some (str/split (str/concat ?stdout ?stderr) "\n") (fn l (or (str/startsWith (str/trim @l) "❌") (str/startsWith (str/trim @l) "⚠"))))))
+        (emit PROGRAM_UNCHECKED { tag: @entity.tag, error: (str/concat "validate exited " ?exitCode " with no finding: " ?stdout ?stderr) })
+      CHECK_NOT_RUN -> ready
+        (emit PROGRAM_UNCHECKED { tag: @entity.tag, error: ?error })
+    }
+
+    emits {
+      CHECK_RUN -> external {
+        stage : string!
+        argv : [string]!
+      }
+        @description "Run validate."
+        @tier "internal"
+      PROGRAM_CHECKED -> external {
+        tag : string!
+        file : string!
+        ok : boolean!
+        errors : [string]!
+        codes : [string]!
+        output : string!
+      }
+        @description "What validate said."
+      PROGRAM_UNCHECKED -> external {
+        tag : string!
+        error : string!
+      }
+        @description "The program could not be written or validate could not run."
+    }
+
+    listens {
+      PROGRAM_CHECK {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Write a program and validate it."
+      CHECK_WRITTEN { }
+      CHECK_WRITE_FAILED { error : string! }
+      CheckCli.CLI_DONE -> CHECK_DONE
+      CheckCli.CLI_FAILED -> CHECK_NOT_RUN
+      CHECK_DONE {
+        stage : string!
+        exitCode : number!
+        signal : number!
+        stdout : string!
+        stdoutBytes : bytes!
+        stderr : string!
+      }
+      CHECK_NOT_RUN {
+        stage : string!
+        error : string!
+        code : string!
+      }
+    }
+  }
+
+  trait CheckCli = Cli.traits.CliRunner {
+    config {
+      commands: [{ anchor: { env: "ORB_BIN" } }, "orb"]
+      passEnv: ["PATH", "HOME"]
+      cwdBelow: { anchor: { env: "HOME" }, path: ".almadar/finetune/check" }
+    }
+    listens {
+      CheckDriver.CHECK_RUN -> CLI_RUN
+    }
+  }
+
+  page boot as ProgramCheckStart -> CheckDriver, CheckCli
+}

@@ -1,0 +1,140 @@
+app std-program-repair [
+  version: "1.0.0",
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-program-repair — checks a generated program until validate accepts it, asking its composer for each repair. REPAIR_STARTED { dir, file, text, tag } checks the text with std-program-check; while validate refuses it, REPAIR_WANTED { tag, text, errors, output } asks the composer, who answers DRAFT_CHANGED { text } with what it added or dropped, or DRAFT_GIVEN_UP when the findings name nothing it can change. DRAFT_SETTLED { tag, ok, text, steps } ends it: ok when the last text is clean, steps every checked text with its findings; a draft unchanged or past `rounds` checks ends not ok. REPAIR_FAILED { tag, error } answers a run validate could not judge. One program at a time."
+]
+;; @capabilities "repair loop over validate findings, check until valid, record the failing steps"
+
+type RepairStep = { text : string!, errors : [string]! }
+
+orbital ProgramRepair {
+  uses Check from "std/behaviors/std-program-check"
+
+  entity ProgramRepairRun [runtime] {
+    id : string!
+    dir : string = ""
+    file : string = ""
+    tag : string = ""
+    text : string = ""
+    steps : [RepairStep] = []
+  }
+
+  trait RepairDriver -> ProgramRepairRun {
+    config {
+      rounds : number = 8
+        @label "Rounds"
+        @description "How many times one program is checked at most."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      REPAIR_STARTED -> checking
+        (set @entity.dir ?dir)
+        (set @entity.file ?file)
+        (set @entity.tag ?tag)
+        (set @entity.text ?text)
+        (set @entity.steps [])
+        (emit PROGRAM_CHECK { dir: ?dir, file: ?file, text: ?text, tag: ?tag })
+    }
+
+    state checking {
+      INIT -> checking
+      PROGRAM_CHECKED -> checking when (and (not ?ok) (< (+ (array/len @entity.steps) 1) @config.rounds))
+        (set @entity.steps (array/append @entity.steps { text: @entity.text, errors: ?errors }))
+        (emit REPAIR_WANTED { tag: @entity.tag, text: @entity.text, errors: ?errors, output: ?output })
+      PROGRAM_CHECKED -> idle when (or ?ok (>= (+ (array/len @entity.steps) 1) @config.rounds))
+        (set @entity.steps (array/append @entity.steps { text: @entity.text, errors: ?errors }))
+        (emit DRAFT_SETTLED { tag: @entity.tag, ok: ?ok, text: @entity.text, steps: @entity.steps })
+      PROGRAM_UNCHECKED -> idle
+        (emit REPAIR_FAILED { tag: @entity.tag, error: ?error })
+      DRAFT_CHANGED -> checking when (!= ?text @entity.text)
+        (set @entity.text ?text)
+        (emit PROGRAM_CHECK { dir: @entity.dir, file: @entity.file, text: ?text, tag: @entity.tag })
+      DRAFT_CHANGED -> idle when (= ?text @entity.text)
+        (emit DRAFT_SETTLED { tag: @entity.tag, ok: false, text: @entity.text, steps: @entity.steps })
+      DRAFT_GIVEN_UP -> idle
+        (emit DRAFT_SETTLED { tag: @entity.tag, ok: false, text: @entity.text, steps: @entity.steps })
+    }
+
+    emits {
+      PROGRAM_CHECK -> external {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Write and validate the draft."
+        @tier "internal"
+      REPAIR_WANTED -> external {
+        tag : string!
+        text : string!
+        errors : [string]!
+        output : string!
+      }
+        @description "Validate refused the draft; the composer changes it or gives up."
+      DRAFT_SETTLED -> external {
+        tag : string!
+        ok : boolean!
+        text : string!
+        steps : [RepairStep]!
+      }
+        @description "The draft is clean, or no longer changes."
+      REPAIR_FAILED -> external {
+        tag : string!
+        error : string!
+      }
+        @description "Validate could not judge the draft."
+    }
+
+    listens {
+      REPAIR_STARTED {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Check a program and repair it."
+      DRAFT_CHANGED { text : string! }
+        @description "The composer's repaired text."
+      DRAFT_GIVEN_UP { }
+        @description "Nothing the composer can change."
+      RepairCheck.PROGRAM_CHECKED -> PROGRAM_CHECKED
+      RepairCheck.PROGRAM_UNCHECKED -> PROGRAM_UNCHECKED
+      PROGRAM_CHECKED {
+        tag : string!
+        file : string!
+        ok : boolean!
+        errors : [string]!
+        codes : [string]!
+        output : string!
+      }
+      PROGRAM_UNCHECKED {
+        tag : string!
+        error : string!
+      }
+    }
+  }
+
+  trait RepairCheck = Check.traits.CheckDriver {
+    listens {
+      RepairDriver.PROGRAM_CHECK -> PROGRAM_CHECK
+      RepairCli.CLI_DONE -> CHECK_DONE
+      RepairCli.CLI_FAILED -> CHECK_NOT_RUN
+    }
+  }
+
+  trait RepairCli = Check.traits.CheckCli {
+    config {
+      cwdBelow: { anchor: { env: "HOME" }, path: ".almadar/finetune/repair" }
+    }
+    listens {
+      RepairCheck.CHECK_RUN -> CLI_RUN
+    }
+  }
+
+  page boot as ProgramRepairStart -> RepairDriver, RepairCheck, RepairCli
+}

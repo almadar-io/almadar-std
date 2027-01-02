@@ -1,0 +1,193 @@
+{
+  "atom": "ml/atoms/std-planted-mistakes.lolo",
+  "trait": "PlantDriver",
+  "spec": null,
+  "note": "One wrong name or key is planted, and a variant is kept only when validate reports exactly it.",
+  "cases": [
+    {
+      "id": "a-trait-name-mistake-swaps-the-last-word",
+      "note": "The planted name and the code it should raise.",
+      "steps": [
+        {
+          "trait": "PlantDriver",
+          "from": "running",
+          "event": "TRAIT_MISTAKE",
+          "payload": {
+            "pick": 0,
+            "variant": 0,
+            "middle": 0,
+            "tail": 0
+          },
+          "entity": {
+            "id": "r",
+            "bad": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardModel { config {\n      title: \"x\"\n    } }\n  }\n}",
+            "good": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardModel { config {\n      title: \"x\"\n    } }\n  }\n}",
+            "want": [],
+            "step": 0,
+            "remaining": 1,
+            "knobs": [
+              "icon",
+              "title"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "bad": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardTitle { config {\n      title: \"x\"\n    } }\n  }\n}",
+              "want": [
+                "ORB_O_TRAITS_UNKNOWN_TRAIT"
+              ],
+              "step": 1,
+              "remaining": 0
+            },
+            "emits": [
+              {
+                "event": "MUTATE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-knob-mistake-takes-a-key-the-block-does-not-have",
+      "note": "The value stays; only the key changes.",
+      "steps": [
+        {
+          "trait": "PlantDriver",
+          "from": "running",
+          "event": "KNOB_MISTAKE",
+          "payload": {
+            "block": 0,
+            "line": 0,
+            "key": 0
+          },
+          "entity": {
+            "id": "r",
+            "bad": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardModel { config {\n      title: \"x\"\n    } }\n  }\n}",
+            "good": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardModel { config {\n      title: \"x\"\n    } }\n  }\n}",
+            "want": [],
+            "step": 0,
+            "remaining": 1,
+            "knobs": [
+              "icon",
+              "title"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "bad": "orbital O = S.orbitals.O {\n  traits {\n    AppointmentBoardModel { config {\n      icon: \"x\"\n    } }\n  }\n}",
+              "want": [
+                "ORB_O_CONFIG_UNKNOWN_KEY"
+              ]
+            },
+            "emits": [
+              {
+                "event": "MUTATE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-variant-is-kept-when-validate-reports-exactly-the-planted-code",
+      "note": "The row carries the bad file, the errors and the good file.",
+      "steps": [
+        {
+          "trait": "PlantDriver",
+          "from": "running",
+          "event": "JUDGE",
+          "payload": {
+            "ok": false,
+            "codes": [
+              "ORB_O_TRAITS_UNKNOWN_TRAIT"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "job": 4,
+            "bad": "B",
+            "good": "G",
+            "want": [
+              "ORB_O_TRAITS_UNKNOWN_TRAIT"
+            ],
+            "errors": [
+              "x [ORB_O_TRAITS_UNKNOWN_TRAIT] y"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ROW",
+                "payload": {
+                  "row": {
+                    "src": 1,
+                    "j": 1,
+                    "bad": "B",
+                    "errors": [
+                      "x [ORB_O_TRAITS_UNKNOWN_TRAIT] y"
+                    ],
+                    "good": "G",
+                    "codes": [
+                      "ORB_O_TRAITS_UNKNOWN_TRAIT"
+                    ]
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "SKIP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-variant-with-another-code-is-skipped",
+      "note": "An extra error means more than the planted mistake.",
+      "steps": [
+        {
+          "trait": "PlantDriver",
+          "from": "running",
+          "event": "JUDGE",
+          "payload": {
+            "ok": false,
+            "codes": [
+              "ORB_O_TRAITS_UNKNOWN_TRAIT",
+              "ORB_X_OTHER"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "bad": "B",
+            "good": "G",
+            "want": [
+              "ORB_O_TRAITS_UNKNOWN_TRAIT"
+            ],
+            "errors": [
+              "a",
+              "b"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SKIP",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "ROW"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

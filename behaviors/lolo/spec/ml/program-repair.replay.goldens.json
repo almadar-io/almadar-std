@@ -1,0 +1,214 @@
+{
+  "atom": "ml/atoms/std-program-repair.lolo",
+  "trait": "RepairDriver",
+  "spec": null,
+  "note": "The check-and-repair loop over validate's findings.",
+  "cases": [
+    {
+      "id": "a-refused-draft-asks-for-a-repair",
+      "note": "The findings go to the composer and the draft is recorded.",
+      "defaults": [
+        "RepairCli",
+        "RepairCheck"
+      ],
+      "steps": [
+        {
+          "trait": "RepairDriver",
+          "from": "checking",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "tag": "t",
+            "file": "a.lolo",
+            "ok": false,
+            "errors": [
+              "e"
+            ],
+            "codes": [],
+            "output": "o"
+          },
+          "entity": {
+            "id": "r",
+            "tag": "t",
+            "text": "x",
+            "steps": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "steps": [
+                {
+                  "text": "x",
+                  "errors": [
+                    "e"
+                  ]
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "REPAIR_WANTED",
+                "payload": {
+                  "tag": "t",
+                  "text": "x",
+                  "errors": [
+                    "e"
+                  ],
+                  "output": "o"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DRAFT_SETTLED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-clean-draft-is-settled",
+      "note": "Clean ends the run.",
+      "defaults": [
+        "RepairCli",
+        "RepairCheck"
+      ],
+      "steps": [
+        {
+          "trait": "RepairDriver",
+          "from": "checking",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "tag": "t",
+            "file": "a.lolo",
+            "ok": true,
+            "errors": [],
+            "codes": [],
+            "output": "o"
+          },
+          "entity": {
+            "id": "r",
+            "tag": "t",
+            "text": "x",
+            "steps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DRAFT_SETTLED",
+                "payload": {
+                  "tag": "t",
+                  "ok": true,
+                  "text": "x",
+                  "steps": [
+                    {
+                      "text": "x",
+                      "errors": []
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REPAIR_WANTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unchanged-draft-is-not-checked-again",
+      "note": "A repair that changes nothing ends not ok.",
+      "steps": [
+        {
+          "trait": "RepairDriver",
+          "from": "checking",
+          "event": "DRAFT_CHANGED",
+          "payload": {
+            "text": "x"
+          },
+          "entity": {
+            "id": "r",
+            "tag": "t",
+            "text": "x",
+            "steps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DRAFT_SETTLED",
+                "payload": {
+                  "tag": "t",
+                  "ok": false,
+                  "text": "x",
+                  "steps": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "PROGRAM_CHECK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-round-limit-ends-the-run",
+      "note": "The last allowed check settles.",
+      "config": {
+        "rounds": 1
+      },
+      "defaults": [
+        "RepairCli",
+        "RepairCheck"
+      ],
+      "steps": [
+        {
+          "trait": "RepairDriver",
+          "from": "checking",
+          "event": "PROGRAM_CHECKED",
+          "payload": {
+            "tag": "t",
+            "file": "a.lolo",
+            "ok": false,
+            "errors": [
+              "e"
+            ],
+            "codes": [],
+            "output": "o"
+          },
+          "entity": {
+            "id": "r",
+            "tag": "t",
+            "text": "x",
+            "steps": []
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DRAFT_SETTLED",
+                "payload": {
+                  "tag": "t",
+                  "ok": false,
+                  "text": "x",
+                  "steps": [
+                    {
+                      "text": "x",
+                      "errors": [
+                        "e"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "REPAIR_WANTED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

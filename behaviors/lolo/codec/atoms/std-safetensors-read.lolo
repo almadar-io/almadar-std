@@ -1,0 +1,290 @@
+app std-safetensors-read [
+  version: "1.0.0",
+  env: ["HOME"],
+  fs: { env HOME: ".cache/lolo-poc/**": [read] },
+  description: "std-safetensors-read — reads a .safetensors file under $HOME (the path knob) without loading it. SAFETENSORS_OPEN reads the 8-byte little-endian header length and that many header bytes and answers SAFETENSORS_OPENED { tensors, metadata }: per tensor its name, dtype, shape, begin (offset after the header) and length in bytes; metadata is the header's __metadata__ strings. SAFETENSORS_READ { name, from, length, tag } answers one SAFETENSORS_CHUNK { name, offset, data, next, end, done, tag } of at most chunkBytes bytes of that tensor (from and length default to all of it); while done is false the consumer asks for the rest with from next and length end minus next, so one chunk is alive at a time. Chunk bytes are only emitted, never stored. SAFETENSORS_CLOSE answers SAFETENSORS_CLOSED. Refusals answer SAFETENSORS_FAILED { name, code, message } with code busy, not-open, already-open, no-tensor, bad-range, bad-header, truncated or io. The atom grants $HOME/.cache/lolo-poc/** read; a file elsewhere needs the composer's grant."
+]
+;; @capabilities "safetensors, model weights, read one tensor, chunked file read, byte range"
+
+type SafetensorsEntry = { dtype : string!, shape : [number]!, data_offsets : [number]! }
+type SafetensorsStrings = Map string string
+type SafetensorsValue = SafetensorsEntry | SafetensorsStrings
+type SafetensorsHeader = Map string SafetensorsValue
+type SafetensorsTensor = { name : string!, dtype : string!, shape : [number]!, begin : number!, length : number! }
+
+orbital SafetensorsRead {
+  entity SafetensorsRun [runtime] {
+    id : string!
+    fd : number = 0
+    headerLength : number = 0
+    tensors : [SafetensorsTensor] = []
+    metadata : SafetensorsStrings = {}
+    bad : boolean = false
+    name : string = ""
+    base : number = 0
+    at : number = 0
+    end : number = 0
+    tag : string = ""
+  }
+
+  trait SafetensorsReader -> @rebindable SafetensorsRun {
+    config {
+      path : string = ".cache/lolo-poc/model.safetensors"
+        @label "File"
+        @description "The .safetensors file, under $HOME; outside .cache/lolo-poc the composer grants it read."
+        @tier "infra"
+      chunkBytes : number = 67108864
+        @label "Chunk size"
+        @description "Most bytes one chunk carries; never above 67108864, the most one read answers."
+        @tier "infra"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed
+      SAFETENSORS_OPEN -> opening
+        (os/open { anchor: { env: "HOME" } path: @config.path } "r" { key: "safetensors-open" emit: { success: ST_FILE_OPENED, failure: ST_IO_FAILED } })
+      SAFETENSORS_READ -> closed
+        (emit SAFETENSORS_FAILED { name: ?name, code: "not-open", message: "no file is open" })
+      SAFETENSORS_CLOSE -> closed
+        (emit SAFETENSORS_FAILED { name: "", code: "not-open", message: "no file is open" })
+    }
+
+    state opening {
+      INIT -> closed
+      ST_FILE_OPENED -> sizing
+        (set @entity.fd ?value.fd)
+        (os/read ?value.fd 8 { key: "safetensors-size" emit: { success: ST_SIZE_READ, failure: ST_IO_FAILED } })
+      ST_IO_FAILED -> closed
+        (emit SAFETENSORS_FAILED { name: "", code: "io", message: ?error })
+      SAFETENSORS_OPEN -> opening
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> opening
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> opening
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state sizing {
+      INIT -> closed
+      ST_SIZE_READ -> heading when (and (= (bytes/length ?value.data) 8) (<= (default (bytes/read-uint ?value.data 0 8 "le") 67108865) 67108864))
+        (set @entity.headerLength (default (bytes/read-uint ?value.data 0 8 "le") 0))
+        (os/read @entity.fd (default (bytes/read-uint ?value.data 0 8 "le") 0) { key: "safetensors-header" emit: { success: ST_HEADER_READ, failure: ST_IO_FAILED } })
+      ST_SIZE_READ -> closed when (not (and (= (bytes/length ?value.data) 8) (<= (default (bytes/read-uint ?value.data 0 8 "le") 67108865) 67108864)))
+        (os/close @entity.fd)
+        (emit SAFETENSORS_FAILED { name: "", code: "bad-header", message: "no header length of at most 64 MiB" })
+      ST_IO_FAILED -> closed
+        (os/close @entity.fd)
+        (emit SAFETENSORS_FAILED { name: "", code: "io", message: ?error })
+      SAFETENSORS_OPEN -> sizing
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> sizing
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> sizing
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state heading {
+      INIT -> closed
+      ST_HEADER_READ -> checking when (= (bytes/length ?value.data) @entity.headerLength)
+        (let ((header (json/parse (default (bytes/to-string ?value.data) "") SafetensorsHeader)))
+          (let ((h (default @header {})))
+            (let ((names (array/filter (object/keys @h) (fn k (!= @k "__metadata__")))))
+              (do
+                (set @entity.tensors (array/map (array/filter @names (fn k (!= (as (object/get @h @k) SafetensorsEntry) null))) (fn k
+                  (let ((e (default (as (object/get @h @k) SafetensorsEntry) { dtype: "", shape: [], data_offsets: [] })))
+                    (let ((begin (default (array/nth @e.data_offsets 0) 0)))
+                      { name: @k, dtype: @e.dtype, shape: @e.shape, begin: @begin, length: (- (default (array/nth @e.data_offsets 1) 0) @begin) })))))
+                (set @entity.metadata (default (as (object/get @h "__metadata__") SafetensorsStrings) {}))
+                (set @entity.bad (or (= @header null) (!= (array/len @entity.tensors) (array/len @names))))
+                (emit ST_PARSED {})))))
+      ST_HEADER_READ -> closed when (!= (bytes/length ?value.data) @entity.headerLength)
+        (os/close @entity.fd)
+        (emit SAFETENSORS_FAILED { name: "", code: "truncated", message: "the file ends inside its header" })
+      ST_IO_FAILED -> closed
+        (os/close @entity.fd)
+        (emit SAFETENSORS_FAILED { name: "", code: "io", message: ?error })
+      SAFETENSORS_OPEN -> heading
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> heading
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> heading
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state checking {
+      INIT -> closed
+      ST_PARSED -> open when (not @entity.bad)
+        (emit SAFETENSORS_OPENED { tensors: @entity.tensors, metadata: @entity.metadata })
+      ST_PARSED -> closed when @entity.bad
+        (set @entity.tensors [])
+        (os/close @entity.fd)
+        (emit SAFETENSORS_FAILED { name: "", code: "bad-header", message: "the header is not a safetensors table" })
+      SAFETENSORS_OPEN -> checking
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> checking
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> checking
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state open {
+      INIT -> open
+      SAFETENSORS_OPEN -> open
+        (emit SAFETENSORS_FAILED { name: "", code: "already-open", message: "close the open file first" })
+      SAFETENSORS_READ -> open when (= (array/find @entity.tensors (fn t (= @t.name ?name))) null)
+        (emit SAFETENSORS_FAILED { name: ?name, code: "no-tensor", message: (str/concat "no tensor named " ?name) })
+      SAFETENSORS_READ -> resolving when (!= (array/find @entity.tensors (fn t (= @t.name ?name))) null)
+        (let ((t (default (array/find @entity.tensors (fn t (= @t.name ?name))) { name: "", dtype: "", shape: [], begin: 0, length: 0 })))
+          (let ((from (default ?from 0)))
+            (let ((length (default ?length (- @t.length @from))))
+              (do
+                (set @entity.name ?name)
+                (set @entity.base @t.begin)
+                (set @entity.tag (default ?tag ""))
+                (set @entity.at @from)
+                (set @entity.end (+ @from @length))
+                (set @entity.bad (or (< @from 0) (<= @length 0) (> (+ @from @length) @t.length)))
+                (emit ST_ASKED {})))))
+      SAFETENSORS_CLOSE -> closing
+        (os/close @entity.fd { key: "safetensors-close" emit: { success: ST_FILE_CLOSED, failure: ST_IO_FAILED } })
+    }
+
+    state resolving {
+      INIT -> closed
+      ST_ASKED -> seeking when (not @entity.bad)
+        (os/seek @entity.fd (+ 8 @entity.headerLength @entity.base @entity.at) "set" { key: "safetensors-seek" emit: { success: ST_SOUGHT, failure: ST_IO_FAILED } })
+      ST_ASKED -> open when @entity.bad
+        (emit SAFETENSORS_FAILED { name: @entity.name, code: "bad-range", message: "the range is empty or leaves the tensor" })
+      SAFETENSORS_OPEN -> resolving
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> resolving
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> resolving
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state seeking {
+      INIT -> closed
+      ST_SOUGHT -> reading
+        (os/read @entity.fd (math/min (- @entity.end @entity.at) (math/min @config.chunkBytes 67108864)) { key: "safetensors-chunk" emit: { success: ST_CHUNK_READ, failure: ST_IO_FAILED } })
+      ST_IO_FAILED -> open
+        (emit SAFETENSORS_FAILED { name: @entity.name, code: "io", message: ?error })
+      SAFETENSORS_OPEN -> seeking
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> seeking
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> seeking
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state reading {
+      INIT -> closed
+      ST_CHUNK_READ -> open when (> (bytes/length ?value.data) 0)
+        (emit SAFETENSORS_CHUNK {
+          name: @entity.name,
+          offset: @entity.at,
+          data: ?value.data,
+          next: (+ @entity.at (bytes/length ?value.data)),
+          end: @entity.end,
+          done: (>= (+ @entity.at (bytes/length ?value.data)) @entity.end),
+          tag: @entity.tag
+        })
+      ST_CHUNK_READ -> open when (= (bytes/length ?value.data) 0)
+        (emit SAFETENSORS_FAILED { name: @entity.name, code: "truncated", message: "the file ends inside the tensor" })
+      ST_IO_FAILED -> open
+        (emit SAFETENSORS_FAILED { name: @entity.name, code: "io", message: ?error })
+      SAFETENSORS_OPEN -> reading
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> reading
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> reading
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    state closing {
+      INIT -> closed
+      ST_FILE_CLOSED -> closed
+        (set @entity.tensors [])
+        (set @entity.metadata {})
+        (emit SAFETENSORS_CLOSED {})
+      ST_IO_FAILED -> closed
+        (emit SAFETENSORS_FAILED { name: "", code: "io", message: ?error })
+      SAFETENSORS_OPEN -> closing
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+      SAFETENSORS_READ -> closing
+        (emit SAFETENSORS_FAILED { name: ?name, code: "busy", message: "a request is in flight" })
+      SAFETENSORS_CLOSE -> closing
+        (emit SAFETENSORS_FAILED { name: "", code: "busy", message: "a request is in flight" })
+    }
+
+    emits {
+      ST_PARSED -> internal { }
+      ST_ASKED -> internal { }
+      SAFETENSORS_OPENED -> external {
+        tensors : [SafetensorsTensor]!
+        metadata : SafetensorsStrings!
+      }
+        @description "The tensor table and the __metadata__ strings."
+        @tier "primary"
+      SAFETENSORS_CHUNK -> external {
+        name : string!
+        offset : number!
+        data : bytes!
+        next : number!
+        end : number!
+        done : boolean!
+        tag : string!
+      }
+        @description "One piece of a tensor: data starts offset bytes into it; next and end say what is left of the asked range."
+        @tier "primary"
+      SAFETENSORS_CLOSED -> external { }
+        @description "The file is closed."
+      SAFETENSORS_FAILED -> external {
+        name : string!
+        code : string!
+        message : string!
+      }
+        @description "The request was refused or the file could not be read."
+        @tier "primary"
+    }
+
+    listens {
+      SAFETENSORS_OPEN { }
+        @description "Open the file and read its tensor table."
+      SAFETENSORS_READ {
+        name : string!
+        from : number?
+        length : number?
+        tag : string?
+      }
+        @description "Read one chunk of a tensor, starting from bytes into it, within length bytes."
+      SAFETENSORS_CLOSE { }
+        @description "Close the file."
+      ST_FILE_OPENED {
+        value : { fd : number! }!
+        key : string!
+      }
+      ST_SIZE_READ {
+        value : { data : bytes!, eof : boolean! }!
+        key : string!
+      }
+      ST_HEADER_READ {
+        value : { data : bytes!, eof : boolean! }!
+        key : string!
+      }
+      ST_SOUGHT { key : string! }
+      ST_CHUNK_READ {
+        value : { data : bytes!, eof : boolean! }!
+        key : string!
+      }
+      ST_FILE_CLOSED { key : string! }
+      ST_IO_FAILED {
+        key : string!
+        error : string!
+      }
+    }
+  }
+
+  page boot as SafetensorsReadStart -> SafetensorsReader
+}

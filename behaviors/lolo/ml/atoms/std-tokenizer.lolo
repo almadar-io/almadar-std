@@ -1,6 +1,6 @@
 app std-tokenizer [
   version: "1.0.0",
-  description: "std-tokenizer — a text-preprocessing atom for tokenization. Splits raw text into a token sequence using a configurable method (whitespace, character, or arbitrary delimiter), normalizes and truncates the sequence, then maps each token to a vocabulary id (falling back to unkId when the token is absent from config.vocab). Feeds downstream embedding or sequence-model atoms. Pure circuit logic: str/* and array/* operators only, no ML compute, no model call."
+  description: "std-tokenizer — a text-preprocessing atom for tokenization. Splits raw text into a token sequence using a configurable method (whitespace, character, or arbitrary delimiter), normalizes and truncates the sequence, then maps each token to a vocabulary id (falling back to unkId when the token is absent from config.vocab). Method hf-bpe is the byte-level BPE of a Hugging Face tokenizer.json (Qwen): LOAD_TOKENIZER takes the file's text, then TOKENIZE answers the model's token ids, COUNT_TOKENS the token count of each of many texts and SPLIT_TOKENS cuts a text into parts of at most `size` tokens (a cut inside a character moves to its end). It splits on the added tokens and the file's pre-tokenizer pattern and applies the merge ranks; it does not lowercase, and it does not NFC-normalize (the text is taken as already composed). Feeds downstream embedding or sequence-model atoms. Pure circuit logic: str/*, bytes/* and array/* operators only, no ML compute, no model call."
 ]
 
 orbital MlTokenizerOrbital {
@@ -14,6 +14,17 @@ orbital MlTokenizerOrbital {
     categories : [string]!
   }
 
+  type HfAdded = { id : int!, content : string! }
+  type HfRegex = { Regex : string }
+  type HfStep = { type : string!, pattern : HfRegex }
+  type HfPre = { pretokenizers : [HfStep]! }
+  type HfModel = { vocab : Map string int!, merges : [[string]]! }
+  type HfFile = { added_tokens : [HfAdded]!, pre_tokenizer : HfPre!, model : HfModel! }
+  type HfSegment = { special : string!, text : string! }
+  type HfCut = { at : number!, out : [HfSegment]! }
+  type HfBest = { rank : number!, at : number! }
+  type HfMerge = { syms : [string]!, done : boolean! }
+
   entity TokenSequence [runtime] {
     text       : string  = ""
     tokens     : [string] = []
@@ -21,15 +32,23 @@ orbital MlTokenizerOrbital {
     tokenCount : number   = 0
     request    : DecisionRequest? = { candidate: "", key: "", accepted: [], categories: [] }
     status     : "idle" | "checked" = idle
+    hfVocab    : Map string int = {}
+    hfRanks    : Map string number = {}
+    hfSpecial  : Map string int = {}
+    hfSpecialPattern : string = ""
+    hfPattern  : string = ""
+    hfTexts    : [string] = []
+    hfCounting : boolean = false
+    hfSize     : number = 0
   }
 
   trait TokenizerRun -> @rebindable TokenSequence [client] {
     initial: idle
 
     config {
-      method : "whitespace" | "character" | "delimiter" | "bpe" = whitespace
+      method : "whitespace" | "character" | "delimiter" | "bpe" | "hf-bpe" = whitespace
         @label "Method"
-        @description "Whitespace splits on single spaces, character splits into individual characters, delimiter splits on config.delimiter, bpe splits each space-separated word into characters and applies config.merges in order"
+        @description "Whitespace splits on single spaces, character splits into individual characters, delimiter splits on config.delimiter, bpe splits each space-separated word into characters and applies config.merges in order, hf-bpe encodes with the loaded Hugging Face tokenizer.json"
         @tier "policy"
       merges : [[string]] = []
         @label "BPE merges"
@@ -74,7 +93,46 @@ orbital MlTokenizerOrbital {
         (set @entity.request { candidate: "", key: "", accepted: [], categories: [] })
         (set @entity.status idle)
 
-      TOKENIZE -> checked
+      LOAD_TOKENIZER -> idle
+        (let ((file : HfFile (default (json/parse ?json HfFile) { added_tokens: [], pre_tokenizer: { pretokenizers: [] }, model: { vocab: {}, merges: [] } })))
+          (let ((contents (array/map (array/sort (array/map @file.added_tokens (fn a { content: @a.content, size: (str/len @a.content) })) "size" "desc") (fn a @a.content)))
+                (split (default (array/find @file.pre_tokenizer.pretokenizers (fn s (= @s.type "Split"))) { type: "Split" }))
+                (merges @file.model.merges))
+            (let ((regex : HfRegex (default @split.pattern { Regex: "" })))
+              (do
+                (set @entity.hfVocab @file.model.vocab)
+                (set @entity.hfRanks (object/fromEntries (array/map (array/range (array/len @merges)) (fn i
+                  (let ((pair (default (array/nth @merges @i) [])))
+                    [(str/concat (default (array/nth @pair 0) "") " " (default (array/nth @pair 1) "")), @i])))))
+                (set @entity.hfSpecial (object/fromEntries (array/map @file.added_tokens (fn a [@a.content, @a.id]))))
+                (set @entity.hfSpecialPattern (str/join (array/map @contents (fn c
+                  (array/reduce (str/split "\\|()[]{}.*+?^$" "") @c (fn text mark (str/replaceAll @text @mark (str/concat "\\" @mark)))))) "|"))
+                (set @entity.hfPattern (str/replace (str/replace (default @regex.Regex "")
+                  "(?i:'s|'t|'re|'ve|'m|'ll|'d)" "'[sStTmMdD]|'[rR][eE]|'[vV][eE]|'[lL][lL]")
+                  "|\\s+(?!\\S)" ""))
+                (emit TOKENIZER_LOADED { vocabSize: (array/len (object/keys @entity.hfVocab)) })))))
+
+      TOKENIZE -> encoding when (= @config.method "hf-bpe")
+        (set @entity.hfTexts [?text])
+        (set @entity.hfCounting false)
+        (set @entity.hfSize 0)
+        (set @entity.text ?text)
+        (set @entity.request ?request)
+        (emit ENCODE {})
+
+      COUNT_TOKENS -> encoding
+        (set @entity.hfTexts ?texts)
+        (set @entity.hfCounting true)
+        (set @entity.hfSize 0)
+        (emit ENCODE {})
+
+      SPLIT_TOKENS -> encoding
+        (set @entity.hfTexts [?text])
+        (set @entity.hfCounting false)
+        (set @entity.hfSize ?size)
+        (emit ENCODE {})
+
+      TOKENIZE -> checked when (!= @config.method "hf-bpe")
         (let ((split (if (== @config.method "character")
                         (str/split ?text "")
                         (if (== @config.method "bpe")
@@ -101,6 +159,67 @@ orbital MlTokenizerOrbital {
             (emit TOKENIZED { tokens: @entity.tokens, tokenIds: @entity.tokenIds, tokenCount: @entity.tokenCount })))
     }
 
+    state encoding {
+      INIT -> encoding
+      ENCODE -> encoding
+        (let ((cut (array/map @entity.hfTexts (fn text
+                (let ((found (if (= @entity.hfSpecialPattern "") [] (default (str/find-pattern @text @entity.hfSpecialPattern) []))))
+                  (let ((walk : HfCut (array/reduce @found { at: 0, out: [] } (fn acc m
+                          { at: @m.end, out: (array/concat @acc.out [{ special: "", text: (str/slice @text @acc.at @m.start) }, { special: @m.text, text: "" }]) }))))
+                    (array/concat @walk.out [{ special: "", text: (str/slice @text @walk.at (str/len @text)) }])))))))
+          (let ((pieces (array/map @cut (fn segments (array/flatten (array/map @segments (fn segment
+                  (if (!= @segment.special "")
+                    [@segment]
+                    (let ((walk : HfCut (array/reduce (default (str/find-pattern @segment.text "[^\\S\\r\\n]{2}\\S") []) { at: 0, out: [] } (fn acc m
+                            { at: (+ @m.start 1), out: (array/concat @acc.out [{ special: "", text: (str/slice @segment.text @acc.at (+ @m.start 1)) }]) }))))
+                      (array/flatten (array/map (array/concat @walk.out [{ special: "", text: (str/slice @segment.text @walk.at (str/len @segment.text)) }]) (fn part
+                        (array/map (default (str/find-pattern @part.text @entity.hfPattern) []) (fn m { special: "", text: @m.text }))))))))))))))
+            (let ((words (object/keys (object/fromEntries (array/map (array/filter (array/flatten @pieces) (fn p (= @p.special ""))) (fn p [@p.text, true])))))
+                  (table (str/split "ĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠ!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~ġĢģĤĥĦħĨĩĪīĬĭĮįİıĲĳĴĵĶķĸĹĺĻļĽľĿŀŁł¡¢£¤¥¦§¨©ª«¬Ń®¯°±²³´µ¶·¸¹º»¼½¾¿ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖ×ØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõö÷øùúûüýþÿ" "")))
+              (let ((encoded (object/fromEntries (array/map @words (fn word
+                      (let ((raw (bytes/from-string @word)))
+                        (let ((symbols (array/map (array/range (bytes/length @raw)) (fn i (default (array/nth @table (default (bytes/at @raw @i) 0)) "")))))
+                          (let ((merged : HfMerge (array/reduce (array/range (array/len @symbols)) { syms: @symbols, done: false } (fn acc step
+                                  (if @acc.done
+                                    @acc
+                                    (let ((best : HfBest (array/reduce (array/range (- (array/len @acc.syms) 1)) { rank: -1, at: -1 } (fn low i
+                                            (let ((rank (default (object/get @entity.hfRanks (str/concat (default (array/nth @acc.syms @i) "") " " (default (array/nth @acc.syms (+ @i 1)) "")) null) -1)))
+                                              (if (and (>= @rank 0) (or (< @low.rank 0) (< @rank @low.rank))) { rank: @rank, at: @i } @low))))))
+                                      (if (< @best.rank 0)
+                                        { syms: @acc.syms, done: true }
+                                        (let ((left (default (array/nth @acc.syms @best.at) ""))
+                                              (right (default (array/nth @acc.syms (+ @best.at 1)) "")))
+                                          { done: false, syms: (array/reduce @acc.syms [] (fn out s
+                                              (if (and (> (array/len @out) 0) (= (default (array/last @out) "") @left) (= @s @right))
+                                                (array/append (array/dropLast @out 1) (str/concat @left @right))
+                                                (array/append @out @s)))) }))))))))
+                            [@word, @merged.syms]))))))))
+                  (emit ENCODED { pieces: (array/map @pieces (fn row (array/flatten (array/map @row (fn p (if (!= @p.special "") [@p.special] (default (object/get @encoded @p.text null) []))))))) })))))
+
+      ENCODED -> checked when (and (not @entity.hfCounting) (= @entity.hfSize 0))
+        (let ((tokens (array/slice (default (array/first ?pieces) []) 0 @config.maxLength)))
+          (do
+            (set @entity.tokens @tokens)
+            (set @entity.tokenIds (array/map @tokens (fn s (default (object/get @entity.hfSpecial @s null) (default (object/get @entity.hfVocab @s null) @config.unkId)))))
+            (set @entity.tokenCount (array/len @tokens))
+            (set @entity.status checked)
+            (emit TOKENIZED { tokens: @entity.tokens, tokenIds: @entity.tokenIds, tokenCount: @entity.tokenCount })))
+      ENCODED -> idle when @entity.hfCounting
+        (emit COUNTED { counts: (array/map ?pieces (fn row (array/len @row))) })
+      ENCODED -> idle when (> @entity.hfSize 0)
+        (let ((symbols (default (array/first ?pieces) []))
+              (raw (bytes/from-string (default (array/first @entity.hfTexts) ""))))
+          (let ((lengths (array/map (array/range (math/ceil (/ (array/len @symbols) @entity.hfSize))) (fn k
+                  (array/reduce (array/slice @symbols (* @k @entity.hfSize) (* (+ @k 1) @entity.hfSize)) 0 (fn sum s
+                    (+ @sum (if (= (default (object/get @entity.hfSpecial @s null) -1) -1) (str/len @s) (bytes/length (bytes/from-string @s))))))))))
+            (let ((cuts (array/reduce @lengths [0] (fn ends n
+                    (let ((end (+ (default (array/last @ends) 0) @n)))
+                      (let ((whole (default (array/find [0, 1, 2, 3] (fn step (bytes/valid-utf8 (bytes/slice @raw (default (array/last @ends) 0) (+ @end @step))))) 0)))
+                        (array/append @ends (+ @end @whole))))))))
+              (emit TOKENS_SPLIT { parts: (array/map (array/range (array/len @lengths)) (fn k
+                (default (bytes/to-string (bytes/slice @raw (default (array/nth @cuts @k) 0) (default (array/nth @cuts (+ @k 1)) 0))) ""))) }))))
+    }
+
     state checked {
       INIT -> checked
         (set @entity.status checked)
@@ -121,12 +240,37 @@ orbital MlTokenizerOrbital {
       }
         @description "Text tokenized into a normalized, truncated token sequence with vocabulary ids"
         @tier "primary"
+      TOKENIZER_LOADED -> external {
+        vocabSize : number!
+      }
+        @description "The tokenizer.json was read"
+        @tier "primary"
+      COUNTED -> external {
+        counts : [number]!
+      }
+        @description "The token count of each text, in order"
+        @tier "primary"
+      TOKENS_SPLIT -> external {
+        parts : [string]!
+      }
+        @description "The text in parts of at most size tokens"
+        @tier "primary"
+      ENCODE
+      ENCODED {
+        pieces : [[string]]!
+      }
     }
 
     listens {
       TOKENIZE {
         text : string!
         request : DecisionRequest
+      }
+      LOAD_TOKENIZER { json : string! }
+      COUNT_TOKENS { texts : [string]! }
+      SPLIT_TOKENS {
+        text : string!
+        size : number!
       }
     }
   }

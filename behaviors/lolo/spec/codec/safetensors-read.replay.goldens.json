@@ -1,0 +1,1526 @@
+{
+ "atom": "codec/atoms/std-safetensors-read.lolo",
+ "trait": "SafetensorsReader",
+ "spec": null,
+ "note": "The .safetensors reader: header table and chunked tensor reads.",
+ "cases": [
+  {
+   "id": "the-header-answers-the-tensor-table-and-metadata",
+   "note": "__metadata__ is a map of strings, not a tensor, and does not fail the typed parse.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_OPEN",
+     "payload": {},
+     "from": "closed",
+     "entity": {
+      "id": "s",
+      "fd": 0,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "opening"
+     },
+     "answers": [
+      {
+       "operator": "os/open",
+       "ok": {
+        "fd": 3
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_FILE_OPENED",
+     "payload": {
+      "value": {
+       "fd": 3
+      },
+      "key": "safetensors-open"
+     },
+     "from": "opening",
+     "entity": {
+      "id": "s",
+      "fd": 0,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "sizing",
+      "entity": {
+       "fd": 3
+      }
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "jgAAAAAAAAA=",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SIZE_READ",
+     "payload": {
+      "value": {
+       "data": "jgAAAAAAAAA=",
+       "eof": false
+      },
+      "key": "safetensors-size"
+     },
+     "from": "sizing",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "heading",
+      "entity": {
+       "headerLength": 142
+      }
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "eyJfX21ldGFkYXRhX18iOnsiZm9ybWF0IjoibWx4In0sImEiOnsiZHR5cGUiOiJGMzIiLCJzaGFwZSI6WzJdLCJkYXRhX29mZnNldHMiOlswLDhdfSwiYmlnIjp7ImR0eXBlIjoiVTgiLCJzaGFwZSI6WzEwXSwiZGF0YV9vZmZzZXRzIjpbOCwxOF19fQ==",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_HEADER_READ",
+     "payload": {
+      "value": {
+       "data": "eyJfX21ldGFkYXRhX18iOnsiZm9ybWF0IjoibWx4In0sImEiOnsiZHR5cGUiOiJGMzIiLCJzaGFwZSI6WzJdLCJkYXRhX29mZnNldHMiOlswLDhdfSwiYmlnIjp7ImR0eXBlIjoiVTgiLCJzaGFwZSI6WzEwXSwiZGF0YV9vZmZzZXRzIjpbOCwxOF19fQ==",
+       "eof": false
+      },
+      "key": "safetensors-header"
+     },
+     "from": "heading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "entity": {
+       "tensors": [
+        {
+         "name": "a",
+         "dtype": "F32",
+         "shape": [
+          2
+         ],
+         "begin": 0,
+         "length": 8
+        },
+        {
+         "name": "big",
+         "dtype": "U8",
+         "shape": [
+          10
+         ],
+         "begin": 8,
+         "length": 10
+        }
+       ],
+       "metadata": {
+        "format": "mlx"
+       },
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_PARSED",
+     "payload": {},
+     "from": "checking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_OPENED",
+        "payload": {
+         "tensors": [
+          {
+           "name": "a",
+           "dtype": "F32",
+           "shape": [
+            2
+           ],
+           "begin": 0,
+           "length": 8
+          },
+          {
+           "name": "big",
+           "dtype": "U8",
+           "shape": [
+            10
+           ],
+           "begin": 8,
+           "length": 10
+          }
+         ],
+         "metadata": {
+          "format": "mlx"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-header-entry-that-is-not-a-tensor-is-refused",
+   "note": "A bad entry refuses the file and closes it.",
+   "steps": [
+    {
+     "event": "ST_HEADER_READ",
+     "payload": {
+      "value": {
+       "data": "eyJ4Ijp7ImR0eXBlIjoiVTgifX0=",
+       "eof": false
+      },
+      "key": "safetensors-header"
+     },
+     "from": "heading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 20,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "entity": {
+       "bad": true
+      }
+     }
+    },
+    {
+     "event": "ST_PARSED",
+     "payload": {},
+     "from": "checking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": true,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "SAFETENSORS_FAILED",
+        "payload": {
+         "code": "bad-header"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "os/close"
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/close",
+       "ok": {}
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "a-tensor-bigger-than-the-chunk-is-read-one-chunk-per-request",
+   "note": "Ten bytes at four a chunk: each answer names where the next request starts.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "big",
+      "tag": "t"
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "resolving",
+      "entity": {
+       "name": "big",
+       "base": 8,
+       "at": 0,
+       "end": 10,
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_ASKED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 0,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "seeking",
+      "effects": [
+       {
+        "type": "os/seek"
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/seek",
+       "ok": {
+        "offset": 158
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SOUGHT",
+     "payload": {
+      "key": "safetensors-seek"
+     },
+     "from": "seeking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 0,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading"
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "MDEyMw==",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_CHUNK_READ",
+     "payload": {
+      "value": {
+       "data": "MDEyMw==",
+       "eof": false
+      },
+      "key": "safetensors-chunk"
+     },
+     "from": "reading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 0,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_CHUNK",
+        "payload": {
+         "name": "big",
+         "offset": 0,
+         "data": "MDEyMw==",
+         "next": 4,
+         "end": 10,
+         "done": false,
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "big",
+      "from": 4,
+      "length": 6,
+      "tag": "t"
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "resolving",
+      "entity": {
+       "name": "big",
+       "base": 8,
+       "at": 4,
+       "end": 10,
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_ASKED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 4,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "seeking",
+      "effects": [
+       {
+        "type": "os/seek"
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/seek",
+       "ok": {
+        "offset": 162
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SOUGHT",
+     "payload": {
+      "key": "safetensors-seek"
+     },
+     "from": "seeking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 4,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading"
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "NDU2Nw==",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_CHUNK_READ",
+     "payload": {
+      "value": {
+       "data": "NDU2Nw==",
+       "eof": false
+      },
+      "key": "safetensors-chunk"
+     },
+     "from": "reading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 4,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_CHUNK",
+        "payload": {
+         "name": "big",
+         "offset": 4,
+         "data": "NDU2Nw==",
+         "next": 8,
+         "end": 10,
+         "done": false,
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "big",
+      "from": 8,
+      "length": 2,
+      "tag": "t"
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "resolving",
+      "entity": {
+       "name": "big",
+       "base": 8,
+       "at": 8,
+       "end": 10,
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_ASKED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 8,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "seeking",
+      "effects": [
+       {
+        "type": "os/seek"
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/seek",
+       "ok": {
+        "offset": 166
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SOUGHT",
+     "payload": {
+      "key": "safetensors-seek"
+     },
+     "from": "seeking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 8,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading"
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "ODk=",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_CHUNK_READ",
+     "payload": {
+      "value": {
+       "data": "ODk=",
+       "eof": false
+      },
+      "key": "safetensors-chunk"
+     },
+     "from": "reading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 8,
+      "end": 10,
+      "tag": "t"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_CHUNK",
+        "payload": {
+         "name": "big",
+         "offset": 8,
+         "data": "ODk=",
+         "next": 10,
+         "end": 10,
+         "done": true,
+         "tag": "t"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "chunkBytes": 4
+   }
+  },
+  {
+   "id": "a-byte-range-is-read-from-inside-the-tensor",
+   "note": "from and length bound the chunk.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "big",
+      "from": 3,
+      "length": 2
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "resolving",
+      "entity": {
+       "name": "big",
+       "base": 8,
+       "at": 3,
+       "end": 5,
+       "bad": false
+      }
+     }
+    },
+    {
+     "event": "ST_ASKED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 3,
+      "end": 5,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "seeking",
+      "effects": [
+       {
+        "type": "os/seek"
+       }
+      ]
+     },
+     "answers": [
+      {
+       "operator": "os/seek",
+       "ok": {
+        "offset": 161
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_SOUGHT",
+     "payload": {
+      "key": "safetensors-seek"
+     },
+     "from": "seeking",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 3,
+      "end": 5,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "reading"
+     },
+     "answers": [
+      {
+       "operator": "os/read",
+       "ok": {
+        "data": "MzQ=",
+        "eof": false
+       }
+      }
+     ]
+    },
+    {
+     "event": "ST_CHUNK_READ",
+     "payload": {
+      "value": {
+       "data": "MzQ=",
+       "eof": false
+      },
+      "key": "safetensors-chunk"
+     },
+     "from": "reading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "big",
+      "base": 8,
+      "at": 3,
+      "end": 5,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_CHUNK",
+        "payload": {
+         "name": "big",
+         "offset": 3,
+         "data": "MzQ=",
+         "next": 5,
+         "end": 5,
+         "done": true,
+         "tag": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-range-past-the-tensor-is-refused",
+   "note": "Nothing is sought.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "a",
+      "from": 4,
+      "length": 8
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "resolving",
+      "entity": {
+       "bad": true
+      }
+     }
+    },
+    {
+     "event": "ST_ASKED",
+     "payload": {},
+     "from": "resolving",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": true,
+      "name": "a",
+      "base": 0,
+      "at": 4,
+      "end": 12,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_FAILED",
+        "payload": {
+         "code": "bad-range",
+         "name": "a"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-missing-tensor-name-is-refused",
+   "note": "Nothing is sought.",
+   "steps": [
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "nope"
+     },
+     "from": "open",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_FAILED",
+        "payload": {
+         "code": "no-tensor",
+         "name": "nope"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-file-that-ends-inside-the-tensor-is-truncated",
+   "note": "An empty read is not an empty chunk.",
+   "steps": [
+    {
+     "event": "ST_CHUNK_READ",
+     "payload": {
+      "value": {
+       "data": "",
+       "eof": false
+      },
+      "key": "safetensors-chunk"
+     },
+     "from": "reading",
+     "entity": {
+      "id": "s",
+      "fd": 3,
+      "headerLength": 142,
+      "tensors": [
+       {
+        "name": "a",
+        "dtype": "F32",
+        "shape": [
+         2
+        ],
+        "begin": 0,
+        "length": 8
+       },
+       {
+        "name": "big",
+        "dtype": "U8",
+        "shape": [
+         10
+        ],
+        "begin": 8,
+        "length": 10
+       }
+      ],
+      "metadata": {
+       "format": "mlx"
+      },
+      "bad": false,
+      "name": "a",
+      "base": 0,
+      "at": 0,
+      "end": 8,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "SAFETENSORS_FAILED",
+        "payload": {
+         "code": "truncated",
+         "name": "a"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SAFETENSORS_CHUNK"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-read-before-open-is-refused",
+   "note": "",
+   "steps": [
+    {
+     "event": "SAFETENSORS_READ",
+     "payload": {
+      "name": "a"
+     },
+     "from": "closed",
+     "entity": {
+      "id": "s",
+      "fd": 0,
+      "headerLength": 0,
+      "tensors": [],
+      "metadata": {},
+      "bad": false,
+      "name": "",
+      "base": 0,
+      "at": 0,
+      "end": 0,
+      "tag": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "SAFETENSORS_FAILED",
+        "payload": {
+         "code": "not-open",
+         "name": "a"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

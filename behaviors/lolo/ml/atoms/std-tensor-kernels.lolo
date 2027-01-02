@@ -1,0 +1,457 @@
+app std-tensor-kernels [
+  version: "1.0.0",
+  description: "std-tensor-kernels: the WGSL compute kernels of a decoder-only transformer forward pass, as config text. TENSOR_KERNELS_GET answers TENSOR_KERNELS { kernels, tag } with every kernel's source; a composer hands them to a GPU session (std-gpu-compute GPU_SESSION shaders) and may replace any of them through its knob. All math is f32, every kernel has entry main, reads its sizes from a uniform at binding 3 (at most 256 bytes, fields in the order the kernel's struct names them) and stays within 4 storage buffers a stage. Each source states its bindings' layouts and its dispatch in its leading comment. No device, no grant: the atom only holds text."
+]
+;; @capabilities "WGSL kernels, transformer forward pass, quantized matmul, RMSNorm, RoPE, attention, SwiGLU, LoRA, log-softmax"
+
+type TensorKernels = { matmul8 : string!, matmul32 : string!, embedding : string!, rmsnorm : string!, rope : string!, attention : string!, swiglu : string!, residual : string!, lora : string!, logprobs : string! }
+
+orbital TensorKernelsOrbital {
+  entity TensorKernelShelf [runtime] {
+    id : string!
+  }
+
+  trait TensorKernelSource -> TensorKernelShelf {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TENSOR_KERNELS_GET -> ready
+        (emit TENSOR_KERNELS { tag: ?tag, kernels: { matmul8: @config.matmul8, matmul32: @config.matmul32, embedding: @config.embedding, rmsnorm: @config.rmsnorm, rope: @config.rope, attention: @config.attention, swiglu: @config.swiglu, residual: @config.residual, lora: @config.lora, logprobs: @config.logprobs } })
+    }
+
+    emits {
+      TENSOR_KERNELS -> external { kernels : TensorKernels! tag : string! }
+        @description "The WGSL source of every kernel, and the tag asked with."
+        @tier "primary"
+    }
+
+    listens {
+      TENSOR_KERNELS_GET { tag : string! }
+        @description "Ask for the kernel sources."
+    }
+
+    config {
+      matmul8 : string = "
+// dequantizing matmul, 8-row tile
+// x and y are f32 [t][dim]; a holds the 4-bit words [nout][nin/8] from word w_off, BF16 scales and biases [nout][nin/64] from words s_off and b_off
+// dispatch (nout/256, ceil(t/8), 1); nin is a multiple of 256
+@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read> x : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { t_len : u32, n_in : u32, n_out : u32, w_off : u32, s_off : u32, b_off : u32, pad0 : u32, pad1 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+fn bf16(base : u32, i : u32) -> f32 {
+  return bitcast<f32>(((a[base + (i >> 1u)] >> ((i & 1u) * 16u)) & 0xffffu) << 16u);
+}
+const BLOCK = 256u;
+// xs[2k + v][lane] = x[t0 + 4v + lane][kb + k]
+var<workgroup> xs : array<vec4<f32>, 512>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+  let T = p.t_len;
+  let t0 = wg.y * 8u;
+  let o = wg.x * 256u + li;
+  let wpr = p.n_in / 8u;
+  let gpr = p.n_in / 64u;
+  var acc0 = vec4<f32>(0.0);
+  var acc1 = vec4<f32>(0.0);
+  for (var kb = 0u; kb < p.n_in; kb = kb + BLOCK) {
+    workgroupBarrier();
+    for (var v = 0u; v < 2u; v = v + 1u) {
+      var col = vec4<f32>(0.0);
+      for (var l = 0u; l < 4u; l = l + 1u) {
+        let t = t0 + 4u * v + l;
+        if (t < T) { col[l] = x[t * p.n_in + kb + li]; }
+      }
+      xs[2u * li + v] = col;
+    }
+    workgroupBarrier();
+    for (var w = 0u; w < BLOCK / 8u; w = w + 1u) {
+      let kw = kb / 8u + w;
+      let word = a[p.w_off + o * wpr + kw];
+      let g = o * gpr + kw / 8u;
+      let s = bf16(p.s_off, g);
+      let z = bf16(p.b_off, g);
+      let lo = vec4<f32>((vec4<u32>(word) >> vec4<u32>(0u, 4u, 8u, 12u)) & vec4<u32>(15u)) * s + z;
+      let hi = vec4<f32>((vec4<u32>(word) >> vec4<u32>(16u, 20u, 24u, 28u)) & vec4<u32>(15u)) * s + z;
+      for (var j = 0u; j < 4u; j = j + 1u) {
+        let k0 = 2u * (8u * w + j);
+        let k4 = k0 + 8u;
+        acc0 = acc0 + lo[j] * xs[k0] + hi[j] * xs[k4];
+        acc1 = acc1 + lo[j] * xs[k0 + 1u] + hi[j] * xs[k4 + 1u];
+      }
+    }
+  }
+  if (o >= p.n_out) { return; }
+  for (var l = 0u; l < 4u; l = l + 1u) {
+    if (t0 + l < T) { y[(t0 + l) * p.n_out + o] = acc0[l]; }
+    if (t0 + 4u + l < T) { y[(t0 + 4u + l) * p.n_out + o] = acc1[l]; }
+  }
+}
+"
+        @description "Dequantizing matmul y = x * W^T, 8-row tile."
+        @tier "infra"
+      matmul32 : string = "
+// dequantizing matmul, 32-row tile
+// x and y are f32 [t][dim]; a holds the 4-bit words [nout][nin/8] from word w_off, BF16 scales and biases [nout][nin/64] from words s_off and b_off
+// dispatch (nout/256, ceil(t/32), 1); nin is a multiple of 256
+@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read> x : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { t_len : u32, n_in : u32, n_out : u32, w_off : u32, s_off : u32, b_off : u32, pad0 : u32, pad1 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+fn bf16(base : u32, i : u32) -> f32 {
+  return bitcast<f32>(((a[base + (i >> 1u)] >> ((i & 1u) * 16u)) & 0xffffu) << 16u);
+}
+const BLOCK = 64u;
+// xs[8k + v][lane] = x[t0 + 4v + lane][kb + k]
+var<workgroup> xs : array<vec4<f32>, 512>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+  let T = p.t_len;
+  let t0 = wg.y * 32u;
+  let o = wg.x * 256u + li;
+  let wpr = p.n_in / 8u;
+  let gpr = p.n_in / 64u;
+  var c0 = vec4<f32>(0.0);
+  var c1 = vec4<f32>(0.0);
+  var c2 = vec4<f32>(0.0);
+  var c3 = vec4<f32>(0.0);
+  var c4 = vec4<f32>(0.0);
+  var c5 = vec4<f32>(0.0);
+  var c6 = vec4<f32>(0.0);
+  var c7 = vec4<f32>(0.0);
+  for (var kb = 0u; kb < p.n_in; kb = kb + BLOCK) {
+    workgroupBarrier();
+    for (var h = 0u; h < 2u; h = h + 1u) {
+      let n = li + 256u * h;
+      var col = vec4<f32>(0.0);
+      for (var l = 0u; l < 4u; l = l + 1u) {
+        let t = t0 + 4u * (n % 8u) + l;
+        if (t < T) { col[l] = x[t * p.n_in + kb + n / 8u]; }
+      }
+      xs[n] = col;
+    }
+    workgroupBarrier();
+    let g = o * gpr + kb / 64u;
+    let s = bf16(p.s_off, g);
+    let z = bf16(p.b_off, g);
+    for (var w = 0u; w < BLOCK / 8u; w = w + 1u) {
+      let word = a[p.w_off + o * wpr + kb / 8u + w];
+      let lo = vec4<f32>((vec4<u32>(word) >> vec4<u32>(0u, 4u, 8u, 12u)) & vec4<u32>(15u)) * s + z;
+      let hi = vec4<f32>((vec4<u32>(word) >> vec4<u32>(16u, 20u, 24u, 28u)) & vec4<u32>(15u)) * s + z;
+      for (var j = 0u; j < 4u; j = j + 1u) {
+        let k0 = 8u * (8u * w + j);
+        let k4 = k0 + 32u;
+        let q = lo[j];
+        let r = hi[j];
+        c0 = c0 + q * xs[k0 + 0u] + r * xs[k4 + 0u];
+        c1 = c1 + q * xs[k0 + 1u] + r * xs[k4 + 1u];
+        c2 = c2 + q * xs[k0 + 2u] + r * xs[k4 + 2u];
+        c3 = c3 + q * xs[k0 + 3u] + r * xs[k4 + 3u];
+        c4 = c4 + q * xs[k0 + 4u] + r * xs[k4 + 4u];
+        c5 = c5 + q * xs[k0 + 5u] + r * xs[k4 + 5u];
+        c6 = c6 + q * xs[k0 + 6u] + r * xs[k4 + 6u];
+        c7 = c7 + q * xs[k0 + 7u] + r * xs[k4 + 7u];
+      }
+    }
+  }
+  if (o >= p.n_out) { return; }
+  for (var l = 0u; l < 4u; l = l + 1u) {
+    if (t0 + 0u + l < T) { y[(t0 + 0u + l) * p.n_out + o] = c0[l]; }
+    if (t0 + 4u + l < T) { y[(t0 + 4u + l) * p.n_out + o] = c1[l]; }
+    if (t0 + 8u + l < T) { y[(t0 + 8u + l) * p.n_out + o] = c2[l]; }
+    if (t0 + 12u + l < T) { y[(t0 + 12u + l) * p.n_out + o] = c3[l]; }
+    if (t0 + 16u + l < T) { y[(t0 + 16u + l) * p.n_out + o] = c4[l]; }
+    if (t0 + 20u + l < T) { y[(t0 + 20u + l) * p.n_out + o] = c5[l]; }
+    if (t0 + 24u + l < T) { y[(t0 + 24u + l) * p.n_out + o] = c6[l]; }
+    if (t0 + 28u + l < T) { y[(t0 + 28u + l) * p.n_out + o] = c7[l]; }
+  }
+}
+"
+        @description "Dequantizing matmul y = x * W^T, 32-row tile."
+        @tier "infra"
+      embedding : string = "
+// embedding lookup: y[t] = dequantized row ids[t] of a 4-bit table whose rows table_base .. table_base + table_rows lie in a
+// (words [table_rows][dim/8] from w_off, BF16 scales and biases [table_rows][dim/64] from s_off and b_off); other ids are left as they are
+// dispatch ceil(t * dim / 256) split as (x, y), x <= 65535
+@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read> ids : array<u32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { t_len : u32, dim : u32, table_base : u32, table_rows : u32, w_off : u32, s_off : u32, b_off : u32, pad0 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+fn bf16(base : u32, i : u32) -> f32 {
+  return bitcast<f32>(((a[base + (i >> 1u)] >> ((i & 1u) * 16u)) & 0xffffu) << 16u);
+}
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let i = id.x + id.y * nw.x * 256u;
+  if (i >= p.t_len * p.dim) { return; }
+  let d = i % p.dim;
+  let v = ids[i / p.dim];
+  if (v < p.table_base || v >= p.table_base + p.table_rows) { return; }
+  let r = v - p.table_base;
+  let word = a[p.w_off + r * (p.dim / 8u) + d / 8u];
+  let g = r * (p.dim / 64u) + d / 64u;
+  y[i] = f32((word >> ((d % 8u) * 4u)) & 15u) * bf16(p.s_off, g) + bf16(p.b_off, g);
+}
+"
+        @description "4-bit table rows for token ids."
+        @tier "infra"
+      rmsnorm : string = "
+// RMSNorm: y[r] = x[r] / sqrt(mean(x[r]^2) + eps) * weight, over rows of n (a multiple of 64); weight is BF16 packed from word w_off
+// per-head q and k norm: rows = t * heads, n = head dim. dispatch (min(rows, 32768), ceil(rows / 32768), 1)
+@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read> x : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { rows : u32, n : u32, w_off : u32, eps : f32 }
+@group(0) @binding(3) var<uniform> p : P;
+fn bf16(base : u32, i : u32) -> f32 {
+  return bitcast<f32>(((a[base + (i >> 1u)] >> ((i & 1u) * 16u)) & 0xffffu) << 16u);
+}
+var<workgroup> part : array<f32, 64>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let r = wg.y * nw.x + wg.x;
+  let start = r * p.n;
+  var sum = 0.0;
+  if (r < p.rows) {
+    for (var i = li; i < p.n; i = i + 64u) {
+      let v = x[start + i];
+      sum = sum + v * v;
+    }
+  }
+  part[li] = sum;
+  workgroupBarrier();
+  if (r >= p.rows) { return; }
+  var total = 0.0;
+  for (var j = 0u; j < 64u; j = j + 1u) { total = total + part[j]; }
+  let k = inverseSqrt(total / f32(p.n) + p.eps);
+  for (var i = li; i < p.n; i = i + 64u) {
+    y[start + i] = x[start + i] * k * bf16(p.w_off, i);
+  }
+}
+"
+        @description "RMSNorm over rows."
+        @tier "infra"
+      rope : string = "
+// RoPE, traditional=False: in each head of dim d element i pairs with i + d/2; angle = (offset + t) * base^(-2i/d)
+// x and y are [rows][d] with rows = t * heads, row = t * heads + head. dispatch ceil(rows * d/2 / 256) split as (x, y)
+@group(0) @binding(1) var<storage, read> x : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { rows : u32, d : u32, heads : u32, offset : u32, base : f32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let n = id.x + id.y * nw.x * 256u;
+  let half = p.d / 2u;
+  if (n >= p.rows * half) { return; }
+  let row = n / half;
+  let i = n % half;
+  let angle = f32(p.offset + row / p.heads) * exp(-log(p.base) * (f32(i) / f32(half)));
+  let c = cos(angle);
+  let s = sin(angle);
+  let u = x[row * p.d + i];
+  let v = x[row * p.d + half + i];
+  y[row * p.d + i] = u * c - v * s;
+  y[row * p.d + half + i] = u * s + v * c;
+}
+"
+        @description "Rotary position embedding (MLX traditional=False)."
+        @tier "infra"
+      attention : string = "
+// causal grouped-query attention: q, out [t][heads][d], k, v [t][kv_heads][d]; head h reads kv head h / (heads / kv_heads)
+// softmax is streamed over the keys 0..t with a running max and sum; d is a multiple of 4, at most 128
+// dispatch (ceil(t * heads / 64), 1, 1)
+@group(0) @binding(0) var<storage, read> q : array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read> k : array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> y : array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read> v : array<vec4<f32>>;
+struct P { t_len : u32, heads : u32, kv_heads : u32, d : u32, scale : f32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) id : vec3<u32>) {
+  let n = id.x;
+  if (n >= p.t_len * p.heads) { return; }
+  let t = n / p.heads;
+  let g = (n % p.heads) / (p.heads / p.kv_heads);
+  let w = p.d / 4u;
+  var qv : array<vec4<f32>, 32>;
+  var acc : array<vec4<f32>, 32>;
+  for (var j = 0u; j < w; j = j + 1u) { qv[j] = q[n * w + j]; }
+  var best = -3.4e38;
+  var total = 0.0;
+  for (var s = 0u; s <= t; s = s + 1u) {
+    let kk = (s * p.kv_heads + g) * w;
+    var dots = vec4<f32>(0.0);
+    for (var j = 0u; j < w; j = j + 1u) { dots = dots + qv[j] * k[kk + j]; }
+    let score = (dots.x + dots.y + dots.z + dots.w) * p.scale;
+    if (score > best) {
+      let shrink = exp(best - score);
+      total = total * shrink;
+      for (var j = 0u; j < w; j = j + 1u) { acc[j] = acc[j] * shrink; }
+      best = score;
+    }
+    let e = exp(score - best);
+    total = total + e;
+    for (var j = 0u; j < w; j = j + 1u) { acc[j] = acc[j] + e * v[kk + j]; }
+  }
+  for (var j = 0u; j < w; j = j + 1u) { y[n * w + j] = acc[j] / total; }
+}
+"
+        @description "Causal grouped-query attention with a streaming softmax."
+        @tier "infra"
+      swiglu : string = "
+// SwiGLU: y = silu(a) * b, a the gate projection, b the up projection
+// dispatch ceil(n / 256) split as (x, y), x <= 65535
+@group(0) @binding(0) var<storage, read> a : array<f32>;
+@group(0) @binding(1) var<storage, read> b : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { n : u32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let i = id.x + id.y * nw.x * 256u;
+  if (i >= p.n) { return; }
+  y[i] = a[i] / (1.0 + exp(-a[i])) * b[i];
+}
+"
+        @description "Silu(gate) * up."
+        @tier "infra"
+      residual : string = "
+// residual add: y = a + b
+// dispatch ceil(n / 256) split as (x, y), x <= 65535
+@group(0) @binding(0) var<storage, read> a : array<f32>;
+@group(0) @binding(1) var<storage, read> b : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+struct P { n : u32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) id : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let i = id.x + id.y * nw.x * 256u;
+  if (i >= p.n) { return; }
+  y[i] = a[i] + b[i];
+}
+"
+        @description "A + b."
+        @tier "infra"
+      lora : string = "
+// LoRA pair: y += scale * (x * A) * B with x [t][nin], A [nin][rank], B [rank][nout], y [t][nout]; rank at most 256
+// dispatch (t, 1, 1)
+@group(0) @binding(0) var<storage, read> x : array<f32>;
+@group(0) @binding(1) var<storage, read> la : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<f32>;
+@group(0) @binding(4) var<storage, read> lb : array<f32>;
+struct P { t_len : u32, n_in : u32, n_out : u32, rank : u32, scale : f32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+var<workgroup> mid : array<f32, 256>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+  let t = wg.x;
+  if (li < p.rank) {
+    var sum = 0.0;
+    if (t < p.t_len) {
+      for (var i = 0u; i < p.n_in; i = i + 1u) { sum = sum + x[t * p.n_in + i] * la[i * p.rank + li]; }
+    }
+    mid[li] = sum;
+  }
+  workgroupBarrier();
+  if (t >= p.t_len) { return; }
+  for (var o = li; o < p.n_out; o = o + 256u) {
+    var sum = 0.0;
+    for (var r = 0u; r < p.rank; r = r + 1u) { sum = sum + mid[r] * lb[r * p.n_out + o]; }
+    y[t * p.n_out + o] = y[t * p.n_out + o] + p.scale * sum;
+  }
+}
+"
+        @description "Y += scale * (x A) B."
+        @tier "infra"
+      logprobs : string = "
+// log-softmax and gather with the 4-bit embedding table as the head, one vocabulary chunk per dispatch:
+// logit(v) = x[pos] . row v. a holds the table rows from id table_base (words from w_off, BF16 scales and biases from s_off and b_off).
+// This dispatch scores ids chunk_base .. chunk_base + chunk_rows. asks[j] = (position, wanted id); y[j] = (max, sum of exp, wanted logit, log-prob)
+// first = 1 starts y afresh; after the last chunk y[j].w is the log-prob. dim is a multiple of 64, at most 3072. dispatch (asks, 1, 1)
+@group(0) @binding(0) var<storage, read> a : array<u32>;
+@group(0) @binding(1) var<storage, read> x : array<f32>;
+@group(0) @binding(2) var<storage, read_write> y : array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read> asks : array<vec2<u32>>;
+struct P { count : u32, dim : u32, table_base : u32, chunk_base : u32, chunk_rows : u32, w_off : u32, s_off : u32, b_off : u32, first : u32, pad0 : u32, pad1 : u32, pad2 : u32 }
+@group(0) @binding(3) var<uniform> p : P;
+fn bf16(base : u32, i : u32) -> f32 {
+  return bitcast<f32>(((a[base + (i >> 1u)] >> ((i & 1u) * 16u)) & 0xffffu) << 16u);
+}
+var<workgroup> hs : array<vec4<f32>, 768>;
+var<workgroup> parts : array<vec2<f32>, 256>;
+
+fn logit(r : u32) -> f32 {
+  let wpr = p.dim / 8u;
+  let gpr = p.dim / 64u;
+  var sum = vec4<f32>(0.0);
+  for (var g = 0u; g < gpr; g = g + 1u) {
+    let s = bf16(p.s_off, r * gpr + g);
+    let z = bf16(p.b_off, r * gpr + g);
+    for (var w = 0u; w < 8u; w = w + 1u) {
+      let kw = g * 8u + w;
+      let word = a[p.w_off + r * wpr + kw];
+      let lo = vec4<f32>((vec4<u32>(word) >> vec4<u32>(0u, 4u, 8u, 12u)) & vec4<u32>(15u)) * s + z;
+      let hi = vec4<f32>((vec4<u32>(word) >> vec4<u32>(16u, 20u, 24u, 28u)) & vec4<u32>(15u)) * s + z;
+      sum = sum + lo * hs[2u * kw] + hi * hs[2u * kw + 1u];
+    }
+  }
+  return sum.x + sum.y + sum.z + sum.w;
+}
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_index) li : u32, @builtin(workgroup_id) wg : vec3<u32>) {
+  let j = wg.x;
+  if (j >= p.count) { return; }
+  let ask = asks[j];
+  let start = ask.x * p.dim;
+  for (var i = li; i < p.dim / 4u; i = i + 256u) {
+    hs[i] = vec4<f32>(x[start + 4u * i], x[start + 4u * i + 1u], x[start + 4u * i + 2u], x[start + 4u * i + 3u]);
+  }
+  workgroupBarrier();
+  let first_row = p.chunk_base - p.table_base;
+  var best = -3.4e38;
+  var total = 0.0;
+  for (var i = li; i < p.chunk_rows; i = i + 256u) {
+    let l = logit(first_row + i);
+    if (l > best) {
+      total = total * exp(best - l);
+      best = l;
+    }
+    total = total + exp(l - best);
+  }
+  parts[li] = vec2<f32>(best, total);
+  workgroupBarrier();
+  if (li != 0u) { return; }
+  var top = -3.4e38;
+  for (var i = 0u; i < 256u; i = i + 1u) { top = max(top, parts[i].x); }
+  var sum = 0.0;
+  for (var i = 0u; i < 256u; i = i + 1u) {
+    if (parts[i].y > 0.0) { sum = sum + parts[i].y * exp(parts[i].x - top); }
+  }
+  var st = y[j];
+  if (p.first == 1u) { st = vec4<f32>(top, sum, 0.0, 0.0); }
+  else {
+    let m = max(st.x, top);
+    st.y = st.y * exp(st.x - m) + sum * exp(top - m);
+    st.x = m;
+  }
+  if (ask.y >= p.chunk_base && ask.y < p.chunk_base + p.chunk_rows) { st.z = logit(ask.y - p.table_base); }
+  st.w = st.z - st.x - log(st.y);
+  y[j] = st;
+}
+"
+        @description "Log-softmax over a 4-bit tied head, gathered at given positions, one vocabulary chunk per dispatch."
+        @tier "infra"
+    }
+  }
+
+  page boot as TensorKernelsStart -> TensorKernelSource
+}

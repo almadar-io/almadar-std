@@ -25,7 +25,10 @@ type StreamUsage = { prompt_tokens : number?, completion_tokens : number?, input
 type StreamStart = { usage : StreamUsage? }
 type StreamEvent = { type : string?, choices : [StreamChoice]?, usage : StreamUsage?, delta : StreamDelta?, message : StreamStart? }
 type OpenaiMessage = { content : string? }
-type OpenaiChoice = { message : OpenaiMessage }
+type LlmTopLogprob = { token : string?, id : number?, logprob : number? }
+type LlmTokenLogprob = { token : string?, id : number?, logprob : number?, top_logprobs : [LlmTopLogprob]? }
+type OpenaiLogprobs = { content : [LlmTokenLogprob]? }
+type OpenaiChoice = { message : OpenaiMessage, logprobs : OpenaiLogprobs? }
 type OpenaiUsage = { prompt_tokens : number, completion_tokens : number }
 type OpenaiReply = { choices : [OpenaiChoice], usage : OpenaiUsage }
 type AnthropicBlock = { type : string, text : string }
@@ -122,7 +125,7 @@ orbital LlmOrbital {
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
             action: "generate", attempt: 0,
-            system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) @payload.systemPrompt "You are a helpful assistant."),
+            system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) @payload.systemPrompt @config.defaultSystemPrompt),
             user: @payload.userPrompt, base: @payload.userPrompt,
             model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: (if (object/has @payload "temperature") @payload.temperature 0.7),
@@ -224,22 +227,20 @@ orbital LlmOrbital {
           job: @payload.job,
           body: (let ((j (default (json/parse @payload.job LlmJob) {})))
             (if (> (array/len (object/get @j images [])) 0)
-              (json/stringify {
+              (json/stringify (object/merge {
                 model: @j.model, stream: (object/get @j stream false),
                 max_tokens: (if (> @j.maxTokens 0) @j.maxTokens 8192),
                 temperature: @j.temperature,
                 messages: [{ role: "user", content: (array/concat
                   (array/map (object/get @j images []) (fn im { type: "image", source: { type: "base64", media_type: @im.mediaType, data: @im.data } }))
-                  [{ type: "text", text: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]) }],
-                system: [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }]
-              })
-              (json/stringify {
+                  [{ type: "text", text: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]) }]
+              } (if (= @j.system "") {} { system: [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] })))
+              (json/stringify (object/merge {
                 model: @j.model, stream: (object/get @j stream false),
                 max_tokens: (if (> @j.maxTokens 0) @j.maxTokens 8192),
                 temperature: @j.temperature,
-                messages: [{ role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }],
-                system: [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }]
-              })))
+                messages: [{ role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]
+              } (if (= @j.system "") {} { system: [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] })))))
         })
       LLM_CHAT_SEND -> idle when (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic")
         (set @entity.inflight (let ((k (object/get (default (json/parse @payload.job LlmJob) {}) callKey ""))) (if (= @k "") @entity.inflight (array/append (array/filter @entity.inflight (fn c (!= @c.key @k))) { key: @k, httpKey: @payload.job, wireKey: (json/stringify { kind: "chat", id: @payload.job }) }))))
@@ -266,7 +267,9 @@ orbital LlmOrbital {
                         (if (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") { tool_choice: "auto", usage: { include: true } } {}))
                       (if (and (> @j.maxTokens 0) (not @lr) (not @cr)) { max_tokens: @j.maxTokens } {}))
                     (if (and (> @j.maxTokens 0) (!= @lr @cr)) { max_completion_tokens: @j.maxTokens } {}))
-                  (if (!= @config.reasoningEffort "") { reasoning_effort: @config.reasoningEffort } {}))))
+                  (object/merge
+                    (if (!= @config.reasoningEffort "") { reasoning_effort: @config.reasoningEffort } {})
+                    (if @config.logprobs (object/merge { logprobs: true } (if (> @config.topLogprobs 0) { top_logprobs: @config.topLogprobs } {})) {})))))
                 (let ((pre (object/merge
                     (object/merge @pre (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (!= @config.reasoning "default")) { reasoning: { enabled: (= @config.reasoning "on") } } (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
                     (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
@@ -280,17 +283,15 @@ orbital LlmOrbital {
                       vision_config: { annotation_format: "point" }
                     }))
                   (if (> (array/len (object/get @j images [])) 0)
-                    (let ((msgs : [LlmChatMessage] [
-                        { role: (if @lr "developer" "system"), content: @sysc },
-                        { role: "user", content: (array/concat
+                    (let ((msgs : [LlmChatMessage] (array/concat
+                        (if (= @j.system "") [] [{ role: (if @lr "developer" "system"), content: @sysc }])
+                        [{ role: "user", content: (array/concat
                           [{ type: "text", text: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]
-                          (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))) }
-                      ]))
+                          (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))) }])))
                       (json/stringify (object/merge @pre { messages: @msgs })))
-                    (let ((msgs : [LlmChatMessage] [
-                        { role: (if @lr "developer" "system"), content: @sysc },
-                        { role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }
-                      ]))
+                    (let ((msgs : [LlmChatMessage] (array/concat
+                        (if (= @j.system "") [] [{ role: (if @lr "developer" "system"), content: @sysc }])
+                        [{ role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }])))
                       (json/stringify (object/merge @pre { messages: @msgs })))))))))))
         })
 
@@ -481,7 +482,8 @@ orbital LlmOrbital {
           job: @payload.key,
           content: (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.body OpenaiReply) {}) choices [])) {}) message {}) {}) content "") ""),
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body OpenaiReply) {}) usage {}) {}) prompt_tokens null),
-          outputTokens: (object/get (default (object/get (default (json/parse @payload.body OpenaiReply) {}) usage {}) {}) completion_tokens null)
+          outputTokens: (object/get (default (object/get (default (json/parse @payload.body OpenaiReply) {}) usage {}) {}) completion_tokens null),
+          logprobs: (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.body OpenaiReply) {}) choices [])) {}) logprobs {}) {}) content null)
         })
       LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (json/parse @payload.body AnthropicReply) null))
         (emit LLM_CHAT_ERROR { job: @payload.key, message: (str/concat (object/get (default (json/parse @payload.key LlmJob) {}) model "") " returned an unreadable body") })
@@ -565,7 +567,8 @@ orbital LlmOrbital {
             completionTokens: (if (= @payload.outputTokens null) 0 @payload.outputTokens),
             totalTokens: (+ (if (= @payload.inputTokens null) 0 @payload.inputTokens) (if (= @payload.outputTokens null) 0 @payload.outputTokens))
           },
-          key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
+          key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey ""),
+          logprobs: @payload.logprobs
         })
         (emit LLM_USAGE_REPORTED {
           provider: (if @config.fromEnv @entity.envProvider @config.provider),
@@ -1321,6 +1324,7 @@ orbital LlmOrbital {
         content : string!
         usage : { promptTokens : number!, completionTokens : number!, totalTokens : number! }!
         key : string
+        logprobs : [LlmTokenLogprob]?
       }
         @description "The generated text and its token usage; the usage is zero when the provider reports none."
         @synonyms "completion, model reply, generated text"
@@ -1580,6 +1584,7 @@ orbital LlmOrbital {
         content : string!
         inputTokens : number?
         outputTokens : number?
+        logprobs : [LlmTokenLogprob]?
       }
         @description "Internal: the model's text and the token counts the provider reported (absent when it reported none)."
         @tier "secondary"
@@ -1984,6 +1989,21 @@ orbital LlmOrbital {
         @description "The chat provider; it picks the wire format (Anthropic Messages or OpenAI chat completions), the keyless providers (lmstudio, orbgen) and the provider-specific body fields (kimi, openrouter)."
         @synonyms "llm provider, model vendor"
         @tier "infra"
+      defaultSystemPrompt : string = "You are a helpful assistant."
+        @label "Default system message"
+        @description "The system message of a generate that names none; empty sends no system message at all."
+        @synonyms "system prompt, no system message"
+        @tier "domain"
+      logprobs : boolean = false
+        @label "Token log-probabilities"
+        @description "Ask an OpenAI-compatible provider for each generated token's log-probability; LLM_GENERATE_RESULT carries them in logprobs. A streamed or cached reply carries none."
+        @synonyms "token probabilities, logprob"
+        @tier "domain"
+      topLogprobs : number = 0
+        @label "Alternatives per token"
+        @description "With logprobs on, how many of the most likely tokens are reported beside each one; 0 asks for none."
+        @synonyms "top logprobs"
+        @tier "domain"
       reasoningEffort : string = ""
         @label "Reasoning effort"
         @description "Sent as reasoning_effort on an OpenAI-compatible chat (lmstudio, openai, ...) when not empty: a reasoning model's thinking budget, and \"none\" turns thinking off (LM Studio honors it for qwen3). Empty sends nothing and the model decides. Not sent to the anthropic Messages wire."

@@ -1,0 +1,98 @@
+app std-jsonl-rows [
+  version: "1.0.0",
+  env: ["HOME"],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-jsonl-rows — the one owner of JSON-lines files under $HOME. JSONL_READ { path, tag, optional } answers JSONL_ROWS { tag, lines, ids }: the file's non-blank lines as written, and the `id` of every line that states one, so a composer can skip rows already written; with optional, a file that cannot be read answers no rows instead of failing. JSONL_APPEND { path, line, tag } adds one line and answers JSONL_APPENDED { tag }. JSONL_WRITE { path, lines, tag } replaces the file with those lines and answers JSONL_WRITTEN { tag }. Each composer parses and writes its rows under its own declared shape. JSONL_FAILED { tag, error } answers a read or write that could not be made."
+]
+;; @capabilities "JSON lines, jsonl, read rows from a file, append a row, resume by id"
+
+type JsonlKey = { id : string? }
+
+orbital JsonlRows {
+  entity JsonlFileRun [runtime] {
+    id : string!
+  }
+
+  trait JsonlFile -> JsonlFileRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      JSONL_READ -> ready when (not (default ?optional false))
+        (os/read-file { anchor: { env: "HOME" } path: ?path } { key: ?tag emit: { success: JSONL_BYTES, failure: JSONL_UNREAD } })
+      JSONL_READ -> ready when (default ?optional false)
+        (os/read-file { anchor: { env: "HOME" } path: ?path } { key: ?tag emit: { success: JSONL_BYTES, failure: JSONL_ABSENT } })
+      JSONL_BYTES -> ready
+        (let ((lines (array/filter (str/split (default (bytes/to-string ?value.data) "") "\n") (fn l (!= (str/trim @l) "")))))
+          (emit JSONL_ROWS {
+            tag: ?key,
+            lines: @lines,
+            ids: (array/map (array/filter (array/map @lines (fn l (let ((row : JsonlKey (default (json/parse @l JsonlKey) { id: "" }))) (default @row.id "")))) (fn i (!= @i ""))) (fn i @i))
+          }))
+      JSONL_ABSENT -> ready
+        (emit JSONL_ROWS { tag: ?key, lines: [], ids: [] })
+      JSONL_UNREAD -> ready
+        (emit JSONL_FAILED { tag: ?key, error: ?error })
+      JSONL_APPEND -> ready
+        (os/append-file { anchor: { env: "HOME" } path: ?path } (bytes/from-string (str/concat ?line "\n")) { key: ?tag emit: { success: JSONL_APPEND_DONE, failure: JSONL_UNREAD } })
+      JSONL_APPEND_DONE -> ready
+        (emit JSONL_APPENDED { tag: ?key })
+      JSONL_WRITE -> ready
+        (os/write-file { anchor: { env: "HOME" } path: ?path } (bytes/from-string (str/join (array/map ?lines (fn l (str/concat @l "\n"))) "")) { key: ?tag emit: { success: JSONL_WRITE_DONE, failure: JSONL_UNREAD } })
+      JSONL_WRITE_DONE -> ready
+        (emit JSONL_WRITTEN { tag: ?key })
+    }
+
+    emits {
+      JSONL_ROWS -> external {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+        @description "The file's rows."
+      JSONL_APPENDED -> external { tag : string! }
+        @description "The line was added."
+      JSONL_WRITTEN -> external { tag : string! }
+        @description "The file was replaced."
+      JSONL_FAILED -> external {
+        tag : string!
+        error : string!
+      }
+        @description "The read or write could not be made."
+    }
+
+    listens {
+      JSONL_READ {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file under $HOME."
+      JSONL_APPEND {
+        path : string!
+        line : string!
+        tag : string!
+      }
+        @description "Add one line."
+      JSONL_WRITE {
+        path : string!
+        lines : [string]!
+        tag : string!
+      }
+        @description "Replace the file with these lines."
+      JSONL_BYTES {
+        value : { data : bytes! }!
+        key : string!
+      }
+      JSONL_ABSENT { key : string! }
+      JSONL_UNREAD {
+        key : string!
+        error : string!
+      }
+      JSONL_APPEND_DONE { key : string! }
+      JSONL_WRITE_DONE { key : string! }
+    }
+  }
+
+  page boot as JsonlRowsStart -> JsonlFile
+}

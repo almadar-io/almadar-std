@@ -3062,6 +3062,1276 @@
           }
         }
       ]
+    },
+    {
+      "id": "a session builds two of everything one handle per completion, then runs one job on them",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_SESSION",
+          "payload": {
+            "buffers": [
+              {
+                "size": 16,
+                "usage": [
+                  "storage",
+                  "copy-dst"
+                ]
+              },
+              {
+                "size": 32,
+                "usage": [
+                  "storage",
+                  "copy-src"
+                ]
+              }
+            ],
+            "shaders": [
+              "// s0",
+              "// s1"
+            ],
+            "pipelines": [
+              {
+                "shader": 0,
+                "entry": "main"
+              },
+              {
+                "shader": 1,
+                "entry": "main"
+              }
+            ],
+            "bindGroups": [
+              {
+                "pipeline": 0,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 0
+                  },
+                  {
+                    "binding": 1,
+                    "buffer": 1
+                  }
+                ]
+              },
+              {
+                "pipeline": 1,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 1,
+                    "offset": 0,
+                    "size": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 5
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_READY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "emitCounts": {
+              "GPU_SESSION_NEXT": 9
+            },
+            "entity": {
+              "sessionBuffers": [
+                {
+                  "id": 2,
+                  "device": 1,
+                  "size": 16
+                },
+                {
+                  "id": 3,
+                  "device": 1,
+                  "size": 32
+                }
+              ],
+              "sessionPipelines": [
+                {
+                  "id": 6,
+                  "device": 1,
+                  "kind": "compute"
+                },
+                {
+                  "id": 7,
+                  "device": 1,
+                  "kind": "compute"
+                }
+              ],
+              "sessionBindGroups": [
+                {
+                  "id": 8,
+                  "device": 1
+                },
+                {
+                  "id": 9,
+                  "device": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "GPU_SESSION_SUBMIT",
+          "payload": {
+            "commands": [
+              {
+                "write": {
+                  "buffer": 0,
+                  "data": "AACAPwAAAEA="
+                }
+              },
+              {
+                "compute": {
+                  "pipeline": 0,
+                  "bindGroups": [
+                    0
+                  ],
+                  "dispatch": [
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              },
+              {
+                "compute": {
+                  "pipeline": 1,
+                  "bindGroups": [
+                    1
+                  ],
+                  "dispatch": [
+                    2,
+                    1,
+                    1
+                  ]
+                }
+              },
+              {
+                "read": {
+                  "buffer": 1,
+                  "length": 8
+                }
+              }
+            ],
+            "tag": "first"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_DONE",
+                "payload": {
+                  "reads": [
+                    "AACAQAAAwEA="
+                  ],
+                  "tag": "first"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "effects": [
+              {
+                "type": "gpu/submit",
+                "key": "gpu-submit"
+              }
+            ],
+            "entity": {
+              "sessionBusy": false,
+              "sessionTag": "first"
+            }
+          },
+          "answers": [
+            {
+              "operator": "gpu/submit",
+              "ok": {
+                "reads": [
+                  "AACAQAAAwEA="
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a second submit while one is in flight is refused",
+      "steps": [
+        {
+          "event": "GPU_SESSION_SUBMIT",
+          "payload": {
+            "commands": [
+              {
+                "write": {
+                  "buffer": 0,
+                  "data": "AACAPwAAAEA="
+                }
+              },
+              {
+                "compute": {
+                  "pipeline": 0,
+                  "bindGroups": [
+                    0
+                  ],
+                  "dispatch": [
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              },
+              {
+                "compute": {
+                  "pipeline": 1,
+                  "bindGroups": [
+                    1
+                  ],
+                  "dispatch": [
+                    2,
+                    1,
+                    1
+                  ]
+                }
+              },
+              {
+                "read": {
+                  "buffer": 1,
+                  "length": 8
+                }
+              }
+            ],
+            "tag": "second"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "a submit is already in flight",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "neverEffects": [
+              "gpu/submit"
+            ]
+          },
+          "from": "sessionReady",
+          "entity": {
+            "id": "g",
+            "device": {
+              "id": 1,
+              "maxBytes": 16777216
+            },
+            "sessionBusy": true,
+            "sessionTag": "first"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a read past the buffer it names by index is refused by the size of that buffer",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_SESSION",
+          "payload": {
+            "buffers": [
+              {
+                "size": 16,
+                "usage": [
+                  "storage",
+                  "copy-dst"
+                ]
+              },
+              {
+                "size": 32,
+                "usage": [
+                  "storage",
+                  "copy-src"
+                ]
+              }
+            ],
+            "shaders": [
+              "// s0",
+              "// s1"
+            ],
+            "pipelines": [
+              {
+                "shader": 0,
+                "entry": "main"
+              },
+              {
+                "shader": 1,
+                "entry": "main"
+              }
+            ],
+            "bindGroups": [
+              {
+                "pipeline": 0,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 0
+                  },
+                  {
+                    "binding": 1,
+                    "buffer": 1
+                  }
+                ]
+              },
+              {
+                "pipeline": 1,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 1,
+                    "offset": 0,
+                    "size": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 5
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_READY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "emitCounts": {
+              "GPU_SESSION_NEXT": 9
+            },
+            "entity": {
+              "sessionBuffers": [
+                {
+                  "id": 2,
+                  "device": 1,
+                  "size": 16
+                },
+                {
+                  "id": 3,
+                  "device": 1,
+                  "size": 32
+                }
+              ],
+              "sessionPipelines": [
+                {
+                  "id": 6,
+                  "device": 1,
+                  "kind": "compute"
+                },
+                {
+                  "id": 7,
+                  "device": 1,
+                  "kind": "compute"
+                }
+              ],
+              "sessionBindGroups": [
+                {
+                  "id": 8,
+                  "device": 1
+                },
+                {
+                  "id": 9,
+                  "device": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "GPU_SESSION_SUBMIT",
+          "payload": {
+            "commands": [
+              {
+                "read": {
+                  "buffer": 0,
+                  "length": 32
+                }
+              }
+            ],
+            "tag": "long"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "gpu/submit: the range goes beyond the buffer's 16 bytes",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GPU_SESSION_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a session command with two fields is refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_SESSION",
+          "payload": {
+            "buffers": [
+              {
+                "size": 16,
+                "usage": [
+                  "storage",
+                  "copy-dst"
+                ]
+              },
+              {
+                "size": 32,
+                "usage": [
+                  "storage",
+                  "copy-src"
+                ]
+              }
+            ],
+            "shaders": [
+              "// s0",
+              "// s1"
+            ],
+            "pipelines": [
+              {
+                "shader": 0,
+                "entry": "main"
+              },
+              {
+                "shader": 1,
+                "entry": "main"
+              }
+            ],
+            "bindGroups": [
+              {
+                "pipeline": 0,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 0
+                  },
+                  {
+                    "binding": 1,
+                    "buffer": 1
+                  }
+                ]
+              },
+              {
+                "pipeline": 1,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 1,
+                    "offset": 0,
+                    "size": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 5
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_READY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "emitCounts": {
+              "GPU_SESSION_NEXT": 9
+            },
+            "entity": {
+              "sessionBuffers": [
+                {
+                  "id": 2,
+                  "device": 1,
+                  "size": 16
+                },
+                {
+                  "id": 3,
+                  "device": 1,
+                  "size": 32
+                }
+              ],
+              "sessionPipelines": [
+                {
+                  "id": 6,
+                  "device": 1,
+                  "kind": "compute"
+                },
+                {
+                  "id": 7,
+                  "device": 1,
+                  "kind": "compute"
+                }
+              ],
+              "sessionBindGroups": [
+                {
+                  "id": 8,
+                  "device": 1
+                },
+                {
+                  "id": 9,
+                  "device": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "GPU_SESSION_SUBMIT",
+          "payload": {
+            "commands": [
+              {
+                "write": {
+                  "buffer": 0,
+                  "data": "AACAPwAAAEA="
+                },
+                "compute": {
+                  "pipeline": 0,
+                  "bindGroups": [
+                    0
+                  ],
+                  "dispatch": [
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ],
+            "tag": "two"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "a session command holds exactly one of write, compute or read",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "neverEffects": [
+              "gpu/submit"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a session command naming a buffer the session does not hold is refused",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_SESSION",
+          "payload": {
+            "buffers": [
+              {
+                "size": 16,
+                "usage": [
+                  "storage",
+                  "copy-dst"
+                ]
+              },
+              {
+                "size": 32,
+                "usage": [
+                  "storage",
+                  "copy-src"
+                ]
+              }
+            ],
+            "shaders": [
+              "// s0",
+              "// s1"
+            ],
+            "pipelines": [
+              {
+                "shader": 0,
+                "entry": "main"
+              },
+              {
+                "shader": 1,
+                "entry": "main"
+              }
+            ],
+            "bindGroups": [
+              {
+                "pipeline": 0,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 0
+                  },
+                  {
+                    "binding": 1,
+                    "buffer": 1
+                  }
+                ]
+              },
+              {
+                "pipeline": 1,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 1,
+                    "offset": 0,
+                    "size": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 5
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_READY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "emitCounts": {
+              "GPU_SESSION_NEXT": 9
+            },
+            "entity": {
+              "sessionBuffers": [
+                {
+                  "id": 2,
+                  "device": 1,
+                  "size": 16
+                },
+                {
+                  "id": 3,
+                  "device": 1,
+                  "size": 32
+                }
+              ],
+              "sessionPipelines": [
+                {
+                  "id": 6,
+                  "device": 1,
+                  "kind": "compute"
+                },
+                {
+                  "id": 7,
+                  "device": 1,
+                  "kind": "compute"
+                }
+              ],
+              "sessionBindGroups": [
+                {
+                  "id": 8,
+                  "device": 1
+                },
+                {
+                  "id": 9,
+                  "device": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "GPU_SESSION_SUBMIT",
+          "payload": {
+            "commands": [
+              {
+                "read": {
+                  "buffer": 2
+                }
+              }
+            ],
+            "tag": "far"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_ERROR",
+                "payload": {
+                  "error": "a session command names a buffer, pipeline or bind group the session does not hold",
+                  "kind": "invalid"
+                }
+              }
+            ],
+            "neverEffects": [
+              "gpu/submit"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "close from a session closes the device, which frees every handle",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "GPU_OPEN",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-open",
+              "ok": {
+                "device": 1,
+                "features": [],
+                "limits": {}
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_OPENED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ]
+          }
+        },
+        {
+          "event": "GPU_SESSION",
+          "payload": {
+            "buffers": [
+              {
+                "size": 16,
+                "usage": [
+                  "storage",
+                  "copy-dst"
+                ]
+              },
+              {
+                "size": 32,
+                "usage": [
+                  "storage",
+                  "copy-src"
+                ]
+              }
+            ],
+            "shaders": [
+              "// s0",
+              "// s1"
+            ],
+            "pipelines": [
+              {
+                "shader": 0,
+                "entry": "main"
+              },
+              {
+                "shader": 1,
+                "entry": "main"
+              }
+            ],
+            "bindGroups": [
+              {
+                "pipeline": 0,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 0
+                  },
+                  {
+                    "binding": 1,
+                    "buffer": 1
+                  }
+                ]
+              },
+              {
+                "pipeline": 1,
+                "group": 0,
+                "entries": [
+                  {
+                    "binding": 0,
+                    "buffer": 1,
+                    "offset": 0,
+                    "size": 16
+                  }
+                ]
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 2
+              }
+            },
+            {
+              "operator": "gpu/buffer-create",
+              "ok": {
+                "buffer": 3
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 4
+              }
+            },
+            {
+              "operator": "gpu/shader-create",
+              "ok": {
+                "shader": 5
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 6
+              }
+            },
+            {
+              "operator": "gpu/pipeline-create",
+              "ok": {
+                "pipeline": 7
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 8
+              }
+            },
+            {
+              "operator": "gpu/bind-group-create",
+              "ok": {
+                "bindGroup": 9
+              }
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_SESSION_READY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "emitCounts": {
+              "GPU_SESSION_NEXT": 9
+            },
+            "entity": {
+              "sessionBuffers": [
+                {
+                  "id": 2,
+                  "device": 1,
+                  "size": 16
+                },
+                {
+                  "id": 3,
+                  "device": 1,
+                  "size": 32
+                }
+              ],
+              "sessionPipelines": [
+                {
+                  "id": 6,
+                  "device": 1,
+                  "kind": "compute"
+                },
+                {
+                  "id": 7,
+                  "device": 1,
+                  "kind": "compute"
+                }
+              ],
+              "sessionBindGroups": [
+                {
+                  "id": 8,
+                  "device": 1
+                },
+                {
+                  "id": 9,
+                  "device": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "GPU_CLOSE",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "gpu/device-close",
+              "ok": {}
+            }
+          ],
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "GPU_CLOSED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GPU_ERROR"
+            ],
+            "neverEffects": [
+              "gpu/release"
+            ],
+            "effects": [
+              {
+                "type": "gpu/device-close"
+              }
+            ],
+            "entity": {
+              "sessionBuffers": [],
+              "sessionBindGroups": []
+            }
+          }
+        }
+      ]
     }
   ]
 }

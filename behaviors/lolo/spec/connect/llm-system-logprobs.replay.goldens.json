@@ -1,0 +1,182 @@
+{
+  "atom": "connect/atoms/std-llm.lolo",
+  "trait": "LlmClient",
+  "spec": null,
+  "note": "The optional system message and the token log-probabilities.",
+  "cases": [
+    {
+      "id": "an-empty-default-system-message-leaves-the-job-without-one",
+      "note": "No system text is invented for the request.",
+      "config": {
+        "defaultSystemPrompt": "",
+        "model": "m"
+      },
+      "steps": [
+        {
+          "trait": "LlmClient",
+          "from": "idle",
+          "event": "LLM_GENERATE",
+          "payload": {
+            "userPrompt": "hi",
+            "temperature": 0
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND",
+                "payload": {
+                  "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-job-without-system-text-sends-only-the-user-message",
+      "note": "The OpenAI body has no system entry.",
+      "config": {},
+      "steps": [
+        {
+          "trait": "LlmClient",
+          "from": "idle",
+          "event": "LLM_CHAT_SEND",
+          "payload": {
+            "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}"
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_CHAT_DISPATCH",
+                "payload": {
+                  "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}",
+                  "body": "{\"model\":\"m\",\"temperature\":0,\"stream\":false,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-default-knob-keeps-the-system-message",
+      "note": "An unset knob sends what it sent before.",
+      "config": {
+        "model": "m"
+      },
+      "steps": [
+        {
+          "trait": "LlmClient",
+          "from": "idle",
+          "event": "LLM_GENERATE",
+          "payload": {
+            "userPrompt": "hi",
+            "temperature": 0
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND",
+                "payload": {
+                  "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"You are a helpful assistant.\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "logprobs-are-asked-for-when-the-knob-is-on",
+      "note": "Both request fields are sent.",
+      "config": {
+        "logprobs": true,
+        "topLogprobs": 3
+      },
+      "steps": [
+        {
+          "trait": "LlmClient",
+          "from": "idle",
+          "event": "LLM_CHAT_SEND",
+          "payload": {
+            "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}"
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_CHAT_DISPATCH",
+                "payload": {
+                  "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}",
+                  "body": "{\"model\":\"m\",\"temperature\":0,\"stream\":false,\"logprobs\":true,\"top_logprobs\":3,\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-reply-carries-each-token-log-probability",
+      "note": "choices[0].logprobs.content is passed on.",
+      "config": {},
+      "steps": [
+        {
+          "trait": "LlmClient",
+          "from": "idle",
+          "event": "LLM_CHAT_REPLIED",
+          "payload": {
+            "status": 200,
+            "key": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}",
+            "body": "{\"choices\":[{\"message\":{\"content\":\"a\"},\"logprobs\":{\"content\":[{\"token\":\"a\",\"logprob\":-0.5,\"top_logprobs\":[{\"token\":\"a\",\"logprob\":-0.5}]}]}}],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":1}}"
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_CHAT_CONTENT",
+                "payload": {
+                  "job": "{\"action\":\"generate\",\"attempt\":0,\"system\":\"\",\"user\":\"hi\",\"base\":\"hi\",\"model\":\"m\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}",
+                  "content": "a",
+                  "inputTokens": 2,
+                  "outputTokens": 1,
+                  "logprobs": [
+                    {
+                      "token": "a",
+                      "logprob": -0.5,
+                      "top_logprobs": [
+                        {
+                          "token": "a",
+                          "logprob": -0.5
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

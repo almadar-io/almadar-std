@@ -1,0 +1,304 @@
+app std-planted-mistakes [
+  version: "1.0.0",
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
+  stdio: [out],
+  fs: { env HOME: ".almadar/finetune/**": [read, write, create] },
+  description: "std-planted-mistakes — makes repair training pairs out of programs that validate. It reads JSON lines of { skill, answer } rows, takes the first fenced lolo block of every answer whose skill is listed, and for each source program makes `perSource` variants, each with one (sometimes two) wrong names planted: a trait override's name changed (a last word swapped, a middle word dropped or a word doubled) or a trait setting's key replaced by another known key. The choice is the sha-256 of the seed, the source, the variant and the step, so a run repeats exactly. Each variant is written under the work directory and checked with `orb validate --deny-warnings`; it is kept only when validate fails with exactly the codes of what was planted. A kept row is { src, j, bad, errors, good, codes }, appended to the output as one JSON line. Run it from a work directory whose node_modules links the packages."
+]
+;; @capabilities "repair training data, planted mistakes, mutation of valid programs, fix pairs"
+
+type PlantSourceRow = { skill : string!, answer : string! }
+type PlantKnob = { knob : string! }
+type PlantKnobs = { items : [PlantKnob]! }
+type PlantRow = { src : number!, j : number!, bad : string!, errors : [string]!, good : string!, codes : [string]! }
+
+orbital PlantedMistakes {
+  uses Check from "std/behaviors/std-program-check"
+  uses Jsonl from "std/behaviors/std-jsonl-rows"
+
+  entity PlantRun [runtime] {
+    id : string!
+    sources : [string] = []
+    knobs : [string] = []
+    job : number = 0
+    good : string = ""
+    bad : string = ""
+    want : [string] = []
+    step : number = 0
+    remaining : number = 0
+    errors : [string] = []
+    kept : number = 0
+    skipped : number = 0
+  }
+
+  trait PlantDriver -> PlantRun {
+    config {
+      workDir : string = ".almadar/finetune/planted"
+        @label "Work directory"
+        @description "Folder under $HOME (the runner trait's cwdBelow names the same one) where the variants are written and where validate runs."
+        @tier "infra"
+      source : string = ".almadar/finetune/planted/train.jsonl"
+        @label "Source rows"
+        @description "JSON lines under $HOME, each with a skill and an answer holding a fenced lolo program."
+        @tier "infra"
+      knobsFile : string = ".almadar/finetune/planted/knobs.json"
+        @label "Known setting keys"
+        @description "JSON under $HOME, { items: [{ knob }] }: the keys a wrong setting key is drawn from."
+        @tier "infra"
+      out : string = ".almadar/finetune/planted/fixes.jsonl"
+        @label "Output"
+        @description "Kept pairs, one JSON line each, under $HOME."
+        @tier "infra"
+      skills : [string] = ["settings", "adapt", "vocab", "omit"]
+        @label "Source skills"
+        @description "Rows of these skills give the source programs."
+        @tier "policy"
+      perSource : number = 3
+        @label "Variants per source"
+        @description "How many variants each source program gets."
+        @tier "policy"
+      seed : string = "planted"
+        @label "Seed"
+        @description "Changes every choice."
+        @tier "policy"
+      tails : [string] = ["Title", "Button", "Form", "Section", "List", "Card", "Header", "Field", "Table", "Panel"]
+        @label "Last words"
+        @description "Words a trait name's last word is swapped for."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> running
+        (os/mkdir { anchor: { env: "HOME" } path: (os/path-join @config.workDir "tmp") } true { emit: { success: DIR_MADE, failure: STOPPED } })
+    }
+
+    state running {
+      INIT -> running
+      DIR_MADE -> running
+        (os/read-file { anchor: { env: "HOME" } path: @config.knobsFile } { emit: { success: KNOBS_READ, failure: STOPPED } })
+      KNOBS_READ -> running
+        (set @entity.knobs (array/sort (array/unique (array/map (default (object/get (default (json/parse (default (bytes/to-string ?value.data) "") PlantKnobs) { items: [] }) items []) []) (fn k @k.knob)))))
+        (emit JSONL_READ { path: @config.source, tag: "source" })
+      JSONL_ROWS -> running
+        (set @entity.sources (array/sort (array/unique (array/map (array/filter (array/map ?lines (fn l (default (json/parse @l PlantSourceRow) { skill: "" answer: "" }))) (fn r (and (array/includes @config.skills @r.skill) (> (array/len (str/split @r.answer "```lolo\n")) 1)))) (fn r (default (array/first (str/split (default (array/nth (str/split @r.answer "```lolo\n") 1) "") "```")) ""))))))
+        (emit JSONL_WRITE { path: @config.out, lines: [], tag: "out" })
+      JSONL_WRITTEN -> running
+        (emit NEXT {})
+      NEXT -> running when (< @entity.job (* (array/len @entity.sources) @config.perSource))
+        (set @entity.good (default (array/nth @entity.sources (math/floor (/ @entity.job @config.perSource))) ""))
+        (set @entity.bad @entity.good)
+        (set @entity.want [])
+        (set @entity.step 0)
+        (set @entity.remaining (if (< (math/mod (default (array/indexOf (str/split "0123456789abcdef" "") (str/slice (default (hash/sha 256 (str/concat @config.seed ":" (math/floor (/ @entity.job @config.perSource)) ":" (math/mod @entity.job @config.perSource)) "hex") "") 0 1)) 0) 16) 3) 2 1))
+        (emit MUTATE {})
+      NEXT -> done when (>= @entity.job (* (array/len @entity.sources) @config.perSource))
+        (os/stdout-write (bytes/from-string (str/concat "sources " (array/len @entity.sources) ", kept " @entity.kept ", skipped " @entity.skipped "\n")))
+      MUTATE -> running when (<= @entity.remaining 0)
+        (emit PLANTED {})
+      MUTATE -> running when (> @entity.remaining 0)
+        (let ((digest (default (hash/sha 256 (str/concat @config.seed ":" (math/floor (/ @entity.job @config.perSource)) ":" (math/mod @entity.job @config.perSource) ":" @entity.step) "hex") "")))
+          (let ((roll (array/map (array/range 8) (fn n (array/reduce (str/split (str/slice @digest (* @n 7) (+ (* @n 7) 7)) "") 0 (fn acc c (+ (* @acc 16) (array/indexOf (str/split "0123456789abcdef" "") @c))))))))
+            (if (< (math/mod (default (array/nth @roll 0) 0) 10) 7)
+              (emit TRAIT_MISTAKE { pick: (default (array/nth @roll 1) 0), variant: (default (array/nth @roll 2) 0), middle: (default (array/nth @roll 3) 0), tail: (default (array/nth @roll 4) 0) })
+              (emit KNOB_MISTAKE { block: (default (array/nth @roll 5) 0), line: (default (array/nth @roll 6) 0), key: (default (array/nth @roll 7) 0) }))))
+      TRAIT_MISTAKE -> running
+        (set @entity.step (+ @entity.step 1))
+        (set @entity.remaining (- @entity.remaining 1))
+        (let ((lines (str/split @entity.bad "\n")))
+          (let ((names (array/map (array/filter @lines (fn l (validate/pattern @l "^\\s+[A-Z][A-Za-z0-9]* \\{ config \\{"))) (fn l (default (array/first (str/split (str/trim @l) " ")) "")))))
+            (if (= (array/len @names) 0)
+              (emit MUTATE {})
+              (let ((name (default (array/nth @names (math/mod ?pick (array/len @names))) "")))
+                (let ((words (array/map (default (str/find-pattern @name "[A-Z][a-z0-9]*") []) (fn w @w.text))))
+                  (let ((tails (array/filter @config.tails (fn t (!= @t (default (array/last @words) ""))))))
+                    (let ((options (array/concat
+                                     [(str/join (array/concat (array/dropLast @words 1) [(default (array/nth @tails (default (math/mod ?tail (array/len @tails)) 0)) "")]) "")]
+                                     (if (>= (array/len @words) 3)
+                                       [(let ((cut (+ 1 (default (math/mod ?middle (- (array/len @words) 2)) 0)))) (str/join (array/concat (array/take @words @cut) (array/drop @words (+ @cut 1))) ""))]
+                                       [])
+                                     (if (>= (array/len @words) 2)
+                                       [(str/join (array/concat (array/take @words 1) [(default (array/nth @words 1) "")] (array/drop @words 1)) "")]
+                                       []))))
+                      (let ((renamed (default (array/nth @options (default (math/mod ?variant (array/len @options)) 0)) "")))
+                        (if (and (!= @renamed @name) (!= @renamed "") (= (array/count @names (fn n (= @n @name))) 1))
+                          (do
+                            (set @entity.bad (str/join (array/map @lines (fn l (if (and (str/startsWith (str/trim @l) (str/concat @name " { config {")) (validate/pattern @l "^\\s")) (str/replace @l (str/concat @name " { config {") (str/concat @renamed " { config {")) @l))) "\n"))
+                            (set @entity.want (array/sort (array/unique (array/append @entity.want "ORB_O_TRAITS_UNKNOWN_TRAIT"))))
+                            (emit MUTATE {}))
+                          (emit MUTATE {}))))))))))
+      KNOB_MISTAKE -> running
+        (set @entity.step (+ @entity.step 1))
+        (set @entity.remaining (- @entity.remaining 1))
+        (let ((lines (str/split @entity.bad "\n")))
+          (let ((blocks (array/filter
+                          (array/map
+                            (array/filter (array/range (array/len @lines)) (fn i (validate/pattern (default (array/nth @lines @i) "") "^\\s+[A-Z][A-Za-z0-9]* \\{ config \\{$")))
+                            (fn i (array/filter
+                              (array/range (+ @i 1) (default (array/find (array/range (+ @i 1) (array/len @lines)) (fn e (= (str/trim (default (array/nth @lines @e) "")) "} }"))) (array/len @lines)))
+                              (fn n (validate/pattern (default (array/nth @lines @n) "") "^\\s+[a-z][a-zA-Z0-9]*: ")))))
+                          (fn b (> (array/len @b) 0)))))
+            (if (= (array/len @blocks) 0)
+              (emit MUTATE {})
+              (let ((chosen (default (array/nth @blocks (math/mod ?block (array/len @blocks))) [])))
+                (let ((at (default (array/nth @chosen (default (math/mod ?line (array/len @chosen)) 0)) 0))
+                      (own (array/map @chosen (fn n (default (array/first (str/split (str/trim (default (array/nth @lines @n) "")) ":")) "")))))
+                  (let ((old (default (array/first (str/split (str/trim (default (array/nth @lines @at) "")) ":")) ""))
+                        (others (array/filter @entity.knobs (fn k (not (array/includes @own @k))))))
+                    (if (= (array/len @others) 0)
+                      (emit MUTATE {})
+                      (do
+                        (set @entity.bad (str/join (array/map (array/range (array/len @lines)) (fn n (if (= @n @at) (str/replace (default (array/nth @lines @n) "") (str/concat @old ": ") (str/concat (default (array/nth @others (math/mod ?key (array/len @others))) "") ": ")) (default (array/nth @lines @n) "")))) "\n"))
+                        (set @entity.want (array/sort (array/unique (array/append @entity.want "ORB_O_CONFIG_UNKNOWN_KEY"))))
+                        (emit MUTATE {})))))))))
+      PLANTED -> running when (= @entity.bad @entity.good)
+        (emit SKIP {})
+      PLANTED -> running when (!= @entity.bad @entity.good)
+        (emit PROGRAM_CHECK { dir: @config.workDir, file: (os/path-join "tmp" (str/concat @entity.job ".lolo")), text: @entity.bad, tag: (str/concat @entity.job) })
+      PROGRAM_CHECKED -> running
+        (set @entity.errors ?errors)
+        (emit JUDGE { ok: ?ok, codes: ?codes })
+      PROGRAM_UNCHECKED -> done
+        (os/stdout-write (bytes/from-string (str/concat "orb validate could not run: " ?error "\n")))
+      JUDGE -> running when (and (not ?ok) (> (array/len @entity.errors) 0) (= ?codes @entity.want))
+        (emit ROW { row: { src: (math/floor (/ @entity.job @config.perSource)), j: (math/mod @entity.job @config.perSource), bad: @entity.bad, errors: @entity.errors, good: @entity.good, codes: @entity.want } })
+      JUDGE -> running when (not (and (not ?ok) (> (array/len @entity.errors) 0) (= ?codes @entity.want)))
+        (emit SKIP {})
+      ROW -> running
+        (emit JSONL_APPEND { path: @config.out, line: (json/stringify ?row), tag: "out" })
+      JSONL_APPENDED -> running
+        (set @entity.kept (+ @entity.kept 1))
+        (set @entity.job (+ @entity.job 1))
+        (emit NEXT {})
+      SKIP -> running
+        (set @entity.skipped (+ @entity.skipped 1))
+        (set @entity.job (+ @entity.job 1))
+        (emit NEXT {})
+      JSONL_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+      STOPPED -> done
+        (os/stdout-write (bytes/from-string (str/concat "stopped: " ?error "\n")))
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    emits {
+      NEXT
+      MUTATE
+      SKIP
+      PLANTED
+      TRAIT_MISTAKE {
+        pick : number!
+        variant : number!
+        middle : number!
+        tail : number!
+      }
+      KNOB_MISTAKE {
+        block : number!
+        line : number!
+        key : number!
+      }
+      JUDGE {
+        ok : boolean!
+        codes : [string]!
+      }
+      ROW {
+        row : PlantRow!
+      }
+      JSONL_READ -> external {
+        path : string!
+        tag : string!
+        optional : boolean?
+      }
+        @description "Read a JSON-lines file."
+        @tier "internal"
+      JSONL_APPEND -> external {
+        path : string!
+        line : string!
+        tag : string!
+      }
+        @description "Add one row."
+        @tier "internal"
+      JSONL_WRITE -> external {
+        path : string!
+        lines : [string]!
+        tag : string!
+      }
+        @description "Replace a file's rows."
+        @tier "internal"
+      PROGRAM_CHECK -> external {
+        dir : string!
+        file : string!
+        text : string!
+        tag : string!
+      }
+        @description "Write and validate a program."
+        @tier "internal"
+    }
+
+    listens {
+      DIR_MADE { }
+      KNOBS_READ { value : { data : bytes! }! }
+      STOPPED { error : string! }
+      PlantRows.JSONL_ROWS -> JSONL_ROWS
+      PlantRows.JSONL_APPENDED -> JSONL_APPENDED
+      PlantRows.JSONL_WRITTEN -> JSONL_WRITTEN
+      PlantRows.JSONL_FAILED -> JSONL_FAILED
+      JSONL_ROWS {
+        tag : string!
+        lines : [string]!
+        ids : [string]!
+      }
+      JSONL_APPENDED { tag : string! }
+      JSONL_WRITTEN { tag : string! }
+      JSONL_FAILED {
+        tag : string!
+        error : string!
+      }
+      PlantCheck.PROGRAM_CHECKED -> PROGRAM_CHECKED
+      PlantCheck.PROGRAM_UNCHECKED -> PROGRAM_UNCHECKED
+      PROGRAM_CHECKED {
+        tag : string!
+        file : string!
+        ok : boolean!
+        errors : [string]!
+        codes : [string]!
+        output : string!
+      }
+      PROGRAM_UNCHECKED {
+        tag : string!
+        error : string!
+      }
+    }
+  }
+
+  trait PlantCheck = Check.traits.CheckDriver {
+    listens {
+      PlantDriver.PROGRAM_CHECK -> PROGRAM_CHECK
+      PlantCli.CLI_DONE -> CHECK_DONE
+      PlantCli.CLI_FAILED -> CHECK_NOT_RUN
+    }
+  }
+
+  trait PlantCli = Check.traits.CheckCli {
+    config {
+      cwdBelow: { anchor: { env: "HOME" }, path: ".almadar/finetune/planted" }
+    }
+    listens {
+      PlantCheck.CHECK_RUN -> CLI_RUN
+    }
+  }
+
+  trait PlantRows = Jsonl.traits.JsonlFile {
+    listens {
+      PlantDriver.JSONL_READ -> JSONL_READ
+      PlantDriver.JSONL_APPEND -> JSONL_APPEND
+      PlantDriver.JSONL_WRITE -> JSONL_WRITE
+    }
+  }
+
+  page boot as PlantedMistakesStart -> PlantDriver, PlantCheck, PlantCli, PlantRows
+}
